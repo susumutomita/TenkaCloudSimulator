@@ -1,7 +1,8 @@
 //! One numeric loopback Ollama daemon over plain HTTP. No proxy, redirect,
 //! name lookup, model download or other address.
 use super::{Error, Prompt, Reason, Stop, Text};
-use serde::{Deserialize, Serialize};
+use crate::shared::wire::{Fields, normalize};
+use serde::{Serialize, de::IgnoredAny};
 use serde_json::{Value, json};
 
 const REQUEST_LIMIT: usize = 2 << 20;
@@ -52,25 +53,100 @@ pub fn encode(model: &str, prompt: &Prompt) -> Result<Vec<u8>, Error> {
     Ok(bytes)
 }
 
-#[derive(Deserialize)]
-struct Chat {
+#[derive(Default)]
+struct Reply {
     message: Option<Message>,
-    done: Option<bool>,
-    done_reason: Option<String>,
-    prompt_eval_count: Option<i64>,
-    eval_count: Option<i64>,
-    remote_model: Option<String>,
-    remote_host: Option<String>,
-    error: Option<String>,
+    done: bool,
+    done_reason: String,
+    input_tokens: i64,
+    output_tokens: i64,
+    remote: bool,
+    error: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Default)]
 struct Message {
-    role: Option<String>,
+    role: String,
     content: Option<String>,
-    thinking: Option<String>,
-    tool_calls: Option<Vec<serde::de::IgnoredAny>>,
-    images: Option<Vec<serde::de::IgnoredAny>>,
+    thinking: String,
+    other: [bool; 2],
+}
+
+/// Reads members as Go does: a name in any case, the last of several, and a
+/// null that leaves text and numbers as they were.
+fn members<'a>(
+    raw: &'a str,
+    mut set: impl FnMut(&str, &'a str) -> Result<(), serde_json::Error>,
+) -> Result<(), serde_json::Error> {
+    if raw == "null" {
+        return Ok(());
+    }
+    for (name, value) in serde_json::from_str::<Fields<'_>>(raw)?.0 {
+        set(&name.to_ascii_lowercase(), value.get())?;
+    }
+    Ok(())
+}
+
+fn update<T: serde::de::DeserializeOwned>(
+    target: &mut T,
+    raw: &str,
+) -> Result<(), serde_json::Error> {
+    if let Some(value) = serde_json::from_str(raw)? {
+        *target = value;
+    }
+    Ok(())
+}
+
+fn nonempty(raw: &str) -> Result<bool, serde_json::Error> {
+    Ok(serde_json::from_str::<Option<Vec<IgnoredAny>>>(raw)?.is_some_and(|v| !v.is_empty()))
+}
+
+fn parse(raw: &str) -> Result<Reply, serde_json::Error> {
+    let mut reply = Reply::default();
+    let (mut host, mut model, mut error) = (String::new(), String::new(), String::new());
+    members(raw.trim_ascii(), |name, value| match name {
+        "message" if value == "null" => {
+            reply.message = None;
+            Ok(())
+        }
+        "message" => {
+            let message = reply.message.get_or_insert_default();
+            members(value, |name, value| match name {
+                "role" => update(&mut message.role, value),
+                "content" => {
+                    message.content = serde_json::from_str(value)?;
+                    Ok(())
+                }
+                "thinking" => update(&mut message.thinking, value),
+                "tool_calls" => {
+                    message.other[0] = nonempty(value)?;
+                    Ok(())
+                }
+                "images" => {
+                    message.other[1] = nonempty(value)?;
+                    Ok(())
+                }
+                _ => Ok(()),
+            })
+        }
+        "done" => update(&mut reply.done, value),
+        "done_reason" => update(&mut reply.done_reason, value),
+        "prompt_eval_count" => {
+            reply.input_tokens = serde_json::from_str::<Option<i64>>(value)?.unwrap_or_default();
+            Ok(())
+        }
+        "eval_count" => {
+            reply.output_tokens = serde_json::from_str::<Option<i64>>(value)?.unwrap_or_default();
+            Ok(())
+        }
+        "remote_model" => update(&mut model, value),
+        "remote_host" => update(&mut host, value),
+        "error" => update(&mut error, value),
+        _ => Ok(()),
+    })?;
+    reply.remote = !host.is_empty() || !model.is_empty();
+    reply.error = !error.is_empty();
+    Ok(reply)
 }
 
 /// The text of a complete reply. Error bodies are not echoed, because they
@@ -89,43 +165,41 @@ pub fn decode(status: u16, media: &str, body: &[u8]) -> Result<Text, Error> {
     if !media.is_empty() && !media.to_ascii_lowercase().starts_with("application/json") {
         return Err(failure(Reason::Media));
     }
-    let result: Chat = serde_json::from_slice(&crate::shared::wire::normalize(body))
-        .map_err(|_| failure(Reason::Malformed))?;
-    let present = |s: Option<String>| s.is_some_and(|v| !v.is_empty());
-    if present(result.error) {
+    let reply = std::str::from_utf8(&normalize(body))
+        .ok()
+        .and_then(|raw| parse(raw).ok())
+        .ok_or_else(|| failure(Reason::Malformed))?;
+    if reply.error {
         return Err(failure(Reason::Reported));
     }
-    if present(result.remote_model) || present(result.remote_host) {
+    if reply.remote {
         return Err(failure(Reason::Remote));
     }
-    let message = result
+    let Some(message) = reply
         .message
-        .filter(|m| result.done == Some(true) && m.role.as_deref() == Some("assistant"))
-        .ok_or_else(|| failure(Reason::Incomplete))?;
-    let text = message.content.ok_or_else(|| failure(Reason::Incomplete))?;
-    if present(message.thinking)
-        || message.tool_calls.is_some_and(|v| !v.is_empty())
-        || message.images.is_some_and(|v| !v.is_empty())
-    {
+        .filter(|m| reply.done && m.role == "assistant" && m.content.is_some())
+    else {
+        return Err(failure(Reason::Incomplete));
+    };
+    if !message.thinking.is_empty() || message.other.contains(&true) {
         return Err(failure(Reason::NonText));
     }
-    let count = |n: Option<i64>| n.unwrap_or_default().max(0) as u64;
     Ok(Text {
-        text,
-        stop: match result.done_reason.as_deref() {
-            Some("stop") => Stop::End,
-            Some("length") => Stop::Length,
+        text: message.content.unwrap_or_default(),
+        stop: match reply.done_reason.as_str() {
+            "stop" => Stop::End,
+            "length" => Stop::Length,
             _ => return Err(failure(Reason::Completion)),
         },
-        input_tokens: count(result.prompt_eval_count),
-        output_tokens: count(result.eval_count),
+        input_tokens: reply.input_tokens.max(0) as u64,
+        output_tokens: reply.output_tokens.max(0) as u64,
     })
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(not(target_family = "wasm"))]
 pub use native::Ollama;
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(not(target_family = "wasm"))]
 mod native {
     use super::*;
     use crate::bedrock_runtime::{Backend, Limit, bounded};
@@ -193,9 +267,12 @@ mod native {
             .map_err(|_| Error::Unavailable)?;
         let (head, mut stream) = reply.into_parts();
         let status = head.status.as_u16();
-        let media = head.headers.get(header::CONTENT_TYPE).map_or("".into(), |v| {
-            String::from_utf8_lossy(v.as_bytes()).into_owned()
-        });
+        let media = head
+            .headers
+            .get(header::CONTENT_TYPE)
+            .map_or("".into(), |v| {
+                String::from_utf8_lossy(v.as_bytes()).into_owned()
+            });
         let mut bytes = Vec::new();
         while let Some(frame) = stream.frame().await {
             let frame = frame.map_err(|_| Error::Backend(status, Reason::Unread))?;

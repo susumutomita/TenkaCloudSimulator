@@ -8,9 +8,9 @@ service! {
     },
     before: None,
     handle: |sim, actor, request, db| {
-        let session = request.extensions().get::<aws::sdk::Session>();
-        let ordinary = actor.console_scope.is_none() && session.is_none();
         // No workspace can admit a message yet, so none reaches a model.
+        let ordinary = actor.console_scope.is_none()
+            && request.extensions().get::<aws::sdk::Session>().is_none();
         if let Some(reply) = aws::bedrock_runtime::claude(&sim.host, request, ordinary, |_, _| {
             Err(aws::bedrock_runtime::Error::Disabled)
         }).map_err(|_| ())? {
@@ -19,7 +19,16 @@ service! {
         if !aws::bedrock_runtime::selected(request.headers(), request.uri().path()) {
             return Ok(None);
         }
-        // The lock covers the policy read only. A generation can take minutes.
+        // A participant has one identity, however often the header names it.
+        if actor.authenticated != tenka_sim_core::policy::ADMINISTRATOR
+            && let Ok(name) = actor.selected.parse()
+        {
+            request.headers_mut().insert("x-simulator-principal", name);
+        }
+        let session = request.extensions().get::<aws::sdk::Session>();
+        // An earlier service may have left the lock here. A generation can
+        // take minutes, so the lock covers the read of the policies only.
+        db.release();
         let principal = &actor.selected;
         aws::bedrock_runtime::handle(
             &sim.host,

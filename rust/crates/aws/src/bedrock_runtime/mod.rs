@@ -1,6 +1,6 @@
 //! Text-only Bedrock Runtime and Claude messages through one backend that the
 //! operator selected on this machine.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(unix)]
 mod apple;
 mod failure;
 mod gateway;
@@ -163,7 +163,7 @@ fn encode(value: &impl Serialize) -> Option<Vec<u8>> {
 
 /// Runs one exchange with a local engine under its limit. The exchange ends
 /// with this call: its tasks, its sockets and its process do not outlive it.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(not(target_family = "wasm"))]
 fn bounded<T>(
     limit: &Limit<'_>,
     exchange: impl Future<Output = Result<T, Error>>,

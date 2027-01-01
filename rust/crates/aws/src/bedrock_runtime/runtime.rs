@@ -99,11 +99,14 @@ fn mappings(entries: &[String]) -> BTreeMap<String, String> {
 impl Inference {
     /// The backend that the operator selected. Startup stops when it is not
     /// available. Ollama is not contacted before the first generation.
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(not(target_family = "wasm"))]
     pub fn start(config: &Bedrock<'_>, helper: Option<&std::path::Path>) -> Result<Self, String> {
         config.validate()?;
+        #[cfg(not(unix))]
+        let _ = helper;
         let backend: Box<dyn Backend> = match config.backend {
             Some("ollama") => Box::new(super::ollama::Ollama::new(config.url)?),
+            #[cfg(unix)]
             Some("apple") => Box::new(
                 super::apple::Apple::start(helper.unwrap_or(std::path::Path::new("")))
                     .map_err(|e| format!("--bedrock-runtime-backend apple: {}", e.message()))?,
@@ -203,10 +206,7 @@ impl Inference {
             Operation::Claude(_) => {
                 format!("msg_01{}", &id::random_text(host).map_err(entropy)?[..22])
             }
-            _ => format!(
-                "msg_bdrk_{}",
-                id::random_hex::<12>(host).map_err(entropy)?
-            ),
+            _ => format!("msg_bdrk_{}", id::random_hex::<12>(host).map_err(entropy)?),
         };
         Ok(call.reply(text, &id, latency, self.backend_name()))
     }

@@ -52,3 +52,76 @@ fn text_operations_remain_disabled_without_inference() {
         }
     }
 }
+
+/// A generation takes long. Other requests of the team need the database then.
+#[test]
+fn a_generation_holds_no_database_lock() {
+    use std::sync::{Arc, Mutex, Weak, mpsc};
+    use tenka_sim_aws::bedrock_runtime::{Backend, Error, Inference, Limit, Prompt, Stop, Text};
+    const TOKEN: &str = "0123456789012345678901234567890123456789012345678901234567890123";
+    const MODEL: &str = "anthropic.demo-v1:0";
+    type Sim = Simulator<NativeHost>;
+    fn send(sim: &Sim, path: &str, principal: &str) -> http::Response<Vec<u8>> {
+        sim.handle(
+            http::Request::post(path)
+                .header("Host", "127.0.0.1:9000")
+                .header("x-simulator-token", TOKEN)
+                .header("x-simulator-service", "bedrock")
+                .header("x-simulator-principal", principal)
+                .header("content-type", "application/json")
+                .body(br#"{"messages":[{"role":"user","content":[{"text":"Hello"}]}]}"#.to_vec())
+                .unwrap(),
+        )
+    }
+    // The engine asks the simulator for an IAM decision before it answers.
+    struct Asks(Arc<Mutex<Weak<Sim>>>);
+    impl Backend for Asks {
+        fn name(&self) -> &'static str {
+            "ollama"
+        }
+        fn generate(&self, model: &str, _: &Prompt, _: &Limit<'_>) -> Result<Text, Error> {
+            let sim = self.0.lock().unwrap().upgrade().unwrap();
+            let reply = send(&sim, "/model/other.demo/converse", "learner");
+            assert_eq!(reply.status(), 403);
+            assert_eq!(reply.headers()["x-simulator-iam-decision"], "implicitDeny");
+            Ok(Text {
+                text: model.into(),
+                stop: Stop::End,
+                input_tokens: 1,
+                output_tokens: 1,
+            })
+        }
+    }
+    let host = NativeHost::default();
+    let db = schema::memory(&Default::default(), &host).unwrap();
+    let models = [format!("{MODEL}=small:1b")];
+    let config = tenka_sim_rules::startup::Bedrock {
+        backend: Some("ollama"),
+        models: &models,
+        ..Default::default()
+    };
+    let link = Arc::new(Mutex::new(Weak::new()));
+    let inference = Inference::with_backend(&config, Box::new(Asks(link.clone()))).unwrap();
+    let sim = Arc::new(
+        Simulator::new(host, TOKEN, db)
+            .unwrap()
+            .with_inference(Some(Arc::new(inference)))
+            .unwrap(),
+    );
+    *link.lock().unwrap() = Arc::downgrade(&sim);
+    let (done, answer) = mpsc::channel();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a held lock would block this thread forever"
+    )]
+    std::thread::spawn(move || {
+        done.send(send(&sim, &format!("/model/{MODEL}/converse"), ""))
+            .unwrap();
+    });
+    let reply = answer
+        .recv_timeout(std::time::Duration::from_secs(20))
+        .expect("the generation ends");
+    assert_eq!(reply.status(), 200);
+    let value: serde_json::Value = serde_json::from_slice(reply.body()).unwrap();
+    assert_eq!(value["output"]["message"]["content"][0]["text"], "small:1b");
+}

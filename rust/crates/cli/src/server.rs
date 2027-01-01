@@ -384,8 +384,9 @@ pub async fn run(opts: Options) -> Result<()> {
     }
     let startup = tenkacloud_simulator::startup::schema_options(&opts)?;
     // An Apple helper answers a check before the simulator makes any file.
-    let inference = tokio::task::block_in_place(|| tenkacloud_simulator::startup::inference(&opts))?
-        .map(Arc::new);
+    let inference =
+        tokio::task::block_in_place(|| tenkacloud_simulator::startup::inference(&opts))?
+            .map(Arc::new);
     let address = opts.get("listen").unwrap();
     let remote = opts.get("allow-remote") == Some("true");
     let development = opts.get("unsafe-no-auth") == Some("true");

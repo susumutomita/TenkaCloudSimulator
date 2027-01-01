@@ -462,7 +462,9 @@ impl<H: Host> Simulator<H> {
         inference: Option<std::sync::Arc<tenka_sim_aws::bedrock_runtime::Inference>>,
     ) -> Result<Self, &'static str> {
         if inference.is_some() && self.access.is_none() {
-            return Err("--bedrock-runtime-backend requires authenticated access; cannot combine with --unsafe-no-auth");
+            return Err(
+                "--bedrock-runtime-backend requires authenticated access; cannot combine with --unsafe-no-auth",
+            );
         }
         #[cfg(has_catalog)]
         {

@@ -52,16 +52,17 @@ python = ["dep:tenka-sim-python", "dep:barbacane-libinjection"]
 tenka-sim-python = { version = "0.1.0", path = "../python", optional = true, features = ["browser-package"] }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
 tenka-sim-python = { version = "0.1.0", path = "../python", optional = true }
+tokio = { version = "1", features = ["macros", "net", "process", "io-util", "rt", "time"] }
 
 [target.'cfg(any(target_os = "linux",target_os = "macos"))'.dependencies]
 anyhow.workspace = true
 tenka-sim-guest = { version = "0.1.0", path = "../guest" }
 tenka-sim-wire = { version = "0.1.0", path = "../wire" }
-http-body-util = "0.1"
-hyper = { version = "1", features = ["client", "http1"] }
-hyper-util = { version = "0.1", features = ["tokio"] }
-tokio = { version = "1", features = ["time", "rt", "sync", "macros", "net", "process", "io-util"] }
+tokio = { version = "1", features = ["time", "rt", "sync"] }
 
 [target.'cfg(any(target_os = "linux",target_os = "macos"))'.dev-dependencies]
 tokio = { version = "1", features = ["rt", "macros", "test-util"] }

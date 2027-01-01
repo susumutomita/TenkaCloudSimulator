@@ -136,7 +136,8 @@ impl Error {
     pub fn message(&self) -> String {
         match self {
             Self::Apple(_, message) => message.clone(),
-            Self::Timeout(limit) => timeout_message(*limit),
+            // Go names the longest generation here, not the time of the check.
+            Self::Timeout(_) => timeout_message(Duration::from_secs(300)),
             _ => UNAVAILABLE.into(),
         }
     }
@@ -146,14 +147,10 @@ impl Error {
     pub fn response(self, operation: Operation<'_>, request_id: &str) -> Option<Response<Value>> {
         match operation {
             Operation::Claude(_) => self.claude(request_id),
-            Operation::InvokeModel(_) | Operation::Converse(_)
-                if self == Self::Configuration =>
-            {
+            Operation::InvokeModel(_) | Operation::Converse(_) if self == Self::Configuration => {
                 None
             }
-            Operation::InvokeModel(model) | Operation::Converse(model) => {
-                Some(self.bedrock(model))
-            }
+            Operation::InvokeModel(model) | Operation::Converse(model) => Some(self.bedrock(model)),
         }
     }
 

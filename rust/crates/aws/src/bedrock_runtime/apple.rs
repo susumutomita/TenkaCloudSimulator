@@ -99,7 +99,9 @@ fn encode(prompt: &Prompt, model: &str) -> Result<Vec<u8>, Error> {
     if prompt.top_p.is_some() && prompt.top_k.is_some() {
         return refuse("Apple supports topP or topK sampling, not both together.");
     }
-    if prompt.temperature.is_some_and(|n| !(0.0..=1.0).contains(&n))
+    if prompt
+        .temperature
+        .is_some_and(|n| !(0.0..=1.0).contains(&n))
         || prompt.top_p.is_some_and(|n| !(n > 0.0 && n <= 1.0))
         || prompt.top_k.is_some_and(|n| !(1..=500).contains(&n))
     {
@@ -185,8 +187,9 @@ fn decode(output: &[u8]) -> Result<Option<Generated>, Error> {
     let code = reply.error.unwrap_or_default();
     let (kind, reason) = match code.as_str() {
         "" => return Ok(reply.result),
-        "deviceNotEligible" | "appleIntelligenceNotEnabled" | "modelNotReady"
-        | "unsupportedOS" => (Kind::Unavailable, code.as_str()),
+        "deviceNotEligible" | "appleIntelligenceNotEnabled" | "modelNotReady" | "unsupportedOS" => {
+            (Kind::Unavailable, code.as_str())
+        }
         "busy" => (Kind::Busy, "model busy"),
         "timeout" => (Kind::Timeout, "model deadline exceeded"),
         "unsupported" | "tokenLimit" | "contextLimit" => (Kind::Unrepresentable, code.as_str()),
@@ -273,9 +276,7 @@ impl Backend for Apple {
     fn generate(&self, model: &str, prompt: &Prompt, limit: &Limit<'_>) -> Result<Text, Error> {
         let input = encode(prompt, model)?;
         let result = call(&self.0, "--generate", input, limit)?.filter(|r| {
-            r.stop == "end"
-                && r.input >= 0
-                && (0..i64::from(prompt.max_tokens)).contains(&r.output)
+            r.stop == "end" && r.input >= 0 && (0..i64::from(prompt.max_tokens)).contains(&r.output)
         });
         let Some(result) = result else {
             return Err(failure(
@@ -304,9 +305,8 @@ mod tests {
     fn helper(dir: &tempfile::TempDir, check: &str, generate: &str) -> PathBuf {
         let path = dir.path().join("helper");
         let _ = std::fs::remove_file(&path);
-        let script = format!(
-            "#!/bin/sh\nif [ \"$1\" = --check ]; then\n{check}\nelse\n{generate}\nfi\n"
-        );
+        let script =
+            format!("#!/bin/sh\nif [ \"$1\" = --check ]; then\n{check}\nelse\n{generate}\nfi\n");
         std::fs::write(&path, script).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
         path
@@ -396,7 +396,10 @@ mod tests {
             Some(Error::Timeout(Duration::from_millis(200)))
         );
         canceled.store(true, Ordering::Release);
-        assert_eq!(run("exec /bin/sleep 30", 9_000).err(), Some(Error::Canceled));
+        assert_eq!(
+            run("exec /bin/sleep 30", 9_000).err(),
+            Some(Error::Canceled)
+        );
     }
 
     #[test]

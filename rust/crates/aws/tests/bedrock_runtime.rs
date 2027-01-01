@@ -203,11 +203,7 @@ fn only_an_opted_in_operator_mapping_can_prepare_a_call() {
 #[test]
 fn incomplete_or_unsupported_model_output_never_becomes_a_message() {
     let decode = |value: &Value| {
-        let text = ollama::decode(
-            200,
-            "application/json",
-            &serde_json::to_vec(value).unwrap(),
-        );
+        let text = ollama::decode(200, "application/json", &serde_json::to_vec(value).unwrap());
         text.map(|text| text.text).err()
     };
     assert_eq!(
@@ -245,11 +241,7 @@ fn local_failures_match_both_go_error_envelopes() {
                 Operation::Converse("anthropic.demo"),
                 "x-amzn-errortype",
             ),
-            (
-                "claude",
-                Operation::Claude("2026-10-21"),
-                "x-should-retry",
-            ),
+            ("claude", Operation::Claude("2026-10-21"), "x-should-retry"),
         ] {
             let failure = ollama::decode(
                 case["status"].as_u64().unwrap() as u16,
@@ -309,7 +301,7 @@ fn limits_name_their_value_in_both_envelopes() {
 }
 
 // A listener of this test answers as the local engine. No model runs.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(not(target_family = "wasm"))]
 mod transport {
     #![expect(
         clippy::disallowed_methods,
@@ -365,7 +357,8 @@ mod transport {
     fn one_exchange_is_bounded_and_goes_to_the_configured_address_only() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let inference = start(&listener, 60_000, 1);
-        let good = r#"{"done":true,"done_reason":"stop","message":{"role":"assistant","content":"Hi"}}"#;
+        let good =
+            r#"{"done":true,"done_reason":"stop","message":{"role":"assistant","content":"Hi"}}"#;
         let json = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n";
         let long = "x".repeat(1 << 20);
         let unread = Error::Backend(200, Reason::Unread);
