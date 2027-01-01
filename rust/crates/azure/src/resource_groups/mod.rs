@@ -1,4 +1,4 @@
-//! Read only the resource-group rows of the locally bound ARM subscription.
+//! Resource groups of the locally bound ARM subscription.
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use http::{Request, Response};
 use regex::Regex;
@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use std::sync::LazyLock;
 use tenka_sim_core::Host;
 use tenka_sim_rules::azure::{self, ENV, OWNER, SUBSCRIPTION};
+mod write;
 
 const VERSION: &str = "2025-04-01";
 const KIND: &str = "microsoft.resources/resourcegroups";
@@ -15,14 +16,17 @@ const PREFIX: &str = "/_simulator/providers/azure-arm";
 const GET: &str = "Microsoft.Resources/ResourceGroups_Get";
 const HEAD: &str = "Microsoft.Resources/ResourceGroups_CheckExistence";
 const LIST: &str = "Microsoft.Resources/ResourceGroups_List";
+const PUT: &str = "Microsoft.Resources/ResourceGroups_CreateOrUpdate";
+const PATCH: &str = "Microsoft.Resources/ResourceGroups_Update";
+const DELETE: &str = "Microsoft.Resources/ResourceGroups_Delete";
 type Input = Request<Vec<u8>>;
 type Reply = Response<Vec<u8>>;
 type Result<T> = std::result::Result<T, Failure>;
 
 pub fn describe(catalog: &mut Value) {
     let provider = json!({"namespace":"Microsoft.Resources","apiVersion":VERSION,
-        "title":"Resource groups","operations":3,"types":[{"type":"Microsoft.Resources/resourceGroups","title":"Resource groups"}]});
-    crate::append_provider(catalog, provider, &[GET, HEAD, LIST]);
+        "title":"Resource groups","operations":6,"types":[{"type":"Microsoft.Resources/resourceGroups","title":"Resource groups"}]});
+    crate::append_provider(catalog, provider, &[PUT, DELETE, GET, HEAD, LIST, PATCH]);
 }
 
 #[derive(Debug)]
@@ -43,7 +47,7 @@ fn unsupported() -> Failure {
     Failure(
         501,
         "NotImplemented",
-        "The simulator serves resource group metadata reads only.".into(),
+        "The simulator serves only the operations on resource groups at this path.".into(),
     )
 }
 fn invalid() -> Failure {
@@ -51,6 +55,13 @@ fn invalid() -> Failure {
         400,
         "InvalidQueryParameterValue",
         "Invalid resource group query.".into(),
+    )
+}
+fn absent(name: &str) -> Failure {
+    Failure(
+        404,
+        "ResourceGroupNotFound",
+        format!("Resource group '{name}' could not be found."),
     )
 }
 fn json_reply(status: u16, value: Value) -> Reply {
@@ -165,6 +176,7 @@ fn document(raw: String) -> Result<Value> {
 
 fn serve(
     db: Option<&mut Connection>,
+    host: &dyn Host,
     actor: &str,
     r: &Input,
     operation: &mut Option<&'static str>,
@@ -181,6 +193,9 @@ fn serve(
         ("GET", 3) => LIST,
         ("GET", 4) => GET,
         ("HEAD", 4) => HEAD,
+        ("PUT", 4) => PUT,
+        ("PATCH", 4) => PATCH,
+        ("DELETE", 4) => DELETE,
         _ => return Err(unsupported()),
     };
     *operation = Some(op);
@@ -211,7 +226,12 @@ fn serve(
     let db = db.filter(|_| actor == OWNER && parts[1] == SUBSCRIPTION).ok_or_else(|| {
         let message = format!(
             "The client '{actor}' does not have authorization to perform action \
-             'Microsoft.Resources/subscriptions/resourceGroups/read' over scope '/{path}' or the scope is invalid."
+             'Microsoft.Resources/subscriptions/resourceGroups/{}' over scope '/{path}' or the scope is invalid.",
+            match op {
+                DELETE => "delete",
+                PUT | PATCH => "write",
+                _ => "read",
+            }
         );
         Failure(403, "AuthorizationFailed", message)
     })?;
@@ -232,7 +252,7 @@ fn serve(
             "Requests of this operation are limited to 256 KiB by the simulator.".into(),
         ));
     }
-    if !r.body().trim_ascii().is_empty() {
+    if !matches!(op, PUT | PATCH) && !r.body().trim_ascii().is_empty() {
         return Err(Failure(
             400,
             "InvalidRequestContent",
@@ -259,8 +279,11 @@ fn serve(
     if !NAME.is_match(&name) {
         return Err(Failure(
             400,
-            "InvalidResourceGroupName",
-            "Invalid resource group name.".into(),
+            "InvalidResourceName",
+            format!(
+                "Resource name '{name}' is invalid. It must match {}.",
+                NAME.as_str()
+            ),
         ));
     }
     // Go stores keys with strings.ToLower (one rune at a time, without contextual sigma).
@@ -282,21 +305,33 @@ fn serve(
             .body(vec![])
             .unwrap());
     }
-    let data = raw.ok_or_else(|| {
-        Failure(
-            404,
-            "ResourceGroupNotFound",
-            format!("Resource group '{name}' could not be found."),
-        )
-    })?;
-    Ok(json_reply(200, document(data)?))
+    let stored = raw.map(document).transpose()?;
+    if op == GET {
+        return Ok(json_reply(200, stored.ok_or_else(|| absent(&name))?));
+    }
+    let group = write::Group {
+        name: &name,
+        key: &key,
+        parent: &parent,
+        stored,
+    };
+    let reply = if op == DELETE {
+        group.delete(&tx)?;
+        Response::builder().status(200).body(vec![]).unwrap()
+    } else {
+        let (status, doc) = group.put(&tx, host, r.body(), op == PATCH)?;
+        json_reply(status, doc)
+    };
+    tx.commit()?;
+    Ok(reply)
 }
 
 pub fn handle(db: Option<&mut Connection>, host: &dyn Host, actor: &str, r: &Input) -> Reply {
     let mut op = None;
-    let mut out = serve(db, actor, r, &mut op).unwrap_or_else(|Failure(status, code, message)| {
-        json_reply(status, json!({"error":{"code":code,"message":message}}))
-    });
+    let mut out =
+        serve(db, host, actor, r, &mut op).unwrap_or_else(|Failure(status, code, message)| {
+            json_reply(status, json!({"error":{"code":code,"message":message}}))
+        });
     if let Some(id) = op {
         out.headers_mut().insert(
             "x-simulator-azure-operation",
@@ -325,43 +360,79 @@ pub fn handle(db: Option<&mut Connection>, host: &dyn Host, actor: &str, r: &Inp
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
+    use tenka_sim_core::Task;
+
+    struct Clock;
+    impl Host for Clock {
+        fn unix_millis(&self) -> i64 {
+            1_800_000_000_000
+        }
+        fn elapsed(&self) -> Duration {
+            Duration::ZERO
+        }
+        fn random(&self, bytes: &mut [u8]) -> std::result::Result<(), String> {
+            bytes.fill(1);
+            Ok(())
+        }
+        fn sleep(&self, _: Duration) -> Task {
+            Box::pin(std::future::pending())
+        }
+        fn spawn(&self, _: Task) {
+            unreachable!()
+        }
+        fn log(&self, _: &str) {}
+    }
 
     #[test]
-    fn get_and_head_use_go_resource_group_keys() {
+    fn a_group_is_created_tagged_listed_and_deleted_under_go_keys() {
         let mut db = Connection::open_in_memory().unwrap();
-        db.execute_batch(
-            "CREATE TABLE azure_arm_scopes(environment, subscription, tenant, owner);
-             CREATE TABLE azure_arm_resources(subscription, parent, type, key, document);",
-        )
+        db.execute_batch(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../generated/schema/default.sql"
+        )))
         .unwrap();
-        db.execute(
-            "INSERT INTO azure_arm_scopes VALUES(?,?,?,?)",
-            [ENV, SUBSCRIPTION, azure::TENANT, OWNER],
-        )
-        .unwrap();
+        let tx = db.transaction().unwrap();
+        crate::schema::bind(&tx, &Clock).unwrap();
+        tx.commit().unwrap();
         let parent = format!("/subscriptions/{SUBSCRIPTION}");
-        for (name, stored) in [("İstanbul", "istanbul"), ("ΟΣ", "οσ")] {
-            let doc = json!({"type":"Microsoft.Resources/resourceGroups","name":name});
-            let key = format!("{parent}/resourcegroups/{stored}");
-            db.execute(
-                "INSERT INTO azure_arm_resources VALUES(?,?,?,?,?)",
-                params![SUBSCRIPTION, parent, KIND, key, doc.to_string()],
-            )
-            .unwrap();
-            let escaped =
+        let mut call = |actor: &str, method: &str, name: &str, body: Value| {
+            let name =
                 percent_encoding::utf8_percent_encode(name, percent_encoding::NON_ALPHANUMERIC);
-            let path = format!("{parent}/resourceGroups/{escaped}?api-version={VERSION}");
-            for (method, status) in [("GET", 200), ("HEAD", 204)] {
-                let req = Request::builder()
-                    .method(method)
-                    .uri(&path)
-                    .body(vec![])
-                    .unwrap();
-                let reply = serve(Some(&mut db), OWNER, &req, &mut None).unwrap();
-                assert_eq!(reply.status(), status);
-                if method == "GET" {
-                    assert_eq!(serde_json::from_slice::<Value>(reply.body()).unwrap(), doc);
-                }
+            let request = Request::builder()
+                .method(method)
+                .uri(format!(
+                    "{parent}/resourceGroups/{name}?api-version={VERSION}"
+                ))
+                .body(if body.is_null() {
+                    vec![]
+                } else {
+                    body.to_string().into_bytes()
+                })
+                .unwrap();
+            let reply = handle(Some(&mut db), &Clock, actor, &request);
+            let body = serde_json::from_slice(reply.body()).unwrap_or(Value::Null);
+            (reply.status().as_u16(), body)
+        };
+        // Go lowers one rune at a time, so the final sigma keeps its form.
+        for (name, other) in [("İstanbul", "istanbul"), ("ΟΣ", "οσ")] {
+            let group = json!({"location":"Japan East","tags":{"team":"a"}});
+            assert_eq!(call("another", "PUT", name, group.clone()).0, 403);
+            let (status, doc) = call(OWNER, "PUT", name, group.clone());
+            assert_eq!((status, &doc["location"]), (201, &json!("japaneast")));
+            assert_eq!(call(OWNER, "PUT", other, group).0, 200);
+            assert_eq!(
+                call(OWNER, "PUT", name, json!({"location":"eastus"})).0,
+                409
+            );
+            let tagged = call(OWNER, "PATCH", name, json!({"tags":{"team":"b"}}));
+            assert_eq!((tagged.0, &tagged.1["tags"]["team"]), (200, &json!("b")));
+            let read = call(OWNER, "GET", other, Value::Null);
+            assert_eq!((read.0, &read.1["name"]), (200, &json!(name)));
+            assert_eq!(call(OWNER, "HEAD", name, Value::Null).0, 204);
+            assert_eq!(call(OWNER, "DELETE", name, Value::Null).0, 200);
+            for (method, status) in [("GET", 404), ("HEAD", 404), ("DELETE", 404)] {
+                assert_eq!(call(OWNER, method, name, Value::Null).0, status);
             }
         }
     }

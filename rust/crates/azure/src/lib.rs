@@ -1,9 +1,9 @@
 #[cfg(feature = "blob")]
 pub mod blob;
 pub const COMPONENT: &str = "azure";
+pub mod dataplane;
 #[cfg(feature = "resource-groups")]
 pub mod resource_groups;
-pub mod dataplane;
 pub mod schema;
 
 #[cfg(feature = "appconfig")]
