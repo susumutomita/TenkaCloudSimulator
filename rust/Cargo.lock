@@ -1793,14 +1793,17 @@ name = "tenka-sim-catalog-compute"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "http",
  "regex",
  "rusqlite",
+ "serde",
  "serde_json",
  "sha2 0.11.3",
  "tempfile",
  "tenka-sim-aws-catalog",
  "tenka-sim-rules",
  "time",
+ "yaml-rust2",
 ]
 
 [[package]]
