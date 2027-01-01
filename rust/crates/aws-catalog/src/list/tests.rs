@@ -348,7 +348,7 @@ fn inventory(db: &Connection, model: &str, target: &str, body: Value, status: u1
 }
 
 #[test]
-fn certificate_summaries_filter_effective_status_and_refuse_pending_dns() {
+fn certificate_summaries_filter_effective_status_and_refuse_incomplete_dns_metadata() {
     use serde_json::json;
     let conn = regional_rows(
         "acm",
@@ -441,4 +441,112 @@ fn authority_inventory_keeps_owner_filter_and_only_expires_active_rows() {
     assert!(items.iter().any(|v| v["Status"] == "ACTIVE"));
     assert!(items.iter().any(|v| v["Status"] == "EXPIRED"));
     assert!(items.iter().any(|v| v["Status"] == "DISABLED"));
+}
+
+#[test]
+fn pending_dns_inventory_reads_only_unmatched_local_records() {
+    use serde_json::json;
+    let conn = regional_rows(
+        "acm",
+        "certificate",
+        &[
+            r#"{"KeyAlgorithm":"RSA_2048","Status":"PENDING_VALIDATION","DomainName":"sub.example.test",
+        "CreatedAt":"1969-12-31T12:00:00Z","DomainValidationOptions":[{"ValidationMethod":"DNS",
+        "ValidationStatus":"PENDING_VALIDATION","ResourceRecord":{"Name":"_check.sub.example.test.",
+        "Type":"CNAME","Value":"target.example.test."}}]}"#,
+            r#"{"KeyAlgorithm":"RSA_2048","Status":"ISSUED","DomainName":"other.example.test"}"#,
+        ],
+        "us-east-1",
+    );
+    let list = |body, status| {
+        inventory(
+            &conn,
+            "acm",
+            "CertificateManager.ListCertificates",
+            body,
+            status,
+        )
+    };
+    let before = read::list(&conn, "acm", "us-east-1", "certificate", "").unwrap();
+    let page = list(json!({"MaxItems":1}), 200);
+    assert_eq!(
+        page["CertificateSummaryList"][0]["Status"],
+        "PENDING_VALIDATION"
+    );
+    let next = page["NextToken"].as_str().unwrap();
+    let rest = list(json!({"MaxItems":1,"NextToken":next}), 200);
+    assert_eq!(rest["CertificateSummaryList"][0]["Status"], "ISSUED");
+    let pending = json!({"CertificateStatuses":["PENDING_VALIDATION"]});
+    let expected = list(pending.clone(), 200);
+    assert_eq!(
+        expected["CertificateSummaryList"].as_array().unwrap().len(),
+        1
+    );
+    let zone = |id: &str, name: &str| {
+        conn.execute(
+            "INSERT INTO aws_route53_zones VALUES(?1,?2,?1,'')",
+            [id, name],
+        )
+        .unwrap()
+    };
+    let record = |id: &str, value: &str| {
+        let name = "_check.sub.example.test.";
+        let doc = json!({"Name":name,"Type":"CNAME","TTL":60,"Values":[value]}).to_string();
+        conn.execute(
+            "INSERT INTO aws_route53_records VALUES(?,?,'CNAME',?)",
+            [id, name, &doc],
+        )
+        .unwrap();
+    };
+    zone("parent", "example.test.");
+    record("parent", "target.example.test.");
+    list(json!({"CertificateStatuses":["ISSUED"]}), 501);
+    zone("child", "sub.example.test.");
+    assert_eq!(list(pending.clone(), 200), expected);
+    record("child", "different.example.test.");
+    assert_eq!(list(pending.clone(), 200), expected);
+    zone("duplicate", "sub.example.test.");
+    record("duplicate", "target.example.test.");
+    assert_eq!(list(pending, 200), expected);
+    let after = read::list(&conn, "acm", "us-east-1", "certificate", "").unwrap();
+    assert_eq!(after[0].document, before[0].document);
+}
+
+#[test]
+fn pending_dns_inventory_requires_no_validation_transition() {
+    use serde_json::json;
+    let proved = json!({"ValidationMethod":"DNS","ValidationStatus":"SUCCESS"});
+    let pending = json!({"ValidationMethod":"DNS","ValidationStatus":"PENDING_VALIDATION",
+        "ResourceRecord":{"Name":"_pending.example.test.","Type":"CNAME","Value":"target.example.test."}});
+    for (domains, created, status, expected) in [
+        (
+            json!([proved, pending]),
+            "1969-12-31T23:00:00Z",
+            200,
+            "PENDING_VALIDATION",
+        ),
+        (json!([proved]), "1969-12-31T23:00:00Z", 501, ""),
+        (
+            json!([proved, pending]),
+            "1969-12-29T00:00:00Z",
+            200,
+            "VALIDATION_TIMED_OUT",
+        ),
+    ] {
+        let document =
+            json!({"Status":"PENDING_VALIDATION","KeyAlgorithm":"RSA_2048","CreatedAt":created,
+            "DomainValidationOptions":domains})
+            .to_string();
+        let db = regional_rows("acm", "certificate", &[&document], "us-east-1");
+        let page = inventory(
+            &db,
+            "acm",
+            "CertificateManager.ListCertificates",
+            json!({}),
+            status,
+        );
+        if status == 200 {
+            assert_eq!(page["CertificateSummaryList"][0]["Status"], expected);
+        }
+    }
 }

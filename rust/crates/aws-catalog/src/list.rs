@@ -225,7 +225,7 @@ pub fn run(
     }
     if matches!(service, "acm" | "acm-pca") {
         for row in &mut rows {
-            if !certificates::refresh(&mut row.document, q.env.now, service == "acm-pca") {
+            if !certificates::refresh(q.db, &mut row.document, q.env.now, service == "acm-pca")? {
                 return Err(unsupported(call));
             }
         }

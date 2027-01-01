@@ -7,6 +7,7 @@ use crate::{
     store::Row,
     value::Failure,
 };
+use rusqlite::{Connection, OptionalExtension};
 use time::{Duration, OffsetDateTime, format_description::well_known::Rfc3339};
 
 pub(crate) fn check(fields: &Fields) -> Result<(), Failure> {
@@ -29,9 +30,90 @@ fn text<'a>(doc: &'a Fields, key: &str) -> &'a str {
     }
 }
 
-// Go refreshes pending DNS requests before applying any filters. Refuse
-// the entire list if it would need that separate validation workflow.
-pub(super) fn refresh(doc: &mut Fields, now: OffsetDateTime, authority: bool) -> bool {
+// LocalPublicCNAME starts above the record name. A more specific zone
+// shadows its parent even when the record is absent or the zone is ambiguous.
+fn local_record(db: &Connection, name: &str) -> rusqlite::Result<Option<String>> {
+    let mut suffix = name;
+    while let Some((_, zone)) = suffix.split_once('.') {
+        if zone.is_empty() {
+            break;
+        }
+        let (count, id): (i64, Option<String>) = db.query_row(
+            "SELECT count(*),min(id) FROM aws_route53_zones WHERE name=?",
+            [zone],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        if count > 1 {
+            return Ok(None);
+        }
+        if let Some(id) = id {
+            return db.query_row(
+                "SELECT document FROM aws_route53_records WHERE zone=? AND name=? AND type='CNAME'",
+                [id.as_str(), name],
+                |row| row.get(0),
+            ).optional();
+        }
+        suffix = zone;
+    }
+    Ok(None)
+}
+
+// Shape of one stored CNAME. A single value and a nonnegative signed
+// 32-bit TTL are required by the local Route 53 reader.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct SavedCname {
+    name: String,
+    #[serde(rename = "Type")]
+    kind: String,
+    #[serde(rename = "TTL")]
+    ttl: i32,
+    values: [String; 1],
+}
+
+// Only report pending when Go would leave every domain unchanged. A new
+// match requires a stored transition, even if another domain is still pending.
+fn stays_pending(db: &Connection, domains: &[Raw]) -> rusqlite::Result<bool> {
+    let mut unresolved = false;
+    for domain in domains {
+        let Raw::Object(item) = domain else {
+            return Ok(false);
+        };
+        if text(item, "ValidationStatus") == "SUCCESS" {
+            continue;
+        }
+        let Some(Raw::Object(record)) = item.get("ResourceRecord") else {
+            return Ok(false);
+        };
+        let name = text(record, "Name");
+        let target = text(record, "Value");
+        if name.is_empty() || target.is_empty() || text(record, "Type") != "CNAME" {
+            return Ok(false);
+        }
+        unresolved = true;
+        if let Some(document) = local_record(db, name)? {
+            let Ok(saved) = serde_json::from_str::<SavedCname>(&document) else {
+                return Ok(false);
+            };
+            if saved.name != name
+                || saved.kind != "CNAME"
+                || saved.ttl < 0
+                || saved.values[0] == target
+            {
+                return Ok(false);
+            }
+        }
+    }
+    // A fully validated request would need issuance.
+    Ok(unresolved)
+}
+
+pub(super) fn refresh(
+    db: &Connection,
+    doc: &mut Fields,
+    now: OffsetDateTime,
+    authority: bool,
+) -> rusqlite::Result<bool> {
     let date = |key| OffsetDateTime::parse(text(doc, key), &Rfc3339).ok();
     let status = text(doc, "Status");
     let active = if authority { "ACTIVE" } else { "ISSUED" };
@@ -41,14 +123,12 @@ pub(super) fn refresh(doc: &mut Fields, now: OffsetDateTime, authority: bool) ->
         if date("CreatedAt").is_some_and(|start| now - start >= Duration::hours(72)) {
             doc.insert("Status".into(), Raw::String("VALIDATION_TIMED_OUT".into()));
         } else if let Some(Raw::Array(domains)) = doc.get("DomainValidationOptions")
-            && domains
-                .iter()
-                .any(|d| matches!(d, Raw::Object(item) if text(item, "ValidationMethod") == "DNS"))
+            && matches!(domains.first(), Some(Raw::Object(item)) if text(item, "ValidationMethod") == "DNS")
         {
-            return false;
+            return stays_pending(db, domains);
         }
     }
-    true
+    Ok(true)
 }
 
 pub(super) fn listed(input: &Fields, doc: &Fields) -> bool {
