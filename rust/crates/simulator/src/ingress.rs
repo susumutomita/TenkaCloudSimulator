@@ -1184,7 +1184,10 @@ mod tests {
         };
         let caps = get("/_simulator/v1/capabilities");
         let value: serde_json::Value = serde_json::from_slice(caps.body()).unwrap();
-        assert_eq!(value["gcpCloudSQL"]["methods"].as_array().unwrap().len(), 9);
+        assert_eq!(
+            value["gcpCloudSQL"]["methods"].as_array().unwrap().len(),
+            21
+        );
         assert_eq!(
             get("/_simulator/providers/gcp/sqladmin/v1/projects/tenkacloud-local/instances")
                 .status(),
