@@ -497,6 +497,9 @@ mod tests {
         assert_eq!(resume_at(Some(now), now + Duration::from_millis(50)), None);
         let slow = Duration::from_millis(51);
         assert_eq!(resume_at(Some(now), now + slow), Some(now + slow + slow));
+        // What an earlier turn left is all that this one has.
+        turn.begin_for(Duration::ZERO);
+        assert!(c.spent_at(Instant::now() + Duration::from_nanos(1)));
         turn.begin_at(now - Duration::from_secs(1));
         drop(turn);
         assert!(lock(&budget.0.resume).is_some_and(|at| at >= now + Duration::from_secs(1)));
