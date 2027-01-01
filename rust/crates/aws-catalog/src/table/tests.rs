@@ -16,6 +16,7 @@ impl Policy for Caller {
         Ok(if self.0 { "allowed" } else { "explicit-deny" }.into())
     }
 }
+#[cfg(any(feature = "all-services", feature = "service-textract"))]
 #[test]
 fn adapter_lifecycle_through_dispatch() {
     let index = Index::new(vec![crate::load("textract").unwrap()]).unwrap();
@@ -557,6 +558,7 @@ fn project_auto_update_requires_an_explicit_moderation_feature() {
     assert!(project_updates(&fields).is_ok());
 }
 
+#[cfg(any(feature = "all-services", feature = "service-controltower"))]
 #[test]
 fn published_baselines_are_regional_and_page_in_catalog_order() {
     let service = crate::load("controltower").unwrap().with_service_checks();
@@ -644,6 +646,16 @@ fn published_baselines_are_regional_and_page_in_catalog_order() {
     send("/list-baselines", json!({"nextToken":"unknown"}), 400);
 }
 
+#[cfg(any(
+    feature = "all-services",
+    feature = "service-transfer",
+    feature = "service-ds",
+    feature = "service-managedblockchain",
+    feature = "service-pcs",
+    feature = "service-signer",
+    feature = "service-nova-act",
+    feature = "service-connecthealth"
+))]
 fn metadata(db: &Connection, service: &str, operation: &str, body: Value, status: u16) -> Value {
     let model = crate::load(service).unwrap().with_service_checks();
     let signing = model.model().signing_name().to_owned();
@@ -697,8 +709,12 @@ fn metadata(db: &Connection, service: &str, operation: &str, body: Value, status
     serde_json::from_slice(reply.body()).unwrap()
 }
 
-#[test]
-fn stored_directory_and_transfer_metadata_only() {
+#[cfg(any(
+    feature = "all-services",
+    feature = "service-transfer",
+    feature = "service-ds"
+))]
+fn directory_and_transfer_fixture() -> (Connection, &'static str) {
     let mut db = store::testing::db();
     let tx = db.transaction().unwrap();
     let arn = "arn:aws:transfer:us-east-1:000000000000:profile/p-12345678901234567";
@@ -755,25 +771,30 @@ fn stored_directory_and_transfer_metadata_only() {
         .unwrap();
     }
     tx.commit().unwrap();
-    for (name, excluded) in [
-        (
-            "transfer",
-            &["ListServers", "DescribeWorkflow", "CreateProfile"][..],
-        ),
-        (
-            "ds",
-            &["CreateMicrosoftAD", "DescribeTrusts", "DeleteDirectory"][..],
-        ),
-        (
-            "managedblockchain",
-            &["CreateNetwork", "ListMembers", "GetNode"][..],
-        ),
-    ] {
-        let service = crate::load(name).unwrap().with_service_checks();
-        for op in excluded {
-            assert!(!supported(&service, op), "{name}.{op}");
-        }
+    (db, arn)
+}
+
+#[cfg(any(
+    feature = "all-services",
+    feature = "service-transfer",
+    feature = "service-ds",
+    feature = "service-managedblockchain"
+))]
+fn assert_unsupported(name: &str, excluded: &[&str]) {
+    let service = crate::load(name).unwrap().with_service_checks();
+    for op in excluded {
+        assert!(!supported(&service, op), "{name}.{op}");
     }
+}
+
+#[cfg(any(feature = "all-services", feature = "service-transfer"))]
+#[test]
+fn stored_transfer_metadata_only() {
+    let (db, arn) = directory_and_transfer_fixture();
+    assert_unsupported(
+        "transfer",
+        &["ListServers", "DescribeWorkflow", "CreateProfile"],
+    );
     let profiles = |kind: &str| {
         metadata(
             &db,
@@ -815,6 +836,16 @@ fn stored_directory_and_transfer_metadata_only() {
         json!([{"Key":"team","Value":"blue"}])
     );
     tags("arn:aws:transfer:us-east-1:000000000000:access/demo", 400);
+}
+
+#[cfg(any(feature = "all-services", feature = "service-ds"))]
+#[test]
+fn stored_directory_metadata_only() {
+    let (db, _) = directory_and_transfer_fixture();
+    assert_unsupported(
+        "ds",
+        &["CreateMicrosoftAD", "DescribeTrusts", "DeleteDirectory"],
+    );
     let dirs = |input, status| {
         metadata(
             &db,
@@ -840,8 +871,13 @@ fn stored_directory_and_transfer_metadata_only() {
     dirs(json!({"DirectoryIds":["d-9999999999"]}), 400);
 }
 
+#[cfg(any(feature = "all-services", feature = "service-managedblockchain"))]
 #[test]
 fn regional_network_metadata_pages_and_projects_details() {
+    assert_unsupported(
+        "managedblockchain",
+        &["CreateNetwork", "ListMembers", "GetNode"],
+    );
     let db = store::testing::db();
     for (seq, id, name, region) in [
         (1, "n-demo", "first", "us-east-1"),
@@ -878,6 +914,13 @@ fn regional_network_metadata_pages_and_projects_details() {
     get("/networks/n-other", 404);
 }
 
+#[cfg(any(
+    feature = "all-services",
+    feature = "service-pcs",
+    feature = "service-signer",
+    feature = "service-nova-act",
+    feature = "service-connecthealth"
+))]
 fn stored_inventory(service: &str, docs: &[(&str, &str, &str, Value)]) -> Connection {
     let mut db = store::testing::db();
     let tx = db.transaction().unwrap();
@@ -904,6 +947,7 @@ fn stored_inventory(service: &str, docs: &[(&str, &str, &str, Value)]) -> Connec
     db
 }
 
+#[cfg(any(feature = "all-services", feature = "service-pcs"))]
 #[test]
 fn pcs_summary_clock_and_cluster_scope() {
     let cluster = "pcs_1234567890";
@@ -960,6 +1004,7 @@ fn pcs_summary_clock_and_cluster_scope() {
     assert_eq!(groups["computeNodeGroups"][0]["name"], "group");
 }
 
+#[cfg(any(feature = "all-services", feature = "service-signer"))]
 #[test]
 fn signer_profile_metadata_and_tags() {
     let arn = "arn:aws:signer:us-east-1:000000000000:/signing-profiles/demo";
@@ -995,6 +1040,7 @@ fn signer_profile_metadata_and_tags() {
     );
 }
 
+#[cfg(any(feature = "all-services", feature = "service-nova-act"))]
 #[test]
 fn nova_definition_inventory_is_separate_from_runs() {
     let db = stored_inventory(
@@ -1026,6 +1072,7 @@ fn nova_definition_inventory_is_separate_from_runs() {
     assert_eq!(detail["description"], "sample");
 }
 
+#[cfg(any(feature = "all-services", feature = "service-connecthealth"))]
 #[test]
 fn connect_health_only_domain_summaries_and_tags() {
     let arn = "arn:aws:health-agent:us-east-1:000000000000:domain/dom-12345678901234567";

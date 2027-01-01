@@ -68,7 +68,21 @@ pub(crate) mod rtb;
 pub(crate) mod schemas;
 #[path = "checks/stepfunctions.rs"]
 mod stepfunctions;
-#[cfg(all(test, any(feature = "all-services", feature = "service-textract")))]
+#[cfg(all(
+    test,
+    any(
+        feature = "all-services",
+        feature = "service-textract",
+        feature = "service-controltower",
+        feature = "service-transfer",
+        feature = "service-ds",
+        feature = "service-managedblockchain",
+        feature = "service-pcs",
+        feature = "service-signer",
+        feature = "service-nova-act",
+        feature = "service-connecthealth"
+    )
+))]
 mod tests;
 pub mod timestream;
 pub(crate) use timestream::store_records as timestream_records;
