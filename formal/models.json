@@ -9301,6 +9301,7 @@
         "rust/crates/catalog-integration/src/pinpoint/mod.rs",
         "rust/crates/catalog-integration/src/ecr/mod.rs",
         "rust/crates/catalog-management/src/lib.rs",
+        "rust/crates/catalog-management/src/appconfig/mod.rs",
         "rust/crates/catalog-media/src/lib.rs",
         "rust/crates/catalog-ml/src/lib.rs",
         "rust/crates/catalog-network/src/lib.rs",
