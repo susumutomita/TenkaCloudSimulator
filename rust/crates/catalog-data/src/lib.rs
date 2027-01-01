@@ -11,6 +11,7 @@ mod rds_data;
 pub mod redshift_data;
 mod timestream;
 
+pub use keyspaces::cql;
 use tenka_sim_aws_catalog::attach::Attachment;
 
 /// The functions of a service of this crate, for the sites of its declaration.

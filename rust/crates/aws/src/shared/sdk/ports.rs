@@ -40,6 +40,14 @@ pub struct Signature<'a> {
     pub signature: &'a str,
 }
 
+pub struct Proof<'a> {
+    pub access_key_id: &'a str,
+    pub scope: &'a str,
+    pub time: &'a str,
+    pub text: &'a [u8],
+    pub signature: &'a str,
+}
+
 pub(super) struct Binding {
     scram: super::Hmac256,
     password: Option<[u8; 32]>,
@@ -167,6 +175,28 @@ impl Authority {
             digest_text(s.body)
         );
         verify_scope(mac, &scope, s.time, canonical.as_bytes(), &signature)?;
+        self.port_live(&identity, db, host)?;
+        Some(identity)
+    }
+
+    /// Verify a text that a protocol lets its clients sign in place of a
+    /// request. The protocol reads the time and the scope, and its clients can
+    /// leave out the session token.
+    pub fn port_proof(
+        &self,
+        proof: &Proof<'_>,
+        db: &Connection,
+        host: &dyn Host,
+    ) -> Option<Identity> {
+        let key = proof.access_key_id;
+        let identity = self.port_binding(key, None, host.unix_millis())?;
+        let mac = if key == OPERATOR {
+            self.0.clone()
+        } else {
+            self.1.lock().ok()?.get(key)?.mac.clone()
+        };
+        let signature = decode(proof.signature)?;
+        verify_scope(mac, proof.scope, proof.time, proof.text, &signature)?;
         self.port_live(&identity, db, host)?;
         Some(identity)
     }
