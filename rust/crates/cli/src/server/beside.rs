@@ -9,9 +9,9 @@ use tenka_simulator::{
         failure::plain,
         forward::Forwarding,
         functions::{self, containers::Containers, egress::Egress, engine},
-        ports::Ports,
+        ports::{Conditions, Ports},
         registry::Registries,
-        roles::{RoleCalls, RolePolicies},
+        roles::{RoleCalls, RolePolicies, StandIns},
         routes::{Assignments, Plan},
         start::Start,
     },
@@ -66,6 +66,10 @@ pub struct Beside {
     egress: Option<Arc<Egress>>,
     images: Option<Arc<Containers>>,
     stop: watch::Sender<bool>,
+    /// They evaluate the conditions of roles if the operator chose Tenka for that.
+    /// Otherwise they only remove what an earlier start left. The emulator without
+    /// CloudFormation has none.
+    stand_ins: Option<StandIns>,
 }
 
 impl Beside {
@@ -96,9 +100,20 @@ impl Beside {
             images.is_none() || opts.get("aws-sdk-dir").is_some_and(|dir| !dir.is_empty()),
             "--aws-lambda-engine requires --aws-sdk-dir"
         );
-        let egress = Egress::open(&start, hosts, calls.clone(), None, images.clone());
+        let stacks = start.routes.delegated("cloudformation");
+        let stand_ins = stacks.then(|| StandIns::open(&start)).transpose()?;
+        let conditions = stand_ins.clone().filter(|_| start.routes.conditions);
+        let conditions = conditions.map(|own| Arc::new(own) as Arc<dyn Conditions>);
+        let egress = Egress::open(
+            &start,
+            hosts,
+            calls.clone(),
+            conditions.clone(),
+            images.clone(),
+        );
         let ports = Ports {
             calls: Some(calls),
+            conditions,
             ..Ports::default()
         };
         let forwarding = Arc::new(start.forwarding(ports));
@@ -108,6 +123,7 @@ impl Beside {
             egress,
             images,
             stop,
+            stand_ins,
         })
     }
 
@@ -119,6 +135,9 @@ impl Beside {
             None => plain(StatusCode::SERVICE_UNAVAILABLE, "The simulator has ended."),
         };
         self.start.own.connect(address.to_string(), token, handler);
+        if let Some(stand_ins) = &self.stand_ins {
+            stand_ins.resume();
+        }
     }
 
     /// Gives the containers of functions the HTTPS endpoint of the SDK profile.
@@ -140,5 +159,13 @@ impl Beside {
         if let Some(egress) = self.egress.clone() {
             let _ = tokio::task::spawn_blocking(move || egress.close()).await;
         }
+    }
+
+    /// Waits for the work that `close` ends. It needs the runtime of the program.
+    pub async fn closed(&self) -> Result<()> {
+        if let Some(stand_ins) = self.stand_ins.clone() {
+            tokio::task::spawn_blocking(move || stand_ins.close()).await?;
+        }
+        Ok(())
     }
 }

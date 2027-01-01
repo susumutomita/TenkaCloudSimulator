@@ -424,6 +424,9 @@ impl Owned for Own {
     }
 }
 
+/// The largest request of a role for one of these services.
+pub const OWNED_LIMIT: usize = 1 << 20;
+
 /// The form of the requests and answers of these services.
 pub const OWNED_MEDIA: &str = "application/x-amz-json-1.1";
 

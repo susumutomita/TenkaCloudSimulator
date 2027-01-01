@@ -13,7 +13,7 @@ use crate::{
     emulator::Emulator,
     forward::admit::signed_by,
     grants::Grant,
-    ports::{Owned, OwnedCall, OwnedCalls, Policies, Principal, owned_failure},
+    ports::{OWNED_LIMIT, Owned, OwnedCall, OwnedCalls, Policies, Principal, owned_failure},
     sign::{Signature, header},
     start::Start,
 };
@@ -23,9 +23,6 @@ use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex, PoisonError},
 };
-
-/// The largest request for one of these services.
-const LIMIT: usize = 1 << 20;
 
 pub struct RoleCalls {
     emulator: Arc<Emulator>,
@@ -82,7 +79,7 @@ impl RoleCalls {
     ) -> Result<Reply, Reply> {
         let deny = |code, message| Err(owned_failure(StatusCode::FORBIDDEN, code, message));
         let (uri, body) = (request.uri(), request.body());
-        if body.len() > LIMIT {
+        if body.len() > OWNED_LIMIT {
             return Err(owned_failure(
                 StatusCode::PAYLOAD_TOO_LARGE,
                 "RequestEntityTooLargeException",
