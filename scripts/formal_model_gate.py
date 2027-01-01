@@ -15531,6 +15531,10 @@ REQUIRED_MUTANTS['AppStreamProvisioning'] = {
     'CreateStackInOtherRegion',
 }
 REQUIRED_SOURCE_SCOPES['AppStreamProvisioning'] = {
+    'rust/crates/aws-catalog/src/table.rs',
+    'rust/crates/aws-catalog/src/table/appstream.rs',
+    'rust/crates/aws-catalog/src/table/tests.rs',
+    'rust/crates/aws-catalog/src/tagging.rs',
     'internal/aws/catalog/appstream_fleet.go',
     'internal/aws/catalog/appstream_users.go',
     'internal/aws/catalog/appstream_fleet_test.go',

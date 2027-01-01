@@ -119,6 +119,10 @@ Rust 版はこのほか、`CreateJob`、`GetJob`、`ListJobs`、`UpdateJob` と�
 
 Deadline の静的なジョブ名は1〜128文字、ステップ名は1〜64文字で、Unicode スカラー値を数える。ASCII の英数字・空白・ピリオド・アンダースコア・ハイフン、漢字・ひらがな・カタカナの文字、長音符「ー」と記号 `・、。（）「」『』【】［］` を許可する。例としてジョブ「月次・集計」のステップ「集計（東京）」を保存できる。制御文字やその他の記号には対応しない。
 
+Rust 版の AppStream は `CreateStack`、`DescribeStacks`、`UpdateStack` でローカルのスタック情報を保存・参照・更新する。作成時と `TagResource` では入れ子の文字列とタグキーを保存前に検査する。Rust 版の `DeleteStack` は引き続き HTTP 501 を返す。ストリーミングは開始しない。
+
+Rust 版の Rekognition は `CreateProject` でプロジェクト情報を保存する。Go 版と同じく `AutoUpdate` を指定する場合は、無効化する場合も `Feature=CONTENT_MODERATION` が必要になる。作成時に学習や画像処理は行わない。
+
 Rust 版の WorkSpaces Secure Browser（`workspaces-web`）はローカルのポータル情報の作成・取得・一覧・更新に対応する。取得・更新には完全なポータル ARN が必要。ブラウザーセッションは開始しない。認証設定、カスタマー管理キーによる暗号化、ポータル削除は対象外。
 
 Rust 版の AWS Telco Network Builder（`tnb`）は空の関数パッケージとネットワークパッケージの作成・取得・一覧に対応する。作成時にはメタデータを保存し、オンボーディング状態は `CREATED` になる。内容のアップロードやネットワークインスタンスの起動は行わない。
