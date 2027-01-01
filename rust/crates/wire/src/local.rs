@@ -2,6 +2,7 @@
 mod media;
 pub use media::form_media_type;
 mod unicode;
+pub use unicode::local as local_unicode;
 pub use unicode::valid_unicode_escapes;
 
 use http::{HeaderMap, Request, header};

@@ -12262,7 +12262,20 @@
       "source_scope": [
         "internal/workload/qga/client.go",
         "internal/workload/qga/protocol.go",
-        "internal/workload/guestcommand/driver.go"
+        "internal/workload/guestcommand/driver.go",
+        "rust/crates/guest/src/qga.rs",
+        "rust/crates/guest/src/qga/context.rs",
+        "rust/crates/guest/src/qga/error.rs",
+        "rust/crates/guest/src/channel.rs",
+        "rust/crates/guest/src/command.rs",
+        "rust/crates/guest/src/command/error.rs",
+        "rust/crates/guest/src/command/lifecycle.rs",
+        "rust/crates/guest/src/command/tests.rs",
+        "rust/crates/guest/src/qga/protocol.rs",
+        "rust/crates/guest/src/qga/readiness.rs",
+        "rust/crates/guest/src/qga/readiness/tests.rs",
+        "rust/crates/guest/src/qga/tests.rs",
+        "rust/crates/guest/src/lib.rs"
       ],
       "mutants": [
         {
@@ -13083,7 +13096,9 @@
       "limits": "Conditional finite contract model, not Go/SQLite/QEMU refinement, physical containment or backend durability evidence. No fairness or liveness theorem, actual randomness, arbitrary concurrency, real backend or public EC2/SSM capability. See docs/formal-durable-guest-lease.md.",
       "source_scope": [
         "internal/aws/ec2_guest_lease.go",
-        "internal/workload/guestlease/lease.go"
+        "internal/workload/guestlease/lease.go",
+        "rust/crates/guest/src/lease.rs",
+        "rust/crates/guest/src/lib.rs"
       ],
       "mutants": [
         {
@@ -13502,7 +13517,17 @@
         "rust/crates/aws/src/ssm/service.rs",
         "rust/crates/aws/src/sts/service.rs",
         "rust/crates/simulator/services.rs",
-        "rust/crates/simulator/src/ingress/services.rs"
+        "rust/crates/simulator/src/ingress/services.rs",
+        "rust/crates/guest/src/battle/instance/commands.rs",
+        "rust/crates/guest/src/battle/instance/commands/tests.rs",
+        "rust/crates/guest/src/battle/instance/commands/tests/mock.rs",
+        "rust/crates/guest/src/battle/instance/commands/worker.rs",
+        "rust/crates/guest/src/command.rs",
+        "rust/crates/guest/src/command/durable.rs",
+        "rust/crates/guest/src/command/error.rs",
+        "rust/crates/guest/src/command/lifecycle.rs",
+        "rust/crates/guest/src/command/tests.rs",
+        "rust/crates/guest/src/lib.rs"
       ],
       "mutants": [
         {
@@ -15273,7 +15298,12 @@
       ],
       "limits": "Logical TCPProbeSessions bookkeeping only. Seed prefixes are documented; no unbounded safety/liveness, Go concurrency refinement, full limits arithmetic, timer/suspension (the 2*MSL tuple quarantine is an abstract quiesce step after drain), packet parsing/checksums/ARP/encoding, gVisor TCP sequence semantics, exact context hook scheduling, physical ownership/atomic revocation/delivery fencing, OS NIC cleanup or process restart proof. Parsed tuple/direction validity is an abstract input predicate. An admitted callback may already have effects after revocation; effectPossible remains sticky and does not certify cleanup. Persistent transport queues/pumps are separate obligations and not bound here.",
       "source_scope": [
-        "internal/workload/guestnet/tcp_sessions.go"
+        "internal/workload/guestnet/tcp_sessions.go",
+        "rust/crates/guest/src/net/sessions.rs",
+        "rust/crates/guest/src/net/sessions/delivery.rs",
+        "rust/crates/guest/src/net/sessions/state.rs",
+        "rust/crates/guest/src/net/sessions/tests.rs",
+        "rust/crates/guest/src/lib.rs"
       ],
       "mutants": [
         {
@@ -15574,7 +15604,15 @@
         "internal/workload/guesttcp/http_probe_observation.go",
         "internal/workload/guesttcp/http_probe_observation_test.go",
         "internal/workload/guesttcp/http_probe_context_test.go",
-        "docs/private-http-probe-operations.md"
+        "docs/private-http-probe-operations.md",
+        "rust/crates/guest/src/probe.rs",
+        "rust/crates/guest/src/probe/operation.rs",
+        "rust/crates/guest/src/probe/operation/tests.rs",
+        "rust/crates/guest/src/probe/scope.rs",
+        "rust/crates/guest/src/probe/scope/tests.rs",
+        "rust/crates/guest/src/probe/wire.rs",
+        "rust/crates/guest/src/probe/wire/tests.rs",
+        "rust/crates/guest/src/lib.rs"
       ],
       "mutants": [
         {
@@ -15914,7 +15952,11 @@
         "CompleteSelection"
       ],
       "source_scope": [
-        "internal/workload/guestnet/tcp_routes.go"
+        "internal/workload/guestnet/tcp_routes.go",
+        "rust/crates/guest/src/lib.rs",
+        "rust/crates/guest/src/net.rs",
+        "rust/crates/guest/src/net/routes.rs",
+        "rust/crates/guest/src/net/routes/tests.rs"
       ],
       "bounds": "Exhaustive acyclic construction and one classification over 43 route lists (0..2 entries from six route profiles), 729 independent six-field packet tuples (0..2), three directions and two parser outcomes. No seeded starts.",
       "limits": "Finite classifier abstraction only: two-route bound instead of eight; representative configurations, symbolic IPv4/MAC validity. Parser success/nonzero ports is supplied contract, not byte parsing or checksum/options proof. Does not prove Go slice ownership/race behavior, IP address classification, physical authority, TCP state, frame encoding, timers, delivery or arbitrary-length behavior.",
@@ -16099,7 +16141,10 @@
       ],
       "limits": "Logical codec sequencing only. Size validity and exact I/O completion are abstract Booleans, not byte encoding, uint32/arithmetic, reader/writer API refinement, mutex fairness, Go memory model, cancellation/interruption, blocked I/O liveness, physical ownership or actual delivery proof. Uncertain writes may have effects; later poison cannot undo them.",
       "source_scope": [
-        "internal/workload/guestnet/frame.go"
+        "internal/workload/guestnet/frame.go",
+        "rust/crates/guest/src/net/frame.rs",
+        "rust/crates/guest/src/net/frame/tests.rs",
+        "rust/crates/guest/src/lib.rs"
       ],
       "mutants": [
         {
@@ -16495,7 +16540,10 @@
       "source_scope": [
         "internal/workload/guesttcp/transport_persistent.go",
         "internal/workload/guesttcp/transport_persistent_test.go",
-        "internal/workload/guesttcp/transport.go"
+        "internal/workload/guesttcp/transport.go",
+        "rust/crates/guest/src/probe/observer.rs",
+        "rust/crates/guest/src/probe/observer/tests.rs",
+        "rust/crates/guest/src/lib.rs"
       ],
       "bounds": "Exhaustive from one admitted transport/child; two one-shot producers, queue capacity one, one selected write, one read and Dial call; independent stream/service close outcomes. No seeds, symmetry or depth cutoff.",
       "limits": "Bookkeeping/atomic orchestration abstraction only, not constructor validation, parser, TCP stack, arbitrary callbacks, physical fencing, engine correctness, full source refinement or liveness. Only persistent mode of shared Transport modeled; ordinary exchange and ARP behavior remain separate obligations. Production capacities and repeated traffic unproved. Close completion is not physical settlement; uncertain Close retains its slot. No dependency behavior or provenance exemption."
@@ -16512,7 +16560,11 @@
         "BoundedCursor"
       ],
       "source_scope": [
-        "internal/workload/guestnet/packet.go"
+        "internal/workload/guestnet/packet.go",
+        "rust/crates/guest/src/lib.rs",
+        "rust/crates/guest/src/net.rs",
+        "rust/crates/guest/src/net/packet.rs",
+        "rust/crates/guest/src/net/packet/tests.rs"
       ],
       "bounds": "26 numeric header witnesses; all option byte sequences from zero/one/two finite chunks up to40bytes; four SYN/ACK combinations; actual bounded scanner to terminal state, no seeded starts.",
       "limits": "Partial source-specific guard/option abstraction, not whole byte-parser refinement. Header corpus tests individual guard boundaries, not full cross-product. Checksum folded values are inputs; checksum arithmetic, byte offsets/endianness/copy ownership, Go concurrency and concrete IPv4 address values are not proved. No ARP/framing/route/TCP engine or physical authority coverage.",
@@ -17132,7 +17184,15 @@
       "source_scope": [
         "internal/workload/guesttcp/engine.go",
         "go.mod",
-        "go.sum"
+        "go.sum",
+        "rust/crates/guest/src/lib.rs",
+        "rust/crates/guest/src/net.rs",
+        "rust/crates/guest/src/net/tcp.rs",
+        "rust/crates/guest/src/net/tcp/tests.rs",
+        "rust/crates/guest/src/net/tcp/link.rs",
+        "rust/crates/guest/Cargo.toml",
+        "rust/Cargo.toml",
+        "rust/Cargo.lock"
       ],
       "bounds": "Complete finite graph: one constructor/engine, worker requests1or3 against budget2, one accepted Dial with second-attempt sensitivity, one deadline mutation, absolute clock0..2 and requested deadline0..3. No seeds, depth cutoff or symmetry.",
       "limits": "Atomic adapter bookkeeping only, not gVisor/TCP/socket correctness, constructor config predicate proof, multi-engine budget refinement, packet parsing/tuple filtering/accounting, Read/Write task joining, caller Dial context validation/cancellation, AfterFunc scheduling, wall-clock enforcement or physical authority. Timer reset/connection close/stack destroy are explicit real-return signals. An already-entered deadline mutation may finish after expiry; Close must wait for its mutex. Dependency provenance/security remain independent obligations."
@@ -17150,7 +17210,11 @@
         "ReplyFormat"
       ],
       "source_scope": [
-        "internal/workload/guestnet/arp.go"
+        "internal/workload/guestnet/arp.go",
+        "rust/crates/guest/src/lib.rs",
+        "rust/crates/guest/src/net.rs",
+        "rust/crates/guest/src/net/arp.rs",
+        "rust/crates/guest/src/net/arp/tests.rs"
       ],
       "bounds": "Unseeded finite construction/caller-mutation/reply; seven symbolic binding profiles,23 request profiles(8allowed/15single-guard-invalid),all seven post-binding caller mutations.",
       "limits": "Logical trusted binding/guard/output-field model, not Go memory/refinement proof. IP/MAC classes and padding are symbolic; byte offsets/endianness/zero-copy/fresh allocation/concurrency are native obligations. Does not grant physical admission, networking, neighbor learning or delivery authority.",
@@ -17484,7 +17548,10 @@
       "source_scope": [
         "internal/workload/guesttcp/passive_lifetime.go",
         "internal/workload/guesttcp/transport_passive.go",
-        "internal/workload/guesttcp/transport_service.go"
+        "internal/workload/guesttcp/transport_service.go",
+        "rust/crates/guest/src/probe/passive.rs",
+        "rust/crates/guest/src/probe/passive/tests.rs",
+        "rust/crates/guest/src/lib.rs"
       ],
       "bounds": "Independent one-step finite scenarios: fixed now2/window3, requested0..7 and parent0..6; 13 symbolic route profiles; classified indices -1/0/1, two-unit budget, exact/ wrapped/distinct errors. Exhaustive from inputs, no seeds or symmetry.",
       "limits": "Partial wrapper boundaries, not all implementation or physical lifecycle. Route/address validation is symbolic; route parser and netip correctness are separate. newTransport owns lifetime capture, ownership transfer and Close orchestration and is not proved here. Commit/queue delegation is not callback entry or delivery; account arithmetic/side effects, serviceLifetimeError implementation and dependency behavior are separate obligations. Short/default deadline constructor selection is represented only by validated numeric deadlines, not wall-clock sampling.",
@@ -18031,7 +18098,14 @@
         }
       ],
       "source_scope": [
-        "internal/workload/guesttcp/http_observation.go"
+        "internal/workload/guesttcp/http_observation.go",
+        "rust/crates/guest/src/probe/exchange.rs",
+        "rust/crates/guest/src/probe/exchange/tests.rs",
+        "rust/crates/guest/src/probe/header.rs",
+        "rust/crates/guest/src/probe/header/tests.rs",
+        "rust/crates/guest/src/probe/observer.rs",
+        "rust/crates/guest/src/probe/observer/tests.rs",
+        "rust/crates/guest/src/lib.rs"
       ],
       "bounds": "One observer, two permitted paths plus invalid path; fixed minimum deadline0or1or2 (zero represents expiry during admission), clock0..2; cumulative rawbytes3/rawfields2/informational1 scaled from8192/64/8; separate CRLF/folding/parser-error/version/status classes. Complete finite graph without depth cutoff, seeds or symmetry.",
       "limits": "Adapter control-flow and parsed-field abstraction, not net/http grammar/normalization, wire byte parser proof, HTTP compliance, body transport implementation, provider/physical-owner enforcement, early Dial/SetDeadline failure traces, concurrent observer binding, real-time scheduling or implementation refinement. Cleanup completion may return uncertainty and release observation worker slot while transport retains its own debt. Owner callback outcome is a trusted external return, not proof of physical authority."
@@ -18481,7 +18555,11 @@
       ],
       "limits": "No byte parser refinement, constructor copying proof, clock synchronization, concurrent key insertion, physical authority or production qualification; lower-layer lifecycle obligations remain separate.",
       "source_scope": [
-        "internal/workload/guesttcp/http_probe_command.go"
+        "internal/workload/guesttcp/http_probe_command.go",
+        "rust/crates/guest/src/probe.rs",
+        "rust/crates/guest/src/probe/command.rs",
+        "rust/crates/guest/src/probe/command/tests.rs",
+        "rust/crates/guest/src/lib.rs"
       ],
       "mutants": [
         {
@@ -18671,7 +18749,13 @@
         "internal/workload/guesttcp/owned_probe_session.go",
         "internal/workload/guesttcp/local_injection_outcome.go",
         "internal/workload/guesttcp/transport.go",
-        "internal/workload/guesttcp/transport_persistent.go"
+        "internal/workload/guesttcp/transport_persistent.go",
+        "rust/crates/guest/src/probe/outcome.rs",
+        "rust/crates/guest/src/probe/outcome/tests.rs",
+        "rust/crates/guest/src/probe/owned.rs",
+        "rust/crates/guest/src/probe/owned/tests.rs",
+        "rust/crates/guest/src/probe/owned/transaction.rs",
+        "rust/crates/guest/src/lib.rs"
       ],
       "properties": [
         "TypeOK",
@@ -19053,7 +19137,11 @@
       "model": "formal/OwnedProbeAttachmentLifecycle.tla",
       "config": "formal/OwnedProbeAttachmentLifecycle.cfg",
       "source_scope": [
-        "internal/workload/guesttcp/owned_probe_attachment.go"
+        "internal/workload/guesttcp/owned_probe_attachment.go",
+        "rust/crates/guest/src/probe/attachment.rs",
+        "rust/crates/guest/src/probe/attachment/dial.rs",
+        "rust/crates/guest/src/probe/attachment/tests.rs",
+        "rust/crates/guest/src/lib.rs"
       ],
       "bounds": "One preissued owner and immutable descriptor, two attachment attempts, one constructor, independent pending/ok/error owner and transport joins. Exhaustive finite safety abstraction.",
       "properties": [
@@ -19257,7 +19345,14 @@
       "config": "formal/OwnedProbeDispatchPolicy.cfg",
       "source_scope": [
         "internal/workload/guestnet/arp.go",
-        "internal/workload/guesttcp/owned_probe_session.go"
+        "internal/workload/guesttcp/owned_probe_session.go",
+        "rust/crates/guest/src/lib.rs",
+        "rust/crates/guest/src/net.rs",
+        "rust/crates/guest/src/net/arp.rs",
+        "rust/crates/guest/src/net/arp/tests.rs",
+        "rust/crates/guest/src/probe/owned.rs",
+        "rust/crates/guest/src/probe/owned/tests.rs",
+        "rust/crates/guest/src/probe/owned/transaction.rs"
       ],
       "bounds": "Canonical reply plus14single-field corruptions, immutable original/caller mutation; explicit normalized probe/passive tuples including source port boundaries; five frame classes, three directions and independent opt-in/presence/readiness booleans.",
       "properties": [
@@ -19703,7 +19798,14 @@
         "rust/crates/aws/src/ssm/service.rs",
         "rust/crates/aws/src/sts/service.rs",
         "rust/crates/simulator/services.rs",
-        "rust/crates/simulator/src/ingress/services.rs"
+        "rust/crates/simulator/src/ingress/services.rs",
+        "rust/crates/guest/src/battle/instance/nic.rs",
+        "rust/crates/guest/src/battle/instance/nic/tests.rs",
+        "rust/crates/guest/src/lease.rs",
+        "rust/crates/guest/src/probe/attachment.rs",
+        "rust/crates/guest/src/probe/attachment/dial.rs",
+        "rust/crates/guest/src/probe/attachment/tests.rs",
+        "rust/crates/guest/src/lib.rs"
       ],
       "properties": [
         "TypeOK",
@@ -20193,7 +20295,76 @@
         "rust/crates/aws/src/ssm/service.rs",
         "rust/crates/aws/src/sts/service.rs",
         "rust/crates/simulator/services.rs",
-        "rust/crates/simulator/src/ingress/services.rs"
+        "rust/crates/simulator/src/ingress/services.rs",
+        "rust/crates/guest/src/battle.rs",
+        "rust/crates/guest/src/battle/admission.rs",
+        "rust/crates/guest/src/battle/document.rs",
+        "rust/crates/guest/src/battle/loader.rs",
+        "rust/crates/guest/src/battle/loader/tests.rs",
+        "rust/crates/guest/src/battle/storage.rs",
+        "rust/crates/guest/src/battle/tests.rs",
+        "rust/crates/guest/src/bundle.rs",
+        "rust/crates/guest/src/bundle/archive.rs",
+        "rust/crates/guest/src/bundle/embedded.rs",
+        "rust/crates/guest/src/bundle/manifest.rs",
+        "rust/crates/guest/src/bundle/storage.rs",
+        "rust/crates/guest/src/bundle/tests.rs",
+        "rust/crates/guest/src/vm.rs",
+        "rust/crates/guest/src/vm/prepare.rs",
+        "rust/crates/guest/src/battle/capabilities.rs",
+        "rust/crates/guest/src/battle/capabilities/registry.rs",
+        "rust/crates/guest/src/battle/capabilities/registry/origin.rs",
+        "rust/crates/guest/src/battle/capabilities/registry/registration.rs",
+        "rust/crates/guest/src/battle/capabilities/registry/tests.rs",
+        "rust/crates/guest/src/battle/capabilities/response.rs",
+        "rust/crates/guest/src/battle/capabilities/response/tests.rs",
+        "rust/crates/guest/src/battle/capabilities/tests.rs",
+        "rust/crates/guest/src/battle/instance.rs",
+        "rust/crates/guest/src/battle/instance/backend.rs",
+        "rust/crates/guest/src/battle/instance/backend/lifecycle.rs",
+        "rust/crates/guest/src/battle/instance/backend/provider.rs",
+        "rust/crates/guest/src/battle/instance/backend/tests.rs",
+        "rust/crates/guest/src/battle/instance/backend/tests/mock.rs",
+        "rust/crates/guest/src/battle/instance/fleet.rs",
+        "rust/crates/guest/src/battle/instance/fleet/attempt.rs",
+        "rust/crates/guest/src/battle/instance/fleet/machine.rs",
+        "rust/crates/guest/src/battle/instance/fleet/tests.rs",
+        "rust/crates/guest/src/battle/instance/nic.rs",
+        "rust/crates/guest/src/battle/instance/nic/tests.rs",
+        "rust/crates/guest/src/battle/instance/properties.rs",
+        "rust/crates/guest/src/battle/instance/retirement.rs",
+        "rust/crates/guest/src/battle/instance/retirement/tests.rs",
+        "rust/crates/guest/src/battle/instance/tests.rs",
+        "rust/crates/guest/src/process.rs",
+        "rust/crates/guest/src/process/attempt.rs",
+        "rust/crates/guest/src/process/darwin.rs",
+        "rust/crates/guest/src/process/darwin/platform.rs",
+        "rust/crates/guest/src/process/darwin/platform/inherited.rs",
+        "rust/crates/guest/src/process/darwin/protocol.rs",
+        "rust/crates/guest/src/process/darwin/supervisor.rs",
+        "rust/crates/guest/src/process/linux.rs",
+        "rust/crates/guest/src/process/linux/platform.rs",
+        "rust/crates/guest/src/process/linux/tests.rs",
+        "rust/crates/guest/src/process/nic.rs",
+        "rust/crates/guest/src/process/nic/tests.rs",
+        "rust/crates/guest/src/qmp.rs",
+        "rust/crates/guest/src/qmp/error.rs",
+        "rust/crates/guest/src/qmp/protocol.rs",
+        "rust/crates/guest/src/qmp/tests.rs",
+        "rust/crates/guest/src/seed.rs",
+        "rust/crates/guest/src/seed/iso.rs",
+        "rust/crates/guest/src/seed/tests.rs",
+        "rust/crates/guest/src/vm/control.rs",
+        "rust/crates/guest/src/vm/launch.rs",
+        "rust/crates/guest/src/vm/network.rs",
+        "rust/crates/guest/src/vm/nic.rs",
+        "rust/crates/guest/src/vm/prepare/storage.rs",
+        "rust/crates/guest/src/vm/prepare/tests.rs",
+        "rust/crates/guest/src/vm/recover.rs",
+        "rust/crates/guest/src/vm/recover/storage.rs",
+        "rust/crates/guest/src/vm/recover/tests.rs",
+        "rust/crates/guest/tests/supervisor.rs",
+        "rust/crates/guest/tests/supervisor/darwin.rs"
       ],
       "properties": [
         "TypeOK",
@@ -21556,7 +21727,18 @@
         "rust/crates/aws/src/sts/service.rs",
         "rust/crates/rules/src/aws/sts/mod.rs",
         "rust/crates/simulator/services.rs",
-        "rust/crates/simulator/src/ingress/services.rs"
+        "rust/crates/simulator/src/ingress/services.rs",
+        "rust/crates/guest/src/battle/instance/sessions.rs",
+        "rust/crates/guest/src/battle/instance/sessions/channel.rs",
+        "rust/crates/guest/src/battle/instance/sessions/tests.rs",
+        "rust/crates/guest/src/channel.rs",
+        "rust/crates/guest/src/session.rs",
+        "rust/crates/guest/src/session/error.rs",
+        "rust/crates/guest/src/session/protocol.rs",
+        "rust/crates/guest/src/session/tests.rs",
+        "rust/crates/guest/src/session/transport.rs",
+        "rust/crates/guest/src/vm/session.rs",
+        "rust/crates/guest/src/lib.rs"
       ],
       "mutants": [
         {
@@ -21912,7 +22094,13 @@
         "rust/crates/rules/src/startup/flags.rs",
         "rust/crates/rules/src/startup/standalone.rs",
         "rust/crates/rules/src/startup.rs",
-        "rust/crates/cli/src/startup/validation.rs"
+        "rust/crates/cli/src/startup/validation.rs",
+        "rust/crates/guest/src/probeclock.rs",
+        "rust/crates/guest/src/probeclock/http.rs",
+        "rust/crates/guest/src/probeclock/platform.rs",
+        "rust/crates/guest/src/probeclock/platform/tests.rs",
+        "rust/crates/guest/src/probeclock/tests.rs",
+        "rust/crates/guest/src/lib.rs"
       ],
       "mutants": [
         {
@@ -23678,7 +23866,16 @@
         "internal/workload/guesthvf/image_unix.go",
         "internal/workload/guesthvf/supervision.go",
         "tools/guesthvf-preflight/main.go",
-        "tools/mac-hvf-probe/builder_plan.py"
+        "tools/mac-hvf-probe/builder_plan.py",
+        "rust/crates/guest/src/hvf.rs",
+        "rust/crates/guest/src/hvf/cli/cli.rs",
+        "rust/crates/guest/src/hvf/cli/main.rs",
+        "rust/crates/guest/src/hvf/cli/tests.rs",
+        "rust/crates/guest/src/hvf/cli/verify.rs",
+        "rust/crates/guest/src/hvf/image.rs",
+        "rust/crates/guest/src/hvf/image/tests.rs",
+        "rust/crates/guest/src/hvf/tests.rs",
+        "rust/crates/guest/src/lib.rs"
       ],
       "mutants": [
         {
