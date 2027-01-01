@@ -30134,7 +30134,7 @@
       "format": "esm"
     },
     "src/ec2-instance-stack-launch.mjs": {
-      "bytes": 8680,
+      "bytes": 9222,
       "imports": [
         {
           "path": "src/ec2-response.mjs",
@@ -30869,7 +30869,7 @@
       "format": "esm"
     },
     "src/ec2-instance-stack-launch.jsx": {
-      "bytes": 9803,
+      "bytes": 9782,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -64222,7 +64222,7 @@
           "bytesInOutput": 10107
         },
         "src/ec2-instance-stack-launch.mjs": {
-          "bytesInOutput": 5100
+          "bytesInOutput": 5348
         },
         "src/ec2-vpc-subnet.mjs": {
           "bytesInOutput": 3471
@@ -64291,7 +64291,7 @@
           "bytesInOutput": 4174
         },
         "src/ec2-instance-stack-launch.jsx": {
-          "bytesInOutput": 8463
+          "bytesInOutput": 8448
         },
         "node_modules/@cloudscape-design/components/grid/index.js": {
           "bytesInOutput": 277
@@ -66607,7 +66607,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 6133704
+      "bytes": 6133937
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

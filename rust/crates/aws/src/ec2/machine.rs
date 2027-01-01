@@ -75,6 +75,7 @@ pub trait Calls: Send + Sync {
     fn role(&self, ctx: &Context, owner: &Owner, path: &str) -> Result<Option<String>>;
 }
 
+type Log = dyn Fn(&str) + Send + Sync;
 type Entropy = dyn Fn(&mut [u8]) -> io::Result<()> + Send + Sync;
 pub(crate) type Time = dyn Fn() -> Result<OffsetDateTime> + Send + Sync;
 /// What all machines of one simulator share. The operator chose every value.
@@ -92,6 +93,8 @@ pub struct Host {
     pub random: Box<Entropy>,
     pub now: Arc<Time>,
     pub calls: Arc<dyn Calls>,
+    /// For the operator: what it says can name files of this computer.
+    pub log: Arc<Log>,
 }
 impl Host {
     fn random<const N: usize>(&self) -> io::Result<[u8; N]> {
@@ -397,7 +400,11 @@ impl Machine {
         if let Some(engine) = &self.engine {
             engine.ready(ctx, self.service.lifetime()).await?;
         }
-        receipt.publish(agent, self.terminal(prepared, &receipt.lifetime)?)
+        let terminal = self.terminal(prepared, &receipt.lifetime)?;
+        let (log, id) = (self.host.log.clone(), self.owner.instance.clone());
+        receipt.publish(agent.patient(), terminal, move |why| {
+            log(&format!("Instance {id} was stopped, because the outcome of a Run Command in it is not known: {why}. Delete its stack and create it again."));
+        })
     }
 }
 

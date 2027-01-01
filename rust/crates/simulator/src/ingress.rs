@@ -443,6 +443,9 @@ impl<H: Host> Simulator<H> {
     #[cfg(has_machines)]
     pub fn with_vm(mut self, vm: Option<std::sync::Arc<crate::vm::Machines>>) -> Self {
         self.machines = vm.as_ref().map(|vm| vm.instances().clone() as _);
+        if let Some(access) = &mut self.access {
+            access.nodes = vm.as_ref().map(|vm| vm.instances().clone() as _);
+        }
         self.vm = vm;
         self
     }
@@ -466,6 +469,9 @@ impl<H: Host> Simulator<H> {
         if let Some(vm) = &self.vm {
             use tenka_sim_rules::ssm::Native;
             let target = request.headers().get("x-amz-target")?;
+            if tenka_sim_aws::inventory::owns(target.as_bytes()) {
+                return Some(vm.inventory(principal, request));
+            }
             return match Native::parse(target.as_bytes())? {
                 Native::Command => Some(vm.run_command(principal, request)),
                 Native::Session => vm.session(principal, request),
@@ -1061,12 +1067,20 @@ impl<H: Host> Simulator<H> {
                         });
                         #[cfg(has_services)]
                         self.describe_services(&principal, &mut capabilities);
+                        #[cfg(has_machines)]
+                        let launches = principal.is_operator()
+                            && access::operator(&principal.selected)
+                            && principal.console_scope.is_none()
+                            && request
+                                .extensions()
+                                .get::<std::net::SocketAddr>()
+                                .is_some_and(|peer| peer.ip().to_canonical().is_loopback());
                         if let Some(scope) = principal.console_scope {
                             capabilities["consoleScope"] = serde_json::json!(scope);
                         }
                         #[cfg(has_machines)]
                         if let Some(vm) = &self.vm {
-                            vm.describe(&mut capabilities);
+                            vm.describe(launches, &mut capabilities);
                         }
                         let mut body = capabilities.to_string().into_bytes();
                         body.push(b'\n');
