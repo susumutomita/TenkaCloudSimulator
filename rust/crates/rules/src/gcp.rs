@@ -19,8 +19,6 @@ pub mod profiler;
 pub mod pubsub;
 pub mod rest;
 pub mod retry;
-#[path = "gcp/cloudscheduler/locations.rs"]
-pub mod scheduler_locations;
 pub mod storage;
 pub mod telcoautomation;
 pub mod trace;

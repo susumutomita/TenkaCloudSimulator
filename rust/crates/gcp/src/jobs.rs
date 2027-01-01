@@ -3,6 +3,7 @@
 use crate::front::{Fault, Result};
 use rusqlite::{Connection, Transaction};
 use std::{
+    cell::Cell,
     collections::BTreeMap,
     sync::{
         Arc, Condvar, Mutex,
@@ -120,7 +121,18 @@ impl<'a> From<&Work<'a>> for Call<'a> {
     }
 }
 
+thread_local! {
+    /// Whether the worker of this thread has taken a step since its start.
+    static GOES: Cell<bool> = const { Cell::new(false) };
+}
+
 impl Work<'_> {
+    /// Whether no step of this run of the worker has succeeded yet. Then it can
+    /// look after what the last stop of the program left behind.
+    pub fn begins(&self) -> bool {
+        !GOES.get()
+    }
+
     pub fn transact<T>(&self, work: impl FnOnce(&Transaction<'_>) -> Result<T>) -> Result<T> {
         transact(self.db, work)
     }
@@ -161,8 +173,11 @@ impl Worker {
     pub fn run(&self, work: &Work<'_>) {
         const LOOK: Duration = Duration::from_millis(50);
         let mut seen = 0;
+        GOES.set(false);
         while !(work.closing)() {
-            let wait = match (self.step)(work) {
+            let next = (self.step)(work);
+            GOES.set(!work.begins() || next.is_ok());
+            let wait = match next {
                 Ok(Next::Step) => continue,
                 Ok(Next::Bell) => None,
                 Ok(Next::In(wait)) => Some(wait),

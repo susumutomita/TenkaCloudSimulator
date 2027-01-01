@@ -23,6 +23,7 @@ pub mod cloudtasks;
 pub mod dataflow;
 pub mod dataplane;
 pub mod datastudio;
+pub mod delivery;
 pub mod dns;
 pub mod errorreporting;
 pub mod eventarc;
