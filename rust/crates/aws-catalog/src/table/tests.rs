@@ -520,6 +520,98 @@ fn empty_package_tags_preserve_go_character_limits() {
     assert!(check("label", "two\nlines").is_err());
 }
 
+#[cfg(feature = "all-services")]
+#[test]
+fn appflow_tags_round_trip_on_flows_and_reject_profiles() {
+    let service = crate::load("appflow").unwrap().with_service_checks();
+    let index = Index::new(vec![service]).unwrap();
+    let dispatcher = Dispatcher {
+        index: &index,
+        regions: &["us-east-1".into()],
+        default_principal: "user",
+    };
+    let db = store::testing::db();
+    let prefix = "arn:aws:appflow:us-east-1:000000000000:";
+    let tx = db.unchecked_transaction().unwrap();
+    write::insert_row(
+        &tx,
+        &Row {
+            service: "appflow".into(),
+            region: "us-east-1".into(),
+            kind: "flow".into(),
+            id: "demo".into(),
+            name: "demo".into(),
+            arn: format!("{prefix}flow/demo"),
+            tags: BTreeMap::from([("stage".into(), "dev".into())]),
+            seq: 1,
+            ..Row::default()
+        },
+    )
+    .unwrap();
+    tx.commit().unwrap();
+    let send = |method: &str, target: &str, status: u16| {
+        let arn = format!("{prefix}{target}")
+            .replace(':', "%3A")
+            .replace('/', "%2F");
+        let query = if method == "DELETE" {
+            "?tagKeys=team"
+        } else {
+            ""
+        };
+        let body = if method == "POST" {
+            br#"{"tags":{"team":"blue"}}"#.to_vec()
+        } else {
+            vec![]
+        };
+        let req = Request::builder()
+            .method(method)
+            .uri(format!("/tags/{arn}{query}"))
+            .header("x-simulator-service", "appflow")
+            .header("content-type", "application/json")
+            .body(body)
+            .unwrap();
+        let rep = dispatcher.serve(
+            &req,
+            "rid",
+            &mut Tables {
+                rds: Default::default(),
+                quota: None,
+                objects: None,
+                db: &db,
+                account: "000000000000",
+                now: OffsetDateTime::UNIX_EPOCH,
+                entropy: &mut Random(0),
+                policy: &mut Caller(true),
+                audit: &mut |_, _| {},
+            },
+        );
+        assert_eq!(
+            rep.status(),
+            status,
+            "{method} {target} {}",
+            String::from_utf8_lossy(rep.body())
+        );
+        if status == 400 {
+            assert_eq!(rep.headers()["x-amzn-errortype"], "ValidationException");
+        }
+        serde_json::from_slice::<Value>(rep.body()).unwrap()
+    };
+    for method in ["POST", "GET", "DELETE"] {
+        let error = send(method, "connectorprofile/demo", 400);
+        assert_eq!(error["message"], "A connector profile cannot be tagged.");
+    }
+    send("POST", "flow/demo", 200);
+    assert_eq!(
+        send("GET", "flow/demo", 200)["tags"],
+        json!({"stage":"dev","team":"blue"})
+    );
+    send("DELETE", "flow/demo", 200);
+    assert_eq!(
+        send("GET", "flow/demo", 200)["tags"],
+        json!({"stage":"dev"})
+    );
+}
+
 #[test]
 fn appstream_checks_tag_suffix_and_nested_text_before_storage() {
     use crate::raw::Raw;
@@ -556,6 +648,182 @@ fn project_auto_update_requires_an_explicit_moderation_feature() {
     assert!(project_updates(&fields).is_err());
     fields.insert("Feature".into(), Raw::String("CONTENT_MODERATION".into()));
     assert!(project_updates(&fields).is_ok());
+}
+
+#[cfg(any(
+    feature = "all-services",
+    feature = "service-mediapackage-vod",
+    feature = "service-mediatailor"
+))]
+fn media_request(db: &Connection, service: &str, path: &str, body: Value, status: u16) -> Value {
+    let index = Index::new(vec![crate::load(service).unwrap().with_service_checks()]).unwrap();
+    let dispatcher = Dispatcher {
+        index: &index,
+        regions: &["us-east-1".into()],
+        default_principal: "user",
+    };
+    let request = Request::builder()
+        .method(if body.is_null() { "GET" } else { "POST" })
+        .uri(path)
+        .header("x-simulator-service", service)
+        .header("content-type", "application/json")
+        .body(if body.is_null() {
+            vec![]
+        } else {
+            body.to_string().into_bytes()
+        })
+        .unwrap();
+    let reply = dispatcher.serve(
+        &request,
+        "rid",
+        &mut Tables {
+            rds: Default::default(),
+            quota: None,
+            objects: None,
+            db,
+            account: "000000000000",
+            now: OffsetDateTime::UNIX_EPOCH,
+            entropy: &mut Random(0),
+            policy: &mut Caller(true),
+            audit: &mut |_, _| {},
+        },
+    );
+    assert_eq!(
+        reply.status(),
+        status,
+        "{path}: {}",
+        String::from_utf8_lossy(reply.body())
+    );
+    serde_json::from_slice(reply.body()).unwrap()
+}
+
+#[cfg(any(feature = "all-services", feature = "service-mediapackage-vod"))]
+#[test]
+fn media_vod_describe_returns_stored_tags_or_public_missing_name() {
+    let mut db = store::testing::db();
+    let tx = db.transaction().unwrap();
+    write::insert_row(
+        &tx,
+        &Row {
+            service: "mediapackage-vod".into(),
+            kind: "packagingConfiguration".into(),
+            region: "us-east-1".into(),
+            name: "demo".into(),
+            id: "demo".into(),
+            seq: 1,
+            arn: "arn:aws:mediapackage-vod:us-east-1:000000000000:packaging-configurations/demo"
+                .into(),
+            document: crate::raw::json_object(br#"{"Id":"demo","PackagingGroupId":"group"}"#)
+                .unwrap(),
+            tags: [("team".into(), "blue".into())].into(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    tx.commit().unwrap();
+    let stored = media_request(
+        &db,
+        "mediapackage-vod",
+        "/packaging_configurations/demo",
+        Value::Null,
+        200,
+    );
+    assert_eq!(stored["tags"], json!({"team":"blue"}));
+    assert_eq!(stored["id"], "demo");
+    let reply = media_request(
+        &db,
+        "mediapackage-vod",
+        "/packaging_configurations/missing",
+        Value::Null,
+        404,
+    );
+    assert_eq!(
+        reply["Message"], "Packaging configuration missing does not exist.",
+        "{reply}"
+    );
+}
+
+#[cfg(any(feature = "all-services", feature = "service-mediatailor"))]
+#[test]
+fn media_prefetch_all_shares_a_cursor_with_omitted_schedule_type() {
+    let mut db = store::testing::db();
+    let tx = db.transaction().unwrap();
+    for (seq, name, kind, parent, schedule, stream) in [
+        (1, "demo", "playbackConfiguration", "", "", ""),
+        (2, "one", "prefetchSchedule", "demo", "SINGLE", "a"),
+        (3, "two", "prefetchSchedule", "demo", "RECURRING", "a"),
+        (4, "other", "prefetchSchedule", "demo", "SINGLE", "b"),
+    ] {
+        let doc = json!({"Name":name, "ScheduleType":schedule, "StreamId":stream});
+        write::insert_row(
+            &tx,
+            &Row {
+                service: "mediatailor".into(),
+                kind: kind.into(),
+                parent: parent.into(),
+                region: "us-east-1".into(),
+                name: name.into(),
+                id: name.into(),
+                seq,
+                arn: format!("arn:aws:mediatailor:us-east-1:000000000000:{kind}/{name}"),
+                document: crate::raw::json_object(doc.to_string().as_bytes()).unwrap(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    }
+    tx.commit().unwrap();
+    let list = |body| media_request(&db, "mediatailor", "/prefetchSchedule/demo", body, 200);
+    let first = list(json!({"ScheduleType":"ALL","StreamId":"a","MaxResults":1}));
+    assert_eq!(first["Items"][0]["Name"], "one", "{first}");
+    let second = list(json!({"StreamId":"a","NextToken":first["NextToken"]}));
+    assert_eq!(second["Items"].as_array().unwrap().len(), 1);
+    assert_eq!(second["Items"][0]["Name"], "two");
+    let single = list(json!({"ScheduleType":"SINGLE","StreamId":"a"}));
+    assert_eq!(single["Items"].as_array().unwrap().len(), 1);
+    assert_eq!(single["Items"][0]["Name"], "one");
+}
+
+#[cfg(feature = "all-services")]
+#[test]
+fn media_tag_checks_match_the_declared_operations() {
+    use crate::raw::Raw;
+    for (model, name, code) in [
+        ("medialive", "CreateTags", "BadRequestException"),
+        (
+            "mediapackage",
+            "TagResource",
+            "UnprocessableEntityException",
+        ),
+    ] {
+        let service = crate::load(model).unwrap();
+        assert!(supported(&service, name), "{model}.{name}");
+        let Route::Declared { spec, .. } = service.route(name) else {
+            panic!("missing {model}.{name}")
+        };
+        let validate = validator(&service, spec).unwrap();
+        let check = |key: &str, text: &str| {
+            let tags = Fields::from([(key.into(), Raw::String(text.into()))]);
+            validate(&Fields::from([("Tags".into(), Raw::Object(tags))]))
+        };
+        assert!(check("team", "blue").is_ok());
+        let reserved = check("AwS:team", "blue").unwrap_err();
+        assert_eq!(reserved.code.as_deref(), Some(code));
+        assert_eq!(check("team", "a\nb").is_err(), model == "mediapackage");
+        if model == "mediapackage" {
+            assert!(check("line\nbreak", "blue").is_err());
+            for count in [50, 51] {
+                let tags = (0..count)
+                    .map(|i| (format!("key{i}"), Raw::String("blue".into())))
+                    .collect();
+                let result = validate(&Fields::from([("Tags".into(), Raw::Object(tags))]));
+                assert_eq!(result.is_ok(), count == 50);
+            }
+        }
+        let mut changed = spec.clone();
+        changed["Lookup"] = json!("Id");
+        assert!(validator(&service, &changed).is_none());
+    }
 }
 
 #[cfg(any(feature = "all-services", feature = "service-controltower"))]
