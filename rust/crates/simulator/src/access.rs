@@ -625,6 +625,10 @@ impl Access {
                 if let Some(page) = binding.page(request) {
                     request.extensions_mut().insert(page);
                 }
+                #[cfg(has_machines)]
+                if let Some(visitor) = binding.visitor(request) {
+                    request.extensions_mut().insert(visitor);
+                }
                 let session = binding.session.ok_or_else(|| unauthorized(request))?;
                 if session.name() != actor.authenticated {
                     return Err(unauthorized(request));
@@ -681,7 +685,7 @@ impl Access {
                     bind: Arc::new(move |scope| {
                         use tenka_sim_rules::handoff::Target;
                         match &scope.target {
-                            Target::ParameterName(_) => {}
+                            Target::ParameterName(_) | Target::CloudShell(_) => {}
                             Target::InstanceId(instance)
                                 if terminal::may_start(&s, &state, &scope.region, instance) => {}
                             _ => return None,

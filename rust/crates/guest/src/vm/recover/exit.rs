@@ -1,47 +1,51 @@
 //! Whether the process of one prepared machine is gone, after a restart of its
 //! owner. It only reads the process list of this computer. It never signals a
 //! process: the number of a process that ended can belong to another one.
-#![allow(
-    clippy::disallowed_methods,
-    clippy::disallowed_types,
-    reason = "native inspection of the process list"
-)]
+#[cfg(target_os = "macos")]
+mod darwin;
+#[cfg(target_os = "linux")]
+mod linux;
+
+#[cfg(target_os = "macos")]
+use darwin::System;
+#[cfg(target_os = "linux")]
+use linux::System;
+
 use super::{Record, valid_receipt};
 use crate::qga::Context;
 use anyhow::{Result, ensure};
 
+const HIDDEN: &str = "the processes of this computer are not visible";
+
 /// An error means that nobody knows. The emulator never changes its UUID.
 pub fn check_exited(ctx: &Context, record: &Record) -> Result<()> {
     ensure!(valid_receipt(record), "invalid guest receipt");
-    ensure!(!running(ctx, &record.uuid)?, "the process still runs");
+    ensure!(
+        !running(ctx, &System, &record.uuid)?,
+        "the process still runs"
+    );
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
-fn running(ctx: &Context, uuid: &str) -> Result<bool> {
-    use std::{fs, io, path::Path};
-    const HIDDEN: &str = "the processes of this computer are not visible";
-    let mounts = fs::read_to_string("/proc/self/mountinfo")?;
-    ensure!(!mounts.contains("hidepid="), HIDDEN);
+/// Asks the system about processes: which there are, what one was started
+/// with, and whether one has ended.
+trait Processes {
+    fn list(&self) -> Result<Vec<u32>>;
+    fn arguments(&self, pid: u32) -> Result<Vec<u8>>;
+    fn ended(&self, pid: u32) -> bool;
+}
+
+fn running(ctx: &Context, processes: &impl Processes, uuid: &str) -> Result<bool> {
     let wanted = format!("\0-uuid\0{uuid}\0");
-    let own = std::process::id().to_string();
     let mut visible = false;
-    for entry in fs::read_dir("/proc")? {
+    for pid in processes.list()? {
         ctx.check()?;
-        let name = entry?.file_name();
-        let Some(pid) = name
-            .to_str()
-            .filter(|n| n.bytes().all(|b| b.is_ascii_digit()))
-        else {
-            continue;
-        };
-        let directory = Path::new("/proc").join(pid);
-        let arguments = match arguments(&directory) {
+        let arguments = match processes.arguments(pid) {
             Ok(arguments) => arguments,
-            Err(_) if !directory.exists() => continue,
-            Err(e) => return Err(io::Error::other(e).into()),
+            Err(_) if processes.ended(pid) => continue,
+            Err(e) => return Err(e),
         };
-        visible |= pid == own;
+        visible |= pid == std::process::id();
         if arguments
             .windows(wanted.len())
             .any(|w| w == wanted.as_bytes())
@@ -53,29 +57,25 @@ fn running(ctx: &Context, uuid: &str) -> Result<bool> {
     Ok(false)
 }
 
-/// Only an ended process and a thread of the kernel have no arguments. Any
-/// other process without them must not count as ended.
-#[cfg(target_os = "linux")]
-fn arguments(directory: &std::path::Path) -> Result<Vec<u8>> {
-    const KERNEL_THREAD: u64 = 0x0020_0000;
-    let arguments = std::fs::read(directory.join("cmdline"))?;
-    if arguments.is_empty() {
-        let stat = std::fs::read_to_string(directory.join("stat"))?;
-        let fields: Vec<_> = stat
-            .rsplit_once(')')
-            .map_or("", |(_, rest)| rest)
-            .split_ascii_whitespace()
-            .collect();
-        let flags = fields.get(6).and_then(|f| f.parse::<u64>().ok());
-        ensure!(
-            fields.first() == Some(&"Z") || flags.is_some_and(|f| f & KERNEL_THREAD != 0),
-            "a process hides its arguments"
-        );
+#[test]
+#[expect(clippy::disallowed_methods, reason = "a process of its own to find")]
+fn finds_a_machine_until_its_process_ends() {
+    let ctx = Context::default();
+    let uuid = format!("test-{}", std::process::id());
+    let found = || running(&ctx, &System, &uuid).unwrap();
+    assert!(!found());
+    let mut process = std::process::Command::new("/bin/sh")
+        .args(["-c", "read line", "sh", "-uuid", &uuid, "end"])
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    assert!(found());
+    process.kill().unwrap();
+    // The process that nobody has asked about yet counts as ended.
+    let end = std::time::Duration::from_millis(5);
+    while found() {
+        std::thread::sleep(end);
     }
-    Ok(arguments)
-}
-
-#[cfg(not(target_os = "linux"))]
-fn running(_: &Context, _: &str) -> Result<bool> {
-    anyhow::bail!("the processes of this computer cannot be listed")
+    process.wait().unwrap();
+    assert!(!found());
 }

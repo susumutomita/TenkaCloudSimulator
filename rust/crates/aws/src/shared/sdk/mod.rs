@@ -18,7 +18,7 @@ pub mod ports;
 #[path = "../../s3/sdk/mod.rs"]
 mod s3;
 mod sessions;
-pub use sessions::Session;
+pub use sessions::{Alive, Session};
 pub struct Authority(
     Hmac256,
     std::sync::Mutex<std::collections::BTreeMap<String, sessions::Credential>>,
@@ -83,6 +83,18 @@ fn canonical(r: &Input, names: &str) -> Option<String> {
     Some(result)
 }
 
+/// The path and the query in the signature of a request.
+fn target(r: &Input, service: Service) -> Option<(String, &'static str)> {
+    let path = r.uri().path();
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    if service == Service::Messages {
+        use crate::ssm::channel::opening;
+        return opening::request(r).then(|| (opening::signed_twice(path), opening::QUERY));
+    }
+    let served = service != Service::Messages && r.uri().query().is_none_or(str::is_empty);
+    served.then(|| (path.to_owned(), ""))
+}
+
 impl Authority {
     pub fn new(token: &str) -> Self {
         Self(
@@ -93,12 +105,11 @@ impl Authority {
         )
     }
     pub fn verify(&self, r: &Input, host: &dyn Host) -> Option<Verified> {
-        if r.headers().get_all("authorization").iter().count() != 1
-            || r.uri().query().is_some_and(|q| !q.is_empty())
-        {
+        if r.headers().get_all("authorization").iter().count() != 1 {
             return None;
         }
         let sig = sdk::parse(field(r, "authorization")?)?;
+        let (path, query) = target(r, sig.service)?;
         let limit = if sig.service == Service::Lambda {
             tenka_sim_rules::lambda::MAX_BODY
         } else {
@@ -167,9 +178,8 @@ impl Authority {
             return None;
         }
         let input = format!(
-            "{}\n{}\n\n{block}\n{}\n{payload}",
+            "{}\n{path}\n{query}\n{block}\n{}\n{payload}",
             r.method(),
-            r.uri().path(),
             sig.headers
         );
         verify_mac(mac, &sig, stamp, input.as_bytes())?;

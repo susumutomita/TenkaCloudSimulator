@@ -111,8 +111,9 @@ pub async fn write_frame<W: AsyncWrite + Unpin + ?Sized>(
             10
         }
     };
-    w.write_all(&header[..end]).await?;
-    w.write_all(data).await
+    // In one piece: a header alone would wait for the other side's TCP to
+    // acknowledge it before the data follows.
+    w.write_all(&[&header[..end], data].concat()).await
 }
 
 #[cfg(test)]

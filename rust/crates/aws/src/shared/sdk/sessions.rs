@@ -21,8 +21,12 @@ pub(super) struct Credential {
     pub(super) binding: super::ports::Binding,
 }
 
+/// Whether credentials that somebody lent still count.
+pub type Alive = std::sync::Arc<dyn Fn() -> bool + Send + Sync>;
+
 #[derive(Clone)]
 pub struct Session {
+    pub(super) alive: Option<Alive>,
     owner_ref: String,
     name: String,
     generation: String,
@@ -43,6 +47,12 @@ impl Session {
     pub fn user_id(&self) -> &str {
         &self.user_id
     }
+    pub fn arn(&self) -> &str {
+        &self.arn
+    }
+    fn over(&self, now: i64) -> bool {
+        self.expires <= now || self.alive.as_ref().is_some_and(|alive| !alive())
+    }
     pub fn expires(&self) -> i64 {
         self.expires
     }
@@ -50,6 +60,7 @@ impl Session {
     pub(crate) fn fixture(db: &Connection, role: &str, name: &str, expires: i64) -> Self {
         let role = role::resolve(db, role).unwrap();
         Self {
+            alive: None,
             owner_ref: format!("{}:{name}", role.id),
             user_id: format!("{}:{name}", role.id),
             arn: assumed(&role, name),
@@ -71,7 +82,10 @@ impl Session {
             .then(|| db.unchecked_transaction())
             .transpose()
             .map_err(|_| Error::State)?;
-        if self.generation.is_empty() || role::generation(db, &self.name)? != self.generation {
+        if self.alive.as_ref().is_some_and(|alive| !alive())
+            || self.generation.is_empty()
+            || role::generation(db, &self.name)? != self.generation
+        {
             return Err(Error::Key);
         }
         let snapshot = Identities::snapshot_in(db, &self.name).map_err(|_| Error::State)?;
@@ -107,7 +121,7 @@ impl Authority {
         }
         let mut sessions = self.1.lock().ok()?;
         let credential = sessions.get(key)?;
-        if credential.identity.expires <= now {
+        if credential.identity.over(now) {
             sessions.remove(key);
             return None;
         }
@@ -181,27 +195,36 @@ impl Authority {
         duration: i64,
         host: &dyn Host,
     ) -> Option<Issued> {
-        let mut sessions = self.1.lock().ok()?;
-        let now = host.unix_millis();
-        sessions.retain(|_, c| c.identity.expires > now);
-        if sessions.len() >= 1000 {
-            return None;
-        }
-        let expires = now.checked_add(duration.checked_mul(1000)?)?;
-        let key = format!("TCSIMASIA{}", id::random_hex::<16>(host).ok()?);
-        if sessions.contains_key(&key) {
-            return None;
-        }
-        let secret = id::random_hex::<32>(host).ok()?;
-        let token = id::random_hex::<32>(host).ok()?;
+        let expires = host
+            .unix_millis()
+            .checked_add(duration.checked_mul(1000)?)?;
         let identity = Session {
-            owner_ref: super::digest_text(key.as_bytes()),
+            alive: None,
+            owner_ref: String::new(),
             user_id: format!("{}:{session}", role.id),
             arn: assumed(role, session),
             name: role.name.clone(),
             generation: role.id.clone(),
             expires,
         };
+        self.keep(identity, host)
+    }
+
+    /// Makes credentials for the session.
+    pub(super) fn keep(&self, mut identity: Session, host: &dyn Host) -> Option<Issued> {
+        let mut sessions = self.1.lock().ok()?;
+        let (now, expires) = (host.unix_millis(), identity.expires);
+        sessions.retain(|_, c| !c.identity.over(now));
+        if sessions.len() >= 1000 || identity.over(now) {
+            return None;
+        }
+        let key = format!("TCSIMASIA{}", id::random_hex::<16>(host).ok()?);
+        if sessions.contains_key(&key) {
+            return None;
+        }
+        let secret = id::random_hex::<32>(host).ok()?;
+        let token = id::random_hex::<32>(host).ok()?;
+        identity.owner_ref = super::digest_text(key.as_bytes());
         sessions.insert(
             key.clone(),
             Credential {

@@ -32,7 +32,13 @@ service! {
                 Service::Ssm,
                 #[cfg(feature = "python")]
                 Service::Lambda,
+                Service::Kms,
                 Service::S3,
+                Service::Waf,
+                Service::Elb,
+                Service::Ec2,
+                #[cfg(has_machines)]
+                Service::Messages,
             ];
             out["nativeSdk"] = serde_json::json!({
                 "version": 1, "services": signed.map(Service::as_str)

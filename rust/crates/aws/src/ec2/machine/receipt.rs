@@ -17,12 +17,16 @@ use tokio::sync::watch;
 
 const PENDING: &str = "guest attachment is sealed or requires reconciliation";
 
+type Attachment = coordinator::Receipt<Card, NetworkCard>;
+/// Whether the card is sealed, and what is still to end.
+type Left = (bool, Option<Arc<Card>>, Option<Attachment>);
+
 #[derive(Default)]
 struct Parts {
     sealed: bool,
     ready: bool,
     card: Option<Arc<Card>>,
-    attachment: Option<coordinator::Receipt<Card, NetworkCard>>,
+    attachment: Option<Attachment>,
     commands: Option<Arc<commands::Owner>>,
     terminal: Option<Arc<Entry>>,
 }
@@ -67,10 +71,7 @@ impl Receipt {
     pub(super) fn keep_card(&self, card: Arc<Card>) -> Result<()> {
         self.keep(|p| p.card = Some(card))
     }
-    pub(super) fn keep_attachment(
-        &self,
-        attachment: coordinator::Receipt<Card, NetworkCard>,
-    ) -> Result<()> {
+    pub(super) fn keep_attachment(&self, attachment: Attachment) -> Result<()> {
         self.keep(|p| p.attachment = Some(attachment))
     }
     /// The guest's agent has answered, which is the last step of a start.
@@ -109,7 +110,7 @@ impl Receipt {
         card.is_none_or(|card| card.seal().is_ok())
     }
 
-    fn live(&self) -> Result<(Arc<Card>, coordinator::Receipt<Card, NetworkCard>)> {
+    fn live(&self) -> Result<(Arc<Card>, Attachment)> {
         ensure!(self.ready(), PENDING);
         let parts = self.parts.lock().unwrap();
         let card = parts.card.clone().context(PENDING)?;
@@ -157,23 +158,40 @@ impl Receipt {
 }
 
 impl Receipt {
-    /// Waits for the end of everything that the machine used.
+    /// Waits for the end of everything that the machine used, and for the
+    /// record of each step.
     pub(super) async fn ended(&self, ctx: &Context) -> Result<()> {
-        let mut done = self.done.subscribe();
-        tokio::select! {
-            _ = ctx.cancelled() => ctx.check()?,
-            result = done.wait_for(|done| *done) => drop(result?),
-        }
-        ensure!(self.seal(ctx).await, "the network card was not sealed");
-        let (card, attachment) = {
-            let parts = self.parts.lock().unwrap();
-            (parts.card.clone(), parts.attachment.clone())
-        };
+        let (sealed, card, attachment) = self.left(ctx).await?;
+        ensure!(sealed, "the network card was not sealed");
         if let Some(attachment) = attachment {
             self.coordinator.observe_cleanup(ctx, &attachment).await?;
         }
         let card = card.context("the machine has no network card to stop")?;
         Ok(card.process.wait_cleanup(ctx).await?)
+    }
+    /// The same for a machine whose records are deleted with it. It may be
+    /// stopped at any moment of its start, and then it lacks some of them.
+    /// False if its process, if there is one, is still with the backend.
+    pub(super) async fn gone(&self, ctx: &Context) -> Result<bool> {
+        let (_, card, attachment) = self.left(ctx).await?;
+        if let Some(attachment) = attachment {
+            self.coordinator.drained(ctx, &attachment).await?;
+        }
+        let Some(card) = card else {
+            return Ok(false);
+        };
+        card.process.wait_cleanup(ctx).await?;
+        Ok(true)
+    }
+    async fn left(&self, ctx: &Context) -> Result<Left> {
+        let mut done = self.done.subscribe();
+        tokio::select! {
+            _ = ctx.cancelled() => ctx.check()?,
+            result = done.wait_for(|done| *done) => drop(result?),
+        }
+        let sealed = self.seal(ctx).await;
+        let parts = self.parts.lock().unwrap();
+        Ok((sealed, parts.card.clone(), parts.attachment.clone()))
     }
 }
 

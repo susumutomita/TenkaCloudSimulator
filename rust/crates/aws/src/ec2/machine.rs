@@ -11,11 +11,13 @@ mod commands;
 pub(crate) mod engine;
 mod qemu;
 mod receipt;
+mod shells;
 mod stacks;
 mod terminals;
 pub use card::Card;
 pub use commands::Commands;
 pub use receipt::Receipt;
+pub use shells::Shells;
 pub use stacks::Instances;
 pub use terminals::Terminals;
 
@@ -99,22 +101,38 @@ impl Host {
     }
 }
 
-struct Facts(Arc<Host>, Owner, Option<Arc<Engine>>);
+/// What a machine is for, which decides what it has beside its own facts.
+pub(crate) enum Purpose {
+    /// An instance of a stack, perhaps with the database of that stack.
+    Instance(Option<Arc<dyn machines::Engine>>),
+    /// The shell of a person.
+    Shell(Arc<shells::Setup>),
+}
+
+struct Facts {
+    host: Arc<Host>,
+    owner: Owner,
+    engine: Option<Arc<Engine>>,
+    shell: Option<Arc<shells::Setup>>,
+}
 impl Routes for Facts {
     fn random(&self, bytes: &mut [u8; 32]) -> Result<()> {
-        Ok((self.0.random)(bytes)?)
+        Ok((self.host.random)(bytes)?)
     }
     fn api(&self, ctx: &Context, id: &str, r: &Request<Vec<u8>>) -> Option<Response<Vec<u8>>> {
-        self.0.calls.api(ctx, id, r)
+        self.host.calls.api(ctx, id, r)
     }
     fn role(&self, ctx: &Context, path: &str) -> Result<Option<String>> {
-        self.0.calls.role(ctx, &self.1, path)
+        match &self.shell {
+            Some(shell) => shell.role(ctx, path),
+            None => self.host.calls.role(ctx, &self.owner, path),
+        }
     }
     fn engine(&self, ctx: &Context, r: &Request<Vec<u8>>) -> Option<Response<Vec<u8>>> {
-        self.2.as_ref()?.serve(ctx, r)
+        self.engine.as_ref()?.serve(ctx, r)
     }
-    fn shell(&self, _: &Context, _: &Request<Vec<u8>>) -> Option<Response<Vec<u8>>> {
-        None
+    fn shell(&self, _: &Context, r: &Request<Vec<u8>>) -> Option<Response<Vec<u8>>> {
+        self.shell.as_ref()?.serve(r)
     }
 }
 
@@ -149,6 +167,8 @@ pub struct Machine {
     descriptor: Descriptor,
     service: Arc<metadata::Service<Facts>>,
     engine: Option<Arc<Engine>>,
+    /// Whether it is the shell of a person.
+    shell: bool,
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -164,24 +184,29 @@ fn failed<T>(result: network::Result<T>) -> Result<T> {
 
 impl Machine {
     /// Takes the network of the plan, but starts nothing.
-    pub fn new(
+    pub(crate) fn new(
         ctx: &Context,
         host: &Arc<Host>,
         owner: Owner,
         plan: &Plan,
-        engine: Option<Arc<dyn machines::Engine>>,
+        purpose: Purpose,
     ) -> Result<Arc<Self>> {
         let d = plan.data();
         let seal = Arc::new(Seal::default());
         let hook = seal.clone();
         let actor = host.networks.actor(&d.region, &d.stack_id);
-        let network = Arc::new(failed(actor.lease(
-            ctx,
-            &d.subnet_id,
-            &d.security_group_ids,
-            true,
-            move || hook.seal(),
-        ))?);
+        let seal_nic = move || hook.seal();
+        let (engine, shell) = match purpose {
+            Purpose::Instance(engine) => (engine, None),
+            Purpose::Shell(setup) => (None, Some(setup)),
+        };
+        let network = Arc::new(match &shell {
+            Some(_) => actor.isolated(seal_nic),
+            None => {
+                let (subnet, groups) = (&d.subnet_id, &d.security_group_ids);
+                failed(actor.lease(ctx, subnet, groups, true, seal_nic))?
+            }
+        });
         let snapshot = failed(network.transact(ctx, |s| Ok(s.clone())))?;
         let (descriptor, seed) = nic::descriptor(
             &owner.account,
@@ -222,7 +247,12 @@ impl Machine {
             owner.clone(),
             descriptor.config.nic.peer_ip,
             d.metadata_hops,
-            Facts(host.clone(), owner.clone(), engine.clone()),
+            Facts {
+                host: host.clone(),
+                owner: owner.clone(),
+                engine: engine.clone(),
+                shell: shell.clone(),
+            },
         )?);
         seal.install(&backend)?;
         Ok(Arc::new(Self {
@@ -234,6 +264,7 @@ impl Machine {
             descriptor,
             service,
             engine,
+            shell: shell.is_some(),
         }))
     }
     pub fn network(&self) -> &Arc<network::Lease> {
@@ -310,7 +341,7 @@ impl Machine {
             image_sha256: record.session_image_sha256.clone(),
             lifetime: lifetime.clone(),
             resource_closed: lifetime.clone(),
-            shell: false,
+            shell: self.shell,
         })))
     }
 
@@ -397,8 +428,9 @@ impl fleet::Machine for Machine {
     }
     async fn wait_cleanup(&self, ctx: &Context, receipt: Option<&Receipt>) -> Result<()> {
         match receipt {
-            Some(receipt) => receipt.ended(ctx).await?,
-            None => self.backend.wait_cleanup(ctx).await?,
+            Some(receipt) if !self.shell => receipt.ended(ctx).await?,
+            Some(receipt) if receipt.gone(ctx).await? => {}
+            _ => self.backend.wait_cleanup(ctx).await?,
         }
         match self.backend.prepared() {
             Some(p) => {
