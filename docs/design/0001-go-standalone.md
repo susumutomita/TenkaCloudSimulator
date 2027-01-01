@@ -20,6 +20,9 @@ Rust 版のネイティブ CLI は、設定済みの所有者（`--cloud-storage
 - `gcp-trace`、`gcp-errorreporting`、`gcp-dns`、`gcp-profiler`: [Cloud Trace](../gcp-trace.md) v1、[Error Reporting](../gcp-error-reporting.md)（元のログを含む）、Cloud DNS v1、[Cloud Profiler](../gcp-profiler.md) のうち、Go 版が提供する操作のすべてに対応します。
 - `gcp-licensemanager`: `--enable-license-manager` で一度起動すると、[License Manager](../gcp-license-manager.md) の8操作に対応します。製品は `office-2021` と、`--license-manager-product` で指定したものです。
 - `gcp-firebasestorage`: `--enable-firebase-storage` で一度起動すると、[Firebase Storage](../gcp-firebase-storage.md) の4操作に対応します。
+- `gcp-bigtable`: [Bigtable](../gcp-bigtable.md) のうち、Go 版が提供する30操作のすべてに対応します。Admin API v2 はインスタンス、クラスタ、アプリプロファイル、テーブル、ガベージコレクションの規則を持つ列ファミリー、`dropRowRange`、オペレーションを扱います。Data API v2 はフィルタ付きの行の読み取り、行キーの標本、`checkAndMutateRow` と `readModifyWriteRow` を含む行の変更を扱います。
+- `gcp-dataflow`: [Dataflow](../gcp-dataflow.md) v1b3 のうち、Go 版が提供する15操作のすべてに対応します。従来型テンプレート Word_Count のジョブは、Cloud Storage のオブジェクトの単語を実際に数え、結果を Cloud Storage に書きます。プログラムの停止で途切れたジョブは、次の起動のあとにもう一度実行します。
+- `gcp-workflows`: [Workflows](../gcp-workflows.md) と Workflow Executions のうち、Go 版が提供する17操作のすべてに対応します。ワークフローは標準ライブラリ、再試行、並列ステップ、待機を含めて実際に動き、再起動のあとも続きから進みます。ワークフローからの HTTP 要求、コネクタ、コールバックには対応しません。Dataflow と Workflows は WebAssembly 版には入りません。
 - `azure-resource-groups`: リソースグループの一覧、取得、作成、タグ付け、削除に対応します。削除できるのは空のグループだけです。リソースが残るグループには Rust 版は 501 を返します。Go 版は中のリソースも削除します。
 - `azure-queue`: `/_simulator/providers/azure-queue/tenkacloudlocal` で Queue Storage の8操作に対応します。キューの作成と削除、メッセージの登録、取得、確認、更新、削除、全消去です。キューのメタデータと一覧には対応しません。
 - `azure-table`: `/_simulator/providers/azure-table/tenkacloudlocal` で Table Storage の10操作に対応します。テーブルの作成、一覧、削除と、エンティティの登録、取得、検索、更新、結合、削除を扱います。絞り込み、ページ、ETag、100件までの変更セットも使えます。Azure の2つのサービスはシミュレーターのトークンで使います。共有キーと SAS には対応しません。

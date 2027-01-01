@@ -26134,7 +26134,6 @@ for _owners, _files in (
             'rust/crates/rules/src/gcp/rest/mask.rs',
             'rust/crates/rules/src/gcp/retry.rs',
             'rust/crates/rules/src/gcp/universalledger.rs',
-            'rust/crates/rules/src/gcp/workflows.rs',
             'rust/crates/wire/src/google_azure_json.rs',
             'rust/crates/wire/tests/google_azure.rs',
         ),
@@ -26325,6 +26324,41 @@ for _owners, _files in (
         (
             'rust/crates/gcp/src/licensemanager/mod.rs',
             'rust/crates/gcp/src/licensemanager/service.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Bigtable, Dataflow and Workflows of the Rust build (#1271)
+for _owners, _files in (
+    (
+        (
+            'GCPServiceOperations',
+        ),
+        (
+            'rust/crates/gcp/src/bigtable/admin.rs',
+            'rust/crates/gcp/src/bigtable/data.rs',
+            'rust/crates/gcp/src/bigtable/mod.rs',
+            'rust/crates/gcp/src/bigtable/pattern.rs',
+            'rust/crates/gcp/src/bigtable/service.rs',
+            'rust/crates/gcp/src/bigtable/store.rs',
+            'rust/crates/gcp/src/bigtable/tests.rs',
+            'rust/crates/gcp/src/bigtable/wire.rs',
+            'rust/crates/gcp/src/dataflow/jobs.rs',
+            'rust/crates/gcp/src/dataflow/service.rs',
+            'rust/crates/gcp/src/dataflow/worker.rs',
+            'rust/crates/gcp/src/jobs.rs',
+            'rust/crates/gcp/src/storage/source.rs',
+            'rust/crates/gcp/tests/dataflow.rs',
+            'rust/crates/rules/src/gcp/bigtable/admin.rs',
+            'rust/crates/rules/src/gcp/bigtable/filter.rs',
+            'rust/crates/rules/src/gcp/bigtable/row.rs',
+            'rust/crates/rules/src/gcp/bigtable/table.rs',
+            'rust/crates/rules/src/gcp/bigtable/tests.rs',
+            'rust/crates/rules/src/gcp/dataflow/wordcount.rs',
+            'rust/crates/rules/src/gcp/re2.rs',
         ),
     ),
 ):
