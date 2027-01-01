@@ -19,6 +19,53 @@ pub fn invalid(message: impl Into<String>) -> Refusal<'static> {
     }
 }
 
+/// The first characters of a text as Go's %q writes them.
+pub fn quoted(text: &str, most: usize) -> String {
+    quoted_bytes(text.as_bytes(), most)
+}
+
+/// The same of a text that may not be valid UTF-8.
+pub fn quoted_bytes(text: &[u8], most: usize) -> String {
+    let parts = text.utf8_chunks().flat_map(|chunk| {
+        let invalid = chunk.invalid().iter().map(|b| Err(*b));
+        chunk.valid().chars().map(Ok).chain(invalid)
+    });
+    let mut out = String::from("\"");
+    for part in parts.take(most) {
+        match part {
+            Ok(c) => out.push_str(&escaped(c)),
+            Err(byte) => out.push_str(&format!("\\x{byte:02x}")),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn escaped(c: char) -> String {
+    let code = u32::from(c);
+    match c {
+        '"' => "\\\"".into(),
+        '\\' => "\\\\".into(),
+        '\x07' => "\\a".into(),
+        '\x08' => "\\b".into(),
+        '\x0c' => "\\f".into(),
+        '\n' => "\\n".into(),
+        '\r' => "\\r".into(),
+        '\t' => "\\t".into(),
+        '\x0b' => "\\v".into(),
+        c if c.is_ascii_control() => format!("\\x{code:02x}"),
+        // Behind another character only what has no picture is escaped.
+        c if !c.is_ascii() && format!("a{c}").escape_debug().nth(1) == Some('\\') => {
+            if code < 0x10000 {
+                format!("\\u{code:04x}")
+            } else {
+                format!("\\U{code:08x}")
+            }
+        }
+        c => c.into(),
+    }
+}
+
 #[derive(Debug)]
 pub struct Method<'a> {
     pub permission: &'a str,

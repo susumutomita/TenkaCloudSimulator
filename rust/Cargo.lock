@@ -1920,6 +1920,7 @@ dependencies = [
  "md-5",
  "percent-encoding",
  "regex",
+ "regex-syntax",
  "rusqlite",
  "serde",
  "serde_json",

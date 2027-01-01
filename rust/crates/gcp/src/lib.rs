@@ -15,6 +15,7 @@ pub mod appengine;
 #[path = "appengine/locations.rs"]
 pub mod appengine_locations;
 pub mod bigquery;
+pub mod bigtable;
 pub mod catalog;
 pub mod cloudfunctions;
 pub mod cloudscheduler;

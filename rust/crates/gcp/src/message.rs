@@ -6,6 +6,7 @@ use base64::{Engine, engine::general_purpose::STANDARD_NO_PAD};
 use serde::de::{Deserialize, Deserializer, MapAccess, Visitor};
 use serde_json::{Map, Value, value::RawValue};
 use std::fmt;
+pub use tenka_sim_rules::gcp::rest::quoted;
 use tenka_sim_rules::gcp::rest::{Refusal, invalid};
 
 /// What a member holds.
@@ -33,10 +34,28 @@ pub enum Kind {
     Enum(&'static str, &'static [&'static str]),
     Object(Fields),
     List(&'static Kind),
+    /// Read by the service from its JSON text, also when that is null. A result
+    /// of null is left out.
+    Own(fn(&str) -> Result<Value, String>),
+    /// An element of a list that stays null when it is null.
+    Nullable(&'static Kind),
 }
 pub type Fields = &'static [(&'static str, Kind)];
 
 const MOST_ELEMENTS: usize = 10_000;
+
+impl Kind {
+    /// Whether a list of it is bounded and read before any value. The reading
+    /// of its value checks every other kind.
+    fn has_shape(self) -> bool {
+        match self {
+            Self::Object(_) | Self::Int32 | Self::Int64 | Self::Decimal => true,
+            Self::List(child) | Self::Nullable(child) => child.has_shape(),
+            _ => false,
+        }
+    }
+}
+
 const MOST_TEXTS: usize = 1000;
 const MOST_LABELS: usize = 64;
 
@@ -132,12 +151,14 @@ impl Reader<'_> {
     /// Refuses what the message does not have, before any value is read.
     fn check(&self, raw: &RawValue, kind: Kind, at: Place<'_>) -> Result<(), String> {
         let text = raw.get();
+        if !kind.has_shape() {
+            return Ok(());
+        }
         let (number, integer) = match kind {
-            Kind::Object(_) | Kind::List(_) => (false, false),
+            Kind::Nullable(child) => return self.check(raw, *child, at),
             Kind::Int32 | Kind::Int64 => (true, true),
             Kind::Decimal => (true, false),
-            // The reading of the value checks the rest.
-            _ => return Ok(()),
+            _ => (false, false),
         };
         if text.starts_with('[') {
             if matches!(at, Place::Element(..)) {
@@ -221,7 +242,7 @@ fn zero(kind: Kind) -> Value {
         Kind::Duration => "0s".into(),
         Kind::Flag => false.into(),
         Kind::Int32 | Kind::Int64 | Kind::Decimal => 0.into(),
-        Kind::Any | Kind::Time => Value::Null,
+        Kind::Any | Kind::Time | Kind::Own(_) | Kind::Nullable(_) => Value::Null,
     }
 }
 
@@ -234,8 +255,11 @@ fn value(
     wrong: &mut Option<String>,
 ) -> Result<Option<Value>, String> {
     let text = raw.get();
-    if text == "null" {
-        return Ok(None);
+    match kind {
+        Kind::Own(read) => return Ok(Some(read(text)?).filter(|v| !v.is_null())),
+        Kind::Nullable(child) => return value(raw, *child, at, wrong),
+        _ if text == "null" => return Ok(None),
+        _ => {}
     }
     let mut mismatch = || {
         wrong.get_or_insert_with(|| at.fields());
@@ -247,6 +271,9 @@ fn value(
         Kind::Any => serde_json::from_str(text).map_err(|e| e.to_string())?,
         Kind::Text if is_text => string().into(),
         Kind::Flag if matches!(text, "true" | "false") => (text == "true").into(),
+        Kind::Int64 if text.starts_with('[') => {
+            return Err(format!("{} is not a 64-bit integer.", quoted(text, 32)));
+        }
         Kind::Int32 | Kind::Int64 | Kind::Decimal => {
             let found = plain(text, !matches!(kind, Kind::Decimal));
             match found {
@@ -432,24 +459,6 @@ fn counts(raw: &str) -> Result<Map<String, Value>, String> {
         out.insert(key, n.to_string().into());
     }
     Ok(out)
-}
-
-/// The first characters of a text as Go's %q writes them.
-pub fn quoted(text: &str, most: usize) -> String {
-    let mut out = String::from("\"");
-    for c in text.chars().take(most) {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if c.is_ascii_control() => out.push_str(&format!("\\x{:02x}", u32::from(c))),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
 }
 
 fn labels(raw: &str) -> Result<Map<String, Value>, String> {
