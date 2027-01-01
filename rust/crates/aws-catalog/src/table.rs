@@ -74,7 +74,9 @@ mod stepfunctions;
         feature = "all-services",
         feature = "service-textract",
         feature = "service-sesv2",
-        feature = "service-schemas"
+        feature = "service-schemas",
+        feature = "service-mediapackage-vod",
+        feature = "service-mediatailor"
     )
 ))]
 mod tests;
@@ -166,6 +168,13 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
             if spec["Name"] == "CreateGateway" && spec["Resource"] == "gateway" =>
         {
             Some(mediaconnect::gateway)
+        }
+        ("medialive", "tag", "medialive.CreateTags.check", "")
+            if spec["Name"] == "CreateTags"
+                && spec["Lookup"] == "ResourceArn"
+                && spec.as_object().is_some_and(|m| m.len() == 4) =>
+        {
+            Some(medialive::tags)
         }
         ("medialive", "create", "medialive.CreateNetwork.check", "")
             if spec["Name"] == "CreateNetwork" && spec["Resource"] == "network" =>
@@ -337,6 +346,14 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
             if spec["Name"] == "CreatePackagingGroup" && spec["Resource"] == "packagingGroup" =>
         {
             Some(crate::mediapackage_vod::group)
+        }
+        // Both MediaPackage APIs use mpTagCheck in the Go catalog.
+        ("mediapackage", "tag", "mediapackage.TagResource.check", "")
+            if spec["Name"] == "TagResource"
+                && spec["Lookup"] == "ResourceArn"
+                && spec.as_object().is_some_and(|m| m.len() == 4) =>
+        {
+            Some(crate::mediapackage_vod::tags)
         }
         (model, "tag", _, "") if crate::mediapackage_vod::tag_check(model, spec) => {
             Some(crate::mediapackage_vod::tags)
@@ -787,6 +804,12 @@ impl Executor for Tables<'_> {
         } else if call.service.attached(call.spec, "Check").is_some() {
             if let Err(err) = call.service.checked(call.spec, &mut fields, self.now) {
                 return Some(Err(err));
+            }
+            // Bind the cursor to the normalized filter, as for omitted ScheduleType.
+            if call.spec["Check"] == "mediatailor.ListPrefetchSchedules.check"
+                && !fields.contains_key("ScheduleType")
+            {
+                input.remove("ScheduleType");
             }
         } else if crate::ivs_realtime::handles(call.service, call.name, call.spec) {
             // The tagging entry point runs the check for TagResource.
