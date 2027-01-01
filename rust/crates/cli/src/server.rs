@@ -1,3 +1,4 @@
+mod builds;
 mod sakura;
 use anyhow::{Result, ensure};
 use http_body_util::{BodyExt, Full};
@@ -426,6 +427,7 @@ pub async fn run(opts: Options) -> Result<()> {
         .transpose()?;
     let connections = tenkacloud_simulator::startup::connections(opts.values("code-connection"))
         .map_err(anyhow::Error::msg)?;
+    let builds = builds::options(&opts)?;
     let codecatalyst =
         tenkacloud_simulator::startup::codecatalyst(opts.get("codecatalyst-fixture"))
             .map_err(anyhow::Error::msg)?;
@@ -466,6 +468,8 @@ pub async fn run(opts: Options) -> Result<()> {
         .map(|sim| sim.with_local_ports(local_ports.as_ref().map(|p| p.directory())))
         .and_then(|sim| sim.with_ssm_key(key))
         .and_then(|sim| sim.with_code_connections(connections))
+        .and_then(|sim| sim.with_local_routes(opts.values("aws-route")))
+        .map(|sim| sim.with_builds(builds))
         .and_then(|sim| sim.with_codecatalyst_fixture(codecatalyst.as_deref()))
         .and_then(|sim| sim.with_health_events(health_events))
         .map_err(anyhow::Error::msg)?,

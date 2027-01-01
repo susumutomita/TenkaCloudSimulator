@@ -95,7 +95,59 @@ impl<H: Host> Simulator<H> {
     ) -> Result<Reply, ()> {
         let selected =
             || services::<H>().filter_map(|(name, service)| (name == provider).then_some(service));
-        self.dispatch_selected(provider, actor, request, selected)
+        #[cfg(has_aws)]
+        let routed = request
+            .extensions()
+            .get::<tenka_sim_aws::sdk::Verified>()
+            .is_some_and(|proof| proof.routed());
+        #[allow(unused_mut)]
+        let mut reply = self.dispatch_selected(provider, actor, request, selected)?;
+        #[cfg(has_aws)]
+        if routed {
+            let owner = http::HeaderValue::from_static("tenka");
+            reply.headers_mut().insert("x-simulator-aws-backend", owner);
+        }
+        Ok(reply)
+    }
+
+    fn connection(&self) -> Connection<'_> {
+        Connection {
+            state: &self._state,
+            guard: None,
+        }
+    }
+
+    /// Serve the catalog. A request that starts a build in the isolated worker
+    /// gives the database back while the build runs, and is then served again
+    /// to store the result and to answer.
+    #[cfg(feature = "aws-codeconnections")]
+    fn serve_catalog(
+        &self,
+        principal: &str,
+        request: &mut Incoming,
+        db: &mut Connection<'_>,
+    ) -> Result<Reply, ()> {
+        let serve = |request: &mut Incoming, db: &mut Connection<'_>| {
+            crate::catalog::handle(db.get()?, &self.host, principal, request, &self.catalog)
+                .ok_or(())
+        };
+        #[cfg(all(feature = "aws", not(target_family = "wasm")))]
+        let _handoff = self.catalog.builds.attach(request.extensions_mut());
+        let reply = serve(request, db)?;
+        #[cfg(all(feature = "aws", unix))]
+        if let Some(job) = _handoff.take() {
+            db.release();
+            let ran = self.run_build(request, job);
+            request.extensions_mut().insert(ran);
+            return serve(request, db);
+        }
+        Ok(reply)
+    }
+
+    /// Serve the request of a running build.
+    #[cfg(all(feature = "aws", unix))]
+    pub(crate) fn serve_child(&self, principal: &str, request: &mut Incoming) -> Result<Reply, ()> {
+        self.serve_catalog(principal, request, &mut self.connection())
     }
 
     fn dispatch_selected<I: Iterator<Item = Service<H>>>(
@@ -115,10 +167,7 @@ impl<H: Host> Simulator<H> {
                 return Ok(response);
             }
         }
-        let mut db = Connection {
-            state: &self._state,
-            guard: None,
-        };
+        let mut db = self.connection();
         for service in selected() {
             if let Some(response) = (service.handle)(self, actor, request, &mut db)? {
                 return Ok(response);

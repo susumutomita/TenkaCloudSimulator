@@ -146,6 +146,8 @@ pub struct Runtime {
     pub given: catalog::attach::Operator,
     operator: OnceLock<catalog::attach::Operator>,
     pub ports: Option<catalog::ports::Directory>,
+    #[cfg(all(feature = "aws", not(target_family = "wasm")))]
+    pub builds: crate::ingress::builds::Builds,
 }
 
 pub fn handle(
@@ -201,6 +203,18 @@ pub fn handle(
             .quotas
             .set(catalog::quota::History::new(index(), key));
     }
+    let mut iam = Iam(policy);
+    let policy: &mut dyn Policy = &mut iam;
+    #[cfg(all(feature = "aws", unix))]
+    let mut child = request
+        .extensions()
+        .get::<crate::ingress::builds::worker::Child>()
+        .cloned();
+    #[cfg(all(feature = "aws", unix))]
+    let policy = match &mut child {
+        Some(child) => child as &mut dyn Policy,
+        None => policy,
+    };
     let mut tables = Tables {
         rds: catalog::rds::Runtime {
             validate_topology: runtime.validate_topology,
@@ -214,9 +228,16 @@ pub fn handle(
         account: ACCOUNT,
         now,
         entropy: &mut |b: &mut [u8]| host.random(b),
-        policy: &mut Iam(policy),
+        policy,
         audit: &mut |call, reply| {
             if reply.status().is_server_error() {
+                return;
+            }
+            // The answer that the client gets follows once the build has ended.
+            #[cfg(all(feature = "aws", unix))]
+            if tenka_sim_catalog_compute::codebuild::ports::Handoff::waits(
+                call.request.extensions(),
+            ) {
                 return;
             }
             let fallback = if reply

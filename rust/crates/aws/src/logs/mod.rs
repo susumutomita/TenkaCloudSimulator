@@ -1,4 +1,5 @@
 //! Local CloudWatch Logs JSON 1.1 endpoint.
+pub mod build;
 mod input;
 pub mod lambda;
 mod query;

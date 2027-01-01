@@ -174,6 +174,7 @@ fn role() -> (Authority, Connection, Identity) {
         service: Service::Sts,
         session: None,
         s3_signed_millis: None,
+        routed: None,
     };
     let host = Clock(NOW);
     authority.assume(&caller, &fields, &mut db, &host).unwrap();
