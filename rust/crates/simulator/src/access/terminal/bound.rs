@@ -2,7 +2,10 @@
 //! and nothing else. Its cookie stands for the role session that asked for it,
 //! and the role is checked again before every use.
 use super::{
-    super::{Access, Input, Key, Reply, cookie_expiry, digest, error, fresh, internal, timestamp},
+    super::{
+        Access, Input, Key, Reply, cookie_expiry, digest, error, fresh, handoff::Binding, internal,
+        timestamp,
+    },
     code_form, destination, form_media,
 };
 use http::{Response, header};
@@ -16,8 +19,7 @@ use tenka_sim_core::Host;
 use tenka_sim_guest::qga::Context;
 use tenka_sim_rules::{
     access::{active, full},
-    policy::{Decision, PolicyContext},
-    ssm::session,
+    handoff::Target,
     terminal::{self as rules, Entry},
 };
 use time::format_description::well_known::Rfc3339;
@@ -50,12 +52,63 @@ impl Bound {
     }
 }
 
+fn until(left_ms: i64) -> Context {
+    let left = Duration::from_millis(left_ms.try_into().unwrap_or_default());
+    Context::until(Instant::now() + left)
+}
+
+/// Connections of one sign-in to the console. A new sign-in of the browser
+/// leaves a terminal in another tab open, and its own end ends that one too.
+#[derive(Clone, Default)]
+pub(crate) struct Pages {
+    now: Context,
+    earlier: Vec<Context>,
+}
+impl Pages {
+    pub(crate) fn open(&mut self, left_ms: i64, before: Option<Self>) {
+        self.now = until(left_ms);
+        self.earlier = before
+            .into_iter()
+            .flat_map(|b| b.earlier.into_iter().chain([b.now]))
+            .filter(|c| !c.is_cancelled())
+            .collect();
+    }
+    pub(crate) fn end(&self) {
+        self.earlier.iter().for_each(Context::cancel);
+        self.now.cancel();
+    }
+}
+
+impl Binding {
+    /// The console of one instance has the shell of that instance too.
+    pub(crate) fn page(&self, request: &Input) -> Option<Bound> {
+        let Target::InstanceId(instance) = &self.scope.target else {
+            return None;
+        };
+        if !request.uri().path().starts_with("/_simulator/v1/terminal-") {
+            return None;
+        }
+        Some(Bound {
+            session: self.session.clone()?,
+            region: self.scope.region.clone(),
+            instance: instance.clone(),
+            expires: self.expires,
+            open: self.pages.now.clone(),
+        })
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Terminals {
     pending: BTreeMap<Key, Bound>,
     open: BTreeMap<Key, Bound>,
 }
 impl Terminals {
+    pub(crate) fn revoke(&mut self, key: &Key) {
+        if let Some(page) = self.open.remove(key) {
+            page.open.cancel();
+        }
+    }
     fn prune(&mut self, now: i64) {
         self.pending.retain(|_, b| active(now, b.expires));
         self.open.retain(|_, b| {
@@ -101,10 +154,7 @@ impl Access {
             return None;
         }
         let session = session?;
-        let snapshot = session.snapshot(&*state.lock().ok()?)?;
-        let values = PolicyContext::from([("aws:userid".into(), session.user_id().into())]);
-        let [(action, resource), _] = session::start(&region, &instance);
-        if snapshot.decision_known(action, &resource, &values, &[]) != Decision::Allowed {
+        if !super::may_start(session, state, &region, &instance) {
             return None;
         }
         let Some(code) = fresh(host) else {
@@ -149,8 +199,8 @@ impl Access {
         };
         let now = host.unix_millis();
         bound.expires = bound.session.expires();
-        let left = bound.expires.saturating_sub(now).try_into().ok()?;
-        bound.open = Context::until(Instant::now() + Duration::from_millis(left));
+        let left = bound.expires.saturating_sub(now);
+        bound.open = until(left);
         let expires = cookie_expiry(bound.expires)?;
         let old = self
             .cookie_value(request, true)
@@ -161,8 +211,8 @@ impl Access {
         if full(terminals.open.len(), false) {
             return Some(error(429, "Terminal session limit"));
         }
-        if let Some(old) = old.and_then(|key| terminals.open.remove(&key)) {
-            old.open.cancel();
+        if let Some(old) = old {
+            terminals.revoke(&old);
         }
         terminals.open.insert(digest(token.as_bytes()), bound);
         drop(sessions);
@@ -216,5 +266,27 @@ impl Access {
             _ if !origin => Use::Reply(error(403, "Terminal Origin required")),
             _ => Use::Request(bound),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_last_sign_in_of_a_browser_ends_the_terminals_of_the_earlier_ones() {
+        let mut first = Pages::default();
+        first.open(60_000, None);
+        let terminal = first.now.clone();
+        let mut second = Pages::default();
+        second.open(60_000, Some(first));
+        let mut third = Pages::default();
+        third.open(60_000, Some(second));
+        assert!(!terminal.is_cancelled() && !third.now.is_cancelled());
+        third.end();
+        assert!(terminal.is_cancelled() && third.now.is_cancelled());
+        // Time ends a sign-in too.
+        third.open(0, None);
+        assert!(third.now.is_cancelled());
     }
 }

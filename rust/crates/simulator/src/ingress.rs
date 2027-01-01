@@ -619,6 +619,17 @@ impl<H: Host> Simulator<H> {
             ));
         reply
     }
+    #[cfg(has_machines)]
+    fn terminal(
+        &self,
+        bound: &super::access::terminal::bound::Bound,
+        request: Request<Vec<u8>>,
+    ) -> Reply {
+        Self::service_headers(match &self.vm {
+            Some(vm) => vm.terminal(bound, request),
+            None => error(StatusCode::FORBIDDEN, "Participant terminal unavailable"),
+        })
+    }
     fn route(&self, mut request: Request<Vec<u8>>) -> Reply {
         #[allow(unused_mut, reason = "a build without virtual machines")]
         let mut terminal_page = false;
@@ -632,14 +643,7 @@ impl<H: Host> Simulator<H> {
                 match access.terminal(&self.host, &request, &self._state) {
                     Some(Use::Reply(reply)) => return reply,
                     Some(Use::Page) => terminal_page = true,
-                    Some(Use::Request(bound)) => {
-                        return Self::service_headers(match &self.vm {
-                            Some(vm) => vm.terminal(&bound, request),
-                            None => {
-                                error(StatusCode::FORBIDDEN, "Participant terminal unavailable")
-                            }
-                        });
-                    }
+                    Some(Use::Request(bound)) => return self.terminal(&bound, request),
                     None => {}
                 }
             }
@@ -754,6 +758,10 @@ impl<H: Host> Simulator<H> {
                             HeaderValue::from_static("nosniff"),
                         );
                         return Self::service_headers(reply);
+                    }
+                    #[cfg(has_machines)]
+                    if let Some(bound) = request.extensions_mut().remove() {
+                        return self.terminal(&bound, request);
                     }
                     #[cfg(has_machines)]
                     if let Some(vm) = &self.vm

@@ -63,6 +63,26 @@ fn destination(body: &[u8]) -> Option<(String, String)> {
     Some((region?, target?))
 }
 
+/// The shell of an instance is open to a role session that may start one there.
+#[cfg(has_aws)]
+pub(super) fn may_start(
+    session: &tenka_sim_aws::sdk::Session,
+    state: &std::sync::Mutex<crate::schema::Database>,
+    region: &str,
+    instance: &str,
+) -> bool {
+    use tenka_sim_rules::{
+        policy::{Decision, PolicyContext},
+        ssm::session::start,
+    };
+    let Some(snapshot) = state.lock().ok().and_then(|db| session.snapshot(&db)) else {
+        return false;
+    };
+    let values = PolicyContext::from([("aws:userid".into(), session.user_id().into())]);
+    let [(action, resource), _] = start(region, instance);
+    snapshot.decision_known(action, &resource, &values, &[]) == Decision::Allowed
+}
+
 impl Access {
     fn terminal_route(&self, request: &Input) -> Entry {
         let raw = request.uri().path();
