@@ -47,8 +47,10 @@ pub trait Machines: Send + Sync {
 /// How far the instance of a stack got, in `Resource::launch`. Empty before
 /// its start. A step is saved before its effect, so no stack removes what a
 /// machine still uses, also after a restart.
+#[cfg(all(feature = "python", not(target_family = "wasm")))]
 pub(super) const STARTING: &str = "STARTING";
 /// It runs, or nobody knows: stop it before anything is removed.
+#[cfg(all(feature = "python", not(target_family = "wasm")))]
 pub(super) const LIVE: &str = "LIVE";
 pub(super) const STOPPED: &str = "STOPPED";
 
