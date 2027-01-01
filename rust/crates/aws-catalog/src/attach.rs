@@ -365,11 +365,16 @@ pub fn requested_tags(q: &Lookup<'_, '_, '_, '_>, member: &str) -> BTreeMap<Stri
 }
 
 /// The reply of a function that builds plain JSON, in the official shape.
+/// Null stands for a reply without members.
 pub fn reply(q: &Lookup<'_, '_, '_, '_>, value: &Value) -> Result<Fields> {
     let internal = crate::authorize::internal;
     let model = q.call.service.model();
-    let data = serde_json::to_vec(value).map_err(|_| internal())?;
-    let fields = crate::raw::json_object(&data).map_err(|_| internal())?;
+    let fields = if value.is_null() {
+        Fields::new()
+    } else {
+        let data = serde_json::to_vec(value).map_err(|_| internal())?;
+        crate::raw::json_object(&data).map_err(|_| internal())?
+    };
     let Some(shape) = model
         .operations
         .get(q.call.name)

@@ -1,8 +1,7 @@
-#[path = "../src/incident_replication.rs"]
-mod replication;
 use replication::{Catalog, Error, Request};
 use rusqlite::{Connection, Transaction};
 use serde_json::{Value, json};
+use tenka_sim_catalog_management::ssm_incidents as replication;
 
 const ID: &str = "11111111-1111-4111-8111-111111111111";
 const ARN: &str =
@@ -57,7 +56,19 @@ fn create() -> Value {
     json!({"regions":{"us-east-1":{}},"clientToken":"local-demo","tags":{"team":"fixture"}})
 }
 fn run(db: &mut Connection, q: &Request<'_>, op: &str, input: Value) -> Result<Value, Error> {
-    q.run(db, op, &input, || Ok(ID.into()), || false)
+    run_with(db, q, op, input, || Ok(ID.into()))
+}
+fn run_with(
+    db: &mut Connection,
+    q: &Request<'_>,
+    op: &str,
+    input: Value,
+    uuid: impl FnOnce() -> Result<String, Error>,
+) -> Result<Value, Error> {
+    let tx = db.transaction()?;
+    let out = q.run(&tx, op, &input, uuid)?;
+    tx.commit()?;
+    Ok(out)
 }
 fn update(
     db: &mut Connection,
@@ -98,13 +109,9 @@ fn replay_preserves_the_modified_set_across_restart() -> Result<(), Error> {
     drop(db);
     let mut db = Connection::open(file.path())?;
     q.now_ms = 130;
-    let replay = q.run(
-        &mut db,
-        "CreateReplicationSet",
-        &create(),
-        || Ok("22222222-2222-4222-8222-222222222222".into()),
-        || false,
-    )?;
+    let replay = run_with(&mut db, &q, "CreateReplicationSet", create(), || {
+        Ok("22222222-2222-4222-8222-222222222222".into())
+    })?;
     assert_eq!(replay, json!({"arn":ARN}));
     let result = run(&mut db, &q, "GetReplicationSet", replay)?;
     let set = &result["replicationSet"];
@@ -207,16 +214,11 @@ fn rejected_writes_leave_no_changes_to_settings_or_sequence() -> Result<(), Erro
         Err(Error::ServiceQuotaExceededException)
     );
     let mut q = request();
-    assert_eq!(
-        q.run(
-            &mut db,
-            "CreateReplicationSet",
-            &create(),
-            || Ok(ID.into()),
-            || true
-        ),
-        Err(Error::Cancelled)
-    );
+    let abandoned = db.transaction()?;
+    q.run(&abandoned, "CreateReplicationSet", &create(), || {
+        Ok(ID.into())
+    })?;
+    drop(abandoned);
     assert_eq!(
         db.query_row("SELECT next FROM aws_catalog_sequence", [], |r| r
             .get::<_, i64>(0))?,
@@ -365,10 +367,9 @@ fn unsupported_delivery_and_failed_writes_preserve_record_and_timeline() -> Resu
         run(&mut db, &full, UPDATE, change.clone()),
         Err(Error::ServiceQuotaExceededException)
     );
-    assert_eq!(
-        q.run(&mut db, UPDATE, &change, || Ok(ID.into()), || true),
-        Err(Error::Cancelled)
-    );
+    let abandoned = db.transaction()?;
+    q.run(&abandoned, UPDATE, &change, || Ok(ID.into()))?;
+    drop(abandoned);
     assert_eq!(run(&mut db, &q, GET, json!({"arn":RECORD}))?, initial);
     assert_eq!(
         db.query_row("SELECT count(*) FROM aws_catalog_resources", [], |r| r
@@ -394,12 +395,12 @@ fn full_timeline_allows_resolution_without_allocating_another_event() -> Result<
         [ID],
     )?;
     db.execute("UPDATE aws_catalog_sequence SET next=1002", [])?;
-    q.run(
+    run_with(
         &mut db,
+        &q,
         UPDATE,
-        &json!({"arn":RECORD,"status":"RESOLVED"}),
+        json!({"arn":RECORD,"status":"RESOLVED"}),
         || panic!("full timeline"),
-        || false,
     )?;
     let response = run(&mut db, &q, GET, json!({"arn":RECORD}))?;
     assert_eq!(response["incidentRecord"]["status"], "RESOLVED");

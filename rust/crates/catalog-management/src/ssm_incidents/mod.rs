@@ -1,11 +1,10 @@
 //! Account-wide Incident Manager replication settings. The catalog validates
 //! the SDK model and supplies the selected identity, clock and team database.
 //! Existing incident records can be managed locally without starting incidents.
-#[path = "incident_replication/records.rs"]
 mod records;
-#[path = "incident_replication/settings.rs"]
+pub(crate) mod serve;
 mod settings;
-use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
+use rusqlite::{OptionalExtension, Transaction, params};
 use serde_json::{Value, json};
 use settings::{Change, Document};
 use sha2::{Digest, Sha256};
@@ -20,7 +19,6 @@ pub enum Error {
     ServiceQuotaExceededException,
     UnknownOperationException,
     InternalServerException,
-    Cancelled,
 }
 type Result<T> = std::result::Result<T, Error>;
 const INVALID: Error = Error::ValidationException;
@@ -149,14 +147,14 @@ impl Request<'_> {
         }
         Ok(())
     }
+    /// Everything that it reads and writes is in the transaction of the caller.
     /// UUID comes from the host's generator, never a client request member.
     pub fn run(
         &self,
-        db: &mut Connection,
+        tx: &Transaction<'_>,
         op: &str,
         input: &Value,
         fresh_uuid: impl FnOnce() -> Result<String>,
-        cancelled: impl FnOnce() -> bool,
     ) -> Result<Value> {
         if !input.is_object() {
             return Err(INVALID);
@@ -173,19 +171,17 @@ impl Request<'_> {
             _ => return Err(Error::UnknownOperationException),
         };
         self.authorize(op, target)?;
-        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-
-        let result = match op {
-            "CreateReplicationSet" => self.create(&tx, input, current(&tx)?, fresh_uuid)?,
-            "ListReplicationSets" => list(current(&tx)?, input)?,
+        Ok(match op {
+            "CreateReplicationSet" => self.create(tx, input, current(tx)?, fresh_uuid)?,
+            "ListReplicationSets" => list(current(tx)?, input)?,
             "GetTimelineEvent" => {
-                records::get_event(&tx, target, input["eventId"].as_str().ok_or(INVALID)?)?
+                records::get_event(tx, target, input["eventId"].as_str().ok_or(INVALID)?)?
             }
             "GetIncidentRecord" | "UpdateIncidentRecord" | "DeleteIncidentRecord" => {
-                self.record(&tx, op, target, input, fresh_uuid)?
+                self.record(tx, op, target, input, fresh_uuid)?
             }
             _ => {
-                let mut row = current(&tx)?
+                let mut row = current(tx)?
                     .filter(|r| r.doc.arn == target)
                     .ok_or(Error::ResourceNotFoundException)?;
                 if op == "GetReplicationSet" {
@@ -200,16 +196,11 @@ impl Request<'_> {
  AND arn=? AND seq=? AND generation=?",
                         params![body, target, row.seq, row.generation],
                     )?)?;
-                    self.catalog.within_budget(&tx)?;
+                    self.catalog.within_budget(tx)?;
                     Value::Null
                 }
             }
-        };
-        if cancelled() {
-            return Err(Error::Cancelled);
-        }
-        tx.commit()?;
-        Ok(result)
+        })
     }
     fn create(
         &self,

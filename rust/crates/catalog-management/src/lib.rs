@@ -6,6 +6,7 @@ pub mod ce;
 pub mod config;
 pub mod health;
 pub mod servicecatalog;
+pub mod ssm_incidents;
 pub mod wellarchitected;
 
 use tenka_sim_aws_catalog::attach::Attachment;
@@ -18,6 +19,7 @@ pub fn hooks(model: &str) -> &'static [Attachment] {
         "config" => config::serve::HOOKS,
         "health" => health::serve::HOOKS,
         "servicecatalog" => servicecatalog::serve::HOOKS,
+        "ssm-incidents" => ssm_incidents::serve::HOOKS,
         "wellarchitected" => wellarchitected::serve::HOOKS,
         _ => &[],
     }
