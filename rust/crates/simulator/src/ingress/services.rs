@@ -237,6 +237,8 @@ fn configured_connection_survives_both_catalog_orders_and_restarts() {
             let reply = sim
                 .dispatch_selected("aws", &actor, &mut request, || {
                     let other = Service::<NativeHost> {
+                        #[cfg(all(has_gcp, not(target_family = "wasm")))]
+                        workers: vec![],
                         name: "catalog",
                         configure: None,
                         visible: None,
