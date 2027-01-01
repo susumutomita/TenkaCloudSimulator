@@ -106,18 +106,18 @@ pub(super) fn completed(
 
 pub(super) async fn run(p: &impl Provider, owner: &Owner, i: &Intent) -> Result<()> {
     let lifetime = &owner.lifetime;
-    let budget = i
+    // As on AWS, the time of the request limits the wait for the start. A
+    // command that runs has the hour of AWS-RunShellScript.
+    let wait = i
         .timeout_seconds
         .checked_mul(1000)
         .and_then(|v| i.requested_at.checked_add(v))
-        .and_then(|end| end.checked_sub(p.now_ms()))
-        .and_then(|ms| u64::try_from(ms).ok())
         .context(UNKNOWN)?;
-    let end = lifetime.deadline().context(UNKNOWN)?.min(
-        Instant::now()
-            .checked_add(Duration::from_millis(budget))
-            .context(UNKNOWN)?,
-    );
+    ensure!(p.now_ms() <= wait, UNKNOWN);
+    let end = lifetime
+        .deadline()
+        .context(UNKNOWN)?
+        .min(Instant::now() + command::MAX_EXECUTION_TIMEOUT);
     let ctx = lifetime.child(end);
     let scripts: Vec<String> = serde_json::from_str(&i.script_json).context(UNKNOWN)?;
     ensure!(ctx.check().is_ok() && (owner.current)(), UNKNOWN);

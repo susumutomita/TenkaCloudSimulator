@@ -864,6 +864,7 @@ impl<H: Host> Simulator<H> {
             if let Some(reply) = self
                 .access
                 .as_ref()
+                .filter(|_| !terminal_page)
                 .and_then(|access| access.terminal_entry(&request))
             {
                 return reply;

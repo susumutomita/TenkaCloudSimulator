@@ -11,7 +11,6 @@ use anyhow::{Context as _, Result, ensure};
 use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex},
-    time::Duration,
 };
 use tokio::{sync::watch, time::Instant};
 
