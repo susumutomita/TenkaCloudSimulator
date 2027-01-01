@@ -944,6 +944,8 @@ CFNの[native IAM role/profile構成](../cloudformation-iam-profiles.md)はactiv
 
 ### Amazon ECR
 
+Rust 版の AWS カタログでは、`DeleteRepository` の認可後、削除と同じトランザクション内で対象の ARN に属するイメージを確認します。イメージが残っていて `force` が未指定または `false` の場合は `RepositoryNotEmptyException` を返し、リポジトリを保持します。`force: true` の場合は既存の外部キーとトリガーで関連レコードを削除します。
+
 CloudFormation の `AWS::ECR::Repository` と ECR API は同じリポジトリを使う。`Ref` は名前を返し、`Fn::GetAtt` で `Arn` と `RepositoryUri` を取得できる。`RepositoryName` を省くとスタックが名前を付ける。ほかに `Tags`、`ImageTagMutability`、`ImageScanningConfiguration.ScanOnPush`（設定の保存のみ）、`EmptyOnDelete` を受け付ける。イメージが残っている場合、スタックの削除には `EmptyOnDelete` が `true` であること、API の `DeleteRepository` には `force` が `true` であることが必要になる。
 
 [Battle バンドル](../../test/battle/README.md)を新しい `offline_web.py` で作り直し、AWS CLI と Docker が使える仮想マシンを起動する。次の例では東京リージョンに `team/app` を作っておき、仮想マシン内にある `app:v1` を送る。`uri` はスタックから取得した `RepositoryUri` に合わせる。
