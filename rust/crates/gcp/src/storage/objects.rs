@@ -264,7 +264,7 @@ impl Call<'_> {
         condition.check(live.as_ref().map(|o| o.version))?;
         let before = live.as_ref().map_or(Ok(0), Object::size)?;
         let count = self.reserve(object.size()? - before)?;
-        if live.is_none() && count >= OBJECTS {
+        if object.data.len() > OBJECT_BYTES || live.is_none() && count >= OBJECTS {
             return Err(quota().into());
         }
         let last: i64 = self.tx.query_row(

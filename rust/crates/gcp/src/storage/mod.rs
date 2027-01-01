@@ -17,7 +17,10 @@ mod session;
 mod source;
 mod strict;
 mod upload;
-pub use source::{Served, Unread, read_project_object, serve_project_object};
+pub use source::{
+    Served, Unread, Unwritten, list_project_objects, read_project_object, serve_project_object,
+    write_project_text,
+};
 
 type Reply = Response<Vec<u8>>;
 type Input = Request<Vec<u8>>;

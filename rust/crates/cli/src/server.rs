@@ -104,6 +104,10 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
                 == Some(name)
     };
     let simpledb = service == "sdb" && field("x-amz-target").is_empty();
+    let pubsub = parts
+        .uri
+        .path()
+        .starts_with("/_simulator/providers/gcp/pubsub/");
     let limit = if parts
         .uri
         .path()
@@ -262,16 +266,18 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
             // Lambda waits for a native interpreter and can make synchronous
             // SDK calls. Keep the HTTP reactor available even with one worker.
             let mut request = Request::from_parts(parts, bytes);
-            // A running blocking job cannot be aborted. Notify pending SQS receives
-            // and SimpleDB or catalog transactions before they poll or commit.
+            // A running blocking job cannot be aborted. Notify pending SQS receives,
+            // Pub/Sub pulls and SimpleDB or catalog transactions before they poll
+            // or commit.
             struct CancelOnDisconnect(Arc<std::sync::atomic::AtomicBool>);
             impl Drop for CancelOnDisconnect {
                 fn drop(&mut self) {
                     self.0.store(true, std::sync::atomic::Ordering::Release);
                 }
             }
-            let _cancel = (simpledb
+            let mut cancel = (simpledb
                 || catalog
+                || pubsub
                 || request
                     .headers()
                     .get("x-amz-target")
@@ -281,14 +287,29 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
                 request.extensions_mut().insert(cancel.0.clone());
                 cancel
             });
-            let job = tokio::task::spawn_blocking(move || {
+            // A pull that waits for messages ends when the process stops.
+            let mut stopping = pubsub.then(|| closing.clone());
+            let stop = async {
+                match &mut stopping {
+                    Some(closing) => _ = closing.changed().await,
+                    None => std::future::pending().await,
+                }
+            };
+            let mut job = tokio::task::spawn_blocking(move || {
                 // Once running, a blocking task cannot be aborted. Retain its
                 // shutdown receiver until the handler releases the simulator.
                 let _active = closing;
                 handle(request)
             });
             let _abort = AbortOnDrop(job.abort_handle());
-            job.await.unwrap_or_else(|_| {
+            let done = tokio::select! {
+                done = &mut job => done,
+                () = stop => {
+                    drop(cancel.take());
+                    job.await
+                }
+            };
+            done.unwrap_or_else(|_| {
                 Response::builder()
                     .status(hyper::StatusCode::INTERNAL_SERVER_ERROR)
                     .header(hyper::header::CONTENT_TYPE, "text/plain; charset=utf-8")
@@ -792,6 +813,40 @@ mod tests {
         assert!(!list());
         assert_eq!(sim.handle(create()).status(), 200);
         assert!(list());
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pull_that_waits_ends_when_the_process_stops() {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+        };
+        let (stop, closing) = watch::channel(false);
+        let (started, wait_started) = oneshot::channel();
+        let pull = tokio::spawn(dispatch(
+            false,
+            "127.0.0.1:4040".parse().unwrap(),
+            closing,
+            Request::post("/_simulator/providers/gcp/pubsub/v1/projects/p/subscriptions/s:pull")
+                .body(Full::new(Bytes::new()))
+                .unwrap(),
+            move |request| {
+                let gone = request.extensions().get::<Arc<AtomicBool>>().unwrap();
+                started.send(()).unwrap();
+                let ended = (0..500).any(|_| {
+                    std::thread::sleep(Duration::from_millis(10));
+                    gone.load(Ordering::Acquire)
+                });
+                Response::new(ended.to_string().into_bytes())
+            },
+        ));
+        wait_started.await.unwrap();
+        stop.send_replace(true);
+        let reply = pull.await.unwrap().unwrap();
+        let body = http_body_util::BodyExt::collect(reply.into_body())
+            .await
+            .unwrap();
+        assert_eq!(body.to_bytes(), "true");
     }
 
     #[tokio::test(flavor = "current_thread")]
