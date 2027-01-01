@@ -110,6 +110,8 @@ class Pairs:
 
     def pair(self, a, b, unique=True):
         """Two things that Go tells apart need different values in Rust, too."""
+        if a != b and self.rust.get(a.lower()) == b.lower():
+            return True
         if a in self.given:
             return a == b
         if self.rust.get(a, b) != b or unique and self.go.get(b, a) != a:
