@@ -12216,6 +12216,8 @@ REQUIRED_MUTANTS['SecurityHubFindings'] = {
 }
 REQUIRED_SOURCE_SCOPES['SecurityHubFindings'] = {
     'internal/aws/catalog/securityhub_state.go',
+    'rust/crates/catalog-security/src/standards.rs',
+    'rust/crates/catalog-security/tests/standards.rs',
     'internal/aws/catalog/securityhub_findings.go',
     'internal/aws/catalog/securityhub_filters.go',
     'internal/aws/catalog/securityhub_standards.go',

@@ -18,3 +18,6 @@ tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", default-fe
 
 [dev-dependencies]
 tempfile.workspace = true
+anyhow.workspace = true
+http = "1"
+tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", default-features = false, features = ["service-securityhub"] }

@@ -81936,6 +81936,8 @@
       "limits": "The finite model checks that a denied operation changes nothing, that findings are written only through an enabled hub, that an import with an UpdatedAt that is not later is ignored, that an accepted import records the provider value, never replaces a value the customer set and keeps the workflow status, that a customer update keeps UpdatedAt and the provider value, that disabling the hub keeps the finding, and that the two Regions do not write each other's state. It abstracts ASFF validation, the five provider attributes into one value, filters, sorting, pagination, retention by the clock, standards, controls, members, tags, the HTTP wire and SQLite. It is not a proof of the Go code.",
       "source_scope": [
         "internal/aws/catalog/securityhub_state.go",
+        "rust/crates/catalog-security/src/standards.rs",
+        "rust/crates/catalog-security/tests/standards.rs",
         "internal/aws/catalog/securityhub_findings.go",
         "internal/aws/catalog/securityhub_filters.go",
         "internal/aws/catalog/securityhub_standards.go",

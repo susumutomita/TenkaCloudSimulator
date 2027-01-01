@@ -1913,6 +1913,8 @@ dependencies = [
 name = "tenka-sim-catalog-security"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
+ "http",
  "rusqlite",
  "serde_json",
  "tempfile",
