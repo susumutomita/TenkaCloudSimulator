@@ -6,7 +6,11 @@ use crate::{
     emulator::{Call, OBJECT_LIMIT},
     form::Form,
     grants::Grant,
-    provision::{ImageFunction, Word, new_fault},
+    provision::{
+        ImageFunction, Word,
+        json::{Html, write_string},
+        new_fault,
+    },
     sign::{Signature, Signer},
 };
 use anyhow::{Context, Result};
@@ -366,7 +370,11 @@ pub const OWNED_MEDIA: &str = "application/x-amz-json-1.1";
 
 /// A failure as these services state it.
 pub fn owned_failure(status: StatusCode, code: &str, message: &str) -> Reply {
-    let body = serde_json::json!({"__type": code, "message": message}).to_string();
+    let mut body = String::from(r#"{"__type":"#);
+    write_string(code, Html::Escape, &mut body);
+    body.push_str(r#","message":"#);
+    write_string(message, Html::Escape, &mut body);
+    body.push('}');
     let mut reply = Reply::new(body.into_bytes());
     *reply.status_mut() = status;
     let media = HeaderValue::from_static(OWNED_MEDIA);
