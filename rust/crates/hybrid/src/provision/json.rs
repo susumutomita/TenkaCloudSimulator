@@ -5,7 +5,7 @@ use super::yaml::MAX_DEPTH;
 use tenka_sim_rules::cfn::{Object, Value};
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) enum Json {
+pub(crate) enum Json {
     Null,
     Bool(bool),
     Number(String),
@@ -77,7 +77,7 @@ impl From<Json> for Value {
 
 /// Go compares the name of a field and a boolean like this. Two letters beyond ASCII count as S
 /// and K.
-pub(super) fn folded(key: &str, name: &str) -> bool {
+pub(crate) fn folded(key: &str, name: &str) -> bool {
     let fold = |char: char| match char {
         '\u{17f}' => 's',
         '\u{212a}' => 'k',
@@ -88,13 +88,13 @@ pub(super) fn folded(key: &str, name: &str) -> bool {
 
 /// A JSON text. `whole` is false for one with bytes that are not UTF-8 or with half
 /// of a surrogate pair. Both read as U+FFFD.
-pub(super) struct Text {
+pub(crate) struct Text {
     pub json: Json,
     pub whole: bool,
 }
 
 /// None for a text that is not JSON or is deeper than a template can be.
-pub(super) fn parse(source: &[u8]) -> Option<Text> {
+pub(crate) fn parse(source: &[u8]) -> Option<Text> {
     let mut reader = Reader {
         source,
         at: 0,
