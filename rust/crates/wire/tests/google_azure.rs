@@ -10,6 +10,7 @@ fn strict_objects_before_projection() {
         ("pageSize", Integer),
         ("tags", Map(&Text)),
         ("items", List(&Object(&[("enabled", Boolean)]))),
+        ("any", Any),
     ];
     for p in [Google, Azure] {
         for raw in [
@@ -17,6 +18,7 @@ fn strict_objects_before_projection() {
             r#"{"pageSize":1,"page\u0053ize":2}"#,
             r#"{"items":[{"enabled":true,"Enabled":false}]}"#,
             r#"{"items":[{"other":1}]}"#,
+            r#"{"any":[{"b":1,"B":2}]}"#,
             r#"{"tags":{"x":"1","x":"2"}}"#,
             "[]",
             "{}{}",
@@ -28,6 +30,11 @@ fn strict_objects_before_projection() {
         assert_eq!(
             p.object(br#"{"PAGESIZE":3}"#, "m", &fields).unwrap()["pageSize"],
             3
+        );
+        assert_eq!(
+            p.object(br#"{"any":{"b":[1,null]}}"#, "m", &fields)
+                .unwrap()["any"]["b"][0],
+            1
         );
     }
     let tags = br#"{"Tags":{"A":"1","a":"2"}}"#;
