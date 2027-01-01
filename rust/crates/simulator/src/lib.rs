@@ -63,6 +63,11 @@ pub mod keys {
     pub use tenka_sim_aws::keys::ssm_key;
     pub use tenka_sim_core::keys::operator_token;
 }
+/// The reader of the repositories behind AWS CodeConnections.
+#[cfg(all(feature = "aws", not(target_family = "wasm")))]
+pub mod repositories {
+    pub use tenka_sim_catalog_integration::repositories::git::{Git, Provider};
+}
 pub use tenka_sim_core::{clock, id, policy, store};
 
 mod access;

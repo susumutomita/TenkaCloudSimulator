@@ -9,6 +9,7 @@ pub mod lifecycle;
 mod listing;
 mod multipart;
 mod objects;
+pub mod pipeline;
 pub(crate) mod public_access;
 pub(crate) mod state;
 #[cfg(test)]

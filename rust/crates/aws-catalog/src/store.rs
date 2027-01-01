@@ -69,9 +69,13 @@ pub fn fingerprint(
         .filter(|(k, _)| !skip.contains(&k.as_str()))
         .map(|(k, v)| Ok((k.clone(), v.stored()?)))
         .collect::<std::result::Result<BTreeMap<_, _>, Fault>>()?;
+    digest(&Raw::Object(fields))
+}
+/// The fingerprint of stored JSON.
+pub fn digest(value: &Raw) -> std::result::Result<String, Fault> {
     use std::fmt::Write;
     let mut out = String::with_capacity(64);
-    for b in Sha256::digest(encode(&Raw::Object(fields))?) {
+    for b in Sha256::digest(encode(value)?) {
         write!(out, "{b:02x}").unwrap();
     }
     Ok(out)

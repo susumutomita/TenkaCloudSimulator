@@ -1,4 +1,6 @@
 //! Route only after admission. Use the selected identity for both IAM and history.
+#[cfg(feature = "aws")]
+pub(crate) mod pipelines;
 #[cfg(all(
     feature = "containers",
     feature = "python",
@@ -146,6 +148,9 @@ pub struct Runtime {
     pub given: catalog::attach::Operator,
     operator: OnceLock<catalog::attach::Operator>,
     pub ports: Option<catalog::ports::Directory>,
+    /// The repositories and the work of AWS CodePipeline.
+    #[cfg(feature = "aws")]
+    pub pipelines: std::sync::Arc<tenka_sim_catalog_integration::codepipeline::Sources>,
 }
 
 pub fn handle(
@@ -158,6 +163,8 @@ pub fn handle(
     if let Some(directory) = &runtime.ports {
         request.extensions_mut().insert(directory.clone());
     }
+    #[cfg(feature = "aws")]
+    request.extensions_mut().insert(runtime.pipelines.clone());
     request.headers_mut().remove("x-simulator-principal");
     let address = request
         .extensions()
@@ -201,11 +208,15 @@ pub fn handle(
             .quotas
             .set(catalog::quota::History::new(index(), key));
     }
+    #[cfg(feature = "aws")]
+    let neighbors = Neighbors(pipelines::Local(host));
+    #[cfg(not(feature = "aws"))]
+    let neighbors = Neighbors(Default::default());
     let mut tables = Tables {
         rds: catalog::rds::Runtime {
             validate_topology: runtime.validate_topology,
             operator: runtime.operator.get(),
-            platform: Some(&Neighbors),
+            platform: Some(&neighbors),
             owns: None,
         },
         quota: runtime.quotas.get(),
@@ -250,8 +261,16 @@ pub fn handle(
 }
 
 /// The native services of this process that catalog services look up.
-struct Neighbors;
-impl catalog::attach::Platform for Neighbors {
+struct Neighbors<'a>(
+    #[cfg(feature = "aws")] pipelines::Local<'a>,
+    #[cfg(not(feature = "aws"))] std::marker::PhantomData<&'a ()>,
+);
+impl catalog::attach::Platform for Neighbors<'_> {
+    #[cfg(feature = "aws")]
+    fn pipelines(&self) -> Option<&dyn catalog::attach::PipelineStore> {
+        Some(&self.0)
+    }
+
     fn budget_targets(
         &self,
         tx: &rusqlite::Transaction<'_>,

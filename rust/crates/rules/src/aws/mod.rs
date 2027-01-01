@@ -9,6 +9,7 @@ pub mod cloudfront;
 pub mod cloudwatch;
 pub mod codecatalyst;
 pub mod codeconnections;
+pub mod codepipeline;
 #[path = "codestar-notifications/mod.rs"]
 pub mod codestar_notifications;
 pub mod config;
