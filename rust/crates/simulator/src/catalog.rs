@@ -53,6 +53,7 @@ fn index() -> &'static Index {
                             service.attach(tenka_sim_catalog_integration::hooks(name))
                         })
                         .and_then(|service| service.attach(tenka_sim_catalog_business::hooks(name)))
+                        .and_then(|service| service.attach(tenka_sim_catalog_network::hooks(name)))
                         .expect("the sites of the domain crates");
                     selected.push(service);
                 }

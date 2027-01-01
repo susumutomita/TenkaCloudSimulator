@@ -193,6 +193,8 @@ AWS IAM Identity Center は、インスタンス、許可セット、アカウ�
 
 AWS AppConfig は、ホスト型の設定バージョンと展開をチームごとの SQLite に保存する。展開の状態、進捗率、イベントログは保存せず、開始時刻と開始時にコピーした戦略をエンジンの時計で評価して読み出しごとに導出する。バックグラウンド処理はなく、再起動しても結果は変わらない。環境ごとに進行中の展開は 1 件で、環境の State は最新の展開から導く。検証は draft-4 の部分集合のみで、LAMBDA 検証、外部の LocationUri、EXPONENTIAL 戦略、拡張機能、データプレーン（GetLatestConfiguration）は実装せず明示的に拒否する。[仕様と制限](../aws-appconfig.md)
 
+Rust 版 CLI の AWS カタログは、展開戦略の定義を作成・取得・一覧表示・更新できます。作成には `ReplicateTo=NONE` を指定します。SSM ドキュメントへの複製は拒否します。戦略の削除と設定の展開は未対応です。
+
 AWS Account Management は、チームごとの SQLite に単一のアカウント名と主要連絡先を保存する。代替連絡先は既存の種類別レコードを引き継ぎ、組織メンバーのアカウントを扱わない。[保存と認可の仕様](../aws-account-management.md)
 
 Amazon WorkSpaces Thin Client は、チームごとの SQLite に環境を保存し、作成時にローカルのアクティベーションコードを発行する。旧版が東京リージョンに保存した環境は一覧・参照・削除できる。Thin Client の実機は持たない。運営者だけが呼べる制御 POST /_simulator/v1/thinclient/devices で、アクティベーションコードを使って合成デバイスを登録する。登録解除したデバイスは DEREGISTERING のまま残り、運営者が POST /_simulator/v1/thinclient/resets で初期化の完了を伝えると DEREGISTERED または ARCHIVED になる。デバイスが残っている環境は削除できない。ソフトウェアセットの操作は HTTP 501 で拒否する。[環境とデバイスの仕様](../aws-workspaces-thin-client.md)
