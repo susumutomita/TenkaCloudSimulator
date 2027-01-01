@@ -371,7 +371,7 @@ pub(super) fn delete(
             let target=record.resources.iter_mut().find(|r|r.logical_id==*name&&r.custom.is_some()).ok_or_else(||Error::validation(format!("RetainResources names {name}, which is not a custom resource of the stack. The simulator can retain only custom resources.")))?;
             target.retain = true;
         }
-        super::waf::free(tx, stack)?;
+        free(tx, stack)?;
         events::save_token(tx, stack, token)?;
         super::driver::begin_delete(tx, host, &mut record)?;
         return Ok(String::new());
@@ -381,14 +381,23 @@ pub(super) fn delete(
             "RetainResources requires a stack in the DELETE_FAILED state.",
         ));
     }
-    super::waf::free(tx, stack)?;
-    #[cfg(feature = "stack-ecr")]
-    super::ecr::check(tx, stack)?;
+    free(tx, stack)?;
     events::begin(tx, stack)?;
     events::save_token(tx, stack, token)?;
     events::append(tx, host, stack, None, "DELETE_IN_PROGRESS", "")?;
     remove_native(tx, host, stack, true)?;
     Ok(String::new())
+}
+
+/// Refuse what the removal of a stack would refuse, before it begins.
+fn free(tx: &Transaction<'_>, stack: &Record) -> Result<()> {
+    super::waf::free(tx, stack)?;
+    // The functions of custom resources may still empty a repository.
+    #[cfg(feature = "stack-ecr")]
+    if stack.resources.iter().all(|r| r.custom.is_none()) {
+        super::ecr::check(tx, stack)?;
+    }
+    Ok(())
 }
 
 pub(super) fn remove_native(

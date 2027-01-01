@@ -149,10 +149,20 @@ fn a_stack_owns_its_repositories_until_they_are_empty() -> Result<()> {
         tx.commit()?;
         Ok(())
     };
-    assert_eq!(
-        delete(&mut db).unwrap_err().1,
-        "App: The repository with name 'team/app' in registry with id '000000000000' cannot be deleted because it still contains images. Delete them, or declare EmptyOnDelete."
-    );
+    let kept = "App: The repository with name 'team/app' in registry with id '000000000000' cannot be deleted because it still contains images. Delete them, or declare EmptyOnDelete.";
+    assert_eq!(delete(&mut db).unwrap_err().1, kept);
+    // A stack with a virtual machine refuses it before the machine stops.
+    let plain: String = db.query_row("SELECT document FROM aws_cfn_stacks", [], |r| r.get(0))?;
+    let mut machine = stack.clone();
+    machine.resources.push(Resource {
+        logical_id: "Server".into(),
+        kind: super::super::instance::KIND.into(),
+        ..Default::default()
+    });
+    let machine = serde_json::to_string(&machine).unwrap();
+    db.execute("UPDATE aws_cfn_stacks SET document=?", [machine])?;
+    assert_eq!(delete(&mut db).unwrap_err().1, kept);
+    db.execute("UPDATE aws_cfn_stacks SET document=?", [plain])?;
     assert_eq!(repositories(&db)?, 2);
     db.execute("DELETE FROM aws_ecr_images WHERE repository=?", [ARN])?;
     delete(&mut db)?;
