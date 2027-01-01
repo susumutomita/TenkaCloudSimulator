@@ -136,6 +136,15 @@ fn an_object_is_stored_read_in_ranges_and_changed_under_conditions() {
         "The simulator does not support the field \"temporaryHold\"."
     );
 
+    let batch = state.send("POST", "/batch/storage/v1", &[], b"");
+    assert_eq!(
+        (batch.code, &batch.json()["error"]["message"]),
+        (
+            501,
+            &json!("The simulator does not serve batch requests. Send each request on its own.")
+        )
+    );
+
     // A copy keeps the type and the metadata of its source.
     let copied = state.json(
         "POST",
