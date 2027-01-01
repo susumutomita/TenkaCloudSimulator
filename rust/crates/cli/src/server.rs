@@ -534,7 +534,9 @@ pub async fn run(opts: Options) -> Result<()> {
                 token.as_deref().unwrap_or_default(),
                 identity,
                 |dir| match &beside {
-                    Some(beside) => beside.serve(dir, &identity.authority),
+                    Some(beside) => {
+                        tokio::task::block_in_place(|| beside.serve(dir, &identity.authority))
+                    }
                     None => Ok(()),
                 },
             )
@@ -607,7 +609,7 @@ pub async fn run(opts: Options) -> Result<()> {
     drop(listener);
     close.send_replace(true);
     if let Some(beside) = &beside {
-        beside.close();
+        tokio::task::block_in_place(|| beside.close());
     }
     let drained = tokio::time::timeout(Duration::from_secs(8), async {
         while workers.join_next().await.is_some() {}

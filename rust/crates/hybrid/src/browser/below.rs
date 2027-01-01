@@ -93,6 +93,10 @@ impl Below {
         Self { emulator, root }
     }
 
+    pub fn root(&self) -> &str {
+        &self.root
+    }
+
     async fn relay(&self, request: Request<Body>) -> Result<Response<Body>, site::Error> {
         let host = host(&request).to_owned();
         let (mut parts, body) = request.into_parts();
