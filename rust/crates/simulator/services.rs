@@ -197,6 +197,12 @@ pub fn selected() -> Vec<Registration> {
         "dataflow",
         cfg!(feature = "gcp-dataflow") && !wasm
     );
+    add!(
+        "gcp",
+        "gcp",
+        "workflows",
+        cfg!(feature = "gcp-workflows") && !wasm
+    );
     add!("gcp", "gcp", "catalog", cfg!(feature = "gcp-catalog"));
     add!("gcp", "gcp", "storage", cfg!(feature = "gcp-storage"));
     add!("gcp", "gcp", "pubsub", cfg!(feature = "gcp-pubsub"));

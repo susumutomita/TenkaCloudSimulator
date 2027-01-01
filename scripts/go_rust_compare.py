@@ -48,7 +48,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 UUID = r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
-WORD = re.compile(UUID + r'|[A-Za-z0-9_]+')
+REVISION = r'\b\d{6}-[0-9a-f]{3}\b'  # of a workflow: its number and three made-up digits
+WORD = re.compile(UUID + '|' + REVISION + r'|[A-Za-z0-9_]+')
 REST = re.compile(r'(?<![\w.])\d+\.\d+s\b')
 STAMP = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)|\d{8}T\d{6}Z')
 HEADERS = ('content-type', 'location', 'x-amzn-errortype', 'x-amzn-error-type', 'x-simulator-gcp-permission', 'x-ms-error-code')
@@ -77,6 +78,8 @@ def made_up(a, b):
     """Whether two different words look like values that a server makes up."""
     if len(a) != len(b) or len(a) < 5:
         return False
+    if re.fullmatch(REVISION, a):
+        return a[:7] == b[:7]
     if a.isdigit() and b.isdigit():
         return len(a) >= 8 or 32768 <= int(a) < 61000 and 32768 <= int(b) < 61000  # an ID or a local port
     if len(a) == 5:

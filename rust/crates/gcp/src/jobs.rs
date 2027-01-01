@@ -12,6 +12,9 @@ use std::{
 };
 use tenka_sim_core::Host;
 
+/// How often a sleeper looks whether the process ends.
+pub const LOOK: Duration = Duration::from_millis(50);
+
 /// Wakes the worker of a service. It keeps a count, so that no worker of the
 /// process misses a sign that another one has seen.
 pub struct Bell(Mutex<u64>, Condvar);
@@ -32,6 +35,19 @@ impl Bell {
             .wait_timeout_while(count, most, |count| *count == *seen)
             .unwrap_or_else(|e| e.into_inner());
         std::mem::replace(seen, *count) != *count
+    }
+    /// Waits for a sign after the one in seen, for the given time if there is
+    /// one, or until the process ends.
+    pub fn rest(&self, work: &Work<'_>, seen: &mut u64, most: Option<Duration>) {
+        let until = most.map(|most| work.host.elapsed() + most);
+        while !(work.closing)() {
+            let left = until.map(|at| at.saturating_sub(work.host.elapsed()));
+            if left.is_some_and(|left| left.is_zero())
+                || self.wait(seen, left.unwrap_or(LOOK).min(LOOK))
+            {
+                break;
+            }
+        }
     }
 }
 impl Default for Bell {
@@ -138,7 +154,6 @@ impl Worker {
     /// Takes one step after the other until the process ends. After a failure
     /// it waits for the bell or for a second.
     pub fn run(&self, work: &Work<'_>) {
-        const LOOK: Duration = Duration::from_millis(50);
         let mut seen = 0;
         while !(work.closing)() {
             let wait = match (self.step)(work) {
@@ -155,15 +170,7 @@ impl Worker {
                     Some(Duration::from_secs(1))
                 }
             };
-            let until = wait.map(|wait| work.host.elapsed() + wait);
-            while !(work.closing)() {
-                let left = until.map(|at| at.saturating_sub(work.host.elapsed()));
-                if left.is_some_and(|left| left.is_zero())
-                    || self.bell.wait(&mut seen, left.unwrap_or(LOOK).min(LOOK))
-                {
-                    break;
-                }
-            }
+            self.bell.rest(work, &mut seen, wait);
         }
     }
 }
