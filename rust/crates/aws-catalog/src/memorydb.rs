@@ -12,8 +12,6 @@ use crate::{
 };
 use rusqlite::Connection;
 use std::collections::BTreeMap;
-#[cfg(test)]
-use time::OffsetDateTime;
 
 fn text<'a>(doc: &'a Fields, key: &str) -> &'a str {
     match doc.get(key) {
