@@ -7,11 +7,20 @@ use std::time::Duration;
 use tenka_sim_core::{Host, Task};
 use tenka_sim_rules::azure::SUBSCRIPTION;
 
-/// A hook that is missing here answers 501 in front of the user, so the list
-/// of what is not ported yet is written down.
+/// A hook that is missing here answers 501 in front of the user, so what is
+/// not ported yet is written down: storage accounts, which wait for the parts
+/// of the Blob and Queue services that keep them.
 #[test]
-fn every_declared_hook_has_a_counterpart() {
-    assert_eq!(hooks::missing(), Vec::<String>::new());
+fn every_declared_hook_but_those_of_storage_has_a_counterpart() {
+    let storage = [
+        "",
+        "/blobServices",
+        "/blobServices/containers",
+        "/queueServices",
+        "/queueServices/queues",
+    ]
+    .map(|child| format!("Microsoft.Storage/storageAccounts{child}"));
+    assert_eq!(hooks::missing(), storage);
     assert!(spec::types().count() > 50);
 }
 
