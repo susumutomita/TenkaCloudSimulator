@@ -33,3 +33,6 @@ openssl = "0.10.83"
 
 [target.'cfg(all(not(target_family = "wasm"), not(target_os = "macos")))'.dependencies]
 openssl = { version = "0.10.83", features = ["vendored"] }
+
+[dev-dependencies]
+tempfile.workspace = true
