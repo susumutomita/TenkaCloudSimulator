@@ -20,7 +20,7 @@ mod triggers;
 mod worker;
 
 pub use event::{Event, Outcome};
-pub use triggers::{Binding, bind, unbind};
+pub use triggers::{Binding, bind, unbind, unwatch};
 use triggers::{Destination, Trigger, WORKFLOWS};
 
 static WORKFLOWS_BELL: Bell = Bell::new();
@@ -293,8 +293,8 @@ fn decode(body: &[u8]) -> Result<Map<String, Value>> {
     let why = "The simulator delivers the events of Cloud Storage to workflows. It has no service accounts, channels, transports, Cloud Run services, GKE services and HTTP endpoints for a trigger.";
     let mut given = message::decode(body, "Trigger", why, TRIGGER)?;
     check_conditions(given.get("conditions"))?;
-    for member in given.values_mut() {
-        if let Value::Object(fields) = member {
+    for name in ["destination", "retryPolicy"] {
+        if let Some(Value::Object(fields)) = given.get_mut(name) {
             fields.retain(|_, value| *value != "" && *value != 0);
         }
     }

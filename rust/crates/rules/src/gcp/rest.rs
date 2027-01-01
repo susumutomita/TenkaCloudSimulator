@@ -19,12 +19,11 @@ pub fn invalid(message: impl Into<String>) -> Refusal<'static> {
     }
 }
 
-/// The first characters of a text as Go's %q writes them.
+/// The first characters of a text as Go's %q writes them, but for a mark that
+/// joins the character before it, which is escaped.
 pub fn quoted(text: &str, most: usize) -> String {
     let mut out = String::from("\"");
     for c in text.chars().take(most) {
-        // Behind another character only what cannot be printed is escaped.
-        let printable = |c| String::from_iter(['a', c]).escape_debug().nth(1) == Some(c);
         let code = u32::from(c);
         match c {
             '"' | '\\' => out.extend(['\\', c]),
@@ -36,7 +35,7 @@ pub fn quoted(text: &str, most: usize) -> String {
             '\t' => out.push_str("\\t"),
             '\u{b}' => out.push_str("\\v"),
             c if c.is_ascii_control() => out.push_str(&format!("\\x{code:02x}")),
-            c if c.is_ascii() || printable(c) => out.push(c),
+            c if c.is_ascii() || c.escape_debug().len() == 1 => out.push(c),
             _ if code < 0x1_0000 => out.push_str(&format!("\\u{code:04x}")),
             _ => out.push_str(&format!("\\U{code:08x}")),
         }

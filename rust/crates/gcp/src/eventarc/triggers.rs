@@ -317,3 +317,12 @@ pub fn unbind(tx: &Transaction<'_>, at: &str, function: &str) -> Result<()> {
     )?;
     Ok(())
 }
+
+/// Removes the SQL triggers of the objects before the start creates them, as
+/// a state file of an older version can have other ones.
+pub fn unwatch(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    for name in ["written", "replaced", "changed", "deleted"] {
+        tx.execute(&format!("DROP TRIGGER IF EXISTS gcp_eventarc_{name}"), [])?;
+    }
+    Ok(())
+}

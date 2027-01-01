@@ -76,6 +76,8 @@ fn setup(
     // origin of a new one in the same transaction as the catalog DDL.
     #[cfg(has_catalog)]
     let new_catalog = tenka_sim_aws::schema::is_fresh(tx)?;
+    #[cfg(feature = "gcp-eventarc")]
+    tenka_sim_gcp::eventarc::unwatch(tx)?;
     for (enabled, sql) in include!(concat!(env!("OUT_DIR"), "/startup.rs")) {
         if enabled {
             if sql.is_empty() {
