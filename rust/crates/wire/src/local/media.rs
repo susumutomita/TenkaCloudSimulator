@@ -64,6 +64,7 @@ pub fn form_media_type(bytes: &[u8]) -> Option<bool> {
 }
 
 type Params = BTreeMap<String, Vec<u8>>;
+type Parameter = (String, Vec<u8>);
 
 /// The type in lower case and its parameters, as mime.ParseMediaType gives them.
 pub fn content_type(value: &str) -> Option<(String, Params)> {
@@ -71,6 +72,21 @@ pub fn content_type(value: &str) -> Option<(String, Params)> {
 }
 
 fn media_type(bytes: &[u8], reject_conflicts: bool) -> Option<(String, Params)> {
+    let (base, all) = parameters(bytes)?;
+    let mut params = BTreeMap::new();
+    for (key, val) in all {
+        let previous = params.entry(key).or_insert_with(|| val.clone());
+        if reject_conflicts && *previous != val {
+            return None;
+        }
+    }
+    Some((base, params))
+}
+
+/// The type or disposition in lower case, and each parameter as it was sent,
+/// with its name in lower case. A caller that knows some names decides itself
+/// what a repeated one means.
+pub fn parameters(bytes: &[u8]) -> Option<(String, Vec<Parameter>)> {
     let (base, mut rest) =
         bytes.split_at(bytes.iter().position(|b| *b == b';').unwrap_or(bytes.len()));
     let base = lower(std::str::from_utf8(base).ok()?.trim());
@@ -83,7 +99,7 @@ fn media_type(bytes: &[u8], reject_conflicts: bool) -> Option<(String, Params)> 
             return None;
         }
     }
-    let mut params = BTreeMap::new();
+    let mut params = Vec::new();
     while !rest.is_empty() {
         rest = trim(rest.strip_prefix(b";")?);
         if rest.is_empty() {
@@ -91,12 +107,7 @@ fn media_type(bytes: &[u8], reject_conflicts: bool) -> Option<(String, Params)> 
         }
         let (key, tail) = token(rest)?;
         let (val, tail) = value(trim(trim(tail).strip_prefix(b"=")?))?;
-        let previous = params
-            .entry(String::from_utf8_lossy(key).to_ascii_lowercase())
-            .or_insert_with(|| val.clone());
-        if reject_conflicts && *previous != val {
-            return None;
-        }
+        params.push((String::from_utf8_lossy(key).to_ascii_lowercase(), val));
         rest = trim(tail);
     }
     Some((base, params))

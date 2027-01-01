@@ -10060,7 +10060,6 @@
         "rust/crates/cli/src/ports/docdb.rs",
         "rust/crates/cli/src/ports/keyspaces.rs",
         "rust/crates/cli/src/mqtt.rs",
-        "rust/crates/cli/src/ollama.rs",
         "rust/crates/simulator/src/ingress/ports/docdb.rs",
         "rust/crates/simulator/src/ingress/ports/keyspaces.rs",
         "rust/crates/simulator/src/ingress/iot.rs",
@@ -25469,7 +25468,15 @@
         "rust/crates/aws/tests/bedrock_runtime.rs",
         "rust/crates/aws/tests/bedrock_runtime/errors.jsonl",
         "rust/crates/aws/tests/bedrock_runtime/turns.jsonl",
-        "rust/crates/simulator/tests/bedrock_runtime.rs"
+        "rust/crates/simulator/tests/bedrock_runtime.rs",
+        "rust/crates/rules/src/aws/bedrock_runtime.rs",
+        "rust/crates/aws/src/bedrock_runtime/apple.rs",
+        "rust/crates/aws/src/bedrock_runtime/ollama.rs",
+        "rust/crates/aws/src/bedrock_runtime/runtime.rs",
+        "rust/crates/aws/src/claudeplatform/gateway.rs",
+        "rust/crates/aws/src/claudeplatform/models.rs",
+        "rust/crates/aws/src/claudeplatform/request.rs",
+        "rust/crates/aws/src/claudeplatform/service.rs"
       ],
       "mutants": [
         {
@@ -77321,7 +77328,8 @@
         "rust/crates/aws-catalog/src/traffic.rs",
         "rust/crates/aws/src/bedrock_runtime/service.rs",
         "rust/crates/gcp/src/pubsub/service.rs",
-        "rust/crates/gcp/src/storage/service.rs"
+        "rust/crates/gcp/src/storage/service.rs",
+        "rust/crates/aws/src/claudeplatform/service.rs"
       ],
       "mutants": [
         {
@@ -93301,7 +93309,6 @@
         "rust/crates/catalog-business/src/qbusiness/settings.rs",
         "rust/crates/catalog-business/src/qbusiness/sources.rs",
         "rust/crates/catalog-business/src/qbusiness/words.rs",
-        "rust/crates/cli/src/ollama.rs",
         "rust/crates/simulator/src/inference.rs",
         "rust/crates/simulator/tests/inference.rs"
       ],
@@ -97085,7 +97092,10 @@
         "rust/crates/catalog-business/src/quicksight/metadata.rs",
         "rust/crates/catalog-business/src/quicksight/mod.rs",
         "rust/crates/catalog-business/src/quicksight/sharing.rs",
-        "rust/crates/catalog-business/src/quicksight/tests.rs"
+        "rust/crates/catalog-business/src/quicksight/tests.rs",
+        "rust/crates/catalog-business/src/quicksight/datasets.rs",
+        "rust/crates/catalog-business/src/quicksight/delimited.rs",
+        "rust/crates/catalog-business/src/quicksight/manifest.rs"
       ],
       "mutants": [
         {
@@ -100361,7 +100371,17 @@
         "rust/crates/rules/src/aws/s3/mod.rs",
         "rust/crates/aws/src/s3/objects.rs",
         "rust/crates/rules/src/aws/s3/objects.rs",
-        "rust/crates/aws/src/s3/xml.rs"
+        "rust/crates/aws/src/s3/xml.rs",
+        "rust/crates/aws/src/claudeplatform/files.rs",
+        "rust/crates/aws/src/claudeplatform/form.rs",
+        "rust/crates/aws/src/claudeplatform/gateway.rs",
+        "rust/crates/aws/src/claudeplatform/mod.rs",
+        "rust/crates/aws/src/claudeplatform/models.rs",
+        "rust/crates/aws/src/claudeplatform/request.rs",
+        "rust/crates/aws/src/claudeplatform/service.rs",
+        "rust/crates/aws/src/claudeplatform/sniff.rs",
+        "rust/crates/aws/src/claudeplatform/tests.rs",
+        "rust/crates/aws/src/claudeplatform/workspaces.rs"
       ],
       "mutants": [
         {
@@ -102370,7 +102390,6 @@
         "rust/crates/catalog-management/src/devops_agent/triggers.rs",
         "rust/crates/catalog-management/src/devops_agent/types.rs",
         "rust/crates/catalog-management/src/devops_agent/upload.rs",
-        "rust/crates/cli/src/ollama.rs",
         "rust/crates/simulator/src/inference.rs",
         "rust/crates/simulator/tests/inference.rs"
       ],

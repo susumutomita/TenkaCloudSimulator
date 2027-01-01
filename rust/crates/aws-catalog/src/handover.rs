@@ -103,6 +103,7 @@ fn validate(model: &Model, item: &HandedOver<'_>) -> Result<()> {
 }
 
 // Unlike malformed Query names, a refused handover value is never clipped.
+/// A text as the reference quotes it in a message (`%q`).
 pub fn quote(text: &str) -> String {
     static PRINTABLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\pL\pM\pN\pP\pS]").unwrap());
     let mut out = String::from("\"");

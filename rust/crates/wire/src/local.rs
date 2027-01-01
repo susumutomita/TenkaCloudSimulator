@@ -1,6 +1,6 @@
 //! JSON and actor checks shared by local exercise routes and terminal frames.
 mod media;
-pub use media::{content_type, form_media_type};
+pub use media::{content_type, form_media_type, parameters};
 mod unicode;
 pub use unicode::local as local_unicode;
 pub use unicode::valid_unicode_escapes;

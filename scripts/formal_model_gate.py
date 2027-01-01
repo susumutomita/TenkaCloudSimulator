@@ -27132,7 +27132,6 @@ for _owners, _files in (
             'QBusinessDocumentIndex',
         ),
         (
-            'rust/crates/cli/src/ollama.rs',
             'rust/crates/simulator/src/inference.rs',
             'rust/crates/simulator/tests/inference.rs',
         ),
@@ -27479,3 +27478,65 @@ if "CatalogResourceLifecycle" in REQUIRED_SOURCE_SCOPES:
         'tools/azurecatalogspec/main.go',
         'tools/azurecatalogspec/main_test.go',
     })
+
+# Bedrock Runtime and Claude Platform on AWS through a local model, and Quick Sight data sets, in Rust
+for _owners, _files in (
+    (
+        (
+            'AWSServiceRouting',
+            'BedrockRuntimeAdmission',
+            'ClaudePlatformFiles',
+        ),
+        (
+            'rust/crates/aws/src/claudeplatform/service.rs',
+        ),
+    ),
+    (
+        (
+            'BedrockRuntimeAdmission',
+        ),
+        (
+            'rust/crates/aws/src/bedrock_runtime/apple.rs',
+            'rust/crates/aws/src/bedrock_runtime/ollama.rs',
+            'rust/crates/aws/src/bedrock_runtime/runtime.rs',
+            'rust/crates/rules/src/aws/bedrock_runtime.rs',
+        ),
+    ),
+    (
+        (
+            'BedrockRuntimeAdmission',
+            'ClaudePlatformFiles',
+        ),
+        (
+            'rust/crates/aws/src/claudeplatform/gateway.rs',
+            'rust/crates/aws/src/claudeplatform/models.rs',
+            'rust/crates/aws/src/claudeplatform/request.rs',
+        ),
+    ),
+    (
+        (
+            'ClaudePlatformFiles',
+        ),
+        (
+            'rust/crates/aws/src/claudeplatform/files.rs',
+            'rust/crates/aws/src/claudeplatform/form.rs',
+            'rust/crates/aws/src/claudeplatform/mod.rs',
+            'rust/crates/aws/src/claudeplatform/sniff.rs',
+            'rust/crates/aws/src/claudeplatform/tests.rs',
+            'rust/crates/aws/src/claudeplatform/workspaces.rs',
+        ),
+    ),
+    (
+        (
+            'QuickSightSharing',
+        ),
+        (
+            'rust/crates/catalog-business/src/quicksight/datasets.rs',
+            'rust/crates/catalog-business/src/quicksight/delimited.rs',
+            'rust/crates/catalog-business/src/quicksight/manifest.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)

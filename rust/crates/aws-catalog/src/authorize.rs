@@ -133,6 +133,11 @@ impl<'a> Checks<'a> {
         let decision = self.policy.decide(self.call.principal, action, resource)?;
         self.check(decision)
     }
+    /// What the policy of the caller says about another service. It neither
+    /// refuses the request nor becomes its reported decision.
+    pub fn evaluate(&mut self, action: &str, resource: &str) -> Result<String, Failure> {
+        self.policy.decide(self.call.principal, action, resource)
+    }
     pub fn tagged(
         &mut self,
         action: &str,
