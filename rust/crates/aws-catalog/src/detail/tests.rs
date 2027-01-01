@@ -175,3 +175,36 @@ fn arc_uses_first_recognized_reason() {
     );
     assert_eq!(arc("bad"), r#"{"message":"bad"}"#);
 }
+
+#[test]
+fn security_ir_case_error_details() {
+    let service = crate::load("security-ir").unwrap();
+    for (kind, code, status) in [
+        ("conflict", "ConflictException", 409),
+        ("limit", "ServiceQuotaExceededException", 402),
+    ] {
+        let mut f = crate::attach::fault(kind, code, "case operation failed");
+        for (k, v) in [
+            ("resourceId", "case-123"),
+            ("resourceType", "case"),
+            ("serviceCode", "security-ir"),
+        ] {
+            f.fields.insert(k.into(), Raw::String(v.into()));
+        }
+        let reply = error(
+            &service,
+            "",
+            code,
+            status,
+            "case operation failed",
+            "request",
+            &f,
+        );
+        let body: serde_json::Value = serde_json::from_slice(reply.body()).unwrap();
+        assert_eq!(body["resourceId"], "case-123");
+        assert_eq!(body["resourceType"], "case");
+        if kind == "limit" {
+            assert_eq!(body["serviceCode"], "security-ir");
+        }
+    }
+}

@@ -265,7 +265,15 @@ fn change(q: &mut Lookup, _: &Input, out: &mut Projection) -> Result<Fields> {
     }
     row.document.insert("lastUpdatedDate".into(), now);
     let tx = mutation::begin(q.call.request, q.db)?;
-    store::write::update_row(&tx, &row)?;
+    match store::write::update_row(&tx, &row) {
+        Err(store::Error::Stale) => {
+            return Err(conflict(
+                "The resource changed concurrently; read it again before retrying.",
+            )
+            .into());
+        }
+        result => result?,
+    }
     let answer = out.output(&row)?;
     mutation::commit(q.call.request, tx)?;
     Ok(answer)
