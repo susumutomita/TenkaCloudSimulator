@@ -14,6 +14,9 @@ pub enum Service {
     Iam,
     Lambda,
     CloudFormation,
+    Ec2,
+    Elb,
+    Waf,
     Ssm,
     Kms,
     S3,
@@ -24,6 +27,9 @@ impl Service {
             Self::Sts => "sts",
             Self::Iam => "iam",
             Self::Lambda => "lambda",
+            Self::Ec2 => "ec2",
+            Self::Elb => "elasticloadbalancing",
+            Self::Waf => "wafv2",
             Self::CloudFormation => "cloudformation",
             Self::Ssm => "ssm",
             Self::Kms => "kms",
@@ -43,7 +49,7 @@ impl Service {
             {
                 mime == "application/json" && target.is_empty()
             }
-            Self::Sts | Self::Iam | Self::CloudFormation => {
+            Self::Sts | Self::Iam | Self::CloudFormation | Self::Elb | Self::Ec2 => {
                 path == "/"
                     && target.is_empty()
                     && mime.starts_with("application/x-www-form-urlencoded")
@@ -60,6 +66,11 @@ impl Service {
                     )
             }
             Self::S3 => false,
+            Self::Waf => {
+                path == "/"
+                    && target.starts_with(crate::waf::TARGET)
+                    && mime == "application/x-amz-json-1.1"
+            }
             Self::Kms => {
                 path == "/"
                     && target == "TrentService.DescribeKey"
@@ -119,6 +130,9 @@ pub(in crate::aws) fn parse_scope(header: &str) -> Option<Signature<'_>> {
         "iam" => Service::Iam,
         "cloudformation" => Service::CloudFormation,
         "s3" => Service::S3,
+        "elasticloadbalancing" => Service::Elb,
+        "ec2" => Service::Ec2,
+        "wafv2" => Service::Waf,
         "sts" => Service::Sts,
         "ssm" => Service::Ssm,
         "kms" => Service::Kms,
@@ -204,6 +218,21 @@ pub type Fields = BTreeMap<alloc::string::String, alloc::string::String>;
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn regional_service_protocols() {
+        const JSON: &str = "application/x-amz-json-1.1";
+        const FORM: &str = "application/x-www-form-urlencoded; charset=utf-8";
+        const ACL: &str = "AWSWAF_20190729.GetWebACL";
+        for service in [Service::Elb, Service::Ec2] {
+            assert!(service.matches("POST", "/", FORM, ""));
+            assert!(!service.matches("POST", "/", FORM, ACL));
+            assert!(!service.matches("POST", "/_elb/us-east-1/app/80/", FORM, ""));
+            assert!(!service.matches("GET", "/", FORM, ""));
+        }
+        assert!(Service::Waf.matches("POST", "/", JSON, ACL));
+        assert!(!Service::Waf.matches("POST", "/", FORM, ACL));
+        assert!(!Service::Waf.matches("POST", "/", JSON, "AmazonSSM.GetParameter"));
+    }
     #[test]
     fn scoped_admission() {
         assert!(fresh(0, -300000));

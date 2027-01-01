@@ -10,7 +10,7 @@ use base64::{
     engine::general_purpose::{GeneralPurpose, PAD},
 };
 
-mod date;
+pub(crate) mod date;
 mod number;
 #[cfg(test)]
 mod tests;

@@ -67,6 +67,29 @@ mod access;
 mod catalog;
 #[cfg(has_catalog)]
 pub use catalog::owns as catalog_selected;
+#[cfg(all(
+    feature = "aws",
+    feature = "containers",
+    feature = "python",
+    not(target_family = "wasm")
+))]
+pub use catalog::program as container_program;
+#[cfg(all(feature = "aws", feature = "containers", not(target_family = "wasm")))]
+pub use catalog::worker as container_worker;
+#[cfg(feature = "aws")]
+pub use ingress::ports::docdb;
+#[cfg(feature = "aws")]
+pub use ingress::ports::redis;
+#[cfg(feature = "aws")]
+pub use ingress::ports::{PortIdentity, Signature as PortSignature};
+#[cfg(feature = "aws")]
+pub use tenka_sim_aws_catalog::docdb as catalog_docdb;
+#[cfg(feature = "aws")]
+pub use tenka_sim_aws_catalog::handover::check_handed_over;
+#[cfg(feature = "aws")]
+pub use tenka_sim_aws_catalog::ports as catalog_ports;
+#[cfg(feature = "aws")]
+pub use tenka_sim_aws_catalog::redis as catalog_redis;
 mod ingress;
 #[cfg(feature = "sakura")]
 pub use tenka_sim_sakura::directory::literal_query as sakura_directory_query;
@@ -85,6 +108,7 @@ pub use tenka_sim_hybrid::write_default as write_default_delegation;
 
 pub mod registry;
 
+pub mod cloudshell;
 #[cfg(has_aws)]
 mod identity;
 pub mod management;
@@ -106,3 +130,6 @@ pub const CATALOG_SECTORS: &[&str] = &[
 
 #[cfg(feature = "aws-route53")]
 pub use tenka_sim_aws::route53::selected as route53_selected;
+
+#[cfg(all(feature = "aws", not(target_family = "wasm")))]
+pub use tenka_sim_aws::{cfn::stack_user_data, ec2::repair};

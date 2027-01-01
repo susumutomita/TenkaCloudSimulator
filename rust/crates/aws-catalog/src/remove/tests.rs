@@ -73,6 +73,7 @@ fn delete(
         entropy: &mut Unused,
     };
     let mut q = Lookup {
+        rds: Default::default(),
         db,
         call: &call,
         input: &input,

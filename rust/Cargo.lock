@@ -109,6 +109,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
+name = "barbacane-libinjection"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d5beb370e39e185fdbd9715c6419717330160fbd5d20c305067b2a17ce1ec496"
+dependencies = [
+ "bitflags 2.13.2",
+ "serde_json",
+ "smallvec",
+]
+
+[[package]]
 name = "base64"
 version = "0.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1661,6 +1672,7 @@ dependencies = [
  "clap",
  "getrandom",
  "httparse",
+ "md-5",
  "regex",
  "regex-automata",
  "regex-syntax",
@@ -1680,9 +1692,12 @@ name = "tenka-sim-aws"
 version = "0.1.0"
 dependencies = [
  "aes-gcm",
+ "anyhow",
+ "barbacane-libinjection",
  "base64",
  "constant_time_eq 0.4.2",
  "crc32fast",
+ "flate2",
  "form_urlencoded",
  "hmac",
  "http",
@@ -1697,10 +1712,14 @@ dependencies = [
  "sha1",
  "sha2 0.11.3",
  "tempfile",
+ "tenka-sim-aws-catalog",
  "tenka-sim-core",
+ "tenka-sim-guest",
  "tenka-sim-python",
  "tenka-sim-rules",
+ "tenka-sim-wire",
  "time",
+ "tokio",
  "yaml-rust2",
 ]
 
@@ -1710,10 +1729,13 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "base64",
+ "constant_time_eq 0.4.2",
  "form_urlencoded",
+ "hmac",
  "http",
  "percent-encoding",
  "regex",
+ "regex-syntax",
  "rusqlite",
  "serde",
  "serde_json",
@@ -2014,10 +2036,14 @@ dependencies = [
  "hyper",
  "hyper-util",
  "openssl",
+ "rusqlite",
  "rustix",
+ "sha2 0.10.9",
  "tempfile",
+ "tenka-sim-guest",
  "tenka-sim-rules",
  "tenka-simulator",
+ "time",
  "tokio",
  "tokio-openssl",
 ]

@@ -10,10 +10,13 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+barbacane-libinjection = { workspace = true, optional = true }
+tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", optional = true, default-features = false, features = ["service-rds"] }
 regex = { version = "1", default-features = false, features = ["unicode"] }
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["unbounded_depth", "float_roundtrip"] }
 base64.workspace = true
+flate2.workspace = true
 aes-gcm = { version = "0.11.1", default-features = false, features = ["aes","alloc"] }
 hmac = "0.13"
 constant_time_eq = "0.4"
@@ -42,10 +45,20 @@ default = ["dynamodb"]
 # Only DynamoDB decodes beyond serde_json's default after its own depth check.
 dynamodb = ["serde_json/unbounded_depth", "tenka-sim-rules/dynamodb"]
 browser-stack = ["python"]
-python = ["dep:tenka-sim-python"]
+stack-rds = ["dep:tenka-sim-aws-catalog"]
+python = ["dep:tenka-sim-python", "dep:barbacane-libinjection"]
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 tenka-sim-python = { version = "0.1.0", path = "../python", optional = true, features = ["browser-package"] }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 tenka-sim-python = { version = "0.1.0", path = "../python", optional = true }
+
+[target.'cfg(any(target_os = "linux",target_os = "macos"))'.dependencies]
+anyhow.workspace = true
+tenka-sim-guest = { version = "0.1.0", path = "../guest" }
+tenka-sim-wire = { version = "0.1.0", path = "../wire" }
+tokio = { version = "1", features = ["time", "rt", "sync"] }
+
+[target.'cfg(any(target_os = "linux",target_os = "macos"))'.dev-dependencies]
+tokio = { version = "1", features = ["rt", "macros", "test-util"] }

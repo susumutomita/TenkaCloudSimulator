@@ -1,8 +1,8 @@
 //! Convert the wire tree to canonical values before authorization and storage.
 mod pattern;
 mod project;
-mod scalar;
-mod stamp;
+pub(crate) mod scalar;
+pub(crate) mod stamp;
 #[cfg(test)]
 mod tests;
 use crate::{

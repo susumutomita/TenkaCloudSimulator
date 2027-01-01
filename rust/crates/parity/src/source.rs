@@ -267,6 +267,8 @@ pub fn collect(repo: &Repo, snapshot: &Snapshot, inv: &mut Inventory) -> Result<
         ("workflows", "rust.yml"),
         ("make", "rust-check"),
         ("make", "rust-build"),
+        ("make", "rust-lint"),
+        ("make", "rust-test"),
         ("docs", "docs/design/0012-rust-rewrite.md"),
     ] {
         if inv

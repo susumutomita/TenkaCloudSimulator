@@ -34,7 +34,7 @@ fn tags(bytes: &[u8]) -> Result<BTreeMap<String, String>> {
         .collect())
 }
 
-pub(super) fn scan_row(row: &rusqlite::Row<'_>) -> Result<Row> {
+pub(crate) fn scan_row(row: &rusqlite::Row<'_>) -> Result<Row> {
     let doc = row
         .get_ref(7)?
         .as_bytes()

@@ -133,3 +133,72 @@ fn validate(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn validate(definition: &str) -> Result<(), Fault> {
+        state_machine_definition(&Fields::from([(
+            "definition".into(),
+            Raw::String(definition.into()),
+        )]))
+        .map_err(|err| {
+            assert_eq!(err.code.as_deref(), Some("InvalidDefinition"));
+            err.fault
+        })
+    }
+
+    #[test]
+    fn definition_is_optional_but_complete_when_sent() {
+        assert!(state_machine_definition(&Fields::new()).is_ok());
+        for text in [
+            "null",
+            "[]",
+            "{}",
+            r#"{"StartAt":"A","States":{}}"#,
+            r#"{"StartAt":3,"StartAt":"A","States":{"A":{"Type":"Pass"}}}"#,
+            r#"{"StartAt":"A","States":{"A":{"Type":"Pass"}}}]"#,
+            r#"{"StartAt":"A","States":{"A":{"Type":"Pass"}},"states":null}"#,
+        ] {
+            assert_eq!(validate(text), Err(Fault::invalid(INVALID)));
+        }
+        assert_eq!(
+            validate(r#"{"StartAt":"x","States":{"A":false}}"#),
+            Err(Fault::invalid("StartAt must name a state in States."))
+        );
+        for state in [
+            "false",
+            "null",
+            "[]",
+            r#"{"Type":"pass"}"#,
+            r#"{"Type":1,"Type":"Task"}"#,
+        ] {
+            let definition = format!(r#"{{"StartAt":"A","States":{{"A":{state}}}}}"#);
+            assert_eq!(
+                validate(&definition),
+                Err(Fault::invalid("State A has no valid Type."))
+            );
+        }
+    }
+
+    #[test]
+    fn go_struct_fields_fold_and_repeated_maps_merge() {
+        assert!(validate(r#"{"startAT":"A","StartAt":null,"States":{"A":{"type":"Task","Type":null}},"STATES":{"B":{"Type":"Fail"}}}"#).is_ok());
+        assert!(validate(r#"{"StartAt":"A","States":{"A":false,"A":{"Type":"Pass"}}}"#).is_ok());
+        for kind in [
+            "Task",
+            "Pass",
+            "Choice",
+            "Wait",
+            "Succeed",
+            "Fail",
+            "Parallel",
+            "Map",
+            "Task|Pass",
+        ] {
+            let text = format!(r#"{{"StartAt":"s","States":{{"s":{{"Type":"{kind}"}}}}}}"#);
+            assert!(validate(&text).is_ok());
+        }
+    }
+}

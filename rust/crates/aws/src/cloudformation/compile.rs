@@ -79,6 +79,7 @@ fn bind(values: &mut Values, fields: &Form) -> Result<()> {
 }
 
 fn provision(
+    live: Option<(&Transaction<'_>, &Snapshot)>,
     host: &dyn Host,
     record: &mut Record,
     template: &Object,
@@ -91,6 +92,7 @@ fn provision(
         .find(|cap| capabilities.split(' ').any(|v| v == *cap))
         .unwrap_or_default();
     let mut declared = Vec::new();
+    let mut revisions = Default::default();
     let plan = plan::Plan::prepare(template, &values.refs)?;
     let empty = Object::new();
     for key in &plan.order {
@@ -106,9 +108,44 @@ fn provision(
             return Err(Error::validation("Resource Properties must be an object."));
         }
         let p = props.object().unwrap_or(&empty);
-        let properties = json(&props);
+        let mut properties = json(&props);
         let mut native_iam = None;
+        let mut waf_ref = None;
         let physical = match kind {
+            super::instance::KIND => {
+                super::instance::compile(record, key, &mut properties, &mut values.attrs)?
+            }
+            #[cfg(feature = "stack-rds")]
+            k if super::rds::kind(k) => {
+                super::rds::compile(record, key, k, &properties, &mut values.attrs)?
+            }
+            super::ecs::KIND => {
+                let arn = super::ecs::compile(
+                    live,
+                    record,
+                    &properties,
+                    plan.enabled[key],
+                    &mut revisions,
+                )?;
+                values
+                    .attrs
+                    .insert(format!("{key}.TaskDefinitionArn"), arn.clone());
+                arn
+            }
+            super::vpc::KIND => super::vpc::compile(record, key, &properties, &mut values.attrs)?,
+            k if super::vpc::member(k) => {
+                super::vpc::compile_child(record, key, k, &properties, &mut values.attrs)?
+            }
+            super::origin::KIND => super::origin::compile(record, key, p, &mut values.attrs)?,
+            k if super::elb::kind(k) => {
+                super::elb::compile(record, key, k, &properties, &mut values.attrs)?
+            }
+            k if super::waf::kind(k) => {
+                let (id, reference) =
+                    super::waf::compile(host, record, key, k, &properties, &mut values.attrs)?;
+                waf_ref = Some(reference);
+                id
+            }
             #[cfg(all(
                 feature = "python",
                 any(not(target_family = "wasm"), feature = "browser-stack")
@@ -175,7 +212,9 @@ fn provision(
                 ));
             }
         };
-        let reference = if kind == "AWS::ApiGateway::Stage" {
+        let reference = if let Some(waf_ref) = waf_ref {
+            waf_ref
+        } else if kind == "AWS::ApiGateway::Stage" {
             properties["StageName"]
                 .as_str()
                 .ok_or_else(internal)?
@@ -189,6 +228,9 @@ fn provision(
             kind: kind.into(),
             physical_id: physical,
             properties,
+            retain: entry
+                .get("DeletionPolicy")
+                .is_some_and(|v| v.text() == "Retain"),
             native_iam,
             ..Default::default()
         };
@@ -200,6 +242,8 @@ fn provision(
         }
     }
     iam_compile::roles(record, declared, capability)?;
+    #[cfg(feature = "stack-rds")]
+    super::rds::check(record)?;
     #[cfg(all(feature = "python", not(target_family = "wasm")))]
     if record.deferred.is_some() {
         super::custom::outputs(
@@ -222,6 +266,62 @@ fn provision(
         values,
     )?;
     Ok(())
+}
+
+/// The two database-backed lookups (SSM parameters and ECS revisions) are
+/// available together only when compiling inside a live CreateStack transaction.
+pub(super) fn template(
+    live: Option<(&Transaction<'_>, &Snapshot)>,
+    host: &dyn Host,
+    record: &mut Record,
+    capabilities: &str,
+) -> Result<()> {
+    let region = record.region.as_str();
+    let name = record.name.as_str();
+    let t = yaml::parse(&record.template)?;
+    super::check_template(&t)?;
+    let id = id(host, region, name)?;
+    let stamp = clock::timestamp(host).map_err(|_| internal())?;
+    let refs = [
+        ("AWS::Region", region),
+        ("AWS::AccountId", "000000000000"),
+        ("AWS::StackName", name),
+        ("AWS::StackId", &id),
+        ("AWS::Partition", "aws"),
+        ("AWS::URLSuffix", "amazonaws.com"),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.into(), v.into()))
+    .collect();
+    let mut values = Values::new(refs, Default::default());
+    let empty = Object::new();
+    let defs = t
+        .get("Parameters")
+        .and_then(Value::object)
+        .unwrap_or(&empty);
+    let params = parameters::check::<super::pattern::Regex>(defs, &record.parameters, true)?;
+    conditions::check_rules(
+        t.get("Rules").and_then(Value::object).unwrap_or(&empty),
+        defs,
+        &params,
+        true,
+    )?;
+    bind(&mut values, &params)?;
+    let keys = parameters::ssm_requests(defs, &params);
+    let resolved = if let Some((tx, policy)) = live {
+        if !keys.is_empty() {
+            authorize(policy, "cloudformation:CreateStack", &id)?;
+        }
+        resolve(tx, policy, region, keys)?
+    } else {
+        super::instance::offline::resolve(&keys)?
+    };
+    bind(&mut values, &resolved)?;
+    record.id = id;
+    record.created = format!("{}Z", &stamp[..19]);
+    record.parameters = params;
+    record.resolved_parameters = resolved;
+    provision(live, host, record, &t, &mut values, capabilities)
 }
 
 pub(super) fn create(
@@ -263,56 +363,33 @@ pub(super) fn create(
             "TemplateURL must be the TemplateUrl of an unexpired template of the local Serverless Application Repository. Send any other template as an inline TemplateBody.",
         ));
     }
-    let t = yaml::parse(body)?;
-    super::check_template(&t)?;
-    let id = id(host, region, name)?;
-    let stamp = clock::timestamp(host).map_err(|_| internal())?;
-    let refs = [
-        ("AWS::Region", region),
-        ("AWS::AccountId", "000000000000"),
-        ("AWS::StackName", name),
-        ("AWS::StackId", &id),
-        ("AWS::Partition", "aws"),
-        ("AWS::URLSuffix", "amazonaws.com"),
-    ]
-    .into_iter()
-    .map(|(k, v)| (k.into(), v.into()))
-    .collect();
-    let mut values = Values::new(refs, Default::default());
-    let empty = Object::new();
-    let defs = t
-        .get("Parameters")
-        .and_then(Value::object)
-        .unwrap_or(&empty);
-    let params = parameters::check::<super::pattern::Regex>(defs, &input.parameters, true)?;
-    conditions::check_rules(
-        t.get("Rules").and_then(Value::object).unwrap_or(&empty),
-        defs,
-        &params,
-        true,
-    )?;
-    bind(&mut values, &params)?;
-    let keys = parameters::ssm_requests(defs, &params);
-    if !keys.is_empty() {
-        authorize(policy, "cloudformation:CreateStack", &id)?
-    }
-    let resolved = resolve(tx, policy, region, keys)?;
-    bind(&mut values, &resolved)?;
     let mut record = Record {
         name: name.into(),
-        id,
         region: region.into(),
-        created: format!("{}Z", &stamp[..19]),
         template: body.into(),
         client_token: token.into(),
         request_hash: digest,
         tags: input.tags,
-        parameters: params,
-        resolved_parameters: resolved,
+        parameters: input.parameters,
         ..Default::default()
     };
-    provision(host, &mut record, &t, &mut values, &input.capabilities)?;
+    template(Some((tx, policy)), host, &mut record, &input.capabilities)?;
     authorize(policy, "cloudformation:CreateStack", &record.id)?;
+    match record
+        .resources
+        .iter()
+        .filter(|r| r.kind == super::instance::KIND)
+        .count()
+    {
+        0 => {}
+        1 => {
+            return Err(Error(
+                "NotImplemented",
+                "A qualified local instance runtime is not configured.".into(),
+            ));
+        }
+        _ => return Err(super::internal()),
+    }
     crate::roles::cfn::admit(tx, &mut record)?;
     permissions(policy, &record, false)?;
     super::store::insert(tx, host, &mut record)?;

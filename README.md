@@ -966,6 +966,24 @@ not accepted: see [contributing](docs/CONTRIBUTING.md).
 - Rebuild guides: [console](tools/console/README.md), [Scalar](tools/scalar/README.md),
   [Python/WASI](tools/python/README.md). Their development tools are not runtime dependencies.
 
+## What the Rust program can do so far
+
+The Rust program runs the 145 AWS catalog services listed in `services.catalog` of `GET /_simulator/v1/capabilities`, among them RDS, ElastiCache, MemoryDB, Service Quotas, B2BI and Translate. Sign in first. The list gives the number of operations of each service. The reference at `GET /_simulator/v1/catalog/aws` also covers services that are not ported yet.
+
+The Rust CLI also supports local KMS symmetric keys, aliases, grants, encryption contexts and scheduled deletion. Use dummy data only. The simulator stores local key material in its state database.
+
+RDS supports instance and cluster configuration, snapshots, parameter groups and events through the Query API. Add `--rds-private-postgres-topology` on authenticated loopback to validate explicitly private standalone PostgreSQL placements against native EC2 metadata. This option does not start PostgreSQL. The Aurora SQL Data API is still pending.
+
+The Rust CLI can create and delete an `AWS::RDS::DBSubnetGroup` through CloudFormation. Declare its VPC and subnets in the same stack and use at least two Availability Zones. A stack DB instance needs an EC2 instance to run PostgreSQL. The Rust CLI currently validates these declarations and reports `NotImplemented` when it needs to launch the VM.
+
+To print a stack’s decoded EC2 user data offline, run `cargo run --locked -p tenkacloud-simulator --example stack-user-data -- STACK TEMPLATE [Parameter=Value ...]` in `rust/`. It resolves public AMI parameters locally and writes the script bytes to standard output without executing them.
+
+On authenticated loopback, once a DocumentDB cluster and its instance are available, connect a MongoDB client to the cluster endpoint over TLS. Verify the certificate with the local CA and sign in with a simulator access key ID and secret. The identity needs `rds:ModifyDBCluster` on that cluster. Set `retryWrites=false` for versions before 8.0.2.
+
+In authenticated loopback mode, the Rust CLI serves the local port list at `GET /_simulator/v1/local-ports` and the public CA certificate at `GET /_simulator/v1/local-ports/ca.pem`. ElastiCache clusters and replication groups running Redis or Valkey and MemoryDB clusters accept Redis clients on the listed ports. Use the simulator token as the password for ElastiCache and open-access MemoryDB clusters. For a custom MemoryDB ACL, use the IAM user and its signed connect token. For TLS, trust the local CA for this connection.
+
+With Git on the operator’s PATH, `--code-connection demo=https://example.invalid` marks a GitHub connection named `demo` as available on creation or restart. This step does not fetch a repository.
+
 ## License and thanks to Kumo
 
 This project is [MIT licensed](LICENSE). Bundled components' original notices are

@@ -35,7 +35,17 @@ jobs:
           echo 'f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c  deny.tar.gz' | sha256sum --check
           tar -xzf deny.tar.gz "$archive/cargo-deny"
           echo "$RUNNER_TEMP/$archive" >> "$GITHUB_PATH"
-      - run: make rust-check
+      - run: make rust-lint
+
+  rust-test:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: make rust-test
 
   build-profiles:
     if: ${{ !github.event.pull_request.draft }}

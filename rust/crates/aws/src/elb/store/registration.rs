@@ -81,12 +81,11 @@ pub(in crate::elb) fn change(
     } = q;
     let register = operation == "RegisterTargets";
     if instance_target(target).is_some() {
-        arn(region, group, "target group")?;
-        auth(&format!("elasticloadbalancing:{operation}"), group)?;
-        return Err(err(
-            "UnsupportedOperation",
-            "Instance targets require EC2 placement validation.",
-        ));
+        return if register {
+            instance::register(tx, host, region, group, target, auth)
+        } else {
+            instance::deregister(tx, host, region, group, target, auth)
+        };
     }
     arn(region, group, "target group")?;
     let alb = arn_region(target, "Application Load Balancer").is_some();

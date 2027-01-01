@@ -128,25 +128,13 @@ fn fields(raw: &[u8]) -> Result<Form> {
     }
     Ok(Form::new(values))
 }
-pub fn metadata(
+pub fn handle(
     db: &mut Connection,
     host: &dyn Host,
     principal: &str,
     bound: bool,
     r: &Input,
     sequence: &AtomicU64,
-) -> Response<Vec<u8>> {
-    handle(db, host, principal, bound, r, sequence, OPERATIONS)
-}
-
-pub(super) fn handle(
-    db: &mut Connection,
-    host: &dyn Host,
-    principal: &str,
-    bound: bool,
-    r: &Input,
-    sequence: &AtomicU64,
-    operations: &[&str],
 ) -> Response<Vec<u8>> {
     let mut header = None;
     let result = (|| {
@@ -200,15 +188,6 @@ pub(super) fn handle(
         }
         if version != "2015-12-01" {
             return Err(invalid("Use Elastic Load Balancing Version 2015-12-01."));
-        }
-        if !operations.contains(&op.as_str()) {
-            return Err(err(
-                "InvalidAction",
-                format!(
-                    "This Elastic Load Balancing operation is not implemented: {}",
-                    quote(&op)
-                ),
-            ));
         }
         let result = operation(&tx, host, region, &op, &mut f, &mut authorize)?;
         f.finish()?;

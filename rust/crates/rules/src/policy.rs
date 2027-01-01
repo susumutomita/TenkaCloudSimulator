@@ -4,7 +4,7 @@ use serde::Serialize;
 mod evaluate;
 mod validate;
 pub use evaluate::lower;
-pub use validate::{Node, validate};
+pub use validate::{Node, quoted_key, validate};
 
 pub const ADMINISTRATOR: &str = "simulator-admin";
 pub type PolicyContext = BTreeMap<String, String>;

@@ -1,4 +1,12 @@
 //! Route only after admission. Use the selected identity for both IAM and history.
+#[cfg(all(
+    feature = "containers",
+    feature = "python",
+    not(target_family = "wasm")
+))]
+pub mod program;
+#[cfg(all(feature = "containers", not(target_family = "wasm")))]
+pub mod worker;
 use crate::{
     Host,
     policy::{Identities, Snapshot},
@@ -53,6 +61,32 @@ pub fn capabilities() -> serde_json::Value {
     catalog::describe::capabilities(index())
 }
 
+pub fn list_ports(
+    directory: &catalog::ports::Directory,
+    db: &Connection,
+    principal: &str,
+    ca: bool,
+) -> Option<Response<Vec<u8>>> {
+    let open = directory.endpoints.read().ok()?.clone();
+    let mut iam = Iam(Identities::snapshot_in(db, principal).ok());
+    let ports = catalog::ports::open_ports(&open, principal, &mut iam).ok()?;
+    let (mime, body) = if ca {
+        ("application/x-pem-file", directory.authority.to_vec())
+    } else {
+        #[derive(serde::Serialize)]
+        struct List {
+            ports: Vec<catalog::ports::View>,
+        }
+        let mut data = serde_json::to_vec(&List { ports }).ok()?;
+        data.push(b'\n');
+        ("application/json", data)
+    };
+    Response::builder()
+        .header("content-type", mime)
+        .body(body)
+        .ok()
+}
+
 struct Iam(Option<Snapshot>);
 impl Policy for Iam {
     fn decide(&mut self, _: &str, action: &str, resource: &str) -> Result<String, Failure> {
@@ -87,12 +121,24 @@ impl Policy for Iam {
     }
 }
 
+/// What one running Simulator keeps for the catalog outside the database.
+#[derive(Default)]
+pub struct Runtime {
+    quotas: OnceLock<catalog::quota::History>,
+    pub validate_topology: bool,
+    pub ports: Option<catalog::ports::Directory>,
+}
+
 pub fn handle(
     db: &Connection,
     host: &dyn Host,
     principal: &str,
     request: &mut Request<Vec<u8>>,
+    runtime: &Runtime,
 ) -> Option<Response<Vec<u8>>> {
+    if let Some(directory) = &runtime.ports {
+        request.extensions_mut().insert(directory.clone());
+    }
     request.headers_mut().remove("x-simulator-principal");
     let address = request
         .extensions()
@@ -121,7 +167,20 @@ pub fn handle(
         Some(_) => None,
         None => Identities::snapshot_in(db, principal).ok(),
     };
+    if runtime.quotas.get().is_none() {
+        let mut key = [0; 32];
+        host.random(&mut key).ok()?;
+        let _ = runtime
+            .quotas
+            .set(catalog::quota::History::new(index(), key));
+    }
     let mut tables = Tables {
+        rds: catalog::rds::Runtime {
+            validate_topology: runtime.validate_topology,
+            owns: None,
+        },
+        quota: runtime.quotas.get(),
+        objects: Some(&Objects(host)),
         db,
         account: ACCOUNT,
         now,
@@ -160,3 +219,45 @@ pub fn handle(
     };
     Some(router.serve(request, &id, &mut tables))
 }
+
+struct Objects<'a>(&'a dyn Host);
+use tenka_sim_aws::buckets::catalog as buckets;
+fn object_error(err: buckets::ObjectError) -> Failure {
+    match err {
+        buckets::ObjectError::Refused(message) => catalog::raw::Fault::invalid(message).into(),
+        buckets::ObjectError::Internal => internal(),
+    }
+}
+impl catalog::b2bi::Objects for Objects<'_> {
+    fn read(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        region: &str,
+        bucket: &str,
+        key: &str,
+        max: i64,
+    ) -> rusqlite::Result<Vec<u8>> {
+        crate::store::read_object_snapshot(tx, region, bucket, key, max)
+    }
+    fn bucket(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        region: &str,
+        bucket: &str,
+    ) -> Result<(), Failure> {
+        buckets::check_bucket(tx, region, bucket).map_err(object_error)
+    }
+    fn write(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        region: &str,
+        bucket: &str,
+        key: &str,
+        data: &[u8],
+    ) -> Result<(), Failure> {
+        buckets::write_json(tx, self.0, region, bucket, key, data).map_err(object_error)
+    }
+}
+
+#[cfg(all(test, not(target_family = "wasm")))]
+mod tests;

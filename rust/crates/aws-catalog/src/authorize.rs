@@ -103,7 +103,7 @@ impl<'a> Checks<'a> {
             .filter(|s| !s.is_empty())
             .unwrap_or(self.call.name)
     }
-    fn operation(&self) -> String {
+    pub(crate) fn operation(&self) -> String {
         format!(
             "{}:{}",
             self.call.service.definition().iam_prefix,

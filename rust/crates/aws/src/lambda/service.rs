@@ -25,15 +25,7 @@ service! {
                     return Ok(None);
                 }
                 drop(db.guard.take());
-                let context = aws::lambda::Context {
-                    runtime: &sim.lambda,
-                    sequence: &sim.sequence,
-                    state: &sim._state,
-                    host: &sim.host,
-                    principal: &actor.selected,
-                    bound: actor.console_scope.is_some(),
-                    key: sim.ssm_key.as_ref(),
-                };
+                let context = sim.lambda_context(&actor.selected, actor.console_scope.is_some());
                 Ok(Some(context.handle(request)))
             }
         }

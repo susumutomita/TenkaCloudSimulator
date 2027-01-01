@@ -9,24 +9,14 @@ use std::{
 };
 use tenka_sim_core::Host;
 pub(crate) mod form;
+pub(crate) mod instance;
 mod query;
 pub(crate) mod store;
 mod tags;
 #[cfg(test)]
 mod tests;
 mod xml;
-pub use query::{matches, metadata};
-
-pub const OPERATIONS: &[&str] = &[
-    "CreateTargetGroup",
-    "DescribeTargetGroups",
-    "ModifyTargetGroup",
-    "DeleteTargetGroup",
-    "AddTags",
-    "RemoveTags",
-    "DescribeTags",
-    "DescribeLoadBalancers",
-];
+pub use query::{handle, matches};
 type Tags = BTreeMap<String, String>;
 pub(crate) type Authorize<'a> = dyn FnMut(&str, &str) -> Result<()> + 'a;
 pub(crate) type Result<T> = std::result::Result<T, Error>;
@@ -192,7 +182,6 @@ pub(crate) struct Listener {
     )]
     pub tags: Tags,
 }
-#[cfg(test)]
 pub(crate) fn load_balancer_arn(region: &str, name: &str, id: &str, kind: &str) -> String {
     let category = if kind == "network" { "net" } else { "app" };
     format!(
@@ -204,6 +193,23 @@ pub(crate) fn target_group_arn(region: &str, name: &str, id: &str) -> String {
 }
 pub(crate) fn listener_arn(lb: &str, id: &str) -> String {
     format!("{}/{id}", lb.replacen(":loadbalancer/", ":listener/", 1))
+}
+pub(crate) fn dns_name(lb: &LoadBalancer) -> String {
+    let n = lb
+        .id
+        .get(..8)
+        .and_then(|s| u32::from_str_radix(s, 16).ok())
+        .unwrap_or_default();
+    let prefix = if lb.scheme == "internal" {
+        "internal-"
+    } else {
+        ""
+    };
+    format!(
+        "{prefix}{}-{n:010}.{}.elb.simulator.invalid",
+        lb.name.to_ascii_lowercase(),
+        lb.region
+    )
 }
 fn hex(id: &str) -> bool {
     id.bytes()
@@ -289,4 +295,23 @@ pub(crate) fn target_key(target: &str, port: i64) -> String {
     } else {
         target.into()
     }
+}
+#[cfg(all(feature = "python", not(target_family = "wasm")))]
+mod codec;
+#[cfg(all(feature = "python", not(target_family = "wasm")))]
+mod health;
+#[cfg(all(feature = "python", not(target_family = "wasm")))]
+mod traffic;
+#[cfg(all(feature = "python", not(target_family = "wasm")))]
+pub use traffic::traffic;
+#[cfg(all(feature = "python", not(target_family = "wasm")))]
+pub fn check_targets(ctx: &crate::lambda::Context<'_>, stopping: impl Fn() -> bool) {
+    if traffic::sweep(ctx, stopping).is_err() {
+        ctx.host
+            .log("Load balancer health checks could not be applied");
+    }
+}
+
+pub fn capabilities() -> serde_json::Value {
+    serde_json::from_str(include_str!("capabilities.json")).expect("ELB capabilities")
 }

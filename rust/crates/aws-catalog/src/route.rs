@@ -111,7 +111,7 @@ impl Index {
             });
         }
         let signing = rest_service(r);
-        if self.cbor(r).is_some() {
+        if self.cbor(r).is_some() || crate::dispatch::question::find(self, r).is_some() {
             return true;
         }
         self.signing.contains_key(signing)

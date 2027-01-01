@@ -1,10 +1,15 @@
 //! Replay the recorder's lifecycle on new per-team databases. A record never
 //! supplies an executable, an output filename, an SQL statement or a destination.
 mod check;
+mod cloudformation;
 mod fixture;
+mod gateway;
 mod iam;
+mod lambda;
 mod models;
 mod request;
+mod sqs;
+mod ssm;
 mod state;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -231,7 +236,7 @@ fn replay(
     resume: Option<&Path>,
     sdk: &mut Sdk,
     cancel: &AtomicBool,
-    iam_lifecycle: bool,
+    suite: &str,
 ) -> Result<Report> {
     let plans = read(records)?;
     let mut events = vec![];
@@ -264,10 +269,16 @@ fn replay(
         }
     }
     let mut check = Check::new(sdk);
+    if suite == "ssm_native" {
+        check.ssm = Some(Default::default());
+    }
     let mut services = BTreeSet::new();
     for (_, i, event) in events {
         ensure!(!cancel.load(Ordering::Relaxed), "replay interrupted");
         let plan = &plans[i];
+        check.observations.select(&plan.launch.state);
+        check.lambda.team.clone_from(&plan.launch.state);
+        check.waf.team.clone_from(&plan.launch.state);
         match event {
             Event::Start => {
                 let id = &plan.launch.state;
@@ -292,13 +303,21 @@ fn replay(
                 let operator = tokens
                     .entry(&plan.launch.token_file)
                     .or_insert_with(|| root.join(format!("operator{i}")));
+                // Capture local IDs, receipt handles and exact timestamps before
+                // the next binary can run its startup checks or migrations.
+                let queues = (reopening && services.contains("sqs"))
+                    .then(|| sqs::Restart::read(&db))
+                    .transpose()?;
                 let mut server = Live::start(executable, root, db, operator, cancel)?;
+                if let Some(before) = queues {
+                    before.verify(&server.db)?;
+                }
                 // Only the synthetic token created by this invocation is used.
                 let secret = fs::read_to_string(operator)?;
                 check.operator(&plan.exchanges[0], secret.trim())?;
                 // Only compare's embedded IAM fixture signs native STS calls.
                 // Never offer operator signing to a supplied replay.
-                if iam_lifecycle {
+                if suite == "iam_lifecycle" {
                     server.sts_operator = Some(secret.trim().to_owned());
                 }
                 live.insert(i, server);
@@ -379,7 +398,7 @@ pub(crate) fn run(
         resume.map(Path::canonicalize).transpose()?.as_deref(),
         &mut sdk,
         &cancel,
-        false,
+        "",
     )?;
     println!("{}", serde_json::to_string_pretty(&report)?);
     ensure!(
@@ -451,12 +470,157 @@ pub(crate) fn compare(
     let mut modeled = Vec::new();
     let mut lists = Vec::new();
     let mut seen = BTreeSet::new();
+    if unit == Some("S2-10") {
+        ensure!(services == ["wafv2"], "unexpected S2-10 service selection");
+        fixtures.push((
+            "wafv2",
+            vec![
+                OsString::from("python3"),
+                "-I".into(),
+                "-c".into(),
+                include_str!("waf_native.py").into(),
+            ],
+        ));
+    }
+    if unit == Some("S2-11") {
+        ensure!(
+            services == ["apigateway"],
+            "unexpected S2-11 service selection"
+        );
+        fixtures.push((
+            "apigateway",
+            vec![
+                OsString::from("python3"),
+                "-I".into(),
+                "-c".into(),
+                include_str!("apigateway.py").into(),
+            ],
+        ));
+    }
+    let lambda_labels = tempfile::NamedTempFile::new()?;
+    if unit == Some("S2-07") {
+        ensure!(services == ["lambda"], "unexpected S2-07 service selection");
+        fixtures.push((
+            "lambda_native",
+            vec![
+                OsString::from("python3"),
+                "-I".into(),
+                "-c".into(),
+                include_str!("lambda_native.py").into(),
+                lambda_labels.path().as_os_str().to_owned(),
+            ],
+        ));
+    }
+    if unit == Some("S2-12") {
+        ensure!(services == ["ec2"], "unexpected S2-12 service selection");
+        for (name, kind) in [("ec2_network", "network"), ("ec2_block", "block")] {
+            fixtures.push((
+                name,
+                vec![
+                    OsString::from("python3"),
+                    "-I".into(),
+                    "-c".into(),
+                    include_str!("ec2.py").into(),
+                    kind.into(),
+                ],
+            ));
+        }
+    }
+    if unit == Some("S2-06") {
+        ensure!(
+            services.len() == 3
+                && ["cloudwatch", "logs", "autoscaling-plans"]
+                    .iter()
+                    .all(|n| services.iter().any(|s| s == *n)),
+            "unexpected S2-06 service selection"
+        );
+        fixtures.push((
+            "monitoring",
+            vec![
+                OsString::from("python3"),
+                "-I".into(),
+                "-c".into(),
+                include_str!("monitoring.py").into(),
+            ],
+        ));
+    }
+    if unit == Some("S2-13") {
+        ensure!(
+            services.len() == 2
+                && ["route53", "elasticloadbalancing"]
+                    .iter()
+                    .all(|s| services.iter().any(|v| v == *s)),
+            "unexpected S2-13 service selection"
+        );
+        fixtures.push((
+            "routing",
+            vec![
+                OsString::from("python3"),
+                "-I".into(),
+                "-c".into(),
+                include_str!("routing.py").into(),
+            ],
+        ));
+    }
+    let stack_labels = tempfile::NamedTempFile::new()?;
+    if unit == Some("S2-15") {
+        ensure!(
+            services == ["cloudformation"],
+            "unexpected S2-15 service selection"
+        );
+        fixtures.push((
+            "cloudformation",
+            vec![
+                OsString::from("python3"),
+                "-I".into(),
+                "-c".into(),
+                include_str!("cloudformation.py").into(),
+                stack_labels.path().as_os_str().to_owned(),
+            ],
+        ));
+    }
     for service in services {
+        if matches!(
+            unit,
+            Some("S2-06" | "S2-07" | "S2-10" | "S2-11" | "S2-12" | "S2-13" | "S2-15")
+        ) {
+            continue;
+        }
         let Some(&(_, suite)) = CASES.iter().find(|c| c.0 == service) else {
             ensure!(unit.is_some(), "no fixture for {service}");
-            // These two query services have no argument-free JSON List fixture.
-            // S2-01 registers a separate STS Query lifecycle below.
-            if !matches!(service.as_str(), "sts" | "simpledb") {
+            if service == "simpledb" {
+                fixtures.push((
+                    "simpledb",
+                    vec![
+                        OsString::from("python3"),
+                        "-I".into(),
+                        "-c".into(),
+                        include_str!("simpledb.py").into(),
+                    ],
+                ));
+            } else if service != "sts" {
+                if service == "sns" {
+                    fixtures.push((
+                        "sns",
+                        vec![
+                            OsString::from("python3"),
+                            "-I".into(),
+                            "-c".into(),
+                            include_str!("sns.py").into(),
+                        ],
+                    ));
+                }
+                if service == "sqs" {
+                    fixtures.push((
+                        "sqs",
+                        vec![
+                            OsString::from("python3"),
+                            "-I".into(),
+                            "-c".into(),
+                            include_str!("sqs.py").into(),
+                        ],
+                    ));
+                }
                 lists.push(service.clone());
             }
             continue;
@@ -471,6 +635,20 @@ pub(crate) fn compare(
             args.push("acm".into());
         }
         fixtures.push((suite, args));
+    }
+    let ssm_labels = tempfile::NamedTempFile::new()?;
+    if unit == Some("S2-03") {
+        ensure!(services == ["ssm"], "unexpected S2-03 service selection");
+        fixtures.push((
+            "ssm_native",
+            vec![
+                OsString::from("python3"),
+                "-I".into(),
+                "-c".into(),
+                include_str!("ssm.py").into(),
+                ssm_labels.path().as_os_str().to_owned(),
+            ],
+        ));
     }
     let sdk_labels = tempfile::NamedTempFile::new()?;
     if unit == Some("S2-01") {
@@ -543,14 +721,31 @@ pub(crate) fn compare(
             .arg(&records)
             .arg("--")
             .args(&args)
+            .env("NO_PROXY", "127.0.0.1,localhost,::1")
+            .env("no_proxy", "127.0.0.1,localhost,::1")
             .env("SIMULATOR_REPORTS", scratch.path().join("reports"))
             .stdout(Stdio::null())
             .status()?;
         ensure!(output.success(), "recording {suite} failed ({output})");
+        if matches!(suite, "monitoring" | "wafv2") {
+            verify_two_teams(&read(&records)?, services, suite)?;
+        }
+        if suite == "apigateway" {
+            gateway::verify(&read(&records)?)?;
+        }
+        if suite == "lambda_native" {
+            lambda::verify(lambda_labels.path(), &read(&records)?)?;
+        }
         let cases = if suite == models::SUITE {
             models::verify(&modeled, labels.path(), &read(&records)?)?
+        } else if suite == "ssm_native" {
+            ssm::verify(ssm_labels.path(), &read(&records)?)?;
+            BTreeMap::new()
         } else if matches!(suite, "s3_lifecycle" | "iam_lifecycle") {
             models::verify_sdk(sdk_labels.path(), &read(&records)?)?;
+            BTreeMap::new()
+        } else if suite == "cloudformation" {
+            cloudformation::verify(stack_labels.path(), &read(&records)?)?;
             BTreeMap::new()
         } else if suite == "list_cases" {
             request::register_lists(routes.path(), &lists)?;
@@ -571,7 +766,7 @@ pub(crate) fn compare(
                 resume,
                 &mut sdk,
                 &cancel,
-                suite == "iam_lifecycle",
+                suite,
             )
             .with_context(|| format!("{suite}/{label}"))?;
             report.model_cases = cases.clone();
@@ -610,6 +805,58 @@ pub(crate) fn compare(
             &serde_json::json!({"go_commit":go_commit, "unit":unit, "diagnostic":rust_commit.is_none(), "rust_commit":rust_commit, "fixtures":results}),
         )?;
         file.persist_noclobber(out)?;
+    }
+    Ok(())
+}
+
+// Require the complete inventory on each state separately. A successful
+// prerequisite DynamoDB call never counts as a scaling-plan operation.
+fn verify_two_teams(plans: &[Plan], services: &[String], suite: &str) -> Result<()> {
+    let inv: crate::Items =
+        serde_json::from_str(include_str!("../../../../../parity/inventory.json"))?;
+    let mut required = inv["aws.native.ops"]
+        .iter()
+        .filter(|name| {
+            name.split_once(':')
+                .is_some_and(|(service, _)| services.iter().any(|s| s == service))
+        })
+        .cloned()
+        .collect::<BTreeSet<_>>();
+    let waf = suite == "wafv2";
+    if waf {
+        required.insert("wafv2:GetRateBasedStatementManagedKeys".into());
+    }
+    ensure!(
+        plans.len() == 4 && plans[0].launch.state != plans[1].launch.state && !required.is_empty(),
+        "expected two {suite} teams and two restarts"
+    );
+    for (first, next) in plans[..2].iter().zip(&plans[2..]) {
+        ensure!(
+            first.launch.state == next.launch.state,
+            "{suite} state was not reopened"
+        );
+        let mut stale = 0;
+        let mut ok = BTreeSet::new();
+        let mut denied = BTreeSet::new();
+        for e in first.exchanges.iter().chain(&next.exchanges) {
+            let op = request::operation(e)?;
+            if required.contains(&op) {
+                match e.status {
+                    200 => {
+                        ok.insert(op);
+                    }
+                    400 if waf && op == "wafv2:UpdateWebACL" => stale += 1,
+                    403 => {
+                        denied.insert(op);
+                    }
+                    _ => anyhow::bail!("unexpected {suite} status for {op}"),
+                }
+            }
+        }
+        ensure!(
+            ok == required && denied == required && stale == i32::from(waf),
+            "incomplete {suite} success or denial coverage"
+        );
     }
     Ok(())
 }

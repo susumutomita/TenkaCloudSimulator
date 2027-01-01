@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 use std::fmt::Write;
 use std::net::Ipv4Addr;
 
-pub(super) fn derived(prefix: &str, key: String) -> String {
+pub(in crate::ec2) fn derived(prefix: &str, key: String) -> String {
     let digest = Sha256::digest(key.as_bytes());
     let mut out = prefix.to_owned();
     for b in &digest[..9] {
@@ -14,7 +14,7 @@ pub(super) fn derived(prefix: &str, key: String) -> String {
     out.truncate(prefix.len() + 17);
     out
 }
-fn main_id(prefix: &str, region: &str, id: &str) -> String {
+pub(in crate::ec2) fn main_id(prefix: &str, region: &str, id: &str) -> String {
     derived(
         prefix,
         format!("tenkacloud/ec2/native-vpc/main/v1\0{prefix}\0{region}\0{id}"),
@@ -23,7 +23,7 @@ fn main_id(prefix: &str, region: &str, id: &str) -> String {
 pub(super) fn main_table(region: &str, id: &str) -> String {
     main_id("rtb-", region, id)
 }
-pub(super) fn default_acl(region: &str, id: &str) -> String {
+pub(in crate::ec2) fn default_acl(region: &str, id: &str) -> String {
     derived(
         "acl-",
         format!("tenkacloud/ec2/native-acl/v1\0acl-\0{region}\0{id}\0{}", 1),
@@ -49,7 +49,9 @@ impl Network {
                 self.main_route_table_id.is_empty()
                     && self.main_route_repair.is_none()
                     && self.native_dns_updates == 0
-                    && (self.native_acl_rules.is_none() || self.kind == "AWS::EC2::NetworkAcl"),
+                    && (self.native_acl_rules.is_none()
+                        || (self.kind == "AWS::EC2::NetworkAcl"
+                            && super::super::acl::valid_rules(self))),
             );
         }
         let id = self.id.strip_prefix("vpc-").ok_or_else(Failure::internal)?;
@@ -81,8 +83,8 @@ impl Network {
 }
 
 #[derive(Default)]
-pub(super) struct Declarations(BTreeMap<String, Vec<(String, String)>>);
-fn field<'a>(doc: &'a Value, name: &str) -> Result<&'a Value> {
+pub(in crate::ec2) struct Declarations(pub(in crate::ec2) BTreeMap<String, Vec<(String, String)>>);
+pub(in crate::ec2) fn field<'a>(doc: &'a Value, name: &str) -> Result<&'a Value> {
     let mut fields = doc
         .as_object()
         .ok_or_else(Failure::internal)?
@@ -93,7 +95,7 @@ fn field<'a>(doc: &'a Value, name: &str) -> Result<&'a Value> {
     Ok(value)
 }
 impl Declarations {
-    pub(super) fn new(tx: &Transaction<'_>, region: &str) -> Result<Self> {
+    pub(in crate::ec2) fn new(tx: &Transaction<'_>, region: &str) -> Result<Self> {
         let mut result = Self::default();
         let mut stmt = tx.prepare(
             "SELECT id,document FROM aws_cfn_stacks WHERE region=? ORDER BY id LIMIT 101",
@@ -143,7 +145,12 @@ impl Declarations {
         }
         Ok(result)
     }
-    fn unclaimed(&self, tx: &Transaction<'_>, region: &str, id: &str) -> Result<()> {
+    pub(in crate::ec2) fn unclaimed(
+        &self,
+        tx: &Transaction<'_>,
+        region: &str,
+        id: &str,
+    ) -> Result<()> {
         let claimed:bool=tx.query_row("SELECT EXISTS(SELECT 1
         FROM aws_cfn_ownership
         WHERE physical_id=?
@@ -201,7 +208,7 @@ fn table_fields(r: &Network) -> Result<()> {
             && r.ingress.as_ref().is_none_or(Vec::is_empty),
     )
 }
-pub(super) fn verify_main(
+pub(in crate::ec2) fn verify_main(
     tx: &Transaction<'_>,
     v: &Network,
     declared: &Declarations,
@@ -223,7 +230,11 @@ pub(super) fn verify_main(
     declared.unclaimed(tx, &v.region, &t.id)?;
     require(read(tx, &v.region, &association)?.is_none())
 }
-pub(super) fn table(tx: &Transaction<'_>, t: &Network, declared: &Declarations) -> Result<()> {
+pub(in crate::ec2) fn table(
+    tx: &Transaction<'_>,
+    t: &Network,
+    declared: &Declarations,
+) -> Result<()> {
     table_fields(t)?;
     let v = load(tx, &t.region, &t.vpc_id)?;
     require(

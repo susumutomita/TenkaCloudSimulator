@@ -100,6 +100,8 @@ mod tests {
             "emr-containers",
             "cleanroomsml",
             "codeconnections",
+            "rds",
+            "dms",
         ]
         .into_iter()
         .map(|name| crate::load(name).unwrap())
@@ -117,8 +119,10 @@ mod tests {
             [
                 "chime-sdk-voice",
                 "cleanroomsml",
+                "dms",
                 "emr-containers",
                 "proton",
+                "rds",
                 "textract"
             ]
         );

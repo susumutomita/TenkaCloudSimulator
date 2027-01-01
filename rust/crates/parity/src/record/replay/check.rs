@@ -1,5 +1,14 @@
 //! Keep a bijection across exchanges and restarts, scoped to one fixture.
 //! A difference contains paths only. Neither side's values are diagnostics.
+mod changes;
+mod cloudformation;
+mod ec2;
+mod lambda;
+mod monitoring;
+mod rest;
+mod routing;
+mod ssm;
+mod waf;
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
@@ -82,11 +91,23 @@ pub(super) struct Check<'a> {
     pub sdk: &'a mut Sdk,
     pub report: Report,
     pub fault: bool,
+    pub(super) ssm: Option<ssm::Tracker>,
+    pub sqs: super::sqs::Tracker,
     ids: Pairs,
+    rest: rest::Rest,
+    simpledb_ids: Pairs,
     initiated: Pairs,
     masks: Pairs,
+    stacks: cloudformation::Stacks,
+    pub(super) ec2: ec2::Storage,
+    pub(super) lambda: lambda::Tracker,
+    pub(super) waf: waf::Tracker,
+    pub(super) changes: changes::Changes,
+    registration: Option<(f64, f64)>,
+    elb_created: BTreeMap<String, (String, String)>,
     tokens: Pairs,
     clock: Timeline,
+    pub(super) observations: monitoring::Observations,
 }
 
 static UUID: LazyLock<Regex> =
@@ -112,6 +133,13 @@ static IAM_KEY_SHAPE: LazyLock<Regex> = LazyLock::new(|| {
 });
 static STS_SHAPE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"<AccessKeyId>TCSIMASIA[a-f0-9]{32}</AccessKeyId><SecretAccessKey>[a-f0-9]{64}</SecretAccessKey><SessionToken>[a-f0-9]{64}</SessionToken>").unwrap()
+});
+static SDB_ID: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"<ResponseMetadata><RequestId>([a-f0-9]{32})</RequestId></ResponseMetadata>")
+        .unwrap()
+});
+static SDB_TIME: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"<Timestamp>([1-9][0-9]{0,11})</Timestamp></DomainMetadataResult>").unwrap()
 });
 
 static MULTIPART: LazyLock<Regex> =
@@ -150,11 +178,23 @@ impl<'a> Check<'a> {
             sdk,
             report: Report::default(),
             fault: false,
+            ssm: None,
+            sqs: Default::default(),
             ids: Pairs::default(),
+            rest: rest::Rest::default(),
+            simpledb_ids: Pairs::default(),
             initiated: Pairs::default(),
             masks: Pairs::default(),
+            stacks: cloudformation::Stacks::default(),
+            ec2: ec2::Storage::default(),
+            lambda: lambda::Tracker::default(),
+            waf: waf::Tracker::default(),
+            changes: changes::Changes::default(),
+            registration: None,
+            elb_created: BTreeMap::new(),
             tokens: Pairs::default(),
             clock: Timeline::default(),
+            observations: monitoring::Observations::default(),
         }
     }
 
@@ -163,6 +203,7 @@ impl<'a> Check<'a> {
             e.method == "GET" && e.target == "/_simulator/health" && e.status == 200,
             "missing operator readiness request"
         );
+        self.sqs.sns.sequence = 0;
         let marker = header(e, "x-simulator-token")?.context("operator marker")?;
         ensure!(
             MARK.is_match(marker) && !token.is_empty() && self.tokens.link(marker, token),
@@ -511,6 +552,52 @@ impl<'a> Check<'a> {
         Ok(())
     }
 
+    fn simpledb(&mut self, path: &str, x: &str, y: &str, metadata: bool) -> Result<()> {
+        let (Some(a), Some(b)) = (SDB_ID.captures(x), SDB_ID.captures(y)) else {
+            self.diff(&format!("{path}/RequestId"));
+            return Ok(());
+        };
+        // These IDs never occur as references. Do not substitute them into
+        // later user attributes, persistent state or signed Query bodies.
+        let id_path = format!("{path}/RequestId");
+        if a[1].bytes().all(|c| c == b'0')
+            || b[1].bytes().all(|c| c == b'0')
+            || self.simpledb_ids.forward.contains_key(&a[1])
+            || !self.simpledb_ids.link(&a[1], &b[1])
+        {
+            self.diff(&id_path);
+        } else {
+            self.note("id", &id_path);
+        }
+        // No normalization of attribute data, error messages or any other timestamps.
+        let x = SDB_ID.replace(x, "<ResponseMetadata/>");
+        let y = SDB_ID.replace(y, "<ResponseMetadata/>");
+        if metadata {
+            let (Some(a), Some(b)) = (SDB_TIME.captures(&x), SDB_TIME.captures(&y)) else {
+                self.diff(&format!("{path}/Timestamp"));
+                return Ok(());
+            };
+            let (tx, ty) = (a[1].parse::<f64>()?, b[1].parse::<f64>()?);
+            let key = format!("{path}/Timestamp");
+            if self
+                .clock
+                .dates
+                .last()
+                .is_some_and(|&(dx, dy)| (dx - tx).abs() <= 1.0 && (dy - ty).abs() <= 1.0)
+            {
+                self.time(&key, tx, ty);
+            } else {
+                self.diff(&key)
+            }
+            if SDB_TIME.replace(&x, "") != SDB_TIME.replace(&y, "") {
+                self.diff(path)
+            }
+        } else if x != y {
+            self.diff(path)
+        }
+        Ok(())
+    }
+
     fn xml(&mut self, path: &str, x: &str, y: &str) -> Result<()> {
         let fields = if path.starts_with("s3:CreateMultipartUpload ")
             || path.starts_with("s3:ListMultipartUploads ")
@@ -559,6 +646,7 @@ impl<'a> Check<'a> {
         if headers(&e.response.trailers)? != headers(&reply.raw.trailers)? {
             self.diff(&format!("{ctx}/trailers"))
         }
+        let dates_before = self.clock.dates.len();
         let mut right = headers(&reply.headers)?;
         for (k, left) in headers(&e.response.headers)? {
             let path = format!("{ctx}/headers/{k}");
@@ -637,12 +725,144 @@ impl<'a> Check<'a> {
             let v: Value = serde_json::from_slice(actual)?;
             self.sdk.call(json!({"action":"verify","reply":v}))?;
         }
+        if let Some(action) = op.strip_prefix("wafv2:") {
+            if e.status == 200 && reply.status == 200 {
+                let input = plain(&e.request.body)?;
+                if self
+                    .waf
+                    .compare(&mut self.ids, action, &input, &expected, actual)
+                    .is_err()
+                {
+                    self.diff(&path);
+                } else if expected != *actual {
+                    self.note("wafv2-binding", &path);
+                }
+            } else if expected != *actual {
+                self.diff(&path);
+            }
+            return Ok(());
+        }
         let policy = Payload::for_target(
             &e.method,
             &e.target,
             header(e, "x-amz-target")?.map(str::as_bytes),
         );
         let actual = plain(&policy.clean(actual)?)?;
+        if op.starts_with("sns:") {
+            ensure!(
+                self.clock.dates.len() == dates_before + 1,
+                "missing SNS Date"
+            );
+            let now = *self.clock.dates.last().context("missing SNS Date")?;
+            let body = self.sqs.sns.xml(op, e.status, &expected, &actual, now)?;
+            if body.as_bytes() != actual {
+                self.diff(&path);
+            }
+            if body.as_bytes() != expected {
+                self.note("SNS generated identifier", &path);
+            }
+            return Ok(());
+        }
+        if op.starts_with("sqs:") && e.status == 200 && reply.status == 200 {
+            ensure!(
+                self.clock.dates.len() == dates_before + 1,
+                "missing SQS Date"
+            );
+            let now = *self.clock.dates.last().context("missing SQS Date")?;
+            let body = self.sqs.compare(op, e, &expected, &actual, now)?;
+            if body.as_bytes() != actual {
+                self.diff(&path);
+            }
+            if body.as_bytes() != expected {
+                self.note("SQS generated fields", &path);
+            }
+            return Ok(());
+        }
+        if op.starts_with("simpledb:") {
+            if self.clock.dates.len() != dates_before + 1 {
+                self.diff(&format!("{ctx}/headers/date"));
+            }
+            return self.simpledb(
+                &path,
+                std::str::from_utf8(&expected)?,
+                std::str::from_utf8(&actual)?,
+                op == "simpledb:DomainMetadata" && e.status == 200,
+            );
+        }
+        if reply.status == e.status && self.ssm.is_some() && op.starts_with("ssm:") {
+            return self.ssm_response(&path, op, e, &expected, &actual);
+        }
+        if reply.status == e.status
+            && let Some(action) = op.strip_prefix("apigateway:")
+        {
+            return self.rest_reply(action, reply.status, &path, &expected, &actual);
+        }
+        if reply.status == e.status && op.starts_with("cloudformation:") {
+            return self.stack_xml(
+                &path,
+                op,
+                e,
+                std::str::from_utf8(&expected)?,
+                std::str::from_utf8(&actual)?,
+            );
+        }
+        if reply.status == e.status && (200..300).contains(&e.status) && op.starts_with("lambda:") {
+            return self.lambda_response(
+                &path,
+                op,
+                std::str::from_utf8(&expected)?,
+                std::str::from_utf8(&actual)?,
+            );
+        }
+        if reply.status == e.status
+            && (op.starts_with("ec2:") || op.starts_with("elasticloadbalancing:"))
+        {
+            return self.routing_xml(
+                &path,
+                op,
+                reply.status,
+                std::str::from_utf8(&expected)?,
+                std::str::from_utf8(&actual)?,
+            );
+        }
+        if reply.status == e.status
+            && (200..300).contains(&reply.status)
+            && matches!(
+                op,
+                "route53:CreateHostedZone"
+                    | "route53:DeleteHostedZone"
+                    | "route53:ChangeResourceRecordSets"
+                    | "route53:GetChange"
+            )
+            && !self.changes.xml(
+                op,
+                &e.target,
+                std::str::from_utf8(&expected)?,
+                std::str::from_utf8(&actual)?,
+            )?
+        {
+            self.diff(&format!("{path}/ChangeInfo/SubmittedAt"));
+        }
+        let expected = if reply.status == 200
+            && e.status == 200
+            && matches!(
+                op,
+                "cloudwatch:DescribeAlarms"
+                    | "autoscaling-plans:DescribeScalingPlans"
+                    | "logs:DescribeLogGroups"
+                    | "logs:DescribeLogStreams"
+                    | "logs:GetLogEvents"
+            ) {
+            self.monitoring_reply(
+                op,
+                &path,
+                std::str::from_utf8(&expected)?,
+                std::str::from_utf8(&actual)?,
+            )?
+            .into_bytes()
+        } else {
+            expected
+        };
         if expected == actual {
             return Ok(());
         }

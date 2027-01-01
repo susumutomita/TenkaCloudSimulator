@@ -57,7 +57,7 @@ fn unescape(s: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
-fn fields(body: &[u8]) -> Option<Form> {
+pub(crate) fn fields(body: &[u8]) -> Option<Form> {
     // net/url counts separators before ignoring empty parameters.
     if body.contains(&b';') || body.iter().filter(|&&b| b == b'&').count() >= 10000 {
         return None;

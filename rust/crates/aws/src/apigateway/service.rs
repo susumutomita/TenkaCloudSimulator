@@ -1,7 +1,11 @@
 service! {
     name: "apigateway",
     requires: &["lambda"],
-    owns: |name: &str| name.starts_with("aws_apigateway_"),
+    // Every stage asks whether a web ACL protects it, also in a build without WAF.
+    owns: |name: &str| {
+        name.starts_with("aws_apigateway_")
+            || matches!(name, "aws_wafv2_associations" | "aws_wafv2_acls")
+    },
     capabilities: |_, out| out["services"]["apigateway"] = aws::apigateway::capabilities(),
     before: None,
     handle: {
@@ -25,15 +29,7 @@ service! {
                     return Ok(None);
                 }
                 drop(db.guard.take());
-                let context = aws::lambda::Context {
-                    runtime: &sim.lambda,
-                    sequence: &sim.sequence,
-                    state: &sim._state,
-                    host: &sim.host,
-                    principal: &actor.selected,
-                    bound: actor.console_scope.is_some(),
-                    key: sim.ssm_key.as_ref(),
-                };
+                let context = sim.lambda_context(&actor.selected, actor.console_scope.is_some());
                 Ok(Some(if api {
                     aws::apigateway::handle(&context, request)
                 } else {

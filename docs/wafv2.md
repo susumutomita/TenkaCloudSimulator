@@ -20,7 +20,8 @@ transformations are NONE and URL_DECODE in ascending unique priority. ByteMatch
 SearchString is base64 on the wire (bytes in boto3). The body inspection window
 is 16 KiB for a REST stage and 8 KiB for a load balancer, with explicit CONTINUE/MATCH/NO_MATCH oversize handling. Original
 request bytes forwarded to Lambda remain unchanged. SQLi detection uses
-libinjection-go 0.3.5, not AWS's detector, and is not a security-equivalence claim.
+libinjection-go 0.3.5 in the Go program and barbacane-libinjection 0.1.4 in the
+Rust program, not AWS's detector, and is not a security-equivalence claim.
 
 Only same-region API Gateway REST stages and Application Load Balancers can be
 associated. Block returns 403 before Lambda permission/trust lookup or execution,

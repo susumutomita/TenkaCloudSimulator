@@ -2,6 +2,7 @@
 //! Object and configuration subresources are dispatched separately.
 mod attributes;
 mod batch;
+pub mod catalog;
 pub(crate) mod config;
 mod copy;
 pub mod lifecycle;

@@ -15,17 +15,21 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 mod create;
+pub(crate) use create::Candidate;
 pub use create::create;
 #[cfg(all(test, feature = "all-services"))]
 mod tests;
 
 fn unavailable(q: &Lookup<'_, '_, '_, '_>) -> Error {
+    unavailable_site(q.call.service, q.call.name)
+}
+fn unavailable_site(service: &crate::Service, name: &str) -> Error {
     Failure::from(Fault {
         kind: "unimplemented".into(),
         message: format!(
             "The simulator does not implement {} {}.",
-            q.call.service.definition().title,
-            q.call.name
+            service.definition().title,
+            name
         ),
     })
     .into()
@@ -35,7 +39,7 @@ fn generation(_: anyhow::Error) -> Error {
     store::Error::Invalid("catalog generation failed").into()
 }
 
-fn rotate(q: &mut Lookup<'_, '_, '_, '_>, res: &Value, row: &mut Row) -> Result<()> {
+pub(crate) fn rotate(q: &mut Lookup<'_, '_, '_, '_>, res: &Value, row: &mut Row) -> Result<()> {
     members::rotate_token(res, &mut row.document, q.env.entropy).map_err(generation)
 }
 
@@ -46,10 +50,16 @@ pub fn touch_set(
     row: &mut Row,
     parent: Option<&Row>,
 ) -> Result<()> {
-    let spec = q.call.spec;
+    assignments(q.call.spec, q.env, row, parent)
+}
+fn assignments(
+    spec: &Value,
+    env: &mut crate::generate::Environment<'_>,
+    row: &mut Row,
+    parent: Option<&Row>,
+) -> Result<()> {
     if let Some(keys) = spec["Touch"].as_array() {
-        let now = q
-            .env
+        let now = env
             .generated(&Value::String("$now".into()), row, parent)
             .map_err(generation)?
             .ok_or(store::Error::Invalid("missing catalog time"))?;
@@ -59,8 +69,7 @@ pub fn touch_set(
     }
     if let Some(assignments) = spec["Set"].as_object() {
         for (key, value) in assignments {
-            let value = q
-                .env
+            let value = env
                 .generated(value, row, parent)
                 .map_err(generation)?
                 .unwrap_or(Raw::Null);
@@ -133,7 +142,17 @@ pub fn update(
         return Err(unavailable(q));
     }
     touch_set(q, &mut row, parent)?;
-    if crate::kinesisvideo::retention_spec(&row.service, spec) {
+    if spec["Merged"] == "rds.ModifyDBInstance.merged" {
+        crate::rds::checks::merged(&mut row.document)?;
+    } else if let Some(id) = spec["Merged"].as_str()
+        && crate::checks::sites().contains(id)
+    {
+        if row.service == "elasticache" {
+            crate::elasticache::checks::merged(id, &mut row.document, q.input)?;
+        } else {
+            crate::checks::apply(id, &mut row.document)?;
+        }
+    } else if crate::kinesisvideo::retention_spec(&row.service, spec) {
         crate::kinesisvideo::retention(&mut row.document, q.input)?;
     } else if crate::deadline::merged(&row.service, spec) {
         crate::deadline::workers(&row.document)?;

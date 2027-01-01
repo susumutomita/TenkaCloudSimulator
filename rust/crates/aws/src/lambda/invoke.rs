@@ -6,10 +6,15 @@ use crate::apigateway::Caller;
 #[cfg(test)]
 mod tests;
 
+/// Longer than any function may run, so only the function's own limit counts.
+const BALANCER_LIMIT: Duration = Duration::from_secs(1000);
+
 #[derive(Clone, Copy)]
 struct Proxy<'a> {
     deadline: Instant,
     caller: Option<Caller<'a>>,
+    /// A REST call from inside another function. A load balancer is no function.
+    nested: bool,
 }
 impl<'a> Proxy<'a> {
     fn new(now: Instant, caller: Option<Caller<'a>>) -> Self {
@@ -17,6 +22,7 @@ impl<'a> Proxy<'a> {
         Self {
             deadline: caller.map_or(limit, |c| limit.min(c.deadline)),
             caller,
+            nested: caller.is_some(),
         }
     }
     fn finish(self, completed: Instant, result: &mut Execution) {
@@ -171,7 +177,7 @@ fn run(
     let start = tx.clone();
     let input = Invocation {
         background: background.is_some(),
-        nested: proxy.and_then(|p| p.caller).is_some(),
+        nested: proxy.is_some_and(|p| p.nested),
         answer: proxy
             .and_then(|p| p.caller)
             .map(|c| c.answer)
@@ -270,7 +276,7 @@ fn run(
                         ctx,
                         &body,
                         &mut http_count,
-                        proxy.and_then(|p| p.caller).is_none(),
+                        !proxy.is_some_and(|p| p.nested),
                         deadline,
                         &stop,
                     ) {
@@ -376,6 +382,32 @@ impl Context<'_> {
         answer: Option<Caller<'_>>,
     ) -> Result<Execution> {
         let proxy = Proxy::new(Instant::now(), answer);
+        self.execute_with(f, event, None, Some(proxy))
+    }
+    /// A target group waits as long as its listener allows. The 29 seconds of
+    /// API Gateway do not apply.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "Start the balancer budget before lazy interpreter setup"
+    )]
+    pub(crate) fn execute_balancer(
+        &self,
+        f: &Function,
+        event: Vec<u8>,
+        answer: Duration,
+        stopping: &dyn Fn() -> bool,
+    ) -> Result<Execution> {
+        let deadline = Instant::now() + BALANCER_LIMIT;
+        let caller = Caller {
+            answer,
+            deadline,
+            stop: stopping,
+        };
+        let proxy = Proxy {
+            deadline,
+            caller: Some(caller),
+            nested: false,
+        };
         self.execute_with(f, event, None, Some(proxy))
     }
     pub(crate) fn run_custom(&self, mut work: Work, stopping: &dyn Fn() -> bool) -> Completion {
