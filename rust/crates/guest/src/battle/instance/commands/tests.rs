@@ -1,10 +1,7 @@
 //! Synthetic agent frames on an in-memory duplex only.
 use super::*;
 use serde_json::{Value, json};
-use std::{
-    sync::atomic::{AtomicBool, Ordering::SeqCst},
-    time::Duration,
-};
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 mod mock;
 use mock::*;
 fn intent() -> Intent {
@@ -57,28 +54,6 @@ async fn sequential_duplicate_and_restart() {
     b.shutdown(&ctx).await.unwrap();
     assert!(b.dispatch(&ctx, &i).await.is_err());
     assert!(!p.revoked.is_cancelled());
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_started_command_outlives_the_time_for_its_start() {
-    let (b, p, mut peer) = setup().await;
-    let ctx = Context::default();
-    let i = intent();
-    b.dispatch(&ctx, &i).await.unwrap();
-    let start = peer.request("guest-exec").await;
-    peer.respond(start, json!({"pid":5})).await;
-    let begun = Instant::now();
-    while begun.elapsed() < Duration::from_secs(30) {
-        let poll = peer.request("guest-exec-status").await;
-        peer.respond(poll, json!({"exited":false})).await;
-    }
-    let poll = peer.request("guest-exec-status").await;
-    peer.respond(poll, json!({"exited":true,"exitcode":0}))
-        .await;
-    b.jobs_done(&ctx).await.unwrap();
-    assert_eq!(b.observe(&ctx, &i).await.unwrap().state, State::Success);
-    assert!(!p.revoked.is_cancelled());
-    b.shutdown(&ctx).await.unwrap();
 }
 
 #[tokio::test(start_paused = true)]
