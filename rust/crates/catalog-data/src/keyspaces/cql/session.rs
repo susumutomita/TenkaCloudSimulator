@@ -8,7 +8,7 @@ use super::{
     statement::Verb,
     value::Env,
     view::{Kind, VERSION},
-    wire::{Bound, Names, Options, Reader, Refusal, Shown, Writer, quoted, short, unequal},
+    wire::{Bound, Names, Options, Reader, Refusal, Shown, Writer, quoted_bytes, short, unequal},
     work::Work,
 };
 use std::collections::BTreeMap;
@@ -263,7 +263,7 @@ fn register(reader: &mut Reader<'_>) -> Result<(), Refusal> {
         {
             return Err(Refusal::protocol(format!(
                 "There is no event {}.",
-                quoted(&String::from_utf8_lossy(event))
+                quoted_bytes(event)
             )));
         }
     }

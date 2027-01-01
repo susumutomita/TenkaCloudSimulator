@@ -60,6 +60,11 @@ impl<'t> Lexer<'t> {
         })?;
         let text = self.rest.as_bytes();
         let first = text[0];
+        if first == 0 {
+            self.rest = &self.rest[1..];
+            self.at = Token::END; // as at the end of a C string
+            return Ok(());
+        }
         if matches!(first, b'\'' | b'"') {
             return self.quoted(first);
         }

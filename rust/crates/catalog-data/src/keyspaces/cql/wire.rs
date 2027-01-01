@@ -139,6 +139,22 @@ pub fn quoted(text: &str) -> String {
     quote(short(text, 100))
 }
 
+/// `quoted` for a text that may not be valid.
+pub fn quoted_bytes(text: &[u8]) -> String {
+    let (mut out, mut left) = (String::from("\""), 100);
+    for chunk in text.utf8_chunks() {
+        let valid = short(chunk.valid(), left);
+        left -= valid.chars().count();
+        let valid = quote(valid);
+        out.push_str(&valid[1..valid.len() - 1]);
+        for byte in chunk.invalid().iter().take(left) {
+            out.push_str(&format!("\\x{byte:02x}"));
+        }
+        left = left.saturating_sub(chunk.invalid().len());
+    }
+    out + "\""
+}
+
 /// A column of an answer, or a bind marker. A batch has no table of its own,
 /// so each of its markers names one.
 #[derive(Clone)]
