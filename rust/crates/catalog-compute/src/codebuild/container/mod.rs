@@ -6,4 +6,4 @@ pub mod pattern;
 pub mod spec;
 #[cfg(test)]
 mod tests;
-mod yaml;
+pub(super) mod yaml;

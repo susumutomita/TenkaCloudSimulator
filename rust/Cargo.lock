@@ -1793,6 +1793,7 @@ name = "tenka-sim-catalog-compute"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "http",
  "regex",
  "rusqlite",
  "serde",
