@@ -14,6 +14,16 @@ pub fn clip(text: &str) -> String {
     }
 }
 
+/// A text of any bytes, with U+FFFD for every byte that is not of a character.
+pub fn lossy(bytes: &[u8]) -> String {
+    let mut out = String::new();
+    for chunk in bytes.utf8_chunks() {
+        out.push_str(chunk.valid());
+        out.extend(chunk.invalid().iter().map(|_| '\u{fffd}'));
+    }
+    out
+}
+
 /// Whether two names differ at most in the case of their letters.
 pub fn same_name(a: &str, b: &str) -> bool {
     a.eq_ignore_ascii_case(b) || !(a.is_ascii() && b.is_ascii()) && fold(a) == fold(b)

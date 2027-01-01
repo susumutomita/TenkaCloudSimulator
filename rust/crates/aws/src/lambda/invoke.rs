@@ -60,6 +60,10 @@ impl Runtime {
             native.close();
         }
     }
+    /// The interpreter, None when it cannot start or the runtime is closed.
+    pub fn python(&self) -> Option<&Native> {
+        self.native.get_or_init(|| Native::new().ok()).as_ref()
+    }
 }
 enum Message {
     Began(mpsc::Sender<()>),
@@ -362,11 +366,7 @@ impl Context<'_> {
         }
     }
     fn runner(&self) -> Result<&Native> {
-        self.runtime
-            .native
-            .get_or_init(|| Native::new().ok())
-            .as_ref()
-            .ok_or_else(Error::internal)
+        self.runtime.python().ok_or_else(Error::internal)
     }
     pub(crate) fn execute(&self, f: &Function, event: Vec<u8>) -> Result<Execution> {
         self.execute_with(f, event, None, None)

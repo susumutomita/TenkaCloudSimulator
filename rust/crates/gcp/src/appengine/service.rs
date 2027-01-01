@@ -1,22 +1,26 @@
 service! {
     name: "appengine",
-    requires: &[],
-    owns: |_: &str| false,
-    visible: |actor: &Principal| actor.console_scope.is_none()
-        && actor.selected == tenka_sim_gcp::OWNER,
+    requires: &["storage"],
+    owns: |name: &str| name.starts_with("gcp_appengine_"),
+    worker: &tenka_sim_gcp::appengine::WORKER,
     capabilities: |_, out| {
-        out["gcpAppEngine"] = tenka_sim_gcp::appengine_locations::capabilities();
+        out["gcpAppEngine"] = tenka_sim_gcp::appengine::capabilities();
     },
     before: None,
-    handle: |_, actor, request, db| {
-        if !request.uri().path().starts_with("/appengine/") {
+    handle: |sim, actor, request, db| {
+        use tenka_sim_gcp::appengine;
+        if !appengine::owns(request.uri().path()) {
             return Ok(None);
         }
         if actor.console_scope.is_some() {
             return Ok(Some(error(StatusCode::FORBIDDEN, "Forbidden")));
         }
-        // Fail closed if the provider state is poisoned, even for static reads.
-        db.get()?;
-        Ok(tenka_sim_gcp::appengine_locations::handle(&actor.selected, request))
+        Ok(Some(appengine::handle(
+            db.release(),
+            &sim.host,
+            &|| sim.python(),
+            &actor.selected,
+            request,
+        )))
     },
 }
