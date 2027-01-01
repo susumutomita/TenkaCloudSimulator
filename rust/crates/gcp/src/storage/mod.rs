@@ -57,14 +57,13 @@ impl From<rusqlite::Error> for Error {
 }
 
 fn json_reply(code: u16, value: Value) -> Reply {
-    Response::builder()
-        .status(code)
+    let reply = Response::builder().status(code);
+    if code == 204 {
+        return reply.body(vec![]).unwrap();
+    }
+    reply
         .header("content-type", "application/json; charset=utf-8")
-        .body(if code == 204 {
-            vec![]
-        } else {
-            value.to_string().into_bytes()
-        })
+        .body(value.to_string().into_bytes())
         .unwrap()
 }
 
@@ -1401,6 +1400,15 @@ fn serve(tx: &Transaction<'_>, host: &dyn Host, req: &Input) -> Result<Reply> {
     if req.headers().contains_key("range") && (method != "GET" || q.get("alt") != "media") {
         return Err(INVALID);
     }
+    if matches!(method, "PUT" | "PATCH")
+        && path
+            .strip_prefix("/storage/v1/b/")
+            .is_some_and(|bucket| !bucket.is_empty() && !bucket.contains('/'))
+    {
+        return Err(UNSERVED.because(
+            "The simulator does not serve changes of a bucket (buckets.patch and buckets.update).",
+        ));
+    }
     if !(matches!(method, "POST" | "PATCH") || session && method == "PUT") && !req.body().is_empty()
     {
         return Err(INVALID);
@@ -1450,11 +1458,6 @@ fn serve(tx: &Transaction<'_>, host: &dyn Host, req: &Input) -> Result<Reply> {
         return Err(UNSERVED);
     }
     if rest.is_empty() {
-        if matches!(method, "PUT" | "PATCH") {
-            return Err(UNSERVED.because(
-                "The simulator does not serve changes of a bucket (buckets.patch and buckets.update).",
-            ));
-        }
         q.allow(&[])?;
         return match method {
             "GET" => Ok(q.reply(info)),

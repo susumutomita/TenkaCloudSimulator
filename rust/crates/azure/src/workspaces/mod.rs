@@ -483,15 +483,18 @@ fn catalog_keeps_both_providers_in_either_order() {
         assert_eq!(catalog["endpoint"], "/_simulator/providers/azure-arm");
         let providers = catalog["providers"].as_array().unwrap();
         assert_eq!(providers.len(), 2);
-        for ns in ["Microsoft.Resources", "Microsoft.OperationalInsights"] {
+        for (ns, count) in [
+            ("Microsoft.Resources", 6),
+            ("Microsoft.OperationalInsights", 3),
+        ] {
             assert!(
                 providers
                     .iter()
-                    .any(|p| p["namespace"] == ns && p["operations"] == 3)
+                    .any(|p| p["namespace"] == ns && p["operations"] == count)
             );
         }
         let ops = catalog["operations"].as_array().unwrap();
-        assert_eq!(ops.len(), 6);
+        assert_eq!(ops.len(), 9);
         for op in [
             GET,
             GROUP,
@@ -499,6 +502,9 @@ fn catalog_keeps_both_providers_in_either_order() {
             "Microsoft.Resources/ResourceGroups_Get",
             "Microsoft.Resources/ResourceGroups_CheckExistence",
             "Microsoft.Resources/ResourceGroups_List",
+            "Microsoft.Resources/ResourceGroups_CreateOrUpdate",
+            "Microsoft.Resources/ResourceGroups_Update",
+            "Microsoft.Resources/ResourceGroups_Delete",
         ] {
             assert!(ops.contains(&json!(op)));
         }

@@ -15,9 +15,8 @@ service! {
         if actor.console_scope.is_some() {
             return Ok(Some(error(StatusCode::FORBIDDEN, "Forbidden")));
         }
-        drop(db.guard.take());
         Ok(Some(tenka_sim_gcp::pubsub::handle(
-            &sim._state,
+            db.release(),
             &sim.host,
             &actor.selected,
             request,

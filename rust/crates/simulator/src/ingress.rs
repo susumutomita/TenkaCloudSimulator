@@ -1108,11 +1108,12 @@ mod tests {
                 .unwrap()
                 .contains("compute")
         );
-        for path in [
-            "/upload/storage/v1/b",
-            "/download/storage/v1/b",
-            "/batch/storage/v1",
-        ] {
+        // Batches are never served. The rest is missing only without Cloud Storage.
+        let mut missing = vec!["/batch/storage/v1"];
+        if cfg!(not(feature = "gcp-storage")) {
+            missing.extend(["/upload/storage/v1/b", "/download/storage/v1/b"]);
+        }
+        for path in missing {
             let reply = get(&format!("/_simulator/providers/gcp{path}"));
             assert_eq!(reply.status(), 501);
             assert!(String::from_utf8_lossy(reply.body()).contains("storage"));

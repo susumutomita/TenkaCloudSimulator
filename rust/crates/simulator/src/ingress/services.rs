@@ -28,7 +28,13 @@ struct Connection<'a> {
     guard: Option<MutexGuard<'a, schema::Database>>,
 }
 
-impl Connection<'_> {
+#[allow(dead_code)] // A build with one service may use one of the two only.
+impl<'a> Connection<'a> {
+    /// The state without its lock, for a service that waits between its looks.
+    fn release(&mut self) -> &'a Mutex<schema::Database> {
+        self.guard = None;
+        self.state
+    }
     fn get(&mut self) -> Result<&mut schema::Database, ()> {
         if self.guard.is_none() {
             self.guard = Some(self.state.lock().map_err(|_| ())?);
