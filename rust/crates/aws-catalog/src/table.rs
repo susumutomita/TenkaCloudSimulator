@@ -124,6 +124,11 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         };
     }
     match (service.definition().model.as_str(), kind, check, record) {
+        ("acm", "list", "acm.ListCertificates.check", "")
+            if spec["Name"] == "ListCertificates" && spec["Resource"] == "certificate" =>
+        {
+            Some(list::certificates::check)
+        }
         ("amplify", "create", _, "") if amplify::handles(service, text(spec, "Name"), spec) => {
             Some(amplify::validate)
         }
@@ -641,7 +646,8 @@ pub fn supported(service: &Service, name: &str) -> bool {
     if !(matches!(action, "read" | "create" | "list" | "update" | "delete")
         // The reference declares a message as a put of its sender's identity.
         || (action == "put" && (model, name) != ("sesv2", "SendEmail")))
-        || matches!(model, "acm" | "pcs" | "servicediscovery")
+        || matches!(model, "pcs" | "servicediscovery")
+        || (model == "acm" && (name != "ListCertificates" || validator(service, spec).is_none()))
         || (change::requires_workflow(model, action, resource, name)
             && !timestream::table_update(model, spec)
             && service.completion(name).is_none())
@@ -651,6 +657,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
             && !(media && resource == "queue")
             && !profiler::group(service, spec)
             && model != "redshift"
+            && !(model == "acm-pca" && name == "ListCertificateAuthorities" && action == "list")
             && service.view(resource).is_none())
     {
         return false;

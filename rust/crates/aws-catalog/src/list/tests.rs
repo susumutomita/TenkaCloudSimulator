@@ -90,6 +90,9 @@ fn fields(raw: &str) -> Fields {
     crate::raw::json_object(raw.as_bytes()).unwrap()
 }
 fn rows(service: &str, kind: &str, documents: &[&str]) -> Connection {
+    regional_rows(service, kind, documents, "region")
+}
+fn regional_rows(service: &str, kind: &str, documents: &[&str], region: &str) -> Connection {
     let mut conn = db();
     let tx = conn.transaction().unwrap();
     for (i, doc) in documents.iter().enumerate() {
@@ -99,7 +102,7 @@ fn rows(service: &str, kind: &str, documents: &[&str]) -> Connection {
             &Row {
                 service: service.into(),
                 kind: kind.into(),
-                region: "region".into(),
+                region: region.into(),
                 id: id.clone(),
                 name: id.clone(),
                 arn: format!("arn:{id}"),
@@ -311,4 +314,109 @@ fn appflow_profile_names_and_stored_filter_intersect() {
         fields(r#"{"connectorProfileDetails":[{"connectorType":"b"}]}"#)
     );
     assert_eq!(policy.calls, ["*"]);
+}
+
+fn inventory(db: &Connection, model: &str, target: &str, body: Value, status: u16) -> Value {
+    let index = crate::route::Index::new(vec![crate::load(model).unwrap()]).unwrap();
+    let dispatcher = crate::dispatch::Dispatcher {
+        index: &index,
+        regions: &["us-east-1".into()],
+        default_principal: "caller",
+    };
+    let request = http::Request::post("/")
+        .header("x-amz-target", target)
+        .header("content-type", "application/x-amz-json-1.1")
+        .body(body.to_string().into_bytes())
+        .unwrap();
+    let reply = dispatcher.serve(
+        &request,
+        "rid",
+        &mut crate::table::Tables {
+            rds: Default::default(),
+            quota: None,
+            objects: None,
+            db,
+            account: "000000000000",
+            now: time::OffsetDateTime::UNIX_EPOCH,
+            entropy: &mut NoEntropy,
+            policy: &mut Decisions::default(),
+            audit: &mut |_, _| {},
+        },
+    );
+    assert_eq!(reply.status(), status, "{target}: {reply:?}");
+    serde_json::from_slice(reply.body()).unwrap()
+}
+
+#[test]
+fn certificate_summaries_filter_effective_status_and_refuse_pending_dns() {
+    use serde_json::json;
+    let conn = regional_rows(
+        "acm",
+        "certificate",
+        &[
+            r#"{"KeyAlgorithm":"RSA_2048","Status":"PENDING_VALIDATION",
+                "CreatedAt":"1969-12-29T00:00:00Z","Options":{"Export":"DISABLED"}}"#,
+            r#"{"KeyAlgorithm":"EC_prime256v1","Status":"ISSUED",
+                "NotAfter":"1969-12-31T23:59:59Z","KeyUsages":[{"Name":"DIGITAL_SIGNATURE"}]}"#,
+        ],
+        "us-east-1",
+    );
+    let list =
+        |body, status| inventory(&conn, "acm", "CertificateManager.ListCertificates", body, status);
+    let page = list(json!({}), 200);
+    let items = page["CertificateSummaryList"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["Status"], "VALIDATION_TIMED_OUT");
+    assert_eq!(items[0]["ExportOption"], "DISABLED");
+    let page = list(
+        json!({"Includes":{"keyTypes":["EC_prime256v1"]},"CertificateStatuses":["EXPIRED"]}),
+        200,
+    );
+    let item = &page["CertificateSummaryList"][0];
+    assert_eq!(item["Status"], "EXPIRED");
+    assert_eq!(item["KeyUsages"], json!(["DIGITAL_SIGNATURE"]));
+    list(json!({"Includes":{"keyUsage":["DIGITAL_SIGNATURE"]}}), 400);
+    let pending = regional_rows(
+        "acm",
+        "certificate",
+        &[r#"{"Status":"PENDING_VALIDATION",
+            "DomainValidationOptions":[{"ValidationMethod":"DNS"}]}"#],
+        "us-east-1",
+    );
+    inventory(
+        &pending,
+        "acm",
+        "CertificateManager.ListCertificates",
+        json!({}),
+        501,
+    );
+}
+
+#[test]
+fn authority_inventory_keeps_owner_filter_and_only_expires_active_rows() {
+    use serde_json::json;
+    let conn = regional_rows(
+        "acm-pca",
+        "certificateAuthority",
+        &[
+            r#"{"ResourceOwner":"SELF","Status":"ACTIVE","NotAfter":"1969-12-31T23:59:59Z"}"#,
+            r#"{"ResourceOwner":"SELF","Status":"DISABLED","NotAfter":"1969-12-31T23:59:59Z"}"#,
+        ],
+        "us-east-1",
+    );
+    let list = |owner: &str| {
+        inventory(
+            &conn,
+            "acm-pca",
+            "ACMPrivateCA.ListCertificateAuthorities",
+            json!({"ResourceOwner":owner}),
+            200,
+        )
+    };
+    assert_eq!(list("OTHER_ACCOUNTS")["CertificateAuthorities"], json!([]));
+    let page = list("SELF");
+    let items = page["CertificateAuthorities"].as_array().unwrap();
+    assert_eq!(items.len(), 2);
+    assert!(items.iter().any(|v| v["Status"] == "EXPIRED"));
+    assert!(items.iter().any(|v| v["Status"] == "DISABLED"));
 }

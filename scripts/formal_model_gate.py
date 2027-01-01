@@ -8877,6 +8877,7 @@ REQUIRED_MUTANTS['PrivateCALifecycle'] = {
 }
 REQUIRED_SOURCE_SCOPES['PrivateCALifecycle'] = {
     'internal/aws/catalog/acmpca_pki.go',
+    'rust/crates/aws-catalog/src/list/certificates.rs',
     'internal/aws/catalog/acmpca_pki_test.go',
     'internal/aws/catalog/services_security.go',
     'internal/aws/catalog/semantics.go',
@@ -9373,6 +9374,7 @@ REQUIRED_MUTANTS['ACMCertificates'] = {
 }
 REQUIRED_SOURCE_SCOPES['ACMCertificates'] = {
     'internal/aws/catalog/acm_certificates.go',
+    'rust/crates/aws-catalog/src/list/certificates.rs',
     'internal/aws/catalog/acm_certificates_test.go',
     'internal/aws/catalog/acm_validation.go',
     'internal/aws/catalog/services_security.go',
