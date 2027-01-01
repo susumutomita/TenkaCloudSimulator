@@ -2,6 +2,7 @@
 pub mod blob;
 pub mod dataplane;
 pub mod expression;
+pub mod gateway;
 pub mod groups;
 pub mod network;
 pub mod queue;
