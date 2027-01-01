@@ -66,10 +66,12 @@ def moment(value):
 
 def made_up(a, b):
     """Whether two different words look like values that a server makes up."""
-    if len(a) != len(b) or len(a) < 6:
+    if len(a) != len(b) or len(a) < 5:
         return False
     if a.isdigit() and b.isdigit():
-        return len(a) >= 8
+        return len(a) >= 8 or 32768 <= int(a) < 61000 and 32768 <= int(b) < 61000  # an ID or a local port
+    if len(a) == 5:
+        return False
     if len(a) >= 16:
         return not (a.isupper() and '_' in a)
     return any(c.isdigit() for c in a + b) or len({c.isupper() for c in a if c.isalpha()}) == 2
@@ -123,7 +125,8 @@ class Pairs:
         if isinstance(a, (int, float)) and isinstance(b, (int, float)):
             x, y = moment(a), moment(b)
             near = x is not None and y is not None and abs(x - y) <= SLACK
-            return None if a == b or near else f'{at}: {a} | {b}'
+            port = isinstance(a, int) and isinstance(b, int) and len(str(a)) == 5 and self.text(str(a), str(b))
+            return None if a == b or near or port else f'{at}: {a} | {b}'
         if type(a) is not type(b):
             return f'{at}: {json.dumps(a)[:200]} | {json.dumps(b)[:200]}'
         if isinstance(a, dict):
@@ -244,6 +247,7 @@ class Child:
         with socket.socket() as listener:
             listener.bind(('127.0.0.1', 0))
             self.port = listener.getsockname()[1]
+        self.address = f'127.0.0.1:{self.port}'
         said = Path(f'{state}.{name}.stderr')
         command = [binary, '--listen', f'127.0.0.1:{self.port}', '--state', f'{state}.{name}', '--token-file', str(self.token_file)]
         self.process = subprocess.Popen([*command, *rest], stderr=said.open('wb'))
@@ -312,7 +316,7 @@ def serve(options, rest):
     pairs.rust[go.token] = rust.token
     offered = json.loads(rust.send('GET', '/_simulator/v1/capabilities', {'Host': 'localhost', 'X-Simulator-Token': rust.token}, b'')[2])
     log.write(json.dumps({'registered': offered.get('services', {}).get('catalog', {}).get('enabledOperations', {})}) + '\n')
-    workers = ThreadPoolExecutor(2)
+    workers, here = ThreadPoolExecutor(2), f'{host}:{port}'
 
     class Handler(http.server.BaseHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
@@ -333,7 +337,9 @@ def serve(options, rest):
                 moved = {k: pairs.translate(v) for k, v in headers.items()}
                 # Both wait at the same time when a request waits for a message.
                 there = workers.submit(rust.send, method, pairs.translate(path), moved, sent)
-                a, b = go.send(method, path, headers, body), there.result()
+                # Each puts its own address into the URLs that it gives out.
+                a, b = ((status, [(k, v.replace(at, here)) for k, v in head], data.replace(at.encode(), here.encode()))
+                        for (status, head, data), at in ((go.send(method, path, headers, body), go.address), (there.result(), rust.address)))
                 found = None
                 if a[0] != b[0]:
                     found = f'status {a[0]} {a[2][:300].decode("utf-8", "replace")} | {b[0]} {b[2][:300].decode("utf-8", "replace")}'
