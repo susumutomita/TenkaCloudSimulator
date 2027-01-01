@@ -146,6 +146,12 @@ pub struct Runtime {
     pub given: catalog::attach::Operator,
     operator: OnceLock<catalog::attach::Operator>,
     pub ports: Option<catalog::ports::Directory>,
+    /// What the builds of CodeBuild need from outside the database.
+    #[cfg(feature = "aws")]
+    pub codebuild: std::sync::Arc<tenka_sim_catalog_compute::codebuild::ports::Config>,
+    /// Runs the builds that wait for an answer.
+    #[cfg(all(feature = "aws", unix))]
+    pub build_worker: Option<crate::ingress::builds::Worker>,
 }
 
 pub fn handle(
@@ -158,6 +164,8 @@ pub fn handle(
     if let Some(directory) = &runtime.ports {
         request.extensions_mut().insert(directory.clone());
     }
+    #[cfg(feature = "aws")]
+    request.extensions_mut().insert(runtime.codebuild.clone());
     request.headers_mut().remove("x-simulator-principal");
     let address = request
         .extensions()
@@ -201,6 +209,18 @@ pub fn handle(
             .quotas
             .set(catalog::quota::History::new(index(), key));
     }
+    let mut iam = Iam(policy);
+    let policy: &mut dyn Policy = &mut iam;
+    #[cfg(all(feature = "aws", unix))]
+    let mut child = request
+        .extensions()
+        .get::<crate::ingress::builds::worker::Child>()
+        .cloned();
+    #[cfg(all(feature = "aws", unix))]
+    let policy = match &mut child {
+        Some(child) => child as &mut dyn Policy,
+        None => policy,
+    };
     let mut tables = Tables {
         rds: catalog::rds::Runtime {
             validate_topology: runtime.validate_topology,
@@ -214,9 +234,16 @@ pub fn handle(
         account: ACCOUNT,
         now,
         entropy: &mut |b: &mut [u8]| host.random(b),
-        policy: &mut Iam(policy),
+        policy,
         audit: &mut |call, reply| {
             if reply.status().is_server_error() {
+                return;
+            }
+            // The answer that the client gets follows once the build has ended.
+            #[cfg(all(feature = "aws", unix))]
+            if tenka_sim_catalog_compute::codebuild::ports::Handoff::waits(
+                call.request.extensions(),
+            ) {
                 return;
             }
             let fallback = if reply

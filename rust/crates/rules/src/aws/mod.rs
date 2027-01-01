@@ -7,6 +7,7 @@ pub mod autoscaling_plans;
 pub mod cloudformation;
 pub mod cloudfront;
 pub mod cloudwatch;
+pub mod codebuild;
 pub mod codecatalyst;
 pub mod codeconnections;
 #[path = "codestar-notifications/mod.rs"]

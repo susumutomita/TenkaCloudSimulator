@@ -631,9 +631,13 @@ impl Access {
             if mixed {
                 return Err(handoff::sdk_error(request));
             }
-            self.authority
-                .verify(request, host)
-                .ok_or_else(|| handoff::sdk_error(request))?
+            self.authority.verify(request, host).ok_or_else(|| {
+                #[cfg(has_aws)]
+                if let Some(service) = self.authority.unserved(request) {
+                    return handoff::unserved(request, service);
+                }
+                handoff::sdk_error(request)
+            })?
         };
         let session = proof.role().cloned();
         if !signed_s3 && let Some(s) = &session {

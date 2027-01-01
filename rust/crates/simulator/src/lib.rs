@@ -62,6 +62,13 @@ mod access;
 mod catalog;
 #[cfg(has_catalog)]
 pub use catalog::owns as catalog_selected;
+/// The sources, the logs and the isolated worker of AWS CodeBuild.
+#[cfg(all(feature = "aws", not(target_family = "wasm")))]
+pub mod builds {
+    pub use crate::ingress::builds::Options;
+    #[cfg(unix)]
+    pub use crate::ingress::builds::Worker;
+}
 #[cfg(all(
     feature = "aws",
     feature = "containers",

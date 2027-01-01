@@ -18,7 +18,6 @@ service! {
         if actor.console_scope.is_some() {
             return Ok(Some(error(StatusCode::FORBIDDEN, "Forbidden")));
         }
-        let reply = crate::catalog::handle(db.get()?, &sim.host, &actor.selected, request, &sim.catalog).ok_or(())?;
-        Ok(Some(reply))
+        sim.serve_catalog(&actor.selected, request, db).map(Some)
     },
 }
