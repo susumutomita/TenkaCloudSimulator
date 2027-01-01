@@ -559,7 +559,7 @@ fn complete_but(service: &Service, res: &Value, unused: &str) -> bool {
         })
 }
 
-fn failure(error: Error) -> Failure {
+pub(crate) fn failure(error: Error) -> Failure {
     match error {
         Error::Modeled(f) => f,
         Error::Store(store::Error::Fault(f)) => f.into(),
@@ -806,12 +806,22 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
         ) => return crate::elasticache::snapshots::delete(q, &mut out),
         _ => {}
     }
+    generic(q, input, &mut out)
+}
+
+/// What the declaration alone says, also for a function that only adds to it.
+pub(crate) fn generic(
+    q: &mut Lookup<'_, '_, '_, '_>,
+    input: &Input,
+    out: &mut Projection<'_, '_>,
+) -> Result<Fields> {
+    let call = q.call;
     let kind = text(call.spec, "Kind");
     if matches!(kind, "tag" | "untag" | "list-tags") {
         if call.spec["Check"].is_string() {
-            return tagging::checked(q, &mut out);
+            return tagging::checked(q, out);
         }
-        return tagging::run(q, &mut out);
+        return tagging::run(q, out);
     }
     let res = call
         .service
@@ -844,18 +854,18 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
             }
             Ok(output)
         }
-        "list" => list::run(q, res, input, &mut out),
+        "list" => list::run(q, res, input, out),
         "put" if account::handles(call.service, call.spec) => account::put_alternate(q, res),
         "put" if crate::frauddetector::put_spec(&call.service.definition().model, call.spec) => {
             crate::frauddetector::put(q, res)
         }
-        "put" => change::put(q, res, input, &mut out),
-        "create" => change::create(q, res, input, &mut out),
-        "update" => change::update(q, res, input, &mut out),
+        "put" => change::put(q, res, input, out),
+        "create" => change::create(q, res, input, out),
+        "update" => change::update(q, res, input, out),
         "delete" if call.spec["Handle"] == "rds.DeleteDBCluster.handle" => {
-            crate::rds::control::delete_cluster(q, res, &mut out)
+            crate::rds::control::delete_cluster(q, res, out)
         }
-        "delete" => remove::run(q, res, &mut out),
+        "delete" => remove::run(q, res, out),
         _ => Err(Failure::from(Fault {
             kind: "unimplemented".into(),
             message: format!(

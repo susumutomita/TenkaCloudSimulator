@@ -35,6 +35,18 @@ pub fn write_json(
     key: &str,
     data: &[u8],
 ) -> Result<(), ObjectError> {
+    write(tx, host, region, bucket, key, "application/json", data)
+}
+
+pub fn write(
+    tx: &Transaction<'_>,
+    host: &dyn Host,
+    region: &str,
+    bucket: &str,
+    key: &str,
+    content_type: &str,
+    data: &[u8],
+) -> Result<(), ObjectError> {
     check_bucket(tx, region, bucket)?;
     if !(1..=1024).contains(&key.len()) || !valid(key) || data.len() > MAX_OBJECT_BYTES {
         return Err(ObjectError::Refused(
@@ -43,7 +55,7 @@ pub fn write_json(
     }
     let etag = format!("\"{:x}\"", Md5::digest(data));
     let write = Write {
-        content_type: b"application/json",
+        content_type: content_type.as_bytes(),
         etag: &etag,
         attributes: "{}",
         data,
