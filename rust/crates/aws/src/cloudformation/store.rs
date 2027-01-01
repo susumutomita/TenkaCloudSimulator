@@ -62,6 +62,8 @@ pub(super) fn permissions(policy: &Snapshot, record: &Record, deleting: bool) ->
                     }
                 }
             }
+            #[cfg(feature = "stack-ecr")]
+            super::ecr::KIND => super::ecr::permissions(policy, record, r, deleting)?,
             super::origin::KIND => super::origin::permissions(policy, r, deleting)?,
             k if super::elb::kind(k) => super::elb::permissions(policy, record, r, deleting)?,
             super::ecs::KIND => super::ecs::permissions(policy, record, r, deleting)?,
@@ -96,6 +98,8 @@ pub(super) fn namespace(stack: &Record, r: &Resource) -> String {
         super::instance::KIND => return format!("ec2-instance:{}", stack.region),
         #[cfg(feature = "stack-rds")]
         k if super::rds::kind(k) => return format!("rds:{}", stack.region),
+        #[cfg(feature = "stack-ecr")]
+        super::ecr::KIND => return format!("ecr:{}", stack.region),
         super::origin::KIND => "cloudfront-vpc-origin",
         k if super::elb::kind(k) => return format!("elasticloadbalancing:{}", stack.region),
         k if super::waf::kind(k) => return format!("wafv2:{}", stack.region),
@@ -153,6 +157,13 @@ pub(super) fn insert(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) 
         }
         if r.kind == super::ecs::KIND {
             super::ecs::create(tx, host, stack, r)?;
+            events::append(tx, host, stack, Some(r), "CREATE_COMPLETE", "")?;
+            continue;
+        }
+        #[cfg(feature = "stack-ecr")]
+        if r.kind == super::ecr::KIND {
+            super::ecr::create(tx, host, stack, index)?;
+            let r = &stack.resources[index];
             events::append(tx, host, stack, Some(r), "CREATE_COMPLETE", "")?;
             continue;
         }
@@ -360,7 +371,7 @@ pub(super) fn delete(
             let target=record.resources.iter_mut().find(|r|r.logical_id==*name&&r.custom.is_some()).ok_or_else(||Error::validation(format!("RetainResources names {name}, which is not a custom resource of the stack. The simulator can retain only custom resources.")))?;
             target.retain = true;
         }
-        super::waf::free(tx, stack)?;
+        free(tx, stack)?;
         events::save_token(tx, stack, token)?;
         super::driver::begin_delete(tx, host, &mut record)?;
         return Ok(String::new());
@@ -370,12 +381,23 @@ pub(super) fn delete(
             "RetainResources requires a stack in the DELETE_FAILED state.",
         ));
     }
-    super::waf::free(tx, stack)?;
+    free(tx, stack)?;
     events::begin(tx, stack)?;
     events::save_token(tx, stack, token)?;
     events::append(tx, host, stack, None, "DELETE_IN_PROGRESS", "")?;
     remove_native(tx, host, stack, true)?;
     Ok(String::new())
+}
+
+/// Refuse what the removal of a stack would refuse, before it begins.
+fn free(tx: &Transaction<'_>, stack: &Record) -> Result<()> {
+    super::waf::free(tx, stack)?;
+    // The functions of custom resources may still empty a repository.
+    #[cfg(feature = "stack-ecr")]
+    if stack.resources.iter().all(|r| r.custom.is_none()) {
+        super::ecr::check(tx, stack)?;
+    }
+    Ok(())
 }
 
 pub(super) fn remove_native(
@@ -410,6 +432,8 @@ pub(super) fn remove_native(
             k if super::api::kind(k) => super::api::remove(tx, host, stack, r)?,
             #[cfg(feature = "stack-rds")]
             k if super::rds::kind(k) => super::rds::remove(tx, host, stack, r)?,
+            #[cfg(feature = "stack-ecr")]
+            super::ecr::KIND => super::ecr::remove(tx, stack, r)?,
             super::origin::KIND => super::origin::remove(tx, r)?,
             k if super::elb::kind(k) => super::elb::remove(tx, host, stack, r)?,
             k if super::waf::kind(k) => super::waf::remove(tx, stack, r)?,
@@ -479,6 +503,11 @@ pub(super) fn remove_native(
             if super::rds::remaining(tx, stack, r)? != 0 {
                 return Err(internal());
             }
+            continue;
+        }
+        #[cfg(feature = "stack-ecr")]
+        if r.kind == super::ecr::KIND {
+            super::ecr::removed(tx, stack, r)?;
             continue;
         }
         if super::elb::kind(&r.kind) {

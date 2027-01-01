@@ -439,3 +439,16 @@ async fn frame_bound_excludes_only_newline() {
         }
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_slow_machine_is_not_a_lost_one() {
+    let (c, mut p) = client().await;
+    let c = c.patient();
+    let handle = start(&c, &mut p, 7).await;
+    let ctx = Context::default();
+    let (status, ()) = tokio::join!(c.command_status(&ctx, &handle), async {
+        tokio::time::sleep(PATIENCE - Duration::from_secs(1)).await;
+        p.reply(Some(7), r#""return":{"exited":false}"#).await;
+    });
+    assert!(!status.unwrap().exited);
+}

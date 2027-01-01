@@ -46,6 +46,7 @@ default = ["dynamodb"]
 dynamodb = ["serde_json/unbounded_depth", "tenka-sim-rules/dynamodb"]
 browser-stack = ["python"]
 stack-rds = ["dep:tenka-sim-aws-catalog"]
+stack-ecr = ["dep:tenka-sim-aws-catalog", "tenka-sim-aws-catalog?/service-ecr"]
 python = ["dep:tenka-sim-python", "dep:barbacane-libinjection"]
 
 [target.'cfg(target_family = "wasm")'.dependencies]

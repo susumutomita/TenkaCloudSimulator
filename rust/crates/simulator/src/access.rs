@@ -112,6 +112,9 @@ pub struct Access {
     pub(crate) authority: tenka_sim_aws::sdk::Authority,
     #[cfg(has_machines)]
     pub(crate) instances: tenka_sim_aws::sdk::instances::Instances,
+    /// The machines that run, whose inventory the console can open.
+    #[cfg(has_machines)]
+    pub(crate) nodes: Option<std::sync::Arc<dyn tenka_sim_aws::inventory::ManagedNodes>>,
     cookie: String,
     /// VMware Cloud has an owner, so its token service exists.
     #[cfg(feature = "vmware-cloud")]
@@ -215,7 +218,7 @@ fn issue_name(body: &[u8]) -> Option<String> {
     rules::participant(&name).then_some(name)
 }
 
-fn valid_form(bytes: &[u8]) -> bool {
+pub(crate) fn valid_form(bytes: &[u8]) -> bool {
     // form_urlencoded tolerates malformed escapes. Go's ParseForm rejects them.
     bytes.iter().enumerate().all(|(i, b)| match b {
         b';' => false,
@@ -284,6 +287,8 @@ impl Access {
             authority: tenka_sim_aws::sdk::Authority::new(operator_token),
             #[cfg(has_machines)]
             instances: Default::default(),
+            #[cfg(has_machines)]
+            nodes: None,
             cookie: format!("tcsim_{}", hex(&operator[..6])),
             #[cfg(feature = "vmware-cloud")]
             vmware_cloud: false,
@@ -697,19 +702,30 @@ impl Access {
         let selected = rules::select(name, header("x-simulator-principal").as_bytes(), false)
             .ok_or_else(|| error(403, "Cannot select another identity with this access token"))?;
         if request.uri().path() == handoff::PATH {
+            #[cfg(has_machines)]
+            let nodes = self.nodes.clone();
+            #[cfg(has_machines)]
+            let inventory_available = nodes.is_some();
+            #[cfg(not(has_machines))]
+            let inventory_available = false;
             let participant = session.clone().map(|s| {
                 let state = state.clone();
                 handoff::VerifiedParticipant {
                     session: Some(s.clone()),
                     name: s.name().to_owned(),
                     expires: s.expires(),
-                    inventory_available: false,
+                    inventory_available,
                     bind: Arc::new(move |scope| {
                         use tenka_sim_rules::handoff::Target;
                         match &scope.target {
                             Target::ParameterName(_) | Target::CloudShell(_) => {}
                             Target::InstanceId(instance)
                                 if terminal::may_start(&s, &state, &scope.region, instance) => {}
+                            #[cfg(has_machines)]
+                            Target::InventoryInstanceId(instance) => {
+                                let nodes = nodes.clone()?;
+                                return inventory(nodes, &s, &state, &scope.region, instance);
+                            }
                             _ => return None,
                         }
                         let state = state.clone();
@@ -744,6 +760,8 @@ impl Access {
             request.extensions_mut().insert(s);
         }
         request.extensions_mut().insert(proof);
+        let passwords = self.authority.passwords().clone();
+        request.extensions_mut().insert(passwords);
         Ok(Principal {
             authenticated,
             selected,
@@ -751,6 +769,29 @@ impl Access {
         })
     }
 }
+
+/// A page for the inventory of one machine. The role must be allowed to list it
+/// and the same machine must still run, now and at each request of the page.
+#[cfg(has_machines)]
+fn inventory(
+    nodes: std::sync::Arc<dyn tenka_sim_aws::inventory::ManagedNodes>,
+    session: &tenka_sim_aws::sdk::Session,
+    state: &std::sync::Arc<Mutex<crate::schema::Database>>,
+    region: &str,
+    instance: &str,
+) -> Option<handoff::Revalidate> {
+    let (session, state) = (session.clone(), state.clone());
+    let (region, instance) = (region.to_owned(), instance.to_owned());
+    let listed = move || {
+        let mut db = state.lock().ok()?;
+        tenka_sim_aws::inventory::listed(&mut db, &*nodes, &session, &region, &instance).ok()
+    };
+    let first = listed()?;
+    Some(std::sync::Arc::new(move |_| {
+        listed().is_some_and(|now| now == first)
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -417,6 +417,20 @@ pub trait Platform {
         Ok(None)
     }
 
+    /// A new password of the image registry of the Region for the caller that
+    /// signed the request, and the second at which it expires.
+    fn registry_password(
+        &self,
+        _: &http::Request<Vec<u8>>,
+        _region: &str,
+    ) -> std::result::Result<(String, i64), Failure> {
+        Err(fault(
+            "unsupported",
+            "",
+            "This simulator has no sign-in for the registry.",
+        ))
+    }
+
     /// Why the local CloudFormation engine refuses a template.
     fn template(&self, _body: &str) -> std::result::Result<(), String> {
         Err("This provider has no local CloudFormation engine to validate templates.".into())

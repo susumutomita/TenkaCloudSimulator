@@ -158,3 +158,130 @@ fn hidden_transit_rows_still_require_valid_tags() -> Result<()> {
     assert_eq!(error.message, "Simulator catalog state operation failed.");
     Ok(())
 }
+
+const RULES: &str = "DescribeSecurityGroupRules";
+
+#[test]
+fn security_group_rules_by_group_id_and_page() -> Result<()> {
+    let mut db = crate::schema::test_db().unwrap();
+    let tx = db.transaction()?;
+    for seq in 1..=6 {
+        let id = format!("sgr-0000000{seq}");
+        let group = if seq == 6 {
+            "sg-00000002"
+        } else {
+            "sg-00000001"
+        };
+        insert(
+            &tx,
+            RULES,
+            seq,
+            &id,
+            json!({"SecurityGroupRuleId":id,"GroupId":group,"IsEgress":false,"IpProtocol":"tcp","FromPort":80,"ToPort":80,"CidrIpv4":"192.0.2.0/24"}),
+        )?;
+        tx.execute(
+            "UPDATE aws_catalog_resources SET parent=? WHERE id=?",
+            [group, &id],
+        )?;
+    }
+    let own = "Filter.1.Name=group-id&Filter.1.Value.1=sg-00000002";
+    let result = run(&tx, RULES, own)?;
+    assert!(
+        result.starts_with("<securityGroupRuleSet><item>")
+            && result.contains(">sgr-00000006<")
+            && result.contains(">192.0.2.0/24<")
+            && result.contains("<isEgress>false</isEgress>")
+            && !result.contains(">sgr-00000001<")
+    );
+    let first = run(&tx, RULES, "MaxResults=5")?;
+    let token = first
+        .split_once("<nextToken>")
+        .and_then(|(_, rest)| rest.split_once('<'))
+        .unwrap()
+        .0;
+    assert!(token.ends_with("0000000000000005") && !first.contains(">sgr-00000006<"));
+    let next = run(&tx, RULES, &format!("MaxResults=5&NextToken={token}"))?;
+    assert!(next.contains(">sgr-00000006<") && !next.contains(">sgr-00000005<"));
+    for (query, status, code) in [
+        (
+            "SecurityGroupRuleId.1=x",
+            400,
+            "InvalidSecurityGroupRuleId.Malformed",
+        ),
+        (
+            "SecurityGroupRuleId.1=sgr-00000009",
+            400,
+            "InvalidSecurityGroupRuleId.NotFound",
+        ),
+        (
+            "SecurityGroupRuleId.1=sgr-00000006&MaxResults=5",
+            400,
+            "InvalidParameterCombination",
+        ),
+        ("MaxResults=4", 400, "InvalidParameterValue"),
+        (
+            "Filter.1.Name=nope&Filter.1.Value.1=x",
+            400,
+            "InvalidParameterValue",
+        ),
+        ("DryRun=true", 412, "DryRunOperation"),
+    ] {
+        let error = run(&tx, RULES, query).unwrap_err();
+        assert_eq!(
+            (error.status, error.code.as_str()),
+            (status, code),
+            "{query}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn addresses_join_interfaces_and_every_store_lends_its_tags() -> Result<()> {
+    let mut db = crate::schema::test_db().unwrap();
+    let tx = db.transaction()?;
+    insert(
+        &tx,
+        "DescribeNetworkInterfaces",
+        1,
+        "eni-00000001",
+        json!({"NetworkInterfaceId":"eni-00000001","PrivateIpAddresses":[{"Primary":true,"PrivateIpAddress":"10.0.0.4"}]}),
+    )?;
+    insert(
+        &tx,
+        "DescribeAddresses",
+        2,
+        "eipalloc-1",
+        json!({"AllocationId":"eipalloc-1","AssociationId":"eipassoc-1","PublicIp":"198.51.100.7","NetworkInterfaceId":"eni-00000001","PrivateIpAddress":"10.0.0.4"}),
+    )?;
+    let filter = "Filter.1.Name=association.public-ip&Filter.1.Value.1=198.51.100.*";
+    let result = run(&tx, "DescribeNetworkInterfaces", filter)?;
+    assert!(
+        result.contains("<tagSet><item><key>Name</key>")
+            && result.matches("<publicIp>198.51.100.7</publicIp>").count() == 2
+    );
+    assert!(run(&tx, "DescribeAddresses", "PublicIp.1=198.51.100.7")?.contains(">eipalloc-1<"));
+    assert_eq!(
+        run(&tx, "DescribeAddresses", "PublicIp.1=198.51.100.8")
+            .unwrap_err()
+            .code,
+        "InvalidAddress.NotFound"
+    );
+    tx.execute(
+        "INSERT INTO aws_ec2_network_resources(region,id,stack_id,kind,document,revision) VALUES(?,'vpc-00000001','s','AWS::EC2::VPC',?,1)",
+        [REGION, r#"{"Tags":{"Team":"alpha"}}"#],
+    )?;
+    let tags = |query: &str| run(&tx, "DescribeTags", query);
+    assert_eq!(
+        tags("Filter.1.Name=resource-type&Filter.1.Value.1=vpc")?,
+        "<tagSet><item><key>Team</key><resourceId>vpc-00000001</resourceId><resourceType>vpc</resourceType><value>alpha</value></item></tagSet>"
+    );
+    assert_eq!(tags("")?.matches("<item>").count(), 3);
+    for query in [
+        "Filter.1.Name=tag-key&Filter.1.Value.1=Team",
+        "MaxResults=4",
+    ] {
+        assert_eq!(tags(query).unwrap_err().code, "InvalidParameterValue");
+    }
+    Ok(())
+}

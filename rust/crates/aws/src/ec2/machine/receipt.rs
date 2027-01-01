@@ -3,7 +3,7 @@
 use super::{super::coordinator, Attachments, Card, NetworkCard};
 use crate::ec2::{lease::Lease, network::PrivateSource};
 use anyhow::{Context as _, Result, ensure};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex};
 use tenka_sim_guest::{
     battle::{
         capabilities::registry::{Launch, Source},
@@ -79,14 +79,20 @@ impl Receipt {
         self: &Arc<Self>,
         agent: qga::Client,
         terminal: Option<Arc<Entry>>,
+        lost: impl Fn(&str) + Send + Sync + 'static,
     ) -> Result<()> {
         let (current, revoke) = (Arc::downgrade(self), Arc::downgrade(self));
         let commands = commands::Owner::new(
             self.lifetime.clone(),
             agent,
             move || current.upgrade().is_some_and(|r| r.ready()),
-            move || {
-                let _ = Weak::upgrade(&revoke).map(|r| r.close());
+            move |why| {
+                if let Some(receipt) = revoke.upgrade() {
+                    if let Some(why) = why {
+                        lost(why);
+                    }
+                    receipt.close();
+                }
             },
         );
         self.keep(|p| {

@@ -109,7 +109,7 @@ impl cloudshell::Machines for Shells {
             });
             let result = started.await.context("the start was interrupted").flatten();
             if let Err(e) = &result {
-                (self.instances.log)(&format!("CloudShell did not start: {e:#}"));
+                (self.instances.host().log)(&format!("CloudShell did not start: {e:#}"));
             }
             let guest: Arc<dyn cloudshell::Machine> = guest;
             (Some(guest), result.err().map(Into::into))
@@ -188,7 +188,7 @@ impl cloudshell::Machine for Guest {
         Box::pin(async move {
             let stopped = self.finish(ctx).await;
             if let Err(e) = &stopped {
-                (self.instances.log)(&format!("CloudShell did not stop: {e:#}"));
+                (self.instances.host().log)(&format!("CloudShell did not stop: {e:#}"));
             }
             Ok(stopped?)
         })

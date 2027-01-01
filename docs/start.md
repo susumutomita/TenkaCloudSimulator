@@ -264,6 +264,10 @@ for the emulator there. Unix socket paths are limited to 103 bytes on macOS (107
 on Linux), so keep `runtimeDirectory` short. The owned-clock launch
 (`--battle-clock-proof-fd`) still requires the Linux FD4 executable contract and
 is refused on macOS; only the configured clock domain is available there.
+After a forced kill no emulator is left, but its files stay in `runtimeDirectory`
+(several GB). The Rust binary removes them at its next start with the same
+directory. It keeps the directories of a simulator that still runs, and those of
+the Go binary.
 [The local rehearsal](../test/battle/README.md) builds a bundle on either host.
 
 The metadata of a guest also gives it the credentials of its instance role, and

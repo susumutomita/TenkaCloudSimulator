@@ -1,6 +1,7 @@
 //! Native SSM custom inventory. This API stores caller-supplied records only.
 //! It never dispatches a command or obtains data from a guest.
 use crate::{
+    sdk::Session,
     shared::{Principal, wire::encode},
     ssm,
 };
@@ -13,6 +14,7 @@ use tenka_sim_core::{
 };
 use tenka_sim_rules::{
     aws::ACCOUNT,
+    handoff::{Scope, Target},
     inventory::{self as rules, Item, Operation},
     parameters::{Failure, Result},
     sdk,
@@ -26,7 +28,7 @@ mod wire;
 /// The retained runtime must validate the full canonical held lease, immutable
 /// plan, CREATE_COMPLETE stack, unique EC2 ownership and instance profile in
 /// this transaction. A row in a database alone is never guest attestation.
-pub trait ManagedNodes {
+pub trait ManagedNodes: Send + Sync {
     fn current(&self, tx: &Transaction<'_>, region: &str, instance: &str) -> Result<Node>;
 }
 #[derive(PartialEq, Eq)]
@@ -38,6 +40,83 @@ pub struct Node {
     pub fence: String,
     pub lease: String,
     pub record: String,
+}
+
+pub fn owns(target: &[u8]) -> bool {
+    matches!(
+        target,
+        b"AmazonSSM.PutInventory" | b"AmazonSSM.ListInventoryEntries"
+    )
+}
+
+/// Both operations need the permission on `*`. Which instance is meant is a
+/// question of its own and never grants anything.
+fn allow(db: &Connection, session: &Session, action: &str) -> Result<()> {
+    let policy = session.snapshot(db).ok_or_else(Failure::internal)?;
+    let context = PolicyContext::from([("aws:userid".into(), session.user_id().into())]);
+    if policy.decision_known(action, "*", &context, &[]) != Decision::Allowed {
+        return Err(Failure::denied(
+            "The participant policy does not allow this session action.",
+        ));
+    }
+    Ok(())
+}
+
+/// The machine whose inventory this role may list now. A page of the console
+/// asks before each request, and stays with the machine of its first answer.
+pub fn listed(
+    db: &mut Connection,
+    runtime: &dyn ManagedNodes,
+    session: &Session,
+    region: &str,
+    instance: &str,
+) -> Result<Node> {
+    let tx = db.transaction().map_err(|_| Failure::internal())?;
+    allow(&tx, session, "ssm:ListInventoryEntries")?;
+    runtime.current(&tx, region, instance)
+}
+
+/// Who asks, where, and for a page of the console the only instance it has.
+struct Caller<'a> {
+    session: &'a Session,
+    region: &'a str,
+    only: Option<&'a str>,
+}
+
+fn identify<'a>(
+    db: &Connection,
+    host: &dyn Host,
+    principal: Principal<'a>,
+    req: &'a Request<Vec<u8>>,
+) -> Option<Caller<'a>> {
+    let field = |name| {
+        req.headers()
+            .get(name)
+            .map_or("", |v| v.to_str().unwrap_or("\u{fffd}"))
+    };
+    if let Principal::Live(
+        session,
+        Some(Scope {
+            region,
+            target: Target::InventoryInstanceId(instance),
+        }),
+    ) = principal
+    {
+        let plain = ["authorization", "x-amz-security-token"].map(field) == ["", ""];
+        let live = session.snapshot(db).is_some() && session.expires() > host.unix_millis();
+        return (plain && live).then_some(Caller {
+            session,
+            region,
+            only: Some(instance),
+        });
+    }
+    let session = ssm::caller(db, host, principal, req).ok()?;
+    let proof = sdk::parse(field("authorization"))?;
+    (proof.service == sdk::Service::Ssm).then_some(Caller {
+        session,
+        region: proof.region,
+        only: None,
+    })
 }
 
 pub fn handle(
@@ -58,19 +137,22 @@ pub fn handle_with_runtime(
 ) -> Response<Vec<u8>> {
     let mut overflow = false;
     let result = (|| {
-        let session = ssm::caller(db, host, principal, req).ok();
+        let caller = identify(db, host, principal, req);
         let field = |name: &str| {
             req.headers()
                 .get(name)
                 .map_or("", |v| v.to_str().unwrap_or("\u{fffd}"))
         };
-        let sig = sdk::parse(field("authorization")).filter(|s| s.service == sdk::Service::Ssm);
-        let verified = session.zip(sig);
         let role = rules::admission(
-            verified.as_ref().map(|(s, _)| s.user_id()),
+            caller.as_ref().map(|c| c.session.user_id()),
             runtime.is_some(),
         )?;
-        let ((session, sig), runtime) = verified.zip(runtime).ok_or_else(Failure::internal)?;
+        let (caller, runtime) = caller.zip(runtime).ok_or_else(Failure::internal)?;
+        let Caller {
+            session,
+            region,
+            only,
+        } = caller;
         if req.method() != "POST"
             || req.uri().path() != "/"
             || req.uri().query().is_some_and(|q| !q.is_empty())
@@ -84,7 +166,7 @@ pub fn handle_with_runtime(
             ));
         }
         let hint = field("x-simulator-region");
-        if !hint.is_empty() && hint != sig.region {
+        if !hint.is_empty() && hint != region {
             return Err(Failure::invalid(
                 "Signed region and region header disagree.",
             ));
@@ -103,17 +185,10 @@ pub fn handle_with_runtime(
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|_| Failure::internal())?;
         let authorize = || {
-            let policy = session
-                .snapshot(&tx)
-                .filter(|_| session.expires() > host.unix_millis())
-                .ok_or_else(Failure::internal)?;
-            let context = PolicyContext::from([("aws:userid".into(), session.user_id().into())]);
-            if policy.decision_known(action, "*", &context, &[]) != Decision::Allowed {
-                return Err(Failure::denied(
-                    "The participant policy does not allow this session action.",
-                ));
+            if session.expires() <= host.unix_millis() {
+                return Err(Failure::internal());
             }
-            Ok(())
+            allow(&tx, session, action)
         };
         authorize()?;
         if req.body().len() > rules::LIMIT {
@@ -124,10 +199,11 @@ pub fn handle_with_runtime(
             ));
         }
         let (instance, op) = wire::decode(put, req.body())?;
+        rules::within(only, &instance)?;
         let node = runtime
-            .current(&tx, sig.region, &instance)
+            .current(&tx, region, &instance)
             .map_err(|_| rules::invalid_node())?;
-        if node.region != sig.region || node.instance != instance {
+        if node.region != region || node.instance != instance {
             return Err(rules::invalid_node());
         }
         authorize()?;

@@ -29,7 +29,9 @@ fn mismatch(field: &str, value: &Raw, want: &str) -> anyhow::Error {
 
 impl Placement {
     pub(super) fn raw(&self) -> Result<Raw> {
-        Ok(Raw::Object(raw::json_object(&serde_json::to_vec(self)?)?))
+        Ok(Raw::Object(crate::raw::json_object(&serde_json::to_vec(
+            self,
+        )?)?))
     }
 
     // json.Marshal writes fields of the initial Go struct in declaration

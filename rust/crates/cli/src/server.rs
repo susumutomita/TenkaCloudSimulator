@@ -1,6 +1,7 @@
 mod builds;
 mod containers;
 mod pipelines;
+mod registry;
 mod sakura;
 use anyhow::{Result, ensure};
 use http_body_util::{BodyExt, Full};
@@ -502,7 +503,13 @@ pub async fn run(opts: Options) -> Result<()> {
             opts.get("rds-private-postgres-topology") == Some("true"),
         )
     })
-    .map(|sim| sim.with_local_ports(local_ports.as_ref().map(|p| p.directory())))
+    .map(|sim| match &local_ports {
+        // The same listener as for local ports: loopback with a login.
+        Some(ports) => sim
+            .with_local_ports(Some(ports.directory()))
+            .with_tag_setting(addr),
+        None => sim,
+    })
     .and_then(|sim| sim.with_ssm_key(key))
     .and_then(|sim| sim.with_code_connections(connections))
     .and_then(|sim| sim.with_pipelines(repositories.map(|git| git as _), None))
@@ -612,22 +619,25 @@ pub async fn run(opts: Options) -> Result<()> {
                     server.timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(5)).max_buf_size(32<<10);
                     let active = closing.clone();
                     let service = service_fn(move |req: Request<Incoming>| {
-                        let (sim, engine) = (sim.clone(), sim.clone());
+                        let (sim, engine, active) = (sim.clone(), sim.clone(), active.clone());
                         let address = address.as_ref().ok().copied();
-                        let reply = dispatch(secure, peer, active.clone(), req, move |mut request| {
-                            if let Some(address) = address {
-                                request
-                                    .extensions_mut()
-                                    .insert(tenka_sim_rules::sdk::Arrived { address, secure });
-                            }
-                            sim.handle(request)
-                        });
                         async move {
-                            let mut reply = reply.await?;
+                            if registry::selected(&sim, &req) {
+                                return registry::serve(sim, active, req).await;
+                            }
+                            let handle = move |mut request: Request<Vec<u8>>| {
+                                if let Some(address) = address {
+                                    request
+                                        .extensions_mut()
+                                        .insert(tenka_sim_rules::sdk::Arrived { address, secure });
+                                }
+                                sim.handle(request)
+                            };
+                            let mut reply = dispatch(secure, peer, active, req, handle).await?;
                             if let Some(opened) = reply.extensions_mut().remove::<Opened>() {
                                 tokio::spawn(crate::mqtt::serve(engine, opened));
                             }
-                            Ok::<_, std::convert::Infallible>(reply)
+                            Ok(reply.map(registry::Reply::Whole))
                         }
                     });
                     let connection=server.serve_connection(TokioIo::new(socket),service).with_upgrades();

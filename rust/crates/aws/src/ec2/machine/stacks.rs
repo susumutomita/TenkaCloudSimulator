@@ -1,22 +1,34 @@
 //! Starts and stops the instances of stacks as machines on this computer. The
 //! steps of a stack are made on threads that may block, one at a time for each
 //! stack, so a start and a stop of the same instance never overlap.
-use super::{Host, Machine, Purpose, Receipt};
+use super::{Host, Machine, Purpose, Receipt, commands};
 use crate::{
     cloudformation::machines::{Exchange, Machines, Requested},
-    ec2::{completed, lease::Lease, runtime::Runtime, vm_journal, web::LIMIT},
+    ec2::{
+        completed,
+        lease::{self, Lease},
+        runtime::Runtime,
+        vm_journal,
+        web::LIMIT,
+    },
+    ssm::inventory::{ManagedNodes, Node},
 };
 use anyhow::{Result, ensure};
 use http::Response;
+use rusqlite::Transaction;
 use std::{sync::Arc, time::Duration};
 use tenka_sim_guest::{
-    battle::instance::{Images, Plan},
+    battle::instance::{Images, Plan, fleet::Target},
     net::tcp,
     probe::attachment::DIAL_LIFETIME,
     qga::Context,
     vm::recover::check_exited,
 };
-use tenka_sim_rules::aws::ec2::web::{self, Refusal};
+use tenka_sim_rules::{
+    aws::ec2::web::{self, Refusal},
+    inventory::invalid_node,
+    parameters::Failure,
+};
 use tenka_sim_wire::outbound;
 use tokio::{runtime::Handle, time::Instant};
 
@@ -29,31 +41,40 @@ const WATCH: Duration = Duration::from_secs(1);
 const _: () = assert!(LIMIT.as_secs() == DIAL_LIFETIME.as_secs());
 
 type Ready = dyn Fn(Arc<Receipt>) -> Result<()> + Send + Sync;
-type Log = dyn Fn(&str) + Send + Sync;
 pub struct Instances {
     host: Arc<Host>,
     pub(super) runtime: Runtime<Machine>,
     pub(super) handle: Handle,
     ready: Box<Ready>,
-    pub(super) log: Box<Log>,
+}
+
+/// The lease of a machine that runs, if the database still has it that way.
+fn current(
+    ctx: &Context,
+    tx: &Transaction<'_>,
+    target: &Target<Machine>,
+    region: &str,
+    instance: &str,
+) -> Result<Lease> {
+    let lease = target.receipt(ctx)?.lease()?;
+    ensure!(lease.owner.instance == instance && lease.owner.region == region);
+    completed::held(tx, &lease, target.plan().canonical())?;
+    Ok(lease)
 }
 
 impl Instances {
-    /// `ready` learns of each machine before its stack is complete. `log` is
-    /// for the operator: the reasons in it can name files of this computer.
+    /// `ready` learns of each machine before its stack is complete.
     pub fn new(
         host: Arc<Host>,
         images: Vec<String>,
         handle: Handle,
         ready: impl Fn(Arc<Receipt>) -> Result<()> + Send + Sync + 'static,
-        log: impl Fn(&str) + Send + Sync + 'static,
     ) -> Result<Self> {
         Ok(Self {
             runtime: Runtime::new(host.db.clone(), Images::new(images), host.lifetime.clone())?,
             host,
             handle,
             ready: Box::new(ready),
-            log: Box::new(log),
         })
     }
     /// The machine of an instance, while it runs.
@@ -69,16 +90,15 @@ impl Instances {
         instance: &str,
     ) -> Result<(Arc<Receipt>, Lease)> {
         let target = self.runtime.target(region, instance)?;
-        let lease = target.receipt(ctx)?.lease()?;
-        ensure!(lease.owner.instance == instance && lease.owner.region == region);
-        {
+        let lease = {
             let db = self.host.db.lock();
             let mut db = db.map_err(|_| anyhow::anyhow!("the database is not usable"))?;
             ctx.check()?;
             let tx = db.transaction()?;
-            completed::held(&tx, &lease, target.plan().canonical())?;
+            let lease = current(ctx, &tx, &target, region, instance)?;
             tx.commit()?;
-        }
+            lease
+        };
         Ok((target.receipt(ctx)?, lease))
     }
     pub(super) fn host(&self) -> &Arc<Host> {
@@ -139,7 +159,7 @@ impl Instances {
         let id = &i.physical_id;
         let left = vm_journal::left(&self.host.db, &ctx, &i.region, &i.stack_id, id).map_err(
             |e| {
-                (self.log)(&format!("The records of instance {id} are not usable: {e:#}"));
+                (self.host.log)(&format!("The records of instance {id} are not usable: {e:#}"));
                 format!("The records of the virtual machine of {id} are missing or inconsistent. Check the database of the simulator and the QEMU process before you delete the stack again.")
             },
         )?;
@@ -147,9 +167,31 @@ impl Instances {
             return Ok(());
         };
         check_exited(&ctx, &record).map_err(|e| {
-            (self.log)(&format!("Instance {id} may still run: {e:#}"));
+            (self.host.log)(&format!("Instance {id} may still run: {e:#}"));
             format!("Instance {id} and its stack were kept. Look for a QEMU process with the UUID {} on the computer that started it, stop it if it still runs, and delete the stack again.", record.uuid)
         })
+    }
+}
+
+impl ManagedNodes for Instances {
+    /// The caller has the database, so this waits for nothing.
+    fn current(&self, tx: &Transaction<'_>, region: &str, instance: &str) -> Result<Node, Failure> {
+        let node = || {
+            let target = self.runtime.target(region, instance)?;
+            let held = current(&self.host.lifetime, tx, &target, region, instance)?;
+            commands::tags(tx, &held)?;
+            let (_, record) = lease::read(tx, &held.owner)?;
+            anyhow::Ok(Node {
+                region: region.into(),
+                instance: instance.into(),
+                deployment: held.owner.deployment,
+                plan: target.plan().canonical().into(),
+                fence: held.intent.fence,
+                lease: held.intent.lease,
+                record,
+            })
+        };
+        node().map_err(|_| invalid_node())
     }
 }
 
@@ -184,7 +226,7 @@ impl Machines for Instances {
     }
     fn start(&self, i: &Requested, unwanted: &dyn Fn() -> bool) -> Result<(), String> {
         self.handle.block_on(self.launch(i, unwanted)).map_err(|e| {
-            (self.log)(&format!("Instance {} did not start: {e:#}", i.physical_id));
+            (self.host.log)(&format!("Instance {} did not start: {e:#}", i.physical_id));
             "The local virtual machine did not become ready. The log of the simulator says why."
                 .into()
         })
@@ -194,7 +236,7 @@ impl Machines for Instances {
             return self.recover(i);
         }
         self.handle.block_on(self.end(i)).map_err(|e| {
-            (self.log)(&format!("Instance {} did not stop: {e:#}", i.physical_id));
+            (self.host.log)(&format!("Instance {} did not stop: {e:#}", i.physical_id));
             "The simulator cannot tell whether the instance has stopped. Its log says why.".into()
         })
     }
@@ -208,7 +250,7 @@ impl Machines for Instances {
         }));
         if let (true, Err(e)) = (ran, followed) {
             // The next packet closes the network of the machine.
-            (self.log)(&format!("The machine of {stack_id} lost its network: {e}"));
+            (self.host.log)(&format!("The machine of {stack_id} lost its network: {e}"));
         }
         ran
     }

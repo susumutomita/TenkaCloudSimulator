@@ -26,7 +26,8 @@
     "AWS::Lambda::Url",
     "AWS::WAFv2::WebACL",
     "AWS::WAFv2::WebACLAssociation",
-    "AWS::Logs::LogGroup"
+    "AWS::Logs::LogGroup",
+    "AWS::ECR::Repository"
   ],
   "stackLimit": 100
 }

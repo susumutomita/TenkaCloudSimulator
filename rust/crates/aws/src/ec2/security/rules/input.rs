@@ -8,7 +8,7 @@ use super::{BTreeMap, Fields, Permission, Query, Result, err, invalid};
 use serde_json::Value;
 use std::net::IpAddr;
 
-fn clip(s: &str) -> String {
+pub(in crate::ec2) fn clip(s: &str) -> String {
     if s.len() > 256 {
         format!("{}...", String::from_utf8_lossy(&s.as_bytes()[..256]))
     } else {
@@ -29,6 +29,45 @@ fn id(v: &Value, prefix: &str, code: &'static str) -> Result<()> {
         })
     {
         return Err(err(code, format!("Invalid id: \"{}\"", clip(s))));
+    }
+    Ok(())
+}
+/// The IDs that a listing names. The code of a malformed one is the kind's own.
+pub(in crate::ec2) fn listed(input: &Value) -> Result<()> {
+    for (member, prefix, code) in [
+        ("PrefixListIds", "pl-", "InvalidPrefixListId.Malformed"),
+        (
+            "SecurityGroupRuleIds",
+            "sgr-",
+            "InvalidSecurityGroupRuleId.Malformed",
+        ),
+        (
+            "NetworkInterfaceIds",
+            "eni-",
+            "InvalidNetworkInterfaceId.Malformed",
+        ),
+    ] {
+        for value in items(&input[member]) {
+            id(value, prefix, code)?;
+        }
+    }
+    for address in items(&input["PublicIps"]) {
+        let parts = text(address).split('.').collect::<Vec<_>>();
+        if parts.len() != 4
+            || !parts
+                .iter()
+                .all(|p| matches!(p.len(), 1..=3) && p.bytes().all(|b| b.is_ascii_digit()))
+        {
+            return Err(err(
+                "InvalidAddress.Malformed",
+                format!("Invalid id: \"{}\"", clip(text(address))),
+            ));
+        }
+    }
+    for options in items(&input["DhcpOptionsIds"]) {
+        if options != "default" {
+            id(options, "dopt-", "InvalidDhcpOptionsId.Malformed")?;
+        }
     }
     Ok(())
 }

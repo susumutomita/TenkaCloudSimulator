@@ -12,6 +12,7 @@ fn supports(kind: &str, field: &str) -> bool {
         "AWS::ApiGateway::RestApi" => field == "RootResourceId",
         "AWS::WAFv2::WebACL" => matches!(field, "Arn" | "Id" | "Capacity" | "LabelNamespace"),
         "AWS::CloudFront::VpcOrigin" => matches!(field, "Arn" | "Id"),
+        "AWS::ECR::Repository" => matches!(field, "Arn" | "RepositoryUri"),
         "AWS::ECS::TaskDefinition" => field == "TaskDefinitionArn",
         "AWS::IAM::ManagedPolicy" => field == "PolicyArn",
         "AWS::Lambda::Url" => matches!(field, "FunctionUrl" | "FunctionArn"),
