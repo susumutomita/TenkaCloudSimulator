@@ -4,7 +4,7 @@ use super::{Host, Simulator};
 use crate::catalog::pipelines::Beside;
 use std::sync::Arc;
 use tenka_sim_catalog_integration::{
-    codepipeline::{self, Order, Sources, events::Events},
+    codepipeline::{self, Sources, Task, events::Events},
     repositories::Repositories,
 };
 
@@ -29,22 +29,22 @@ impl<H: Host> Simulator<H> {
         work(&Beside {
             state: &self._state,
             host: &self.host,
-            sources: &self.catalog.pipelines,
+            runtime: &self.catalog,
             stopping,
         })
     }
 
-    /// The next repository to read for a source action.
-    pub fn next_source(&self) -> Option<Order> {
+    /// The next thing that a pipeline waits for.
+    pub fn next_pipeline_task(&self) -> Option<Task> {
         for note in self.catalog.pipelines.notes() {
             self.host.log(&note);
         }
         self.catalog.pipelines.next()
     }
 
-    pub fn read_source(&self, order: &Order, stopping: impl Fn() -> bool) {
+    pub fn run_pipeline_task(&self, task: &Task, stopping: impl Fn() -> bool) {
         self.beside(&stopping, |desk| {
-            codepipeline::fetch(desk, desk.sources, order)
+            codepipeline::work(desk, &self.catalog.pipelines, task)
         });
     }
 
@@ -54,13 +54,17 @@ impl<H: Host> Simulator<H> {
     }
 
     pub fn send_pipeline_events(&self, stopping: impl Fn() -> bool) {
-        self.beside(&stopping, |desk| codepipeline::send(desk, desk.sources));
+        self.beside(&stopping, |desk| {
+            codepipeline::send(desk, &self.catalog.pipelines)
+        });
     }
 
     /// Start the pipelines whose branches or tags changed.
     pub fn watch_sources(&self, stopping: impl Fn() -> bool) {
         if self.catalog.pipelines.repositories.is_some() {
-            self.beside(&stopping, |desk| codepipeline::watch(desk, desk.sources));
+            self.beside(&stopping, |desk| {
+                codepipeline::watch(desk, &self.catalog.pipelines)
+            });
         }
     }
 

@@ -4,16 +4,18 @@ use super::{
     plan::Plan,
     work::{Order, Sources},
 };
+use http::Extensions;
 use rusqlite::Transaction;
 use serde_json::{Value, json};
-use std::{cell::RefCell, ops::Deref};
+use std::{cell::RefCell, ops::Deref, sync::Arc};
 use tenka_sim_aws_catalog::{
-    attach::{Allows, ObjectFault, PipelineStore, fault},
+    attach::{Allows, ObjectFault, PipelineStore, Platform, fault},
     generate::Generator,
     references::{Error, Result},
     store::{self, Row, read},
     value::{Failure, stamp},
 };
+use tenka_sim_catalog_compute::codebuild::admit::Admission;
 use time::OffsetDateTime;
 
 /// What a change of pipelines works with besides the database.
@@ -24,8 +26,12 @@ pub struct Scene<'a> {
     pub now: OffsetDateTime,
     /// False when the host has no random bytes.
     pub random: &'a dyn Fn(&mut [u8]) -> bool,
-    pub stores: Option<&'a dyn PipelineStore>,
-    pub sources: &'a Sources,
+    /// The stores of the actions and the roles of their builds.
+    pub platform: &'a dyn Platform,
+    /// What the host gives to each request. AWS CodeBuild finds its containers
+    /// there.
+    pub extensions: &'a Extensions,
+    pub sources: &'a Arc<Sources>,
 }
 
 pub struct Job<'a, 'c> {
@@ -33,6 +39,8 @@ pub struct Job<'a, 'c> {
     scene: &'a Scene<'a>,
     /// The repositories to read once the transaction has committed.
     pub orders: RefCell<Vec<Order>>,
+    /// The builds to run then, each with its pipeline.
+    pub builds: RefCell<Vec<(String, Admission)>>,
 }
 impl<'a> Deref for Job<'a, '_> {
     type Target = Scene<'a>;
@@ -43,7 +51,8 @@ impl<'a> Deref for Job<'a, '_> {
 
 impl Scene<'_> {
     /// Run a change in this transaction. Work that it asks for begins only
-    /// when the change is stored.
+    /// when the change is stored. A build that is dropped before gives its
+    /// place among the containers back.
     pub fn change<'c, T>(
         &self,
         tx: Transaction<'c>,
@@ -54,10 +63,15 @@ impl Scene<'_> {
             tx: &tx,
             scene: self,
             orders: RefCell::default(),
+            builds: RefCell::default(),
         };
         let value = change(&job)?;
-        let orders = job.orders.into_inner();
+        let (orders, builds) = (job.orders.into_inner(), job.builds.into_inner());
         commit(tx)?;
+        for (pipeline, build) in builds {
+            let (region, sources) = (self.region.to_owned(), self.sources.clone());
+            build.launch(Some(Box::new(move || sources.wake(region, pipeline))));
+        }
         self.sources.add(orders);
         Ok(value)
     }
@@ -170,16 +184,20 @@ impl Job<'_, '_> {
         (self.now.unix_timestamp_nanos() / 1_000_000) as i64
     }
 
-    pub fn issue(&self, format: &str) -> Result<String> {
-        let mut entropy = |bytes: &mut [u8]| {
+    /// The random bytes of the host as a generator takes them.
+    pub fn entropy(&self) -> impl FnMut(&mut [u8]) -> std::result::Result<(), String> {
+        |bytes| {
             if (self.random)(bytes) {
                 Ok(())
             } else {
                 Err("no random bytes".to_owned())
             }
-        };
+        }
+    }
+
+    pub fn issue(&self, format: &str) -> Result<String> {
         Generator::parse(format)
-            .and_then(|generator| generator.issue("", &mut entropy))
+            .and_then(|generator| generator.issue("", &mut self.entropy()))
             .map_err(|_| broken("no identifier"))
     }
 
@@ -191,7 +209,8 @@ impl Job<'_, '_> {
     }
 
     pub fn stores(&self) -> Result<&dyn PipelineStore> {
-        self.stores
+        self.platform
+            .pipelines()
             .ok_or_else(|| broken("the store of pipeline actions is not configured"))
     }
 

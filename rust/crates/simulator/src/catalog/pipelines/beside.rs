@@ -1,16 +1,16 @@
 //! The state of the process for the work beside the requests.
-use super::Local;
-use crate::{Host, schema};
+use super::{super::Runtime, Local};
+use crate::{Host, catalog::Neighbors, schema};
 use std::{sync::Mutex, time::Duration};
 use tenka_sim_aws_catalog::{authorize::internal, rds::clock, references::Result};
-use tenka_sim_catalog_integration::codepipeline::{Desk, Job, Scene, Sources};
+use tenka_sim_catalog_integration::codepipeline::{Desk, Job, Scene};
 use tenka_sim_rules::aws::ACCOUNT;
 use time::OffsetDateTime;
 
 pub(crate) struct Beside<'a> {
     pub state: &'a Mutex<schema::Database>,
     pub host: &'a dyn Host,
-    pub sources: &'a Sources,
+    pub runtime: &'a Runtime,
     pub stopping: &'a dyn Fn() -> bool,
 }
 
@@ -23,14 +23,17 @@ impl Desk for Beside<'_> {
         let db = self.state.lock().map_err(|_| internal())?;
         let now = OffsetDateTime::from_unix_timestamp_nanos(self.host.unix_nanos())
             .map_err(|_| internal())?;
-        let store = Local(self.host);
+        let platform = Neighbors(Local(self.host));
+        let mut extensions = http::Extensions::new();
+        self.runtime.extend(&mut extensions);
         let scene = Scene {
             region,
             account: ACCOUNT,
             now: clock(now),
             random: &|bytes| self.host.random(bytes).is_ok(),
-            stores: Some(&store),
-            sources: self.sources,
+            platform: &platform,
+            extensions: &extensions,
+            sources: &self.runtime.pipelines,
         };
         let tx = db.unchecked_transaction()?;
         scene.change(tx, |tx| Ok(tx.commit()?), change)

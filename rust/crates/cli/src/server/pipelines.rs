@@ -19,7 +19,7 @@ pub async fn worker(sim: Arc<Simulator<NativeHost>>, mut closing: Receiver<bool>
     for timer in [&mut period, &mut look] {
         timer.set_missed_tick_behavior(MissedTickBehavior::Skip);
     }
-    let mut reads = JoinSet::new();
+    let mut tasks = JoinSet::new();
     // One comparison and one delivery at a time.
     let (mut watch, mut events) = (JoinSet::new(), JoinSet::new());
     let mut waiting = false;
@@ -27,7 +27,7 @@ pub async fn worker(sim: Arc<Simulator<NativeHost>>, mut closing: Receiver<bool>
         tokio::select! {
             biased;
             _ = closing.changed() => break,
-            Some(done) = reads.join_next(), if !reads.is_empty() => done?,
+            Some(done) = tasks.join_next(), if !tasks.is_empty() => done?,
             Some(done) = watch.join_next(), if !watch.is_empty() => done?,
             Some(done) = events.join_next(), if !events.is_empty() => done?,
             _ = period.tick() => {
@@ -38,9 +38,9 @@ pub async fn worker(sim: Arc<Simulator<NativeHost>>, mut closing: Receiver<bool>
                 }
             }
             _ = look.tick() => {
-                while let Some(order) = sim.next_source() {
+                while let Some(task) = sim.next_pipeline_task() {
                     let (sim, stop) = (sim.clone(), closing.clone());
-                    reads.spawn_blocking(move || sim.read_source(&order, || *stop.borrow()));
+                    tasks.spawn_blocking(move || sim.run_pipeline_task(&task, || *stop.borrow()));
                 }
                 waiting |= sim.pipelines_changed();
                 if waiting && events.is_empty() {
@@ -52,7 +52,7 @@ pub async fn worker(sim: Arc<Simulator<NativeHost>>, mut closing: Receiver<bool>
         }
     }
     sim.stop_sources();
-    for mut work in [reads, watch, events] {
+    for mut work in [tasks, watch, events] {
         while let Some(done) = work.join_next().await {
             done?;
         }

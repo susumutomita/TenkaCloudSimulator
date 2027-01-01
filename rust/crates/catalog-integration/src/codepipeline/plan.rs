@@ -4,6 +4,7 @@
 mod build;
 mod references;
 mod triggers;
+pub use build::variables;
 pub use references::resolve;
 
 use super::json::{list, object, set, text};

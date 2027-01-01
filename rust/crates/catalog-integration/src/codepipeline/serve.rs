@@ -65,7 +65,8 @@ fn commit<T>(
         account: q.env.account,
         now,
         random: &|bytes| entropy.borrow_mut().fill(bytes).is_ok(),
-        stores: q.rds.platform.and_then(|platform| platform.pipelines()),
+        platform: q.rds.platform.unwrap_or(&attach::Alone),
+        extensions: request.extensions(),
         sources: &sources,
     };
     let tx = mutation::begin(request, q.db)?;

@@ -57,6 +57,16 @@ pub struct Order {
     pub fetch: Fetch,
 }
 
+/// What a worker does for a pipeline.
+pub enum Task {
+    Read(Box<Order>),
+    /// A build ended, so the pipeline goes on.
+    Advance {
+        region: String,
+        pipeline: String,
+    },
+}
+
 /// The commit of a source action.
 pub struct Found {
     pub id: String,
@@ -75,8 +85,8 @@ pub struct Read {
 
 #[derive(Default)]
 struct State {
-    queued: VecDeque<Order>,
-    /// The actions of the queue and of the reads that go on.
+    queued: VecDeque<Task>,
+    /// The source actions of the queue and of the reads that go on.
     known: BTreeSet<String>,
     /// Something changed that an event can tell of.
     events: bool,
@@ -116,13 +126,20 @@ impl Sources {
         state.events = true;
         for order in orders {
             if state.known.insert(order.id.clone()) {
-                state.queued.push_back(order);
+                state.queued.push_back(Task::Read(Box::new(order)));
             }
         }
     }
 
-    /// The next order. Its work ends with `done`.
-    pub fn next(&self) -> Option<Order> {
+    /// Let a pipeline go on after one of its builds ended.
+    pub fn wake(&self, region: String, pipeline: String) {
+        self.lock()
+            .queued
+            .push_back(Task::Advance { region, pipeline });
+    }
+
+    /// The next task. The work for an order ends with `done`.
+    pub fn next(&self) -> Option<Task> {
         self.lock().queued.pop_front()
     }
 

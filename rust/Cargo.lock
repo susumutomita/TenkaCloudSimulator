@@ -1827,12 +1827,14 @@ name = "tenka-sim-catalog-integration"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "http",
  "regex",
  "rusqlite",
  "serde",
  "serde_json",
  "tempfile",
  "tenka-sim-aws-catalog",
+ "tenka-sim-catalog-compute",
  "tenka-sim-rules",
  "time",
 ]

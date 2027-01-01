@@ -152,6 +152,17 @@ pub struct Runtime {
     #[cfg(feature = "aws")]
     pub pipelines: std::sync::Arc<tenka_sim_catalog_integration::codepipeline::Sources>,
 }
+impl Runtime {
+    /// Give what this process has besides the database to a request, or to
+    /// work beside the requests.
+    pub(crate) fn extend(&self, extensions: &mut http::Extensions) {
+        if let Some(directory) = &self.ports {
+            extensions.insert(directory.clone());
+        }
+        #[cfg(feature = "aws")]
+        extensions.insert(self.pipelines.clone());
+    }
+}
 
 pub fn handle(
     db: &Connection,
@@ -160,11 +171,7 @@ pub fn handle(
     request: &mut Request<Vec<u8>>,
     runtime: &Runtime,
 ) -> Option<Response<Vec<u8>>> {
-    if let Some(directory) = &runtime.ports {
-        request.extensions_mut().insert(directory.clone());
-    }
-    #[cfg(feature = "aws")]
-    request.extensions_mut().insert(runtime.pipelines.clone());
+    runtime.extend(request.extensions_mut());
     request.headers_mut().remove("x-simulator-principal");
     let address = request
         .extensions()

@@ -32,8 +32,8 @@ use tenka_sim_aws_catalog::{
 
 pub use job::{Job, Scene};
 pub use serve::StackTags;
-pub use watch::{Desk, fetch, send, watch};
-pub use work::{Order, Sources};
+pub use watch::{Desk, send, watch, work};
+pub use work::{Sources, Task};
 
 pub const HOOKS: &[Attachment] = &[
     (

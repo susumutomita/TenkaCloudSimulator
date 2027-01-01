@@ -8,7 +8,7 @@ use super::{
     plan::{Action, Plan},
     source::{Started, connection},
     source_key,
-    work::{Order, Sources},
+    work::{Order, Sources, Task},
 };
 use rusqlite::params;
 use serde_json::json;
@@ -59,8 +59,25 @@ fn refused(error: &Error) -> bool {
     matches!(error, Error::Modeled(failure) if failure.fault.kind != "internal")
 }
 
+/// Do what a pipeline waits for.
+pub fn work(desk: &dyn Desk, sources: &Sources, task: &Task) {
+    match task {
+        Task::Read(order) => fetch(desk, sources, order),
+        Task::Advance { region, pipeline } => {
+            // The next request for the pipeline takes a step that fails here.
+            if let Err(error) = change(desk, region, |job| job.with(pipeline, |_| Ok(())))
+                && !refused(&error)
+            {
+                desk.log(&format!(
+                    "The pipeline {pipeline} waits for its next request: {error:?}"
+                ));
+            }
+        }
+    }
+}
+
 /// Read the repository of a source action and store what it answered.
-pub fn fetch(desk: &dyn Desk, sources: &Sources, order: &Order) {
+fn fetch(desk: &dyn Desk, sources: &Sources, order: &Order) {
     let read = sources.read(&order.fetch, &|line| desk.log(line));
     // An interrupted action continues with the next start of the simulator.
     let mut attempt = 0;
