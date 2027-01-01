@@ -1,7 +1,7 @@
 //! Process-local synthetic SAML signing keys. No key is imported or written to
 //! a disk.
 use openssl::{
-    asn1::Asn1Time,
+    asn1::{Asn1Time, Asn1Type},
     bn::{BigNum, MsbOption},
     error::ErrorStack,
     hash::MessageDigest,
@@ -42,6 +42,16 @@ impl SigningKey {
     }
 }
 
+/// A PrintableString where its few characters are enough.
+fn string_type(text: &str) -> Asn1Type {
+    let printable = |b: u8| b.is_ascii_alphanumeric() || b" '()+,-./:=?".contains(&b);
+    if text.bytes().all(printable) {
+        Asn1Type::PRINTABLESTRING
+    } else {
+        Asn1Type::UTF8STRING
+    }
+}
+
 /// A new RSA key with its self-signed certificate in DER. The times are in
 /// seconds since 1970.
 pub fn create(name: &str, start: i64, end: i64) -> Result<(SigningKey, Vec<u8>), ErrorStack> {
@@ -50,7 +60,8 @@ pub fn create(name: &str, start: i64, end: i64) -> Result<(SigningKey, Vec<u8>),
     serial.rand(127, MsbOption::MAYBE_ZERO, false)?;
     serial.add_word(1)?;
     let mut subject = X509NameBuilder::new()?;
-    subject.append_entry_by_nid(Nid::COMMONNAME, name)?;
+    // The explicit type also permits a name of more than 64 characters.
+    subject.append_entry_by_nid_with_type(Nid::COMMONNAME, name, string_type(name))?;
     let subject = subject.build();
     let mut certificate = X509Builder::new()?;
     certificate.set_version(2)?;

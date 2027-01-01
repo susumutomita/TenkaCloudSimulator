@@ -1,398 +1,179 @@
-//! App Configuration operations within the caller's authorized ARM transaction.
-//! The caller checks the addressed body, supplies Host time and fresh ETags,
-//! and rolls back the transaction on any error, including a late quota failure.
-mod names;
-pub use names::{handle, owner_refused};
-use rusqlite::{Transaction, params};
-use tenka_sim_rules::azure::appconfig::{
-    Action, Change, Conditions, Fields, Record, Refusal, address, decide,
-};
+//! Azure App Configuration: the key-values, labels, locks, revisions and
+//! snapshots of the configuration stores in the resource catalog.
+mod key_value;
+mod list;
+mod moment;
+mod problem;
+mod request;
+mod snapshot;
+mod store;
+use crate::dataplane;
+use base64::{Engine, engine::general_purpose::STANDARD};
+use http::{HeaderValue, Request, Response, header};
+use problem::Result;
+use request::{Answer, Call, Target};
+use rusqlite::Connection;
+use serde_json::{Value, json};
+use tenka_sim_core::{Host, id::random_text};
+use tenka_sim_rules::azure::{OWNER, appconfig::MAX_REQUEST, dataplane::authorize};
 
-#[derive(Debug)]
-pub enum Error {
-    Database(rusqlite::Error),
-    Tags(serde_json::Error),
-    Rejected(Refusal),
-    UnexpectedRowCount,
+const RESOURCE: &str = "Microsoft.AppConfiguration/configurationStores";
+const PROVIDER: &str = "/_simulator/providers/azure-appconfig";
+/// The one version of the protocol that is served.
+const VERSION: &str = "2026-04-01";
+
+type Reply = Response<Vec<u8>>;
+
+/// One operation of the protocol, with the query that it takes besides the
+/// version. HEAD is served with GET.
+struct Operation {
+    id: &'static str,
+    method: &'static str,
+    path: &'static str,
+    query: &'static [&'static str],
+    run: fn(&Call<'_>) -> Result<Answer>,
 }
 
-impl From<rusqlite::Error> for Error {
-    fn from(e: rusqlite::Error) -> Self {
-        Self::Database(e)
-    }
-}
-impl From<Refusal> for Error {
-    fn from(e: Refusal) -> Self {
-        Self::Rejected(e)
-    }
-}
-
-#[derive(Debug)]
-pub struct Entry {
-    pub key: String,
-    pub label: String,
-    pub record: Record,
-}
-
-#[derive(Debug)]
-pub struct Page {
-    pub items: Vec<Entry>,
-    /// Last returned address, only when a further matching row exists.
-    pub next: Option<(String, String)>,
-}
-
-pub struct Store<'a> {
-    pub tx: &'a Transaction<'a>,
-    pub id: &'a str,
-    pub now_ms: i64,
-    pub free: bool,
-}
-
-fn one(rows: usize) -> Result<(), Error> {
-    if rows == 1 {
-        Ok(())
-    } else {
-        Err(Error::UnexpectedRowCount)
+const fn operation(
+    id: &'static str,
+    method: &'static str,
+    path: &'static str,
+    query: &'static [&'static str],
+    run: fn(&Call<'_>) -> Result<Answer>,
+) -> Operation {
+    Operation {
+        id,
+        method,
+        path,
+        query,
+        run,
     }
 }
 
-impl Store<'_> {
-    fn expire(&self) -> Result<(), Error> {
-        let days = if self.free { 7 } else { 30 };
-        self.tx.execute(
-            "DELETE FROM azure_appconfig_revisions WHERE store=? AND until<=?",
-            params![self.id, self.now_ms - days * 86_400_000i64],
-        )?;
-        self.tx.execute(
-            "DELETE FROM azure_appconfig_snapshots WHERE store=? AND expires<=?",
-            params![self.id, self.now_ms],
-        )?;
-        Ok(())
-    }
+#[rustfmt::skip]
+static OPERATIONS: &[Operation] = &[
+    operation("GetKeys", "GET", "/keys", &["name", "$select", "after"], list::keys),
+    operation("GetKeyValues", "GET", "/kv", &["key", "label", "tags", "snapshot", "$select", "after"], list::key_values),
+    operation("GetKeyValue", "GET", "/kv/{key}", &["label", "tags", "$select"], key_value::get),
+    operation("PutKeyValue", "PUT", "/kv/{key}", &["label"], key_value::put),
+    operation("DeleteKeyValue", "DELETE", "/kv/{key}", &["label"], key_value::delete),
+    operation("GetLabels", "GET", "/labels", &["name", "$select", "after"], list::labels),
+    operation("PutLock", "PUT", "/locks/{key}", &["label"], key_value::lock),
+    operation("DeleteLock", "DELETE", "/locks/{key}", &["label"], key_value::unlock),
+    operation("GetRevisions", "GET", "/revisions", &["key", "label", "tags", "$select", "after"], list::revisions),
+    operation("GetSnapshots", "GET", "/snapshots", &["name", "status", "$select", "after"], snapshot::list),
+    operation("GetSnapshot", "GET", "/snapshots/{name}", &["$select"], snapshot::get),
+    operation("CreateSnapshot", "PUT", "/snapshots/{name}", &[], snapshot::create),
+    operation("UpdateSnapshot", "PATCH", "/snapshots/{name}", &[], snapshot::update),
+    operation("GetOperationDetails", "GET", "/operations", &["snapshot"], snapshot::operation),
+];
 
-    fn find(&self, key: &str, label: &str, at: Option<i64>) -> Result<Option<Record>, Error> {
-        let mut stmt = self.tx.prepare(
-            "SELECT etag,locked,modified,content_type,value,tags,description
-             FROM azure_appconfig_revisions WHERE store=?1 AND key=?2 AND label=?3
-             AND ((?4 IS NULL AND until IS NULL) OR
-                  (modified<=?4 AND (until IS NULL OR until>?4)))",
-        )?;
-        let mut rows = stmt.query(params![self.id, key, label, at])?;
-        rows.next()?.map(Self::decode).transpose()
-    }
+const BOUNDS: &[&str] = &[
+    "API version 2026-04-01 only. HMAC signatures, Microsoft Entra tokens and roles are not checked: only the configured local owner may call the stores.",
+    "A store must exist in the resource catalog. Deleting it, or its resource group, deletes its content at once; deleted stores are not kept.",
+    "1,000 key-values and 100 snapshots in a store, 32 MiB of key-values and snapshots in all stores, 10 KB for a key-value, 1 MB for a snapshot, 100 items on a page.",
+    "The history of a store holds the newest 5,000 replaced revisions and 8 MiB, for 7 days in the tiers Free and Developer and for 30 days in the others. The history of all stores holds 32 MiB; the oldest is dropped first.",
+    "Snapshots are ready at once. Key Vault references and feature flags are stored and returned as they are, not resolved or evaluated.",
+    "A store with publicNetworkAccess Disabled refuses every request to its key-values with 403. A store with disableLocalAuth refuses requests that are signed with an access key with 401. Replicas, customer-managed keys, events, request quotas and access keys do not exist.",
+];
 
-    fn decode(row: &rusqlite::Row<'_>) -> Result<Record, Error> {
-        let tags: String = row.get(5)?;
-        Ok(Record {
-            etag: row.get(0)?,
-            locked: row.get(1)?,
-            modified: row.get(2)?,
-            fields: Fields {
-                content_type: row.get(3)?,
-                value: row.get(4)?,
-                tags: serde_json::from_str(&tags).map_err(Error::Tags)?,
-                description: row.get(6)?,
-            },
-        })
-    }
+pub fn capabilities() -> Value {
+    json!({
+        "endpoint": format!("{PROVIDER}/{{store}}"), "apiVersion": VERSION,
+        "operations": OPERATIONS.iter().map(|o| o.id).collect::<Vec<_>>(), "bounds": BOUNDS
+    })
+}
 
-    /// A non-snapshot /kv page. The caller validates filters and decodes
-    /// the continuation before passing the predicate and address here.
-    pub fn key_values(
-        &self,
-        at: Option<i64>,
-        after: Option<(&str, &str)>,
-        matches: impl Fn(&Entry) -> bool,
-    ) -> Result<Page, Error> {
-        self.expire()?;
-        // Empty keys are invalid, so the first page can start before all keys.
-        let (key, label) = after.unwrap_or_default();
-        let mut stmt = self.tx.prepare(
-            "SELECT etag,locked,modified,content_type,value,tags,description,key,label
-             FROM azure_appconfig_revisions WHERE store=?1 AND (key,label)>(?2,?3)
-             AND ((?4 IS NULL AND until IS NULL) OR
-                  (modified<=?4 AND (until IS NULL OR until>?4)))
-             ORDER BY key,label",
-        )?;
-        let mut rows = stmt.query(params![self.id, key, label, at])?;
-        let mut items: Vec<Entry> = Vec::new();
-        while let Some(row) = rows.next()? {
-            let entry = Entry {
-                key: row.get(7)?,
-                label: row.get(8)?,
-                record: Self::decode(row)?,
-            };
-            if !matches(&entry) {
-                continue;
-            }
-            if items.len() == 100 {
-                let next = items.last().map(|e| (e.key.clone(), e.label.clone()));
-                return Ok(Page { items, next });
-            }
-            items.push(entry);
+pub fn handle(
+    db: &mut Connection,
+    host: &dyn Host,
+    subject: &str,
+    request: &Request<Vec<u8>>,
+) -> Reply {
+    let mut reply = serve(db, host, subject, request).unwrap_or_else(|p| p.reply());
+    if let Ok(Ok(id)) = random_text(host).map(|id| id.parse()) {
+        reply.headers_mut().insert("x-ms-request-id", id);
+    }
+    reply
+}
+
+fn serve(
+    db: &mut Connection,
+    host: &dyn Host,
+    subject: &str,
+    request: &Request<Vec<u8>>,
+) -> Result<Reply> {
+    let access = authorize(OWNER, Some(subject)).map_err(problem::not_the_owner)?;
+    let target = Target::read(request)?;
+    let body = request.body();
+    access
+        .body(None, body, MAX_REQUEST)
+        .map_err(|_| problem::LARGE_BODY)?;
+    let media = request::header(request, header::CONTENT_TYPE);
+    if !body.is_empty() && !media.contains("json") {
+        return Err(problem::MEDIA);
+    }
+    let tx = db.transaction()?;
+    let name = std::str::from_utf8(&target.store).unwrap_or_default();
+    let (store, document) = dataplane::named(&tx, RESOURCE, name)?.ok_or_else(problem::no_store)?;
+    let document: Value = serde_json::from_str(&document)?;
+    if dataplane::network(&access, &document).private {
+        return Err(problem::FORBIDDEN);
+    }
+    let authorization = request::header(request, header::AUTHORIZATION);
+    let scheme = authorization.split(' ').next().unwrap_or_default();
+    if document["properties"]["disableLocalAuth"] == true
+        && scheme.eq_ignore_ascii_case("HMAC-SHA256")
+    {
+        return Err(problem::no_keys());
+    }
+    let tier = document["sku"]["name"].as_str().unwrap_or_default();
+    let run = target.operation.run;
+    let call = Call {
+        tx: &tx,
+        host,
+        http: request,
+        target,
+        store,
+        free: ["Free", "Developer"]
+            .iter()
+            .any(|name| tier.eq_ignore_ascii_case(name)),
+        now: host.unix_millis(),
+    };
+    call.expire()?;
+    let answer = run(&call)?;
+    let sequence: i64 = tx.query_row(
+        "SELECT coalesce(max(seq),0) FROM azure_appconfig_revisions WHERE store=?",
+        [&call.store],
+        |row| row.get(0),
+    )?;
+    drop(call);
+    tx.commit()?;
+    answer.reply(&format!(
+        "local={};sn={sequence}",
+        STANDARD.encode(sequence.to_string())
+    ))
+}
+
+impl Answer {
+    fn reply(self, sequence: &str) -> Result<Reply> {
+        let mut reply = Response::new(Vec::new());
+        *reply.status_mut() = self.status;
+        let headers = reply.headers_mut();
+        headers.insert("sync-token", HeaderValue::from_str(sequence)?);
+        if self.body.is_some() {
+            let media = format!(
+                "application/vnd.microsoft.appconfig.{}+json; charset=utf-8",
+                self.kind
+            );
+            headers.insert(header::CONTENT_TYPE, HeaderValue::from_str(&media)?);
         }
-        Ok(Page { items, next: None })
-    }
-
-    pub fn get_at(
-        &self,
-        key: &str,
-        label: &str,
-        at: i64,
-        conditions: Conditions<'_>,
-    ) -> Result<Record, Error> {
-        self.expire()?;
-        let old = self.find(key, address(key, label)?, Some(at))?;
-        decide(Action::Get, old.as_ref(), conditions)?;
-        old.ok_or(Refusal::NotFound.into())
-    }
-
-    /// Returns the previous record on delete and None for an absent delete.
-    pub fn apply(
-        &self,
-        key: &str,
-        label: &str,
-        action: Action,
-        conditions: Conditions<'_>,
-        new_etag: impl FnOnce() -> String,
-    ) -> Result<Option<Record>, Error> {
-        self.expire()?;
-        let label = address(key, label)?;
-        let old = self.find(key, label, None)?;
-        let change = decide(action, old.as_ref(), conditions)?;
-        let modified = old
-            .as_ref()
-            .map_or(self.now_ms, |r| self.now_ms.max(r.modified));
-        let (fields, locked) = match change {
-            Change::Keep => return Ok(old),
-            Change::End => {
-                self.end(key, label, modified)?;
-                return Ok(old);
-            }
-            Change::Save(fields, locked) => (fields, locked),
-        };
-        let size = fields.size(key, label)?;
-        if old.is_some() {
-            self.end(key, label, modified)?;
-        } else {
-            let count: i64 = self.tx.query_row(
-                "SELECT count(*) FROM azure_appconfig_revisions WHERE store=? AND until IS NULL",
-                [self.id],
-                |r| r.get(0),
-            )?;
-            if count >= 1000 {
-                return Err(Refusal::OverQuota.into());
-            }
+        for (name, value) in self.headers {
+            headers.insert(name, HeaderValue::from_str(&value)?);
         }
-        let etag = new_etag();
-        // Match encoding/json's sorted map and HTML-sensitive string escapes.
-        let tags = serde_json::to_string(&fields.tags)
-            .map_err(Error::Tags)?
-            .replace('&', r"\u0026")
-            .replace('<', r"\u003c")
-            .replace('>', r"\u003e")
-            .replace('\u{2028}', r"\u2028")
-            .replace('\u{2029}', r"\u2029");
-        one(self.tx.execute(
-            "INSERT INTO azure_appconfig_revisions
-            (store,size,key,label,etag,locked,modified,content_type,value,tags,description)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-            params![
-                self.id,
-                size as i64,
-                key,
-                label,
-                etag,
-                locked,
-                modified,
-                fields.content_type,
-                fields.value,
-                tags,
-                fields.description
-            ],
-        )?)?;
-        self.budget()?;
-        Ok(Some(Record {
-            fields,
-            locked,
-            modified,
-            etag,
-        }))
-    }
-
-    fn end(&self, key: &str, label: &str, modified: i64) -> Result<(), Error> {
-        one(self.tx.execute(
-            "UPDATE azure_appconfig_revisions SET until=?
-            WHERE store=? AND key=? AND label=? AND until IS NULL",
-            params![modified, self.id, key, label],
-        )?)
-    }
-
-    fn budget(&self) -> Result<(), Error> {
-        const MAX: i64 = 32 << 20;
-        self.tx.execute(
-            "DELETE FROM azure_appconfig_revisions WHERE seq IN (SELECT seq FROM (
-            SELECT seq,row_number() OVER newest AS n,sum(size) OVER newest AS bytes
-            FROM azure_appconfig_revisions WHERE store=? AND until IS NOT NULL
-            WINDOW newest AS (ORDER BY until DESC,seq DESC)) WHERE n>? OR bytes>?)",
-            params![self.id, 5000, 8 << 20],
-        )?;
-        let (live,history):(i64,i64)=self.tx.query_row("SELECT
-            (SELECT coalesce(sum(size+256),0) FROM azure_appconfig_revisions WHERE until IS NULL)
-            +(SELECT coalesce(sum(cost),0) FROM azure_appconfig_snapshots),
-            (SELECT coalesce(sum(size+256),0) FROM azure_appconfig_revisions WHERE until IS NOT NULL)",
-            [],|r|Ok((r.get(0)?,r.get(1)?)))?;
-        if history > MAX {
-            self.tx.execute("DELETE FROM azure_appconfig_revisions WHERE seq IN (SELECT seq FROM (
-                SELECT seq,sum(size+256) OVER (ORDER BY until,seq)-size-256 AS older FROM (
-                SELECT seq,until,size FROM azure_appconfig_revisions WHERE until IS NOT NULL ORDER BY until,seq LIMIT 100))
-                WHERE older<?)",[history-MAX])?;
+        if let Some(body) = self.body {
+            *reply.body_mut() = (dataplane::encode(&body) + "\n").into_bytes();
         }
-        if live > MAX {
-            return Err(Refusal::OverQuota.into());
-        }
-        Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn database() -> rusqlite::Connection {
-        let db = rusqlite::Connection::open_in_memory().unwrap();
-        db.execute_batch(
-            "CREATE TABLE azure_arm_resources(key TEXT PRIMARY KEY);
-                          INSERT INTO azure_arm_resources VALUES('sample');",
-        )
-        .unwrap();
-        for statement in include_str!("../../../../generated/schema/default.sql").split(';') {
-            if statement
-                .trim_start()
-                .starts_with("CREATE TABLE azure_appconfig_")
-                || statement
-                    .trim_start()
-                    .starts_with("CREATE UNIQUE INDEX azure_appconfig_")
-            {
-                db.execute_batch(statement).unwrap();
-            }
-        }
-
-        db
-    }
-
-    #[test]
-    fn filtered_page_resumes_at_label_and_preserves_history() {
-        let mut db = database();
-        let tx = db.transaction().unwrap();
-        let mut store = Store {
-            tx: &tx,
-            id: "sample",
-            now_ms: 100,
-            free: false,
-        };
-        for i in (0..=100).rev() {
-            store
-                .apply(
-                    "theme",
-                    &format!("{i:03}"),
-                    Action::Put(Fields::default()),
-                    Conditions::default(),
-                    || format!("tag{i}"),
-                )
-                .unwrap();
-        }
-        let first = store.key_values(None, None, |_| true).unwrap();
-        assert_eq!(first.items.len(), 100);
-        let (k, l) = first.next.unwrap();
-        assert_eq!((k.as_str(), l.as_str()), ("theme", "099"));
-        let last = store.key_values(None, Some((&k, &l)), |_| true).unwrap();
-        assert_eq!(last.items.len(), 1);
-        assert_eq!(last.items[0].label, "100");
-        assert!(last.next.is_none());
-        let filtered = store.key_values(None, None, |e| e.label != "000").unwrap();
-        assert_eq!(filtered.items.len(), 100);
-        assert_eq!(filtered.items[0].label, "001");
-        assert!(filtered.next.is_none());
-        store.now_ms = 200;
-        store
-            .apply(
-                "theme",
-                "100",
-                Action::Delete,
-                Conditions::default(),
-                || "unused".into(),
-            )
-            .unwrap();
-        assert!(
-            store
-                .key_values(None, None, |_| true)
-                .unwrap()
-                .next
-                .is_none()
-        );
-        assert!(
-            store
-                .key_values(Some(199), None, |_| true)
-                .unwrap()
-                .next
-                .is_some()
-        );
-        assert!(
-            store
-                .key_values(Some(200), None, |_| true)
-                .unwrap()
-                .next
-                .is_none()
-        );
-    }
-
-    #[test]
-    fn revision_boundaries_survive_a_backward_clock() {
-        let mut db = database();
-        let tx = db.transaction().unwrap();
-        let mut store = Store {
-            tx: &tx,
-            id: "sample",
-            now_ms: 100,
-            free: false,
-        };
-        let put = Action::Put(Fields {
-            value: Some("blue".into()),
-            ..Default::default()
-        });
-        store
-            .apply("theme", "", put, Conditions::default(), || "one".into())
-            .unwrap();
-        store.now_ms = 90;
-        let locked = store
-            .apply(
-                "theme",
-                "\0",
-                Action::Lock(true),
-                Conditions::default(),
-                || "two".into(),
-            )
-            .unwrap()
-            .unwrap();
-        assert_eq!(locked.modified, 100);
-        assert!(matches!(
-            store.get_at("theme", "", 99, Conditions::default()),
-            Err(Error::Rejected(Refusal::NotFound))
-        ));
-        assert_eq!(
-            store
-                .get_at("theme", "", 100, Conditions::default())
-                .unwrap(),
-            locked
-        );
-        let count: i64 = tx
-            .query_row(
-                "SELECT count(*) FROM azure_appconfig_revisions WHERE until=100",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert_eq!(count, 1);
+        Ok(reply)
     }
 }
