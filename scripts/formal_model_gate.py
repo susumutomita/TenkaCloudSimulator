@@ -26609,6 +26609,11 @@ for _owners, _files in (
         if _owner in REQUIRED_SOURCE_SCOPES:
             REQUIRED_SOURCE_SCOPES[_owner].update(_files)
 
+# Read-only Batch inventory and operation metadata (#1271)
+for _owner in ('CatalogResourceLifecycle', 'GCPServiceOperations'):
+    if _owner in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_owner].add('rust/crates/gcp/src/batch/mod.rs')
+
 # Bigtable, Dataflow and Workflows of the Rust build (#1271)
 for _owners, _files in (
     (
