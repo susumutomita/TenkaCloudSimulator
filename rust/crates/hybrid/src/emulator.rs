@@ -15,9 +15,10 @@ use crate::{
 };
 use anyhow::{Context as _, Result, bail};
 use http::{
-    HeaderMap, HeaderName, HeaderValue, Method, Request, Uri,
+    HeaderMap, HeaderName, HeaderValue, Method, Request, Response, Uri,
     header::{CONTENT_LENGTH, HOST},
 };
+use hyper::body::Incoming;
 use serde_json::Value;
 use std::path::Path;
 use tokio::runtime::Handle;
@@ -207,6 +208,12 @@ impl Emulator {
             reply = self.client.exchange(request, limit) => reply,
             ended = ctx.end() => Err(ended.into()),
         }
+    }
+
+    /// Sends a finished request. Its answer is a stream, which can be larger than what
+    /// `exchange` holds.
+    pub async fn stream(&self, request: Input) -> Result<Response<Incoming>> {
+        self.client.stream(request).await
     }
 
     pub fn call_as(&self, ctx: &Ctx, signer: &Signer, call: Call<'_>) -> Result<Reply> {

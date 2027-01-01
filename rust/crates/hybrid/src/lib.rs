@@ -13,6 +13,8 @@ pub mod form;
 #[cfg(not(target_family = "wasm"))]
 pub mod forward;
 #[cfg(not(target_family = "wasm"))]
+pub mod functions;
+#[cfg(not(target_family = "wasm"))]
 pub mod gate;
 #[cfg(not(target_family = "wasm"))]
 pub mod grants;
@@ -22,6 +24,10 @@ pub mod ports;
 pub mod prepare;
 #[cfg(not(target_family = "wasm"))]
 pub mod provision;
+#[cfg(not(target_family = "wasm"))]
+pub mod public_layers;
+#[cfg(not(target_family = "wasm"))]
+pub mod registry;
 #[cfg(not(target_family = "wasm"))]
 pub mod roles;
 #[cfg(not(target_family = "wasm"))]
@@ -34,6 +40,8 @@ pub mod sign;
 pub mod stacks;
 #[cfg(not(target_family = "wasm"))]
 pub mod start;
+#[cfg(not(target_family = "wasm"))]
+pub mod support;
 mod universe;
 use std::{
     collections::BTreeSet,

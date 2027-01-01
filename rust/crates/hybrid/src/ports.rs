@@ -301,6 +301,43 @@ pub trait PublicLayers: Sync + std::marker::Send {
     }
 }
 
+/// One image for one architecture in the registry of the emulator.
+pub trait Image: Sync + std::marker::Send {
+    /// The name with the digest, which can be the one of a list of images.
+    fn pinned(&self) -> &str;
+    /// The digest of the image itself.
+    fn digest(&self) -> &str;
+    /// As container registries name it: `amd64` or `arm64`.
+    fn architecture(&self) -> &str;
+    fn entrypoint(&self) -> &[String];
+    fn command(&self) -> &[String];
+
+    /// The name of the image in the container engine.
+    fn name(&self) -> String {
+        let digest = self.digest();
+        let digest = digest.strip_prefix("sha256:").unwrap_or(digest);
+        format!("tenkacloud-function:{digest}")
+    }
+
+    /// Copies the image into the container engine, which needs no access to the
+    /// registry. `engine` is the absolute path of its command.
+    fn load(&self, ctx: &Ctx, engine: &std::path::Path) -> Result<()>;
+}
+
+/// The images of functions in the registries of the emulator.
+pub trait Images: Sync + std::marker::Send {
+    /// Reads what an image consists of. The operator reads it, as the Lambda service
+    /// does with its own permission for the repository. `architecture` is the one of
+    /// the function: `x86_64` or `arm64`.
+    fn find(
+        &self,
+        ctx: &Ctx,
+        uri: &str,
+        account: &str,
+        architecture: &str,
+    ) -> Result<Arc<dyn Image>>;
+}
+
 /// The builds of Tenka that state machines of the emulator start.
 pub trait Builds: Sync + std::marker::Send {
     /// The ARN of the activity that takes the tasks of a region.
@@ -401,6 +438,9 @@ impl Owned for Own {
         reply
     }
 }
+
+/// The largest request of a role for one of these services.
+pub const OWNED_LIMIT: usize = 1 << 20;
 
 /// The form of the requests and answers of these services.
 pub const OWNED_MEDIA: &str = "application/x-amz-json-1.1";

@@ -260,6 +260,11 @@ impl Agent {
         self.input.send_replace(true);
     }
 
+    /// What the engine last said about the container.
+    pub fn reason(&self) -> String {
+        self.errors.text()
+    }
+
     pub fn ended(&self) -> bool {
         *self.done.borrow()
     }

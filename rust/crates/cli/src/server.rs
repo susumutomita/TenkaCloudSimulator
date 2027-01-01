@@ -480,10 +480,10 @@ pub async fn run(opts: Options) -> Result<()> {
     } else {
         Some(operator_token(Path::new(path), &host)?)
     };
-    let beside = plan
-        .as_ref()
-        .map(|plan| beside::Beside::open(&opts, plan))
-        .transpose()?;
+    let beside = match &plan {
+        Some(plan) => Some(beside::Beside::open(&opts, plan).await?),
+        None => None,
+    };
     let routes = plan
         .as_ref()
         .map_or(opts.values("aws-route"), |plan| &plan.routes);
@@ -531,6 +531,9 @@ pub async fn run(opts: Options) -> Result<()> {
         })
         .transpose()?;
     containers::attach(&opts, containers.as_deref(), addr)?;
+    if let Some(beside) = &beside {
+        beside.attach(&opts, addr)?;
+    }
     let scheme = if profile.is_some() { "https" } else { "http" };
     {
         let mut out = std::io::stdout().lock();
@@ -597,7 +600,7 @@ pub async fn run(opts: Options) -> Result<()> {
     drop(listener);
     close.send_replace(true);
     if let Some(beside) = &beside {
-        tokio::task::block_in_place(|| beside.close());
+        beside.close().await;
     }
     let drained = tokio::time::timeout(Duration::from_secs(8), async {
         while workers.join_next().await.is_some() {}
@@ -614,6 +617,9 @@ pub async fn run(opts: Options) -> Result<()> {
     // Dropping a connection does not interrupt a running synchronous call.
     // Drain those calls as well before removing SDK files and closing state.
     close.closed().await;
+    if let Some(beside) = &beside {
+        beside.closed().await?;
+    }
     sim.close_builds().await;
     if let Some(profile) = profile {
         profile.close()?;
