@@ -556,3 +556,231 @@ fn project_auto_update_requires_an_explicit_moderation_feature() {
     fields.insert("Feature".into(), Raw::String("CONTENT_MODERATION".into()));
     assert!(project_updates(&fields).is_ok());
 }
+
+#[cfg(feature = "all-services")]
+fn metadata_requests(service: &'static str) -> impl FnMut(&str, &str, Value, u16) -> Value {
+    let model = crate::load(service).unwrap().with_service_checks();
+    let unsupported = match service {
+        "appstream" => "CreateStreamingURL",
+        "tnb" => "InstantiateSolNetworkInstance",
+        "mediaconnect" => "StartFlow",
+        _ => unreachable!(),
+    };
+    assert!(!supported(&model, unsupported));
+    let index = Index::new(vec![model]).unwrap();
+    let db = store::testing::db();
+    let mut rng = Random(0);
+    move |method, path, body, status| {
+        let d = Dispatcher {
+            index: &index,
+            regions: &["us-east-1".into()],
+            default_principal: "user",
+        };
+        let request = if service == "appstream" {
+            Request::post("/")
+                .header("x-amz-target", format!("PhotonAdminProxyService.{path}"))
+                .header("content-type", "application/x-amz-json-1.1")
+        } else {
+            Request::builder()
+                .method(method)
+                .uri(path)
+                .header("x-simulator-service", service)
+                .header("content-type", "application/json")
+        };
+        let req = request
+            .body(if body.is_null() {
+                vec![]
+            } else {
+                serde_json::to_vec(&body).unwrap()
+            })
+            .unwrap();
+        let rep = d.serve(
+            &req,
+            "rid",
+            &mut Tables {
+                rds: Default::default(),
+                quota: None,
+                objects: None,
+                db: &db,
+                account: "000000000000",
+                now: OffsetDateTime::UNIX_EPOCH,
+                entropy: &mut rng,
+                policy: &mut Caller(true),
+                audit: &mut |_, _| {},
+            },
+        );
+        assert_eq!(
+            rep.status(),
+            status,
+            "{method} {path}: {}",
+            String::from_utf8_lossy(rep.body())
+        );
+        if rep.body().is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(rep.body()).unwrap()
+        }
+    }
+}
+
+#[cfg(feature = "all-services")]
+#[test]
+fn appstream_block_and_application_metadata() {
+    let mut call = metadata_requests("appstream");
+    let mut send = |op, body, status| call("POST", op, body, status);
+    let source = json!({"S3Bucket":"sample-config","S3Key":"sample.txt"});
+    let mut block = json!({"Name":"sample","SourceS3Location":source});
+    let missing = send("CreateAppBlock", block.clone(), 400);
+    assert_eq!(missing["__type"], "ValidationException");
+    assert!(
+        missing["message"]
+            .as_str()
+            .unwrap()
+            .contains("SetupScriptDetails")
+    );
+    let details =
+        json!({"ScriptS3Location":source,"ExecutablePath":"fixture.cmd","TimeoutInSeconds":30});
+    block["SetupScriptDetails"] = details.clone();
+    block["PostSetupScriptDetails"] = details;
+    for packaging in [None, Some("CUSTOM")] {
+        let mut invalid = block.clone();
+        if let Some(kind) = packaging {
+            invalid["PackagingType"] = json!(kind);
+        }
+        let failure = send("CreateAppBlock", invalid, 400);
+        assert_eq!(failure["__type"], "ValidationException");
+        assert!(
+            failure["message"]
+                .as_str()
+                .unwrap()
+                .contains("PostSetupScriptDetails")
+        );
+    }
+    block["PackagingType"] = json!("APPSTREAM2");
+    let saved = send("CreateAppBlock", block, 200);
+    let arn = &saved["AppBlock"]["Arn"];
+    assert_eq!(saved["AppBlock"]["State"], "INACTIVE");
+    assert_eq!(
+        send("DescribeAppBlocks", json!({}), 200)["AppBlocks"][0]["Arn"],
+        *arn
+    );
+    let mut app = json!({
+        "Name":"demo", "IconS3Location":source, "LaunchPath":"sample",
+        "Platforms":["WINDOWS_SERVER_2022"], "InstanceFamilies":["GENERAL_PURPOSE"],
+        "AppBlockArn":arn, "Tags":{"aws:bad":"a"}
+    });
+    send("CreateApplication", app.clone(), 400);
+    app.as_object_mut().unwrap().remove("Tags");
+    let created = send("CreateApplication", app, 200);
+    let app_arn = &created["Application"]["Arn"];
+    send(
+        "TagResource",
+        json!({"ResourceArn":app_arn,"Tags":{"team":"demo"}}),
+        200,
+    );
+    assert_eq!(
+        send("ListTagsForResource", json!({"ResourceArn":app_arn}), 200)["Tags"]["team"],
+        "demo"
+    );
+    send(
+        "UntagResource",
+        json!({"ResourceArn":app_arn,"TagKeys":["team"]}),
+        200,
+    );
+    send(
+        "UpdateApplication",
+        json!({"Name":"demo","DisplayName":"Example"}),
+        200,
+    );
+    assert_eq!(
+        send("DescribeApplications", json!({}), 200)["Applications"][0]["DisplayName"],
+        "Example"
+    );
+    send("DeleteApplication", json!({"Name":"demo"}), 200);
+    send("DeleteAppBlock", json!({"Name":"sample"}), 200);
+    assert_eq!(
+        send("DescribeAppBlocks", json!({}), 200)["AppBlocks"],
+        json!([])
+    );
+}
+
+#[cfg(feature = "all-services")]
+#[test]
+fn tnb_empty_package_metadata() {
+    let mut send = metadata_requests("tnb");
+    for (path, state, list) in [
+        (
+            "/sol/vnfpkgm/v1/vnf_packages",
+            "operationalState",
+            "functionPackages",
+        ),
+        (
+            "/sol/nsd/v1/ns_descriptors",
+            "nsdOperationalState",
+            "networkPackages",
+        ),
+    ] {
+        let created = send("POST", path, json!({}), 201);
+        let id = created["id"].as_str().unwrap();
+        let detail = format!("{path}/{id}");
+        let error = send("PATCH", &detail, json!({state:"ENABLED"}), 400);
+        assert_eq!(
+            error["message"],
+            "Only a package with onboarded content can be enabled."
+        );
+        assert_eq!(send("GET", &detail, Value::Null, 200)[state], "DISABLED");
+        assert_eq!(
+            send("PATCH", &detail, json!({state:"DISABLED"}), 200)[state],
+            "DISABLED"
+        );
+        assert_eq!(send("GET", path, Value::Null, 200)[list][0]["id"], id);
+        let tags = format!(
+            "/tags/{}",
+            created["arn"].as_str().unwrap().replace('/', "%2F")
+        );
+        send("POST", &tags, json!({"tags":{"aws:bad":"a"}}), 400);
+        send("POST", &tags, json!({"tags":{"team":"demo"}}), 200);
+        assert_eq!(
+            send("GET", &tags, Value::Null, 200)["tags"],
+            json!({"team":"demo"})
+        );
+        send("DELETE", &format!("{tags}?tagKeys=team"), Value::Null, 200);
+        assert_eq!(send("GET", &tags, Value::Null, 200)["tags"], json!({}));
+    }
+}
+
+#[cfg(feature = "all-services")]
+#[test]
+fn mediaconnect_gateway_metadata() {
+    let mut send = metadata_requests("mediaconnect");
+    let gateways = "/v1/gateways";
+    let result = send(
+        "POST",
+        gateways,
+        json!({"name":"ground","egressCidrBlocks":["192.0.2.0/24"],"networks":[{"name":"lan","cidrBlock":"198.51.100.0/24"}]}),
+        201,
+    );
+    let arn = result["gateway"]["gatewayArn"].as_str().unwrap();
+    let path = format!("{gateways}/{arn}");
+    assert_eq!(
+        send("GET", &path, Value::Null, 200)["gateway"]["name"],
+        "ground"
+    );
+    assert_eq!(
+        send("GET", gateways, Value::Null, 200)["gateways"][0]["gatewayArn"],
+        arn
+    );
+    for (write, read) in [("", "global/"), ("global/", "")] {
+        let tags = format!("/tags/{write}{arn}");
+        let other = format!("/tags/{read}{arn}");
+        send("POST", &tags, json!({"tags":{"AwS:bad":"a"}}), 400);
+        send("POST", &tags, json!({"tags":{"team":"demo"}}), 204);
+        assert_eq!(
+            send("GET", &other, Value::Null, 200)["tags"],
+            json!({"team":"demo"})
+        );
+        send("DELETE", &format!("{other}?tagKeys=team"), Value::Null, 204);
+        assert_eq!(send("GET", &tags, Value::Null, 200)["tags"], json!({}));
+    }
+    send("DELETE", &path, Value::Null, 200);
+}

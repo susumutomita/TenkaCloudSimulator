@@ -235,10 +235,13 @@ impl Service {
 pub(crate) fn own(model: &str) -> Vec<Attachment> {
     let mut hooks = crate::checks::attached(model);
     match model {
+        "appstream" => hooks.extend_from_slice(crate::table::appstream::HOOKS),
+        "tnb" => hooks.extend_from_slice(crate::table::TNB_HOOKS),
         "bedrock" => hooks.extend_from_slice(crate::bedrock::HOOKS),
         "codeartifact" => hooks.extend_from_slice(crate::codeartifact::HOOKS),
         "connect" => hooks.extend_from_slice(crate::connect::HOOKS),
         "forecast" => hooks.extend_from_slice(crate::forecast::HOOKS),
+        "mediaconnect" => hooks.extend_from_slice(crate::table::mediaconnect::HOOKS),
         "mediatailor" => hooks.extend_from_slice(crate::table::mediatailor::HOOKS),
         "personalize" => hooks.extend_from_slice(crate::personalize::HOOKS),
         "resource-explorer-2" => hooks.extend_from_slice(crate::resource_explorer::HOOKS),

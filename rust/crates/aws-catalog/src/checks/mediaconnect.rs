@@ -24,6 +24,33 @@ fn bad_request(message: &str) -> Failure {
     }
 }
 
+pub(crate) const HOOKS: &[crate::attach::Attachment] = &[
+    (
+        "mediaconnect.TagResource.check",
+        crate::attach::Hook::Check(tags),
+    ),
+    (
+        "mediaconnect.TagGlobalResource.check",
+        crate::attach::Hook::Check(tags),
+    ),
+];
+
+fn tags(input: &mut Fields) -> Result<(), Failure> {
+    if let Some(Raw::Object(tags)) = input.get("Tags")
+        && tags.keys().any(|key| {
+            key.is_empty()
+                || key
+                    .get(..4)
+                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case("aws:"))
+        })
+    {
+        return Err(bad_request(
+            "Tags keys must be non-empty and must not start with the reserved prefix aws:.",
+        ));
+    }
+    Ok(())
+}
+
 pub(super) fn gateway(input: &Fields) -> Result<(), Failure> {
     if let Some(Raw::Array(blocks)) = input.get("EgressCidrBlocks")
         && !blocks.iter().all(ipv4_cidr)

@@ -48,7 +48,7 @@ pub(crate) mod ivschat;
 #[path = "checks/lattice.rs"]
 mod lattice;
 #[path = "checks/mediaconnect.rs"]
-mod mediaconnect;
+pub(crate) mod mediaconnect;
 #[path = "checks/mediaconvert.rs"]
 pub(crate) mod mediaconvert;
 #[path = "checks/medialive.rs"]
@@ -385,6 +385,39 @@ fn project_updates(fields: &Fields) -> std::result::Result<(), Failure> {
 }
 
 // Empty package records only. Content and instance workflows have separate handlers.
+pub(crate) const TNB_HOOKS: &[crate::attach::Attachment] = &[
+    (
+        "tnb.TagResource.check",
+        Hook::Check(|fields| package_tags(fields)),
+    ),
+    (
+        "tnb.UpdateSolFunctionPackage.merged",
+        Hook::Merged(package_state),
+    ),
+    (
+        "tnb.UpdateSolNetworkPackage.merged",
+        Hook::Merged(package_state),
+    ),
+];
+
+fn package_state(document: &mut Fields, supplied: &Fields) -> crate::attach::Checked {
+    for (state, onboarding) in [
+        ("operationalState", "onboardingState"),
+        ("nsdOperationalState", "nsdOnboardingState"),
+    ] {
+        if crate::attach::text(supplied, state) == "ENABLED"
+            && crate::attach::text(document, onboarding) != "ONBOARDED"
+        {
+            return Err(crate::attach::fault(
+                "validation",
+                "ValidationException",
+                "Only a package with onboarded content can be enabled.",
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn package_tags(fields: &Fields) -> std::result::Result<(), Failure> {
     use crate::raw::Raw;
     let invalid = |msg: &str| Failure {
