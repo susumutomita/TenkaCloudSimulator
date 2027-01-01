@@ -312,3 +312,83 @@ fn appflow_profile_names_and_stored_filter_intersect() {
     );
     assert_eq!(policy.calls, ["*"]);
 }
+
+#[test]
+fn cloudtrail_lists_summaries_and_describes_configuration() {
+    use crate::{dispatch::Dispatcher, route::Index, table::Tables};
+    use serde_json::{Value, json};
+
+    let index = Index::new(vec![crate::load("cloudtrail").unwrap()]).unwrap();
+    let dispatcher = Dispatcher {
+        index: &index,
+        regions: &["region".into(), "other".into()],
+        default_principal: "caller",
+    };
+    let summary = json!({
+        "Name": "sample",
+        "HomeRegion": "region",
+        "TrailARN": "arn:aws:cloudtrail:region:000000000000:trail/sample"
+    });
+    let mut trail = summary.clone();
+    trail["S3BucketName"] = json!("sample-bucket");
+    let stored = rows("cloudtrail", "trail", &[&trail.to_string()]);
+    let send = |region: &str, op: &str, input: Value, status: u16| {
+        let target = format!("com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101.{op}");
+        let request = http::Request::post("/")
+            .header("x-amz-target", target)
+            .header("x-simulator-region", region)
+            .header("content-type", "application/x-amz-json-1.1")
+            .body(input.to_string().into_bytes())
+            .unwrap();
+        let reply = dispatcher.serve(
+            &request,
+            "rid",
+            &mut Tables {
+                rds: Default::default(),
+                quota: None,
+                objects: None,
+                db: &stored,
+                account: "000000000000",
+                now: time::OffsetDateTime::UNIX_EPOCH,
+                entropy: &mut NoEntropy,
+                policy: &mut Decisions::default(),
+                audit: &mut |_, _| {},
+            },
+        );
+        assert_eq!(
+            reply.status(),
+            status,
+            "{op}: {}",
+            String::from_utf8_lossy(reply.body())
+        );
+        serde_json::from_slice::<Value>(reply.body()).unwrap()
+    };
+    assert_eq!(
+        send("other", "ListTrails", json!({}), 200),
+        json!({"Trails":[]})
+    );
+    assert_eq!(
+        send("other", "DescribeTrails", json!({}), 200),
+        json!({"trailList":[]})
+    );
+
+    assert_eq!(
+        send("region", "ListTrails", json!({}), 200),
+        json!({"Trails":[summary]})
+    );
+    assert_eq!(
+        send(
+            "region",
+            "DescribeTrails",
+            json!({"includeShadowTrails":true}),
+            200
+        ),
+        json!({"trailList":[trail]})
+    );
+    send(
+        "region",
+        "DescribeTrails",
+        json!({"trailNameList":["sample"]}),
+        400,
+    );
+}
