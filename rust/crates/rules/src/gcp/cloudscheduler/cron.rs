@@ -174,8 +174,15 @@ impl Cron {
             } else {
                 return Ok(t * 1000);
             };
-            // The clock can skip the midnight.
-            t = if skip > t { skip } else { t + 3600 };
+            // Calendar jumps are valid only while the offset is constant.
+            // At a transition, inspect the first UTC minute at or after the
+            // transition: a wall-clock minute may occur again within this jump.
+            let skip = if skip > t { skip } else { t + 60 };
+            t = self.zone.next_transition(t).map_or(skip, |transition| {
+                let first_minute =
+                    (transition.div_euclid(60) + i64::from(transition.rem_euclid(60) != 0)) * 60;
+                skip.min(first_minute)
+            });
         }
         Err(end)
     }

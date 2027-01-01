@@ -232,6 +232,8 @@ mod tests {
         let tokyo = "JST-9";
         let york = "EST5EDT,M3.2.0,M11.1.0";
         let sao_paulo = "<-03>3<-02>,M11.1.0/0,M2.3.0/0";
+        let chatham = "<+1245>-12:45<+1345>,M9.5.0/2:45,M4.1.0/3:45";
+        let lord_howe = "<+1030>-10:30<+11>-11,M10.1.0/2,M4.1.0/2";
         for (schedule, rule, after, want) in [
             (
                 "*/20 * * * *",
@@ -275,6 +277,26 @@ mod tests {
             // No 2:30 on the 8th, 1:30 comes twice, no midnight on the 4th.
             ("30 2 * * *", york, "2026-03-07T12:00", "2026-03-09T06:30"),
             ("30 1 * * *", york, "2026-11-01T05:30", "2026-11-01T06:30"),
+            // A transition within a skipped hour can revisit a matching minute.
+            (
+                "45 2 * * *",
+                chatham,
+                "2026-04-04T13:00",
+                "2026-04-04T14:00",
+            ),
+            (
+                "45 2 * * *",
+                chatham,
+                "2026-04-04T14:00",
+                "2026-04-05T14:00",
+            ),
+            // Lord Howe repeats half an hour; the two 01:45 occurrences are distinct.
+            (
+                "45 1 * * *",
+                lord_howe,
+                "2026-04-04T14:45",
+                "2026-04-04T15:15",
+            ),
             (
                 "0 12 4 11 *",
                 sao_paulo,

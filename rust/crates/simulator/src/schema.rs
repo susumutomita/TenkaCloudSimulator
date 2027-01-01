@@ -164,6 +164,24 @@ mod tests {
     use super::*;
     use std::time::Duration;
 
+    #[cfg(all(feature = "gcp-cloudscheduler", not(feature = "gcp")))]
+    #[test]
+    fn scheduler_profile_keeps_pubsub_tables() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let db = open(&dir.path().join("state.db"), &Options::default())?;
+        for table in [
+            "gcp_cloudscheduler_jobs",
+            "gcp_pubsub_topics",
+            "gcp_pubsub_messages",
+            "gcp_pubsub_subscriptions",
+            "gcp_pubsub_deliveries",
+        ] {
+            assert!(db.table_exists(None, table)?, "{table}");
+        }
+        assert!(!db.prepare("PRAGMA foreign_key_check")?.exists([])?);
+        Ok(())
+    }
+
     #[cfg(all(feature = "aws-ssm", not(feature = "aws")))]
     #[test]
     fn ssm_profile_keeps_referenced_keys() -> Result<()> {

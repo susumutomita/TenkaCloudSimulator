@@ -130,6 +130,20 @@ impl Rule {
         let (west, length) = span(rest)?;
         Some((-west, &rest[length..]))
     }
+    fn next_transition(&self, at: i64) -> Option<i64> {
+        let (summer, begin, end) = self.summer.as_ref()?;
+        let year = date(at.div_euclid(DAY)).0;
+        (year - 1..=year + 1)
+            .flat_map(|year| {
+                [
+                    begin.in_year(year, self.standard),
+                    end.in_year(year, *summer),
+                ]
+            })
+            .filter(|&transition| transition > at)
+            .min()
+    }
+
     fn offset(&self, at: i64) -> i64 {
         let Some((summer, begin, end)) = &self.summer else {
             return self.standard;
@@ -219,9 +233,42 @@ impl Zone {
         }
     }
 
+    /// The first offset transition strictly after an instant. The recorded
+    /// TZif transitions take precedence over the recurring rule.
+    pub(super) fn next_transition(&self, at: i64) -> Option<i64> {
+        let next = self.changes.partition_point(|(from, _)| *from <= at);
+        self.changes
+            .get(next)
+            .map(|(from, _)| *from)
+            .or_else(|| self.rule.as_ref()?.next_transition(at))
+    }
+
     /// The time at which the clocks of the zone show the given one. Where none
     /// or two are right, it is right for one of the two offsets.
     pub fn instant(&self, shown: i64) -> i64 {
         shown - self.offset(shown - self.offset(shown))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recorded_transitions_take_precedence_over_the_recurring_rule() {
+        let first = days(2026, 4, 4) * DAY + 14 * 3600;
+        let second = days(2026, 9, 26) * DAY + 14 * 3600;
+        let zone = Zone {
+            first: 49_500,
+            changes: alloc::vec![(first, 45_900), (second, 49_500)],
+            rule: Rule::read("<+1245>-12:45<+1345>,M9.5.0/2:45,M4.1.0/3:45"),
+        };
+        assert_eq!(zone.next_transition(first - 1), Some(first));
+        assert_eq!(zone.next_transition(first), Some(second));
+        assert!(
+            zone.next_transition(second)
+                .is_some_and(|next| next > second)
+        );
+        assert_eq!(Zone::UTC.next_transition(first), None);
     }
 }
