@@ -298,32 +298,26 @@ impl Emulator {
         target: &str,
         input: &Value,
     ) -> Result<Value> {
-        let call = Call::new(region, service, Method::POST, "/")
-            .header("content-type", media)
-            .header("x-amz-target", target)
-            .body(input.to_string());
-        let operation = target.rsplit('.').next().unwrap_or_default();
-        let name = || Word::received(operation);
-        let (data, status) = self
-            .call(ctx, call)
-            .map_err(|error| error.context(unanswered(name(), "", 0)))?;
-        if status != 200 {
-            let failure: Value = serde_json::from_slice(&data).unwrap_or_default();
-            let text = |name: &str| failure[name].as_str().unwrap_or_default();
-            let kind = text("__type");
-            return Err(EmulatorFailure {
-                operation: operation.into(),
-                code: kind.rsplit('#').next().unwrap_or_default().into(),
-                message: format!("{}{}", text("message"), text("Message")),
-                status,
-            }
-            .into());
-        }
-        if data.is_empty() {
-            return Ok(Value::Null);
-        }
-        serde_json::from_slice(&data)
-            .map_err(|error| anyhow::Error::from(error).context(unanswered(name(), "", status)))
+        let call = json_call(region, service, media, target, input);
+        json_answer(target, self.call(ctx, call))
+    }
+
+    /// The same for asynchronous work. The request ends with it.
+    pub async fn json_later(
+        &self,
+        ctx: &Ctx,
+        region: &str,
+        service: &str,
+        media: &str,
+        target: &str,
+        input: &Value,
+    ) -> Result<Value> {
+        let call = json_call(region, service, media, target, input);
+        let answer = match call.compose(&self.host, &self.signer) {
+            Ok(request) => self.exchange(ctx, request, OBJECT_LIMIT).await,
+            Err(error) => Err(error),
+        };
+        json_answer(target, read(answer))
     }
 
     /// Sends a request of a caller. Without a signer, the caller's own signature
@@ -368,6 +362,42 @@ impl Emulator {
         }
         self.send(ctx, request, RELAYED_ANSWER)
     }
+}
+
+fn json_call<'a>(
+    region: &'a str,
+    service: &'a str,
+    media: &str,
+    target: &str,
+    input: &Value,
+) -> Call<'a> {
+    Call::new(region, service, Method::POST, "/")
+        .header("content-type", media)
+        .header("x-amz-target", target)
+        .body(input.to_string())
+}
+
+fn json_answer(target: &str, answer: Result<(Vec<u8>, u16)>) -> Result<Value> {
+    let operation = target.rsplit('.').next().unwrap_or_default();
+    let name = || Word::received(operation);
+    let (data, status) = answer.map_err(|error| error.context(unanswered(name(), "", 0)))?;
+    if status != 200 {
+        let failure: Value = serde_json::from_slice(&data).unwrap_or_default();
+        let text = |name: &str| failure[name].as_str().unwrap_or_default();
+        let kind = text("__type");
+        return Err(EmulatorFailure {
+            operation: operation.into(),
+            code: kind.rsplit('#').next().unwrap_or_default().into(),
+            message: format!("{}{}", text("message"), text("Message")),
+            status,
+        }
+        .into());
+    }
+    if data.is_empty() {
+        return Ok(Value::Null);
+    }
+    serde_json::from_slice(&data)
+        .map_err(|error| anyhow::Error::from(error).context(unanswered(name(), "", status)))
 }
 
 /// The content and the status of an answer. A redirect is none.

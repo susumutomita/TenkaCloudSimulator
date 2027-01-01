@@ -1,6 +1,8 @@
 pub const COMPONENT: &str = "hybrid";
 
 #[cfg(not(target_family = "wasm"))]
+pub mod builds;
+#[cfg(not(target_family = "wasm"))]
 pub mod clock;
 #[cfg(not(target_family = "wasm"))]
 pub mod emulator;
@@ -14,6 +16,8 @@ pub mod forward;
 pub mod gate;
 #[cfg(not(target_family = "wasm"))]
 pub mod grants;
+#[cfg(not(target_family = "wasm"))]
+pub mod pipelines;
 #[cfg(not(target_family = "wasm"))]
 pub mod ports;
 #[cfg(not(target_family = "wasm"))]
