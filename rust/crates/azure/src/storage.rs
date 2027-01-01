@@ -1,37 +1,46 @@
-//! Azure Queue and Table under the host's authenticated provider mount.
-mod queue;
-mod table;
+//! What the Azure Queue and Table services share: one local account, one owner,
+//! one transaction for each request.
 use http::{Request, Response};
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
-use serde_json::{Value, json};
+use rusqlite::{Connection, Transaction};
 use std::collections::BTreeMap;
 use tenka_sim_core::Host;
-use tenka_sim_rules::azure::{ACCOUNT, ENV, OWNER, queue_table::*};
+use tenka_sim_rules::azure::{ACCOUNT, ENV, OWNER};
 
-type Input = Request<Vec<u8>>;
-type Reply = Response<Vec<u8>>;
-type Query = BTreeMap<String, String>;
+pub(crate) type Input = Request<Vec<u8>>;
+pub(crate) type Reply = Response<Vec<u8>>;
+pub(crate) type Query = BTreeMap<String, String>;
 #[derive(Clone, Copy, Debug)]
-struct Error(u16, &'static str);
-type Result<T> = std::result::Result<T, Error>;
-const INTERNAL: Error = Error(500, "InternalError");
-const QUERY: Error = Error(400, "InvalidQueryParameterValue");
-const HEADER: Error = Error(400, "InvalidHeaderValue");
-const UNSUPPORTED: Error = Error(501, "NotImplemented");
-const QUOTA: Error = Error(409, "QuotaExceeded");
-const MISSING: Error = Error(404, "ResourceNotFound");
+pub(crate) struct Error {
+    pub status: u16,
+    pub code: &'static str,
+    /// Empty for the usual text of the code.
+    pub text: &'static str,
+}
+pub(crate) const fn refuse(status: u16, code: &'static str) -> Error {
+    because(status, code, "")
+}
+pub(crate) const fn because(status: u16, code: &'static str, text: &'static str) -> Error {
+    Error { status, code, text }
+}
+pub(crate) type Result<T> = std::result::Result<T, Error>;
+pub(crate) const INTERNAL: Error = refuse(500, "InternalError");
+pub(crate) const QUERY: Error = refuse(400, "InvalidQueryParameterValue");
+pub(crate) const HEADER: Error = refuse(400, "InvalidHeaderValue");
+pub(crate) const UNSUPPORTED: Error = refuse(501, "NotImplemented");
+pub(crate) const QUOTA: Error = refuse(409, "QuotaExceeded");
+pub(crate) const MISSING: Error = refuse(404, "ResourceNotFound");
 impl From<rusqlite::Error> for Error {
     fn from(_: rusqlite::Error) -> Self {
         INTERNAL
     }
 }
-fn one(n: usize) -> Result<()> {
+pub(crate) fn one(n: usize) -> Result<()> {
     if n == 1 { Ok(()) } else { Err(INTERNAL) }
 }
-fn empty(code: u16) -> Reply {
+pub(crate) fn empty(code: u16) -> Reply {
     Response::builder().status(code).body(vec![]).unwrap()
 }
-fn header<'a>(r: &'a Input, k: &str) -> Result<Option<&'a str>> {
+pub(crate) fn header<'a>(r: &'a Input, k: &str) -> Result<Option<&'a str>> {
     let mut all = r.headers().get_all(k).iter();
     let v = all
         .next()
@@ -42,7 +51,7 @@ fn header<'a>(r: &'a Input, k: &str) -> Result<Option<&'a str>> {
     }
     Ok(v)
 }
-fn decode(s: &str) -> Result<String> {
+pub(crate) fn decode(s: &str) -> Result<String> {
     if s.match_indices('%').any(|(i, _)| {
         !s.as_bytes()
             .get(i + 1..i + 3)
@@ -56,7 +65,7 @@ fn decode(s: &str) -> Result<String> {
         .map_err(|_| QUERY)
 }
 
-fn query(raw: &str) -> Result<Query> {
+pub(crate) fn query(raw: &str) -> Result<Query> {
     if raw.contains(';') {
         return Err(QUERY);
     }
@@ -69,103 +78,80 @@ fn query(raw: &str) -> Result<Query> {
     }
     Ok(q)
 }
-#[derive(Clone, Copy)]
-pub enum Service {
-    Queue,
-    Table,
+/// Check the account, its owner and the size, then run the operation.
+/// It says whether its writes are kept.
+pub(crate) fn admit(
+    db: &mut Connection,
+    actor: &str,
+    r: &Input,
+    service: &Service,
+    run: impl FnOnce(&Transaction<'_>, &str, Query) -> Result<(Reply, bool)>,
+) -> Result<Reply> {
+    if actor != OWNER {
+        return Err(refuse(403, "AuthorizationFailure"));
+    }
+    if header(r, "x-ms-version")? != Some(service.version) {
+        return Err(service.wrong_version);
+    }
+    if r.body().len() > service.limit {
+        return Err(refuse(413, "RequestBodyTooLarge"));
+    }
+    let (account, path) = r
+        .uri()
+        .path()
+        .strip_prefix('/')
+        .and_then(|s| s.split_once('/'))
+        .ok_or(MISSING)?;
+    if account != ACCOUNT {
+        return Err(MISSING);
+    }
+    let q = query(r.uri().query().unwrap_or_default())?;
+    let tx = db.transaction()?;
+    let bound: bool = tx.query_row(
+        &format!(
+            "SELECT EXISTS(SELECT 1 FROM {}
+             WHERE singleton=1 AND account=? AND environment=? AND owner=?)",
+            service.scope
+        ),
+        [ACCOUNT, ENV, OWNER],
+        |row| row.get(0),
+    )?;
+    if !bound {
+        return Err(INTERNAL);
+    }
+    let (out, keep) = run(&tx, path, q)?;
+    if keep {
+        tx.commit()?
+    } else {
+        tx.rollback()?
+    }
+    Ok(out)
 }
-impl Service {
-    fn version(self) -> &'static str {
-        match self {
-            Self::Queue => "2023-11-03",
-            Self::Table => "2019-02-02",
-        }
-    }
-    pub fn capabilities(self) -> Value {
-        let (name, ops) = match self {
-            Self::Queue => ("azure-queue", queue::OPS),
-            Self::Table => ("azure-table", table::OPS),
-        };
-        json!({"endpoint":format!("/_simulator/providers/{name}/{ACCOUNT}"),"account":ACCOUNT,"apiVersion":self.version(),"operations":ops,"availability":"partial","authorization":"Configured local owner only"})
-    }
-    pub fn handle(self, db: &mut Connection, host: &dyn Host, actor: &str, r: &Input) -> Reply {
-        let result = (|| -> Result<Reply> {
-            if actor != OWNER {
-                return Err(Error(403, "AuthorizationFailure"));
-            }
-            if header(r, "x-ms-version")? != Some(self.version()) {
-                return Err(HEADER);
-            }
-            let (scope, limit) = match self {
-                Self::Queue => ("azure_queue_scope", 512 << 10),
-                Self::Table => ("azure_table_scope", 4 << 20),
-            };
-            if r.body().len() > limit {
-                return Err(Error(413, "RequestBodyTooLarge"));
-            }
-            let (account, path) = r
-                .uri()
-                .path()
-                .strip_prefix('/')
-                .and_then(|s| s.split_once('/'))
-                .ok_or(MISSING)?;
-            if account != ACCOUNT {
-                return Err(MISSING);
-            }
-            let q = query(r.uri().query().unwrap_or_default())?;
-            let tx = db.transaction()?;
-            let bound: bool = tx.query_row(
-                &format!(
-                    "SELECT EXISTS(SELECT 1 FROM {scope}
-                    WHERE singleton=1 AND account=? AND environment=? AND owner=?)"
-                ),
-                [ACCOUNT, ENV, OWNER],
-                |row| row.get(0),
-            )?;
-            if !bound {
-                return Err(INTERNAL);
-            }
-            let out = match self {
-                Self::Queue => queue::serve(&tx, host, r, &decode(path)?, q)?,
-                Self::Table if path == "$batch" && r.method() == "POST" => {
-                    let (answer, commit) = table::batch::run(&tx, host, r, q)?;
-                    if !commit {
-                        tx.rollback()?;
-                        return Ok(answer);
-                    }
-                    answer
-                }
-                Self::Table => table::serve(&tx, host, r, path, q, None)?,
-            };
-            tx.commit()?;
-            Ok(out)
-        })();
-        let mut out = result.unwrap_or_else(|Error(status, code)| match self {
-            Self::Queue => queue::xml(
-                status,
-                format!("<Error><Code>{code}</Code><Message>{code}</Message></Error>"),
-            ),
-            Self::Table => Response::builder()
-                .status(status)
-                .header("content-type", "application/json")
-                .header("x-ms-error-code", code)
-                .body(
-                    json!({"odata.error":{"code":code,"message":{"lang":"en-US","value":code}}})
-                        .to_string()
-                        .into_bytes(),
-                )
-                .unwrap(),
-        });
-        out.headers_mut().insert(
-            "x-ms-version",
-            http::HeaderValue::from_static(self.version()),
-        );
-        out
-    }
+pub(crate) struct Service {
+    pub version: &'static str,
+    pub wrong_version: Error,
+    /// The table that binds the state to the account.
+    pub scope: &'static str,
+    /// The greatest body in bytes.
+    pub limit: usize,
+}
+pub(crate) fn uuid(host: &dyn Host) -> Result<String> {
+    let mut b = [0; 16];
+    host.random(&mut b).map_err(|_| INTERNAL)?;
+    b[6] = (b[6] & 15) | 64;
+    b[8] = (b[8] & 63) | 128;
+    Ok(format!(
+        "{:08x}-{:04x}-{:04x}-{:04x}-{:012x}",
+        u32::from_be_bytes(b[..4].try_into().unwrap()),
+        u16::from_be_bytes([b[4], b[5]]),
+        u16::from_be_bytes([b[6], b[7]]),
+        u16::from_be_bytes([b[8], b[9]]),
+        u128::from_be_bytes(b) & 0xffffffffffff
+    ))
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod testing {
     use super::*;
     use std::{cell::Cell, time::Duration};
     use tenka_sim_core::Task;
@@ -192,7 +178,11 @@ mod tests {
         }
         fn log(&self, _: &str) {}
     }
-    fn fixture(service: Service) -> impl FnMut(&str, &str, &str, Option<&str>, u16) -> Reply {
+    pub(crate) fn fixture(
+        version: &'static str,
+        media: &'static str,
+        handle: fn(&mut Connection, &dyn Host, &str, &Input) -> Reply,
+    ) -> impl FnMut(&str, &str, &str, Option<&str>, u16) -> Reply {
         let mut db = Connection::open_in_memory().unwrap();
         db.execute_batch("PRAGMA foreign_keys=ON").unwrap();
         db.execute_batch(include_str!("../../../generated/schema/default.sql"))
@@ -205,118 +195,24 @@ mod tests {
             let mut request = Request::builder()
                 .method(method)
                 .uri(format!("/{ACCOUNT}/{path}"))
-                .header("x-ms-version", service.version())
+                .header("x-ms-version", version)
                 .header("host", "localhost")
                 .header(
                     "content-type",
-                    match service {
-                        Service::Queue => "application/xml",
-                        Service::Table if path == "$batch" => "multipart/mixed; boundary=batch",
-                        Service::Table => "application/json",
+                    if path == "$batch" {
+                        "multipart/mixed; boundary=batch"
+                    } else {
+                        media
                     },
                 );
             if let Some(tag) = etag {
                 request = request.header("if-match", tag);
             }
             let r = request.body(body.as_bytes().to_vec()).unwrap();
-            assert_eq!(service.handle(&mut db, &host, "other", &r).status(), 403);
-            let reply = service.handle(&mut db, &host, OWNER, &r);
+            assert_eq!(handle(&mut db, &host, "other", &r).status(), 403);
+            let reply = handle(&mut db, &host, OWNER, &r);
             assert_eq!(reply.status(), want, "{method} {path}");
             reply
         }
-    }
-    #[test]
-    fn message_update_rotates_receipt_without_dequeuing() {
-        let mut send = fixture(Service::Queue);
-        send("PUT", "jobs", "", None, 201);
-        let body = "<QueueMessage><MessageText>one</MessageText></QueueMessage>";
-        send("POST", "jobs/messages", body, None, 201);
-        let read = send("GET", "jobs/messages", "", None, 200);
-        let doc = roxmltree::Document::parse(std::str::from_utf8(read.body()).unwrap()).unwrap();
-        let field = |key: &str| {
-            doc.descendants()
-                .find(|n| n.has_tag_name(key))
-                .unwrap()
-                .text()
-                .unwrap()
-        };
-        let base = format!("jobs/messages/{}?popreceipt=", field("MessageId"));
-        let old = format!("{base}{}", field("PopReceipt"));
-        let updated = send(
-            "PUT",
-            &format!("{old}&visibilitytimeout=0"),
-            &body.replace("one", "two"),
-            None,
-            204,
-        );
-        send("DELETE", &old, "", None, 400);
-        let peek = send("GET", "jobs/messages?peekonly=true", "", None, 200);
-        let xml = std::str::from_utf8(peek.body()).unwrap();
-        assert!(
-            xml.contains("<DequeueCount>1</DequeueCount>")
-                && xml.contains("<MessageText>two</MessageText>")
-        );
-        let receipt = updated.headers()["x-ms-popreceipt"].to_str().unwrap();
-        send("DELETE", &format!("{base}{receipt}"), "", None, 204);
-    }
-    #[test]
-    fn stale_and_invalid_merges_preserve_the_entity_and_tag() {
-        let mut send = fixture(Service::Table);
-        send("POST", "Tables", r#"{"TableName":"Items"}"#, None, 201);
-        let path = "Items(PartitionKey='p',RowKey='1')";
-        send("PUT", path, r#"{"Count":1}"#, None, 204);
-        let first = send("GET", path, "", None, 200);
-        let old = first.headers()["etag"].to_str().unwrap();
-        let update = send("PATCH", path, r#"{"Count":2}"#, Some(old), 204);
-        let tag = update.headers()["etag"].to_str().unwrap();
-        send("DELETE", path, "", Some(old), 412);
-        send("PATCH", path, r#"{"Count":3,"Count":4}"#, Some(tag), 400);
-        let read = send("GET", path, "", None, 200);
-        assert_eq!(read.headers()["etag"], tag);
-        assert_eq!(
-            serde_json::from_slice::<Value>(read.body()).unwrap()["Count"],
-            2
-        );
-    }
-    #[test]
-    fn changeset_returns_only_the_failed_operation_and_rolls_back() {
-        let mut send = fixture(Service::Table);
-        send("POST", "Tables", r#"{"TableName":"Items"}"#, None, 201);
-        let batch = |rows: &[&str]| {
-            let mut data =
-                String::from("--batch\r\nContent-Type: multipart/mixed; boundary=changes\r\n\r\n");
-            for (i, row) in rows.iter().enumerate() {
-                let entity = json!({"PartitionKey":"p","RowKey":row,"N":i,"Active":true});
-                data.push_str(&format!("--changes\r\nContent-Type: application/http\r\nContent-ID: {i}\r\n\r\nPOST Items HTTP/1.1\r\nContent-Type: application/json\r\n\r\n{entity}\r\n"));
-            }
-            data + "--changes--\r\n\r\n--batch--\r\n"
-        };
-        let ok = send("POST", "$batch", &batch(&["a", "b"]), None, 202);
-        assert_eq!(
-            std::str::from_utf8(ok.body())
-                .unwrap()
-                .matches("201 Created")
-                .count(),
-            2
-        );
-        let failed = send("POST", "$batch", &batch(&["c", "b"]), None, 202);
-        let mime = std::str::from_utf8(failed.body()).unwrap();
-        assert_eq!(mime.matches("HTTP/1.1").count(), 1);
-        assert!(
-            mime.contains("409 Conflict")
-                && mime.contains("Content-Id: 1")
-                && mime.contains("1:EntityAlreadyExists")
-        );
-        send("GET", "Items(PartitionKey='p',RowKey='c')", "", None, 404);
-        let reply = send(
-            "GET",
-            "Items()?$filter=Active%20and%200%20lt%20N&$select=RowKey",
-            "",
-            None,
-            200,
-        );
-        let rows = serde_json::from_slice::<Value>(reply.body()).unwrap();
-        assert_eq!(rows["value"].as_array().unwrap().len(), 1);
-        assert_eq!(rows["value"][0]["RowKey"], "b");
     }
 }

@@ -1,7 +1,13 @@
-use super::*;
+//! Azure Queue Storage for the configured local owner.
+use crate::storage::*;
+use http::Response;
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use serde_json::{Value, json};
 use std::time::{Duration, UNIX_EPOCH};
+use tenka_sim_core::Host;
 use tenka_sim_core::id::random_hex;
-pub(super) const OPS: &[&str] = &[
+use tenka_sim_rules::azure::{ACCOUNT, queue::*};
+const OPS: &[&str] = &[
     "CreateQueue",
     "DeleteQueue",
     "PutMessage",
@@ -11,10 +17,46 @@ pub(super) const OPS: &[&str] = &[
     "DeleteMessage",
     "ClearMessages",
 ];
-const XML: Error = Error(400, "InvalidXmlDocument");
-const REQUIRED: Error = Error(400, "MissingRequiredQueryParameter");
-const ABSENT: Error = Error(404, "MessageNotFound");
-pub(super) fn xml(status: u16, body: String) -> Reply {
+const SERVICE: Service = Service {
+    version: "2023-11-03",
+    wrong_version: HEADER,
+    scope: "azure_queue_scope",
+    limit: 512 << 10,
+};
+pub fn capabilities() -> Value {
+    json!({
+        "service": "Queue Storage", "account": ACCOUNT, "apiVersion": SERVICE.version,
+        "endpoint": format!("/_simulator/providers/azure-queue/{ACCOUNT}"),
+        "operations": OPS,
+        "authorization": "Local configured account owner only; not Azure RBAC",
+        "unsupported": ["Azure credentials/Entra/SharedKey/SAS", "queue metadata", "list queues"]
+    })
+}
+pub fn handle(db: &mut Connection, host: &dyn Host, actor: &str, r: &Input) -> Reply {
+    let result = admit(db, actor, r, &SERVICE, |tx, path, q| {
+        Ok((serve(tx, host, r, &decode(path)?, q)?, true))
+    });
+    let mut out = result.unwrap_or_else(|Error { status, code, .. }| {
+        let text = if status == 500 {
+            "Local storage operation failed"
+        } else {
+            code
+        };
+        xml(
+            status,
+            format!("<Error><Code>{code}</Code><Message>{text}</Message></Error>"),
+        )
+    });
+    out.headers_mut().insert(
+        "x-ms-version",
+        http::HeaderValue::from_static(SERVICE.version),
+    );
+    out
+}
+const XML: Error = refuse(400, "InvalidXmlDocument");
+const REQUIRED: Error = refuse(400, "MissingRequiredQueryParameter");
+const ABSENT: Error = refuse(404, "MessageNotFound");
+fn xml(status: u16, body: String) -> Reply {
     Response::builder()
         .status(status)
         .header("content-type", "application/xml")
@@ -52,7 +94,7 @@ fn payload(body: &[u8]) -> Result<String> {
         .filter_map(|n| n.text())
         .collect::<String>();
     if s.len() > 65536 {
-        return Err(Error(400, "RequestBodyTooLarge"));
+        return Err(refuse(400, "RequestBodyTooLarge"));
     }
     Ok(s)
 }
@@ -74,20 +116,6 @@ fn number(q: &Query, k: &str, default: i64, min: i64, max: i64) -> Result<i64> {
 }
 fn receipt(host: &dyn Host) -> Result<String> {
     random_hex::<24>(host).map_err(|_| INTERNAL)
-}
-fn id(host: &dyn Host) -> Result<String> {
-    let mut b = [0; 16];
-    host.random(&mut b).map_err(|_| INTERNAL)?;
-    b[6] = (b[6] & 15) | 64;
-    b[8] = (b[8] & 63) | 128;
-    Ok(format!(
-        "{:08x}-{:04x}-{:04x}-{:04x}-{:012x}",
-        u32::from_be_bytes(b[..4].try_into().unwrap()),
-        u16::from_be_bytes([b[4], b[5]]),
-        u16::from_be_bytes([b[6], b[7]]),
-        u16::from_be_bytes([b[8], b[9]]),
-        u128::from_be_bytes(b) & 0xffffffffffff
-    ))
 }
 #[derive(PartialEq)]
 struct Message {
@@ -193,13 +221,7 @@ fn budget(tx: &Transaction<'_>, old: Option<usize>, new: usize) -> Result<()> {
     }
     Ok(())
 }
-pub(super) fn serve(
-    tx: &Transaction<'_>,
-    host: &dyn Host,
-    r: &Input,
-    path: &str,
-    q: Query,
-) -> Result<Reply> {
+fn serve(tx: &Transaction<'_>, host: &dyn Host, r: &Input, path: &str, q: Query) -> Result<Reply> {
     if r.headers()
         .keys()
         .any(|k| k.as_str().starts_with("x-ms-meta-"))
@@ -209,7 +231,7 @@ pub(super) fn serve(
     let p = path.split('/').collect::<Vec<_>>();
     let name = p[0];
     if !queue_name(name) {
-        return Err(Error(400, "InvalidResourceName"));
+        return Err(refuse(400, "InvalidResourceName"));
     }
     let method = r.method().as_str();
     let allowed: &[&str] = match (p.as_slice(), method) {
@@ -246,7 +268,7 @@ pub(super) fn serve(
         return Ok(empty(201));
     }
     if !exists()? {
-        return Err(Error(404, "QueueNotFound"));
+        return Err(refuse(404, "QueueNotFound"));
     }
     if p.len() == 1 {
         one(tx.execute("DELETE FROM azure_queues WHERE name=?", [name])?)?;
@@ -277,7 +299,7 @@ pub(super) fn serve(
             .filter(|m| m.expires > now)
             .ok_or(ABSENT)?;
         if *token != m.receipt {
-            return Err(Error(400, "PopReceiptMismatch"));
+            return Err(refuse(400, "PopReceiptMismatch"));
         }
         if method == "DELETE" {
             one(tx.execute(
@@ -320,7 +342,7 @@ pub(super) fn serve(
         let expires = expiration(now, ttl, delay).ok_or(QUERY)?;
         budget(tx, None, text.len())?;
         let m = Message {
-            id: id(host)?,
+            id: uuid(host)?,
             text,
             receipt: receipt(host)?,
             inserted: now,
@@ -357,4 +379,45 @@ pub(super) fn serve(
         if method == "POST" { 201 } else { 200 },
         body + "</QueueMessagesList>",
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::testing::fixture;
+
+    #[test]
+    fn message_update_rotates_receipt_without_dequeuing() {
+        let mut send = fixture(SERVICE.version, "application/xml", handle);
+        send("PUT", "jobs", "", None, 201);
+        let body = "<QueueMessage><MessageText>one</MessageText></QueueMessage>";
+        send("POST", "jobs/messages", body, None, 201);
+        let read = send("GET", "jobs/messages", "", None, 200);
+        let doc = roxmltree::Document::parse(std::str::from_utf8(read.body()).unwrap()).unwrap();
+        let field = |key: &str| {
+            doc.descendants()
+                .find(|n| n.has_tag_name(key))
+                .unwrap()
+                .text()
+                .unwrap()
+        };
+        let base = format!("jobs/messages/{}?popreceipt=", field("MessageId"));
+        let old = format!("{base}{}", field("PopReceipt"));
+        let updated = send(
+            "PUT",
+            &format!("{old}&visibilitytimeout=0"),
+            &body.replace("one", "two"),
+            None,
+            204,
+        );
+        send("DELETE", &old, "", None, 400);
+        let peek = send("GET", "jobs/messages?peekonly=true", "", None, 200);
+        let xml = std::str::from_utf8(peek.body()).unwrap();
+        assert!(
+            xml.contains("<DequeueCount>1</DequeueCount>")
+                && xml.contains("<MessageText>two</MessageText>")
+        );
+        let receipt = updated.headers()["x-ms-popreceipt"].to_str().unwrap();
+        send("DELETE", &format!("{base}{receipt}"), "", None, 204);
+    }
 }

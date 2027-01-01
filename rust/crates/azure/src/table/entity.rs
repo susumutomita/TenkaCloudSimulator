@@ -55,28 +55,44 @@ impl<'de> Visitor<'de> for Properties {
         Ok(result)
     }
 }
+const BODY: Error = input("The body must be one JSON object with simple values.");
 pub(super) fn object(body: &[u8]) -> Result<BTreeMap<String, Value>> {
     use serde::Deserializer;
     let mut d = serde_json::Deserializer::from_slice(body);
     let props = (&mut d).deserialize_map(Properties).map_err(|e| {
         match e.to_string().split_whitespace().next() {
-            Some("duplicate") => Error(400, "DuplicatePropertiesSpecified"),
-            Some("count") => Error(400, "TooManyProperties"),
-            _ => INVALID,
+            Some("duplicate") => refuse(400, "DuplicatePropertiesSpecified"),
+            Some("count") => refuse(400, "TooManyProperties"),
+            _ => BODY,
         }
     })?;
-    d.end().map_err(|_| INVALID)?;
+    d.end().map_err(|_| BODY)?;
     Ok(props)
+}
+pub(super) fn check_keys(partition: &str, row: &str) -> Result<()> {
+    check_key(partition)?;
+    check_key(row)
+}
+fn check_key(s: &str) -> Result<()> {
+    match key(s) {
+        Ok(()) => Ok(()),
+        Err(BadKey::Long) => Err(refuse(400, "PropertyValueTooLarge")),
+        Err(BadKey::Character) => Err(because(
+            400,
+            "OutOfRangeInput",
+            "A key holds a character that is not allowed.",
+        )),
+    }
 }
 pub(super) fn valid_name(name: &str) -> Result<()> {
     static NAME: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"^[\p{L}\p{Nl}_][\p{L}\p{Nl}\p{Nd}\p{Mn}\p{Mc}\p{Pc}\p{Cf}]*$").unwrap()
     });
     if name.encode_utf16().count() > 255 {
-        return Err(Error(400, "PropertyNameTooLong"));
+        return Err(refuse(400, "PropertyNameTooLong"));
     }
     if !NAME.is_match(name) {
-        return Err(Error(400, "PropertyNameInvalid"));
+        return Err(refuse(400, "PropertyNameInvalid"));
     }
     Ok(())
 }
@@ -125,7 +141,7 @@ impl Property {
             .as_str()
             .map(str::to_owned)
             .unwrap_or_else(|| value.to_string());
-        let large = Error(400, "PropertyValueTooLarge");
+        let large = refuse(400, "PropertyValueTooLarge");
         match kind {
             "Edm.Boolean" => {}
             "Edm.String" => {
@@ -175,7 +191,7 @@ impl Property {
                     .map_err(|_| INVALID)?
                     .to_offset(UtcOffset::UTC);
                 if d.year() < 1601 {
-                    return Err(Error(400, "OutOfRangeInput"));
+                    return Err(refuse(400, "OutOfRangeInput"));
                 }
                 v = instant(d);
             }
@@ -243,7 +259,7 @@ impl Entity {
         for (k, v) in &given {
             if k.ends_with("@odata.type") {
                 if !v.is_string() {
-                    return Err(INVALID);
+                    return Err(BODY);
                 }
                 continue;
             }
@@ -260,12 +276,16 @@ impl Entity {
         let mut take = |k: &str, address: Option<&str>| -> Result<String> {
             let s = match props.remove(k) {
                 Some(p) if p.t == "Edm.String" && address.is_none_or(|a| a == p.v) => p.v,
-                Some(_) => return Err(INVALID),
-                None => address.ok_or(Error(400, "PropertiesNeedValue"))?.to_owned(),
+                Some(_) => {
+                    return Err(input(
+                        "The keys must be texts, and the same in the address and in the body.",
+                    ));
+                }
+                None => address
+                    .ok_or(refuse(400, "PropertiesNeedValue"))?
+                    .to_owned(),
             };
-            if !key(&s) {
-                return Err(Error(400, "OutOfRangeInput"));
-            }
+            check_key(&s)?;
             Ok(s)
         };
         Ok(Self {
@@ -301,7 +321,7 @@ impl Entity {
     }
     pub fn save(&mut self, tx: &Transaction<'_>, host: &dyn Host, id: i64) -> Result<()> {
         if self.props.len() > 252 {
-            return Err(Error(400, "TooManyProperties"));
+            return Err(refuse(400, "TooManyProperties"));
         }
         let units = |s: &str| 2 * s.encode_utf16().count();
         if units(&self.partition)
@@ -313,7 +333,7 @@ impl Entity {
                 .sum::<usize>()
             > 1 << 20
         {
-            return Err(Error(400, "EntityTooLarge"));
+            return Err(refuse(400, "EntityTooLarge"));
         }
         let raw = encoded(&self.props)?;
         let size = self.partition.len() + self.row.len() + raw.len();

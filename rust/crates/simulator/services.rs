@@ -118,6 +118,18 @@ pub fn selected() -> Vec<Registration> {
         cfg!(feature = "aws-cloudformation")
     );
     add!("azure", "azure", "blob", cfg!(feature = "azure-blob"));
+    add!(
+        "azure-queue",
+        "azure",
+        "queue",
+        cfg!(feature = "azure-queue")
+    );
+    add!(
+        "azure-table",
+        "azure",
+        "table",
+        cfg!(feature = "azure-table")
+    );
     add!("aws", "aws", "sqs", aws);
     add!(
         "azure-appconfig",

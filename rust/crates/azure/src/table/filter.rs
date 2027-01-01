@@ -4,6 +4,8 @@ use base64::engine::general_purpose::STANDARD;
 use entity::Property;
 use std::cmp::Ordering;
 
+const FILTER: Error = input("$filter is not a condition that the service supports.");
+
 pub(super) enum Filter {
     All,
     And(Box<Self>, Box<Self>),
@@ -73,7 +75,7 @@ impl Filter {
             "gt" => order.is_gt(),
             "le" => order.is_le(),
             "ge" => order.is_ge(),
-            _ => return Err(INVALID),
+            _ => return Err(FILTER),
         })
     }
 }
@@ -82,7 +84,7 @@ pub(super) fn parse(q: &Query) -> Result<Filter> {
         return Ok(Filter::All);
     };
     if raw.len() > 32768 {
-        return Err(INVALID);
+        return Err(input("$filter is too long."));
     }
     if raw.trim().is_empty() {
         return Ok(Filter::All);
@@ -95,7 +97,7 @@ pub(super) fn parse(q: &Query) -> Result<Filter> {
     parser.take()?;
     let f = parser.either(0)?;
     if !parser.next.is_empty() {
-        return Err(INVALID);
+        return Err(FILTER);
     }
     Ok(f)
 }
@@ -115,7 +117,7 @@ impl<'a> Parser<'a> {
         self.next = if self.rest.is_empty() {
             ""
         } else {
-            WORD.find(self.rest).ok_or(INVALID)?.as_str()
+            WORD.find(self.rest).ok_or(FILTER)?.as_str()
         };
         self.rest = &self.rest[self.next.len()..];
         Ok(old)
@@ -138,7 +140,7 @@ impl<'a> Parser<'a> {
     }
     fn term(&mut self, depth: u8) -> Result<Filter> {
         if depth > 32 {
-            return Err(INVALID);
+            return Err(FILTER);
         }
         match self.next {
             "not" => {
@@ -149,7 +151,7 @@ impl<'a> Parser<'a> {
                 self.take()?;
                 let f = self.either(depth + 1)?;
                 if self.take()? != ")" {
-                    return Err(INVALID);
+                    return Err(FILTER);
                 }
                 return Ok(f);
             }
@@ -157,12 +159,12 @@ impl<'a> Parser<'a> {
         }
         self.comparisons += 1;
         if self.comparisons > 15 {
-            return Err(INVALID);
+            return Err(input("$filter has more than 15 comparisons."));
         }
         let a = operand(self.take()?)?;
         if !matches!(self.next, "eq" | "ne" | "lt" | "le" | "gt" | "ge") {
             let Operand::Name(name) = a else {
-                return Err(INVALID);
+                return Err(FILTER);
             };
             return Ok(Filter::Compare(
                 name,
@@ -175,7 +177,7 @@ impl<'a> Parser<'a> {
         match (a, operand(self.take()?)?) {
             (Operand::Name(name), Operand::Literal(v)) => Ok(Filter::Compare(name, op, v, false)),
             (Operand::Literal(v), Operand::Name(name)) => Ok(Filter::Compare(name, op, v, true)),
-            _ => Err(INVALID),
+            _ => Err(FILTER),
         }
     }
 }
@@ -190,26 +192,26 @@ fn operand(s: &str) -> Result<Operand> {
         && s.len() > 64
         && (NUMBER.is_match(s) || s.strip_suffix('L').is_some_and(|v| NUMBER.is_match(v)))
     {
-        return Err(INVALID);
+        return Err(FILTER);
     }
     let (value, kind) = if let Some((prefix, quoted)) = s.split_once('\'') {
-        let mut v = quoted.strip_suffix('\'').ok_or(INVALID)?.replace("''", "'");
+        let mut v = quoted.strip_suffix('\'').ok_or(FILTER)?.replace("''", "'");
         let kind = match prefix {
             "" => "Edm.String",
             "datetime" => "Edm.DateTime",
             "guid" => "Edm.Guid",
             "binary" | "X" => {
                 if v.len() % 2 != 0 || !v.bytes().all(|b| b.is_ascii_hexdigit()) {
-                    return Err(INVALID);
+                    return Err(FILTER);
                 }
                 let bytes = (0..v.len())
                     .step_by(2)
-                    .map(|i| u8::from_str_radix(&v[i..i + 2], 16).map_err(|_| INVALID))
+                    .map(|i| u8::from_str_radix(&v[i..i + 2], 16).map_err(|_| FILTER))
                     .collect::<Result<Vec<_>>>()?;
                 v = STANDARD.encode(bytes);
                 "Edm.Binary"
             }
-            _ => return Err(INVALID),
+            _ => return Err(FILTER),
         };
         (Value::String(v), kind)
     } else if matches!(s, "true" | "false") {
@@ -218,11 +220,11 @@ fn operand(s: &str) -> Result<Operand> {
         (Value::String(n.to_owned()), "Edm.Int64")
     } else if NUMBER.is_match(s) {
         if s.contains(['.', 'e', 'E']) {
-            let n = s.parse::<f64>().map_err(|_| INVALID)?;
+            let n = s.parse::<f64>().map_err(|_| FILTER)?;
             (Value::from(n), "Edm.Double")
         } else {
             (
-                Value::from(s.parse::<i32>().map_err(|_| INVALID)?),
+                Value::from(s.parse::<i32>().map_err(|_| FILTER)?),
                 "Edm.Int32",
             )
         }
