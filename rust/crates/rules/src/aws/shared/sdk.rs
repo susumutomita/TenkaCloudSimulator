@@ -1,6 +1,8 @@
 //! Admission rules for the simulator's local SDK credential surface.
 use alloc::collections::BTreeMap;
 
+pub mod routes;
+
 pub use crate::aws::s3::sdk as s3;
 pub use crate::aws::sts::{Assume, DENIED, assume, duration_allowed, sts_action};
 
@@ -20,6 +22,8 @@ pub enum Service {
     Ssm,
     Kms,
     S3,
+    /// A service that only a route of the operator admits.
+    Routed(&'static routes::Routed),
 }
 impl Service {
     pub fn as_str(self) -> &'static str {
@@ -34,6 +38,7 @@ impl Service {
             Self::Ssm => "ssm",
             Self::Kms => "kms",
             Self::S3 => "s3",
+            Self::Routed(service) => service.name,
         }
     }
     pub fn matches(self, method: &str, path: &str, mime: &str, target: &str) -> bool {
@@ -65,7 +70,7 @@ impl Service {
                             | "binary/octet-stream"
                     )
             }
-            Self::S3 => false,
+            Self::S3 | Self::Routed(_) => false,
             Self::Waf => {
                 path == "/"
                     && target.starts_with(crate::waf::TARGET)
@@ -95,6 +100,9 @@ pub struct Signature<'a> {
     pub signature: [u8; 32],
 }
 
+/// The key of the operator of this simulator.
+pub const OPERATOR: &str = "TCSIMOPERATOR";
+
 pub fn reserved(header: &str) -> bool {
     header.contains("Credential=TCSIMOPERATOR/") || header.contains("Credential=TCSIMASIA")
 }
@@ -107,7 +115,26 @@ pub fn parse(header: &str) -> Option<Signature<'_>> {
     Some(sig)
 }
 
+/// The service of an intact signature that has no owner for it, when the
+/// operator routed others. This says nothing about the key.
+pub fn unserved<'a>(header: &'a str, routes: &routes::Routes) -> Option<&'a str> {
+    const NATIVE: [&str; 4] = ["cloudtrail", "cognito-idp", "ecr", "ssmmessages"];
+    let (sig, name) = parse_parts(header)?;
+    let native = NATIVE.contains(&name)
+        || sig.is_some_and(|sig| {
+            !matches!(sig.service, Service::Routed(_))
+                || routes.enabled(name) && sig.key == OPERATOR
+        });
+    (!routes.is_empty() && !native).then_some(name)
+}
+
 pub(in crate::aws) fn parse_scope(header: &str) -> Option<Signature<'_>> {
+    parse_parts(header)?.0
+}
+
+/// A signature with the name of its service, and the same signature for a
+/// service that signed requests can have here.
+fn parse_parts(header: &str) -> Option<(Option<Signature<'_>>, &str)> {
     if header.len() > 4096 {
         return None;
     }
@@ -125,18 +152,19 @@ pub(in crate::aws) fn parse_scope(header: &str) -> Option<Signature<'_>> {
     let mut parts = scope.split('/');
     let date = parts.next()?;
     let region = parts.next()?;
-    let service = match parts.next()? {
-        "lambda" => Service::Lambda,
-        "iam" => Service::Iam,
-        "cloudformation" => Service::CloudFormation,
-        "s3" => Service::S3,
-        "elasticloadbalancing" => Service::Elb,
-        "ec2" => Service::Ec2,
-        "wafv2" => Service::Waf,
-        "sts" => Service::Sts,
-        "ssm" => Service::Ssm,
-        "kms" => Service::Kms,
-        _ => return None,
+    let name = parts.next()?;
+    let service = match name {
+        "lambda" => Some(Service::Lambda),
+        "iam" => Some(Service::Iam),
+        "cloudformation" => Some(Service::CloudFormation),
+        "s3" => Some(Service::S3),
+        "elasticloadbalancing" => Some(Service::Elb),
+        "ec2" => Some(Service::Ec2),
+        "wafv2" => Some(Service::Waf),
+        "sts" => Some(Service::Sts),
+        "ssm" => Some(Service::Ssm),
+        "kms" => Some(Service::Kms),
+        name => routes::routed(name).map(Service::Routed),
     };
     if !key.starts_with("TCSIM")
         || date.len() != 8
@@ -158,7 +186,7 @@ pub(in crate::aws) fn parse_scope(header: &str) -> Option<Signature<'_>> {
         *byte = u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).ok()?;
     }
     let headers = *fields.get("SignedHeaders")?;
-    Some(Signature {
+    let signature = service.map(|service| Signature {
         key,
         date,
         region,
@@ -166,7 +194,8 @@ pub(in crate::aws) fn parse_scope(header: &str) -> Option<Signature<'_>> {
         scope,
         headers,
         signature,
-    })
+    });
+    Some((signature, name))
 }
 
 pub(in crate::aws) fn valid_names(headers: &str) -> bool {

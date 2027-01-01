@@ -151,6 +151,8 @@ pub struct Runtime {
     /// The repositories and the work of AWS CodePipeline.
     #[cfg(feature = "aws")]
     pub pipelines: std::sync::Arc<tenka_sim_catalog_integration::codepipeline::Sources>,
+    #[cfg(all(feature = "aws", not(target_family = "wasm")))]
+    pub builds: crate::ingress::builds::Builds,
 }
 impl Runtime {
     /// Give what this process has besides the database to a request, or to
@@ -161,6 +163,10 @@ impl Runtime {
         }
         #[cfg(feature = "aws")]
         extensions.insert(self.pipelines.clone());
+        #[cfg(all(feature = "aws", not(target_family = "wasm")))]
+        if let Some(config) = &self.builds.config {
+            extensions.insert(config.clone());
+        }
     }
 }
 
@@ -219,6 +225,18 @@ pub fn handle(
     let neighbors = Neighbors(pipelines::Local(host));
     #[cfg(not(feature = "aws"))]
     let neighbors = Neighbors(Default::default());
+    let mut iam = Iam(policy);
+    let policy: &mut dyn Policy = &mut iam;
+    #[cfg(all(feature = "aws", unix))]
+    let mut child = request
+        .extensions()
+        .get::<crate::ingress::builds::worker::Child>()
+        .cloned();
+    #[cfg(all(feature = "aws", unix))]
+    let policy = match &mut child {
+        Some(child) => child as &mut dyn Policy,
+        None => policy,
+    };
     let mut tables = Tables {
         rds: catalog::rds::Runtime {
             validate_topology: runtime.validate_topology,
@@ -232,9 +250,16 @@ pub fn handle(
         account: ACCOUNT,
         now,
         entropy: &mut |b: &mut [u8]| host.random(b),
-        policy: &mut Iam(policy),
+        policy,
         audit: &mut |call, reply| {
             if reply.status().is_server_error() {
+                return;
+            }
+            // The answer that the client gets follows once the build has ended.
+            #[cfg(all(feature = "aws", unix))]
+            if tenka_sim_catalog_compute::codebuild::ports::Handoff::waits(
+                call.request.extensions(),
+            ) {
                 return;
             }
             let fallback = if reply
