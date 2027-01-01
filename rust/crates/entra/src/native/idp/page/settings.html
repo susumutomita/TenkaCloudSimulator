@@ -1,0 +1,60 @@
+
+<div class="heading" id="overview">
+<div class="crumbs"><span>Entra ID</span> › <span>エンタープライズ アプリケーション</span> › ローカル SAML アプリ</div>
+<h1>ローカル SAML アプリ <span>| SAML によるシングル サインオン</span></h1>
+<p class="subtitle">エンタープライズ アプリケーション　·　合成 Entra ID</p>
+</div>
+<div class="portal">
+<nav aria-label="アプリケーション内の移動">
+<a href="#overview">{grid}概要</a>
+<a class="selected" aria-current="page" href="#sso">{enter}シングル サインオン</a>
+<details open><summary>構成の確認</summary>
+<a href="#basic">{settings}基本的な SAML 構成</a>
+<a href="#claims">{user}属性とクレーム</a>
+<a href="#cert">{lock}SAML 証明書</a>
+<a href="#idp">{info}接続先</a>
+{test_entry}
+</details>
+</nav>
+<main class="panel" id="sso">
+<div class="taskbar">
+<a href="{metadata}" download="entra-metadata.xml"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13m-5-5 5 5 5-5M4 18v3h16v-3"/></svg>メタデータ XML をダウンロード</a>
+{test_task}
+</div>
+<h2>SAML によるシングル サインオン</h2>
+<p class="notice">{info}このテスト環境の設定は読み取り専用です。実際の Microsoft Entra には接続しません。</p>
+<ol class="steps">
+<li id="basic"><h2>基本的な SAML 構成</h2>
+<dl>
+<dt>識別子 (エンティティ ID)</dt><dd><code data-setting="entity">{entity_id}</code></dd>
+<dt>応答 URL (ACS)</dt><dd><code data-setting="acs">{acs}</code></dd>
+{application}
+<dt>ログアウト応答 URL</dt><dd><code data-setting="logout-acs">{logout_acs}</code></dd>
+<dt>バインディング</dt><dd>HTTP-Redirect (要求) / HTTP-POST (応答)</dd>
+</dl></li>
+<li id="claims"><h2>属性とクレーム</h2>
+<dl>
+<dt>一意のユーザー識別子 (NameID)</dt><dd>user.objectid (persistent)</dd>
+<dt>メールアドレス</dt><dd><code data-setting="email">{email_claim}</code></dd>
+{name_claim}
+<dt>オブジェクト ID</dt><dd><code>{object_claim}</code></dd>
+<dt>テナント ID</dt><dd><code>{tenant_claim}</code></dd>
+</dl></li>
+<li id="cert"><h2>SAML 証明書</h2>
+<dl>
+<dt>署名アルゴリズム</dt><dd>RSA-SHA256</dd>
+<dt>拇印 (SHA-256)</dt><dd><code class="hash" data-setting="fingerprint">{fingerprint}</code></dd>
+<dt>有効期限 (UTC)</dt><dd>{certificate_until}</dd>
+<dt>アプリのフェデレーション メタデータ URL</dt><dd><code>{metadata}</code></dd>
+</dl></li>
+<li id="idp"><h2>アプリケーションに設定する値</h2>
+<dl>
+<dt>ログイン URL</dt><dd><code data-setting="sso">{sign_in}</code></dd>
+<dt>Entra 識別子 (発行者)</dt><dd><code data-setting="issuer">{issuer}</code></dd>
+<dt>ログアウト URL</dt><dd><code data-setting="logout">{sign_out}</code></dd>
+<dt>テナント ID</dt><dd><code data-setting="tenant">{tenant}</code></dd>
+</dl></li>
+{test_step}
+</ol>
+<p class="note">テスト環境の終了予定 (UTC)　{run_until}</p>
+</main></div>
