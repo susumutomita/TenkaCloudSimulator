@@ -4,6 +4,7 @@ mod bay;
 use super::{
     events::{Event, Events},
     job::pipeline,
+    notices::{self, Notice},
     watch::{self, Desk},
 };
 use bay::{Bay, Tx, begin, compile, review};
@@ -214,4 +215,58 @@ fn every_change_is_told_once_in_its_order() {
         heard[3].detail["output-artifacts"][0]["s3location"]["bucket"],
         "hold"
     );
+
+    // A notification rule names some of these changes.
+    let arn = &heard[0].pipeline;
+    let mut wanted = json!({
+        "Name": "tide-events", "DetailType": "FULL", "Resource": arn,
+        "EventTypeIds": ["codepipeline-pipeline-pipeline-execution-started", "codepipeline-pipeline-manual-approval-needed"],
+        "Targets": [{"TargetType": "SNS", "TargetAddress": "t"}, {"TargetType": "SNS", "TargetAddress": "t"}],
+    });
+    let notice = Notice {
+        arn: "arn:aws:codestar-notifications:us-east-1:000000000000:notificationrule/1".into(),
+        ..Notice::parse(&wanted).unwrap()
+    };
+    notices::prepare(&bay.db).unwrap();
+    notice.save(&bay.db).unwrap();
+    assert_eq!(
+        notices::of_pipeline(&bay.db, arn).unwrap(),
+        std::slice::from_ref(&notice)
+    );
+    assert_eq!(
+        notices::named(&bay.db, "us-east-1", "tide-events")
+            .unwrap()
+            .len(),
+        1
+    );
+    let rule: String = bay
+        .db
+        .query_row("SELECT rule FROM aws_pipeline_notices", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert!(rule.ends_with(r#""Topics":["t"],"Tags":null}"#), "{rule}");
+    let told = heard.iter().filter(|event| notice.wants(event));
+    let told: Vec<_> = told
+        .map(|event| notice.message(event, "000000000000").unwrap())
+        .collect();
+    assert_eq!(told.len(), 2);
+    assert!(
+        told[0].starts_with(r#"{"account":"000000000000","additionalAttributes":{},"detail":{"#)
+    );
+    for (property, value) in [
+        ("Name", json!("a b")),
+        ("DetailType", json!("ALL")),
+        ("Status", json!("ON")),
+        (
+            "EventTypeIds",
+            json!(["codebuild-project-build-state-failed"]),
+        ),
+        ("Targets", json!([{"TargetType": "AWSChatbotSlack"}])),
+        ("Targets", json!(vec![json!({"TargetType": "SNS"}); 11])),
+    ] {
+        let before = std::mem::replace(&mut wanted[property], value);
+        assert_eq!(Notice::parse(&wanted).unwrap_err().0, property);
+        wanted[property] = before;
+    }
 }

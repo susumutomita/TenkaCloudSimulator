@@ -13,6 +13,7 @@ mod execution;
 mod job;
 mod json;
 mod lists;
+pub mod notices;
 mod plan;
 mod serve;
 mod source;

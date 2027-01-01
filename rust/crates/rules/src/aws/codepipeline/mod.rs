@@ -1,6 +1,7 @@
 //! Decisions of AWS CodePipeline over plain values. The caller reads and
 //! writes the rows, the objects and the repositories.
 pub mod flow;
+pub mod notice;
 pub mod refs;
 
 /// The text rule of the local S3 store: no character below U+0020 and neither
