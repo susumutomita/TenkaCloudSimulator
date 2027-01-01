@@ -6,6 +6,9 @@ publish.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[dependencies]
+smoltcp.workspace = true
+
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 base64.workspace = true
 serde.workspace = true
@@ -13,12 +16,41 @@ serde_json.workspace = true
 tenka-sim-wire = { version = "0.1.0", path = "../wire" }
 tokio = { version = "1", features = ["io-util", "macros", "rt", "sync", "time"] }
 
+[target.'cfg(unix)'.dependencies]
+anyhow.workspace = true
+flate2.workspace = true
+nix = { version = "0.32", default-features = false }
+rustix = { workspace = true, features = ["fs"] }
+sha2.workspace = true
+tar = { version = "0.4.47", default-features = false }
+tempfile.workspace = true
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+hmac = "0.13"
+http = "1"
+libc = "0.2"
+nix = { version = "0.32", default-features = false, features = ["time"] }
+sha2_mac = { package = "sha2", version = "0.11" }
+tokio = { version = "1", features = ["net"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+nix = { version = "0.32", default-features = false, features = ["event", "fs", "process", "signal"] }
+
+[dev-dependencies]
+sha2.workspace = true
+
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 libc = "0.2"
 tokio = { version = "1", features = ["test-util"] }
 
+# Offline check of a downloaded ARM image. It starts no virtual machine.
+[[bin]]
+name = "guesthvf-preflight"
+path = "src/hvf/cli/main.rs"
+
+[[test]]
+name = "supervisor"
+harness = false
+
 [lints]
 workspace = true
-
-[dependencies]
-smoltcp.workspace = true
