@@ -1,6 +1,6 @@
 //! Strict request decoding. Keep member order independent and reject duplicate
 //! names before conversion to a map could discard them.
-use super::{Error, Operation, Prompt, Turn};
+use super::{Error, Operation, Prompt, Turn, too_deep};
 use crate::shared::wire::normalize;
 use serde::Deserializer;
 use serde::de::{MapAccess, Visitor};
@@ -228,6 +228,9 @@ pub(super) fn decode<'a>(operation: Operation<'_>, raw: &'a str) -> Result<(Stri
         }
         "The Anthropic Messages body"
     };
+    if too_deep(raw) {
+        return Err(Invalid(format!("{at} must be one JSON object.")));
+    }
     let fields = object(raw, at, &allowed)?;
     for name in required {
         if !fields.contains_key(name) {

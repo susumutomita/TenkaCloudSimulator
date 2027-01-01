@@ -148,6 +148,22 @@ fn role(turn: &Turn) -> &'static str {
     if turn.assistant { "assistant" } else { "user" }
 }
 
+/// Go reads no JSON value that is nested more than 10,000 levels deep.
+fn too_deep(json: &str) -> bool {
+    let (mut depth, mut inside, mut escaped) = (0_u32, false, false);
+    json.bytes().any(|b| {
+        match b {
+            _ if escaped => escaped = false,
+            b'\\' => escaped = inside,
+            b'"' => inside = !inside,
+            b'[' | b'{' if !inside => depth += 1,
+            b']' | b'}' if !inside => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        depth > 10_000
+    })
+}
+
 /// One JSON line as Go's encoder writes it without HTML escaping: the line and
 /// paragraph separators are still escaped.
 fn encode(value: &impl Serialize) -> Option<Vec<u8>> {

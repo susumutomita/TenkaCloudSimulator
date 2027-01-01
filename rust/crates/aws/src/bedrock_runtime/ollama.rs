@@ -167,6 +167,7 @@ pub fn decode(status: u16, media: &str, body: &[u8]) -> Result<Text, Error> {
     }
     let reply = std::str::from_utf8(&normalize(body))
         .ok()
+        .filter(|raw| !super::too_deep(raw))
         .and_then(|raw| parse(raw).ok())
         .ok_or_else(|| failure(Reason::Malformed))?;
     if reply.error {
