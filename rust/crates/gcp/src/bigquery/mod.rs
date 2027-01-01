@@ -1,5 +1,7 @@
 //! Metadata adapter for already authenticated, duplicate-checked BigQuery
 //! requests. Storage, the configured project and host time belong to the caller.
+mod datasets;
+pub use datasets::read_datasets;
 pub mod parse;
 pub mod value;
 
@@ -227,6 +229,16 @@ pub fn describe(c: &Collection<'_>, r: &Record, detail: bool) -> Value {
 }
 
 pub fn list(c: &Collection<'_>, all: bool, token: &str, size: Option<usize>) -> Result<Value> {
+    list_page(c, all, token, Ok(size))
+}
+
+// The Go adapter reports an invalid token before an invalid page size.
+fn list_page(
+    c: &Collection<'_>,
+    all: bool,
+    token: &str,
+    size: Result<Option<usize>>,
+) -> Result<Value> {
     let (key, prefix, mut out) = if let Some(d) = c.dataset {
         (
             "tables",
@@ -254,7 +266,7 @@ pub fn list(c: &Collection<'_>, all: bool, token: &str, size: Option<usize>) -> 
             .filter(|s| !s.is_empty())
             .ok_or_else(invalid)?
     };
-    let (page, next) = c.list(all, after, size);
+    let (page, next) = c.list(all, after, size?);
     if !page.is_empty() {
         out[key] = Value::Array(page.into_iter().map(|r| describe(c, r, false)).collect())
     }
