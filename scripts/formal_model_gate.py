@@ -26256,3 +26256,22 @@ for _owners, _files in (
     for _owner in _owners:
         if _owner in REQUIRED_SOURCE_SCOPES:
             REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# The setting for image tags of Amazon ECR in the console
+for _owners, _files in (
+    (
+        (
+            'ECRTagMutabilitySetting',
+        ),
+        (
+            'rust/crates/catalog-integration/src/ecr/setting.rs',
+            'rust/crates/catalog-integration/src/ecr/setting/tests.rs',
+            'rust/crates/rules/src/aws/ecr.rs',
+            'rust/crates/simulator/src/ingress/images/setting.rs',
+            'rust/crates/simulator/src/ingress/images/setting/tests.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)

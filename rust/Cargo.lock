@@ -1825,6 +1825,7 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "form_urlencoded",
+ "hmac",
  "http",
  "percent-encoding",
  "rusqlite",

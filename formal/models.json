@@ -8599,6 +8599,8 @@
         "internal/aws/catalog/directoryservice_test.go",
         "internal/aws/catalog/ecr_images.go",
         "internal/aws/catalog/ecr_registry.go",
+        "rust/crates/catalog-integration/src/ecr/setting.rs",
+        "rust/crates/catalog-integration/src/ecr/setting/tests.rs",
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/groundstation_contacts.go",
         "internal/aws/catalog/groundstation_contacts_test.go",
@@ -57144,7 +57146,12 @@
         "rust/crates/aws-catalog/src/table.rs",
         "rust/crates/aws-catalog/src/table/change.rs",
         "rust/crates/cli/src/startup/connections.rs",
-        "rust/crates/simulator/src/ingress.rs"
+        "rust/crates/simulator/src/ingress.rs",
+        "rust/crates/catalog-integration/src/ecr/setting.rs",
+        "rust/crates/catalog-integration/src/ecr/setting/tests.rs",
+        "rust/crates/rules/src/aws/ecr.rs",
+        "rust/crates/simulator/src/ingress/images/setting.rs",
+        "rust/crates/simulator/src/ingress/images/setting/tests.rs"
       ],
       "mutants": [
         {

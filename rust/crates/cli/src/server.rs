@@ -464,7 +464,13 @@ pub async fn run(opts: Options) -> Result<()> {
                 opts.get("rds-private-postgres-topology") == Some("true"),
             )
         })
-        .map(|sim| sim.with_local_ports(local_ports.as_ref().map(|p| p.directory())))
+        .map(|sim| match &local_ports {
+            // The same listener as for local ports: loopback with a login.
+            Some(ports) => sim
+                .with_local_ports(Some(ports.directory()))
+                .with_tag_setting(addr),
+            None => sim,
+        })
         .and_then(|sim| sim.with_ssm_key(key))
         .and_then(|sim| sim.with_code_connections(connections))
         .and_then(|sim| sim.with_codecatalyst_fixture(codecatalyst.as_deref()))

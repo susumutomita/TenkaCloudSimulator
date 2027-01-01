@@ -305,6 +305,89 @@ pub fn or_null(text: &str) -> String {
     if text.is_empty() { "null" } else { text }.to_string()
 }
 
+/// The official form of a repository name.
+pub fn repository_name(name: &str) -> bool {
+    let word = |word: &str| {
+        let plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit();
+        !word.is_empty() && word.bytes().all(plain)
+    };
+    (2..=256).contains(&name.len())
+        && name
+            .split('/')
+            .all(|part| part.split(['.', '_', '-']).all(word))
+}
+
+/// Why the console form for the tag mutability of a repository was refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingRefusal {
+    Denied,
+    Invalid,
+    TooLarge,
+    MediaType,
+    Missing,
+    ReadOnly,
+    RevisionRequired,
+    Stale,
+    Unavailable,
+}
+impl SettingRefusal {
+    /// The HTTP status, the code and the message.
+    pub fn answer(self) -> (u16, &'static str, &'static str) {
+        match self {
+            Self::Denied => (
+                403,
+                "AccessDenied",
+                "An authenticated local operator acting as self is required.",
+            ),
+            Self::Invalid => (
+                400,
+                "InvalidSelection",
+                "Supply one exact repository, one plain tag mode and a single selected revision when saving.",
+            ),
+            Self::TooLarge => (
+                413,
+                "RequestTooLarge",
+                "The local ECR settings body exceeds 128 bytes.",
+            ),
+            Self::MediaType => (
+                415,
+                "UnsupportedMediaType",
+                "Use an uncompressed application/json body.",
+            ),
+            Self::Missing => (
+                404,
+                "RepositoryNotFound",
+                "That ECR repository does not exist.",
+            ),
+            Self::ReadOnly => (
+                409,
+                "ReadOnlySetting",
+                "Only plain tag mutability without exclusion filters is editable.",
+            ),
+            Self::RevisionRequired => (
+                428,
+                "RevisionRequired",
+                "Select the current ECR setting before saving.",
+            ),
+            Self::Stale => (
+                412,
+                "StaleRevision",
+                "ECR repository settings changed. Reopen the editor before saving.",
+            ),
+            Self::Unavailable => (
+                500,
+                "StorageUnavailable",
+                "Local ECR settings storage is unavailable.",
+            ),
+        }
+    }
+}
+
+/// A tag mode without exclusion filters, which the form can show and change.
+pub fn plain_mode(mode: &str) -> bool {
+    matches!(mode, "MUTABLE" | "IMMUTABLE")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -344,6 +427,12 @@ mod tests {
             "/v2/App/blobs/x",
         ] {
             assert_eq!(place(other), None, "{other}");
+        }
+        for name in ["app", "team/web-app_1.x", "a1"] {
+            assert!(repository_name(name), "{name}");
+        }
+        for name in ["a", "App", "a--b", "/app", "app/", "team//app", "a.-b"] {
+            assert!(!repository_name(name), "{name}");
         }
         assert!(tag("_v1.0-x") && !tag("-v1") && !tag("") && !tag(&"a".repeat(129)));
         assert!(digest(&format!("sha256:{}", "a".repeat(64))));

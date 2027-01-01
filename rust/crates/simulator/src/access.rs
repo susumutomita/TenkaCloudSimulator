@@ -195,7 +195,7 @@ fn issue_name(body: &[u8]) -> Option<String> {
     rules::participant(&name).then_some(name)
 }
 
-fn valid_form(bytes: &[u8]) -> bool {
+pub(crate) fn valid_form(bytes: &[u8]) -> bool {
     // form_urlencoded tolerates malformed escapes. Go's ParseForm rejects them.
     bytes.iter().enumerate().all(|(i, b)| match b {
         b';' => false,

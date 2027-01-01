@@ -11,6 +11,7 @@ pub use tenka_sim_catalog_integration::ecr::registry::{Answer, Body, Content, In
 use tenka_sim_core::policy::{Identities, Snapshot};
 use tenka_sim_rules::aws::ACCOUNT;
 
+pub(super) mod setting;
 #[cfg(test)]
 mod tests;
 

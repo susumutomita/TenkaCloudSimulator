@@ -84,6 +84,8 @@ pub struct Simulator<H> {
     gateway_key: std::sync::OnceLock<[u8; 32]>,
     #[cfg(feature = "aws")]
     route_key: std::sync::OnceLock<[u8; 32]>,
+    #[cfg(feature = "aws")]
+    tag_setting: Option<images::setting::Form>,
     #[cfg(has_catalog)]
     catalog: super::catalog::Runtime,
     #[cfg(feature = "aws")]
@@ -287,6 +289,8 @@ impl<H: Host> Simulator<H> {
             gateway_key: Default::default(),
             #[cfg(feature = "aws")]
             route_key: Default::default(),
+            #[cfg(feature = "aws")]
+            tag_setting: None,
             #[cfg(has_catalog)]
             catalog: Default::default(),
             #[cfg(feature = "aws")]
@@ -350,6 +354,8 @@ impl<H: Host> Simulator<H> {
             gateway_key: Default::default(),
             #[cfg(feature = "aws")]
             route_key: Default::default(),
+            #[cfg(feature = "aws")]
+            tag_setting: None,
             #[cfg(has_catalog)]
             catalog: Default::default(),
             #[cfg(feature = "aws")]
@@ -639,6 +645,13 @@ impl<H: Host> Simulator<H> {
                         return Self::service_headers(redirect);
                     }
                     #[cfg(feature = "aws")]
+                    if request.uri().path() == images::setting::PATH
+                        && let Some(form) = &self.tag_setting
+                    {
+                        let reply = self.tag_setting(form, &principal, &request);
+                        return Self::service_headers(reply);
+                    }
+                    #[cfg(feature = "aws")]
                     if matches!(
                         request.uri().path(),
                         "/_simulator/v1/local-ports" | "/_simulator/v1/local-ports/ca.pem"
@@ -752,6 +765,15 @@ impl<H: Host> Simulator<H> {
                         });
                         #[cfg(has_services)]
                         self.describe_services(&principal, &mut capabilities);
+                        #[cfg(feature = "aws")]
+                        if self
+                            .tag_setting
+                            .as_ref()
+                            .is_some_and(|form| form.admits(&principal, &request))
+                        {
+                            capabilities["services"]["catalog"]["ecrTagMutabilityProfile"] =
+                                images::setting::PROFILE.into();
+                        }
                         if let Some(scope) = principal.console_scope {
                             capabilities["consoleScope"] = serde_json::json!(scope);
                         }

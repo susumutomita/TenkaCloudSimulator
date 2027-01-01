@@ -11,6 +11,7 @@ use tenka_sim_aws_catalog::{
 
 mod images;
 pub mod registry;
+pub mod setting;
 mod store;
 
 pub(super) const HOOKS: &[Attachment] = &[
