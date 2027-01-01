@@ -66,7 +66,6 @@ pub(super) struct Comment {
     end: Mark,
     pub head: Vec<u8>,
     pub line: Vec<u8>,
-    pub foot: Vec<u8>,
 }
 
 /// Why the source is not YAML.
