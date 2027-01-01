@@ -225,7 +225,7 @@ impl Pool {
     }
 
     /// Runs an execution to its end, or until the process or a caller stops it.
-    fn execute(&self, work: &Work<'_>, mut job: Job) {
+    fn execute(&self, work: &Work<'_>, job: Job) {
         let name = job.id.clone();
         let mut run = Running {
             work,
@@ -234,7 +234,7 @@ impl Pool {
             began: Duration::ZERO,
             computed: Duration::ZERO,
             waits: 0,
-            job: &mut job,
+            job,
         };
         let stored = run.go().and_then(|end| {
             let Some((ended, how)) = end else {
@@ -271,20 +271,20 @@ fn told(error: Fault) -> String {
 }
 
 /// An execution that runs, as the language sees what is outside of it.
-struct Running<'a> {
-    work: &'a Work<'a>,
+struct Running<'a, 'w> {
+    work: &'a Work<'w>,
     pool: &'a Pool,
     place: Option<Place<'a>>,
     /// Since when it computes, and how long it did before its last wait.
     began: Duration,
     computed: Duration,
     waits: i64,
-    job: &'a mut Job,
+    job: Job,
 }
 
 type End = Option<(Option<Ended>, Outcome)>;
 
-impl Running<'_> {
+impl Running<'_, '_> {
     fn halted(&self) -> bool {
         self.job.stop.stopped() || (self.work.closing)()
     }
@@ -452,7 +452,7 @@ impl Running<'_> {
     }
 }
 
-impl Driver for Running<'_> {
+impl Driver for Running<'_, '_> {
     fn now(&self) -> i128 {
         self.work.host.unix_nanos()
     }
