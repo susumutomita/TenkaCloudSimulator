@@ -19,6 +19,7 @@ Rust 版のネイティブ CLI は、設定済みの所有者（`--cloud-storage
 - `gcp-catalog`: [Google Cloud サービスカタログ](../gcp-catalog.md)の43 API、確認済みの790操作のすべてに対応します。AlloyDB、BigLake、Dataplex、Cloud Logging、Secure Web Proxy などです。応答、上限、権限は Go 版と同じです。API が持つ範囲で `etag`、`requestId`、`validateOnly`、`updateMask`、ページ、オペレーションを使えます。保存するのは設定だけで、データベース、ジョブ、ネットワークは動きません。
 - `gcp-trace`、`gcp-errorreporting`、`gcp-dns`、`gcp-profiler`: [Cloud Trace](../gcp-trace.md) v1、[Error Reporting](../gcp-error-reporting.md)（元のログを含む）、Cloud DNS v1、[Cloud Profiler](../gcp-profiler.md) のうち、Go 版が提供する操作のすべてに対応します。
 - `gcp-licensemanager`: `--enable-license-manager` で一度起動すると、[License Manager](../gcp-license-manager.md) の8操作に対応します。製品は `office-2021` と、`--license-manager-product` で指定したものです。
+- `gcp-universalledger`: `--universal-ledger-operator-key-file` で一度起動すると、[Universal Ledger](../gcp-universal-ledger.md) の7メソッドに対応します。取引の種類、署名の検証、上限は Go 版と同じで、保存済みの台帳は両方の版で読めます。
 - `gcp-firebasestorage`: `--enable-firebase-storage` で一度起動すると、[Firebase Storage](../gcp-firebase-storage.md) の4操作に対応します。
 - `azure-resource-groups`: リソースグループの一覧、取得、作成、タグ付け、削除に対応します。削除できるのは空のグループだけです。リソースが残るグループには Rust 版は 501 を返します。Go 版は中のリソースも削除します。
 - `azure-queue`: `/_simulator/providers/azure-queue/tenkacloudlocal` で Queue Storage の8操作に対応します。キューの作成と削除、メッセージの登録、取得、確認、更新、削除、全消去です。キューのメタデータと一覧には対応しません。

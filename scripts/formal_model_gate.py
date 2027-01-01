@@ -26133,7 +26133,6 @@ for _owners, _files in (
             'rust/crates/rules/src/gcp/rest.rs',
             'rust/crates/rules/src/gcp/rest/mask.rs',
             'rust/crates/rules/src/gcp/retry.rs',
-            'rust/crates/rules/src/gcp/universalledger.rs',
             'rust/crates/rules/src/gcp/workflows.rs',
             'rust/crates/wire/src/google_azure_json.rs',
             'rust/crates/wire/tests/google_azure.rs',

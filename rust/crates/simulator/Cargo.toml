@@ -62,6 +62,7 @@ gcp-pubsub = ["dep:tenka-sim-gcp"]
 gcp-storage = ["dep:tenka-sim-gcp"]
 gcp-telcoautomation = ["dep:tenka-sim-gcp"]
 gcp-trace = ["dep:tenka-sim-gcp"]
+gcp-universalledger = ["dep:tenka-sim-gcp"]
 gcp = [
     "gcp-appengine",
     "gcp-catalog",
@@ -76,6 +77,7 @@ gcp = [
     "gcp-storage",
     "gcp-telcoautomation",
     "gcp-trace",
+    "gcp-universalledger",
     "tenka-sim-web?/gcp",
 ]
 azure = ["dep:tenka-sim-azure", "tenka-sim-web?/azure"]
