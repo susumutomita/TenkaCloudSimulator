@@ -119,7 +119,7 @@ impl StackEvent {
 
 /// The user ID of a session: the ID of its role and its name.
 static SESSION: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^(AROA[A-Z0-9]{8,64}):([\w+=,.@-]{1,64})$").expect("the pattern is valid")
+    Regex::new(r"^(AROA[A-Z0-9]{8,64}):([A-Za-z0-9_+=,.@-]{1,64})$").expect("the pattern is valid")
 });
 
 const STACK: &str = "DescribeStacksResult>Stacks>member";

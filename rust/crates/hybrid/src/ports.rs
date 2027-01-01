@@ -256,6 +256,10 @@ pub enum Naming {
     All,
 }
 
+/// The tags that CloudFormation itself gives to what a request creates.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StackTags(pub BTreeMap<String, String>);
+
 type Handler = Box<dyn Fn(Input) -> Reply + std::marker::Send + Sync>;
 
 /// The simulator itself, for the requests that its parts send to it as its
@@ -287,6 +291,15 @@ impl Own {
     pub fn call(&self, call: Call<'_>) -> Result<Reply> {
         let (host, signer, handler) = self.0.get().context("the simulator is not ready yet")?;
         Ok(handler(call.compose(host, signer)?))
+    }
+
+    /// The same for a resource of a stack. Nobody outside of this program can attach
+    /// these tags to a request.
+    pub fn call_for_stack(&self, call: Call<'_>, tags: BTreeMap<String, String>) -> Result<Reply> {
+        let (host, signer, handler) = self.0.get().context("the simulator is not ready yet")?;
+        let mut request = call.compose(host, signer)?;
+        request.extensions_mut().insert(StackTags(tags));
+        Ok(handler(request))
     }
 }
 

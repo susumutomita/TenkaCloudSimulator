@@ -4,12 +4,20 @@
 pub mod asks;
 pub mod crew;
 mod domain;
+mod function_url;
+mod gateway;
+mod pipeline;
 mod policies;
 mod pool;
 mod queue;
+mod read;
 pub mod request;
 pub mod starter;
+mod table_indexes;
+mod target_tags;
 pub mod types;
+mod web_acl;
+mod web_acl_logging;
 mod work;
 mod worker;
 

@@ -256,6 +256,8 @@ fn a_public_failure_holds_no_message_of_the_emulator() {
         public(&lost.context("the stack")).unwrap().to_string(),
         "GetRole failed: RoleName: the AWS Emulator gave no usable answer"
     );
+    let absent = anyhow::Context::context(None::<()>, unanswered("GetRole", "", 200));
+    assert!(public(&absent.unwrap_err()).is_some());
     let lost = publicly(
         unanswered("GetRole", "", 0),
         anyhow::anyhow!("a private address"),
