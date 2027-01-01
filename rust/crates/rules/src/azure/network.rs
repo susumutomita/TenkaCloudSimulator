@@ -113,13 +113,18 @@ pub fn assignable(subnet: &[Prefix], address: IpAddr) -> bool {
     next(address).is_some_and(|after| prefix.contains(after))
 }
 
+/// An address of IPv6 may name a zone.
+fn zoned(text: &str) -> Option<(IpAddr, &str)> {
+    let (plain, zone) = match text.split_once('%') {
+        Some((address, zone)) if address.contains(':') && !zone.is_empty() => (address, zone),
+        _ => (text, ""),
+    };
+    Some((plain.parse().ok()?, zone))
+}
+
 /// Whether the text is an address, which may name a zone of IPv6.
 pub fn is_address(text: &str) -> bool {
-    let plain = match text.split_once('%') {
-        Some((address, zone)) if address.contains(':') && !zone.is_empty() => address,
-        _ => text,
-    };
-    plain.parse::<IpAddr>().is_ok()
+    zoned(text).is_some()
 }
 
 pub fn address_or_prefix(text: &str) -> bool {
@@ -132,8 +137,10 @@ pub fn address_text(text: &str) -> bool {
     let Some((low, high)) = text.split_once('-') else {
         return address_or_prefix(text);
     };
-    match (low.parse::<IpAddr>(), high.parse::<IpAddr>()) {
-        (Ok(low), Ok(high)) => low.is_ipv4() == high.is_ipv4() && value(low) <= value(high),
+    match (zoned(low), zoned(high)) {
+        (Some((low, from)), Some((high, to))) => {
+            low.is_ipv4() == high.is_ipv4() && (value(low), from) <= (value(high), to)
+        }
         _ => false,
     }
 }
@@ -197,6 +204,7 @@ mod tests {
             "fe80::1%eth0",
             "10.0.0.1/8",
             "10.2.0.0-10.2.0.31",
+            "fe80::1%a-fe80::1%b",
         ] {
             assert!(address_text(text), "{text}");
         }
