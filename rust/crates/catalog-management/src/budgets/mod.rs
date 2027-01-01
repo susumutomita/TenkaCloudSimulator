@@ -45,8 +45,12 @@ pub const USAGE: &str = "LocalS3CurrentBytes";
 
 /// Native current object bytes, excluding only the exact version owned by CUR.
 pub fn measure(tx: &Transaction<'_>) -> Result<Vec<(String, String, i64)>> {
+    measure_beside(tx, "")
+}
+/// The same for every bucket but this one.
+pub fn measure_beside(tx: &Transaction<'_>, bucket: &str) -> Result<Vec<(String, String, i64)>> {
     let cur:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='aws_cur_artifacts')",[],|r|r.get(0))?;
-    let mut sql="SELECT b.name,b.region,sum(length(o.data)) FROM buckets b JOIN objects o ON o.bucket=b.name WHERE b.name<>''".to_owned();
+    let mut sql="SELECT b.name,b.region,sum(length(o.data)) FROM buckets b JOIN objects o ON o.bucket=b.name WHERE b.name<>?".to_owned();
     if cur {
         sql.push_str(" AND NOT EXISTS (SELECT 1 FROM aws_cur_artifacts a WHERE a.bucket=o.bucket AND a.key=o.key
          AND a.version_seq=(SELECT max(v.seq) FROM aws_s3_versions v WHERE v.bucket=o.bucket AND v.key=o.key))")
@@ -54,7 +58,7 @@ pub fn measure(tx: &Transaction<'_>) -> Result<Vec<(String, String, i64)>> {
     sql.push_str(" GROUP BY b.name,b.region ORDER BY b.region,b.name");
     let mut stmt = tx.prepare(&sql)?;
     Ok(stmt
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .query_map([bucket], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
         .collect::<rusqlite::Result<_>>()?)
 }
 

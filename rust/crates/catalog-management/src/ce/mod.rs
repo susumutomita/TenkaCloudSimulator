@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use time::{Date, OffsetDateTime, macros::format_description};
 mod pages;
+mod retained;
 pub(crate) mod serve;
 pub use pages::Session;
 #[derive(Debug, PartialEq)]
@@ -49,17 +50,36 @@ fn validate(buckets: &[Bucket]) -> Result<()> {
     Ok(())
 }
 
-/// Run in the CUR delivery transaction before publication. The host must
-/// also retain any enabled Billing Conductor history in that transaction.
-pub fn record(tx: &Transaction<'_>, at: i64, rate: i64, allow: &Policy<'_>) -> Result<()> {
+/// Why a delivery leaves no observation.
+#[derive(Debug, PartialEq)]
+pub enum Unrecorded {
+    Refused(&'static str),
+    Fault(Fault),
+}
+impl<E: Into<Fault>> From<E> for Unrecorded {
+    fn from(error: E) -> Self {
+        Self::Fault(error.into())
+    }
+}
+
+/// Run in the CUR delivery transaction before publication, so a missing
+/// permission or a failed file rolls back both the input and the output.
+pub fn record(
+    tx: &Transaction<'_>,
+    at: i64,
+    rate: i64,
+    allow: &Policy<'_>,
+) -> std::result::Result<(), Unrecorded> {
     if !(1..=1_000_000).contains(&rate) {
-        return Err(Fault::Invalid);
+        return Err(Fault::Invalid.into());
     }
     require(allow, "s3:ListAllMyBuckets", "*")?;
     let mut buckets = Vec::new();
     let usage = measure(tx)?;
     if usage.len() > 128 {
-        return Err(Fault::Invalid);
+        return Err(Unrecorded::Refused(
+            "The local Cost Explorer meter admits 128 measured buckets.",
+        ));
     }
     let mut remaining = 64_i64 << 30;
     for (bucket, region, bytes) in usage {
@@ -67,7 +87,9 @@ pub fn record(tx: &Transaction<'_>, at: i64, rate: i64, allow: &Policy<'_>) -> R
         require(allow, "s3:ListBucket", &arn)?;
         require(allow, "s3:GetBucketTagging", &arn)?;
         if !(0..=remaining).contains(&bytes) {
-            return Err(Fault::Invalid);
+            return Err(Unrecorded::Refused(
+                "The local Cost Explorer sample exceeds 64 GiB.",
+            ));
         }
         remaining -= bytes;
         let mut tags = BTreeMap::new();
@@ -81,7 +103,7 @@ pub fn record(tx: &Transaction<'_>, at: i64, rate: i64, allow: &Policy<'_>) -> R
         {
             let list: Vec<Value> = serde_json::from_str(&text)?;
             if !(1..=50).contains(&list.len()) {
-                return Err(Fault::Storage);
+                return Err(Fault::Storage.into());
             }
             for t in list {
                 let k = t["Key"].as_str().ok_or(Fault::Storage)?;
@@ -96,7 +118,7 @@ pub fn record(tx: &Transaction<'_>, at: i64, rate: i64, allow: &Policy<'_>) -> R
                     })
                     || tags.insert(k.into(), v.into()).is_some()
                 {
-                    return Err(Fault::Storage);
+                    return Err(Fault::Storage.into());
                 }
             }
         }
@@ -111,16 +133,22 @@ pub fn record(tx: &Transaction<'_>, at: i64, rate: i64, allow: &Policy<'_>) -> R
     let text = serde_json::to_string(&buckets)?
         .replace('&', "\\u0026")
         .replace('<', "\\u003c")
-        .replace('>', "\\u003e");
+        .replace('>', "\\u003e")
+        .replace('\u{2028}', "\\u2028")
+        .replace('\u{2029}', "\\u2029");
     if text.len() > 1 << 20 {
-        return Err(Fault::Invalid);
+        return Err(Unrecorded::Refused(
+            "The local Cost Explorer sample exceeds its retained metadata bound.",
+        ));
     }
     let latest: Option<i64> =
         tx.query_row("SELECT max(observed) FROM aws_ce_observations", [], |r| {
             r.get(0)
         })?;
     if latest.is_some_and(|t| t > at) {
-        return Err(Fault::Invalid);
+        return Err(Unrecorded::Refused(
+            "The Cost Explorer observation clock regressed.",
+        ));
     }
     let day = midnight(at)?;
     if tx.execute(
@@ -129,8 +157,9 @@ pub fn record(tx: &Transaction<'_>, at: i64, rate: i64, allow: &Policy<'_>) -> R
         params![at, rate, text],
     )? != 1
     {
-        return Err(Fault::Storage);
+        return Err(Fault::Storage.into());
     }
+    retained::keep(tx, day)?;
     tx.execute("DELETE FROM aws_ce_observations WHERE observed<? OR
         (observed>=? AND observed NOT IN
          (SELECT observed FROM aws_ce_observations WHERE observed>=? ORDER BY observed DESC LIMIT 2))",[day-30*DAY,day,day])?;

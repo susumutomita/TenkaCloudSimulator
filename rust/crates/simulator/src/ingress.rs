@@ -439,6 +439,12 @@ impl<H: Host> Simulator<H> {
         }
         Ok(self)
     }
+    /// The price of a local S3 byte and day for Cost Explorer. Zero records none.
+    #[cfg(feature = "aws")]
+    pub fn with_cost_explorer(mut self, price: i64) -> Self {
+        self.catalog.given.byte_day_price = price;
+        self
+    }
     #[cfg(feature = "aws-ssm")]
     pub fn with_ssm_key(mut self, key: Option<[u8; 32]>) -> Result<Self, &'static str> {
         let db = self._state.lock().map_err(|_| "state unavailable")?;
@@ -545,6 +551,116 @@ impl<H: Host> Simulator<H> {
         #[cfg(target_family = "wasm")]
         let reply = self.route(request);
         Self::response_headers(reply, auth_header)
+    }
+
+    /// A control of the operator, who acts as the administrator and not as a
+    /// participant of the exercise.
+    #[cfg(feature = "aws")]
+    fn operate(
+        &self,
+        control: &tenka_sim_aws_catalog::control::Control,
+        principal: &super::Principal,
+        request: &Request<Vec<u8>>,
+    ) -> Reply {
+        use tenka_sim_aws_catalog::control::Stop;
+        if !self.operated(principal) {
+            return error(
+                StatusCode::FORBIDDEN,
+                "An authenticated team operator is required.",
+            );
+        }
+        if request.method() != "POST" {
+            let mut reply = error(StatusCode::METHOD_NOT_ALLOWED, "Use POST.");
+            reply
+                .headers_mut()
+                .insert(header::ALLOW, HeaderValue::from_static("POST"));
+            return reply;
+        }
+        if request.uri().query().is_some_and(|query| !query.is_empty()) {
+            return error(StatusCode::BAD_REQUEST, "This control takes no query.");
+        }
+        let served = match self._state.lock() {
+            Ok(db) => super::catalog::operate(control, &db, &self.host, request.body()),
+            Err(_) => Err(Stop::Internal),
+        };
+        match served {
+            Ok(body) => {
+                let mut reply = Response::new(body);
+                reply.headers_mut().insert(
+                    header::CONTENT_TYPE,
+                    HeaderValue::from_static("application/json"),
+                );
+                reply
+            }
+            Err(Stop::Refused(refusal)) => error(refusal.status, &refusal.message),
+            Err(Stop::Internal) => error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "The control could not be completed.",
+            ),
+        }
+    }
+
+    #[cfg(feature = "aws")]
+    fn operated(&self, principal: &super::Principal) -> bool {
+        self.access.is_some()
+            && principal.is_operator()
+            && principal.selected == principal.authenticated
+            && principal.console_scope.is_none()
+    }
+
+    /// What a service keeps in place of sending it, for the operator alone.
+    #[cfg(feature = "aws")]
+    fn inspect(
+        &self,
+        sink: &tenka_sim_aws_catalog::control::Sink,
+        principal: &super::Principal,
+        request: &Request<Vec<u8>>,
+    ) -> Reply {
+        if !self.operated(principal) {
+            return error(
+                StatusCode::FORBIDDEN,
+                "An authenticated team operator is required.",
+            );
+        }
+        let path = request.uri().path();
+        let decoded = percent_encoding::percent_decode_str(path).decode_utf8_lossy();
+        let Some(region) = sink.region(&decoded, tenka_sim_rules::aws::REGIONS) else {
+            return error(StatusCode::NOT_FOUND, "404 page not found");
+        };
+        if path != decoded
+            || request.uri().query().is_some_and(|query| !query.is_empty())
+            || !request.body().is_empty()
+        {
+            return error(
+                StatusCode::BAD_REQUEST,
+                "Use the canonical local message path without a request body.",
+            );
+        }
+        if request.method() != "GET" {
+            return error(
+                StatusCode::METHOD_NOT_ALLOWED,
+                "Unsupported local message method.",
+            );
+        }
+        let kept = self
+            ._state
+            .lock()
+            .ok()
+            .and_then(|db| super::catalog::inspect(sink, &db, &self.host, region).ok());
+        let Some(body) = kept else {
+            return error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "The local message storage is unavailable.",
+            );
+        };
+        let mut reply = Response::new(body);
+        let headers = reply.headers_mut();
+        headers.insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/json"),
+        );
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        reply
     }
 
     fn response_headers(mut reply: Reply, auth_header: bool) -> Reply {
@@ -688,6 +804,14 @@ impl<H: Host> Simulator<H> {
                             HeaderValue::from_static("nosniff"),
                         );
                         return Self::service_headers(reply);
+                    }
+                    #[cfg(feature = "aws")]
+                    if let Some(control) = super::catalog::control(request.uri().path()) {
+                        return Self::service_headers(self.operate(control, &principal, &request));
+                    }
+                    #[cfg(feature = "aws")]
+                    if let Some(sink) = super::catalog::sink(request.uri().path()) {
+                        return Self::service_headers(self.inspect(sink, &principal, &request));
                     }
                     if let Some(reply) = super::cloudshell::unavailable(&request) {
                         return Self::service_headers(reply);

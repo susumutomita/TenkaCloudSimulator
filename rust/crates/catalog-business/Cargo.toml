@@ -10,6 +10,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+regex = { version = "1", default-features = false, features = ["unicode"] }
 rusqlite.workspace = true
 serde_json.workspace = true
 time.workspace = true

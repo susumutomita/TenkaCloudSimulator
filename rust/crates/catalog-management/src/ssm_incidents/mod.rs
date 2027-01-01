@@ -4,6 +4,7 @@
 mod records;
 pub(crate) mod serve;
 mod settings;
+pub(crate) mod sink;
 use rusqlite::{OptionalExtension, Transaction, params};
 use serde_json::{Value, json};
 use settings::{Change, Document};
