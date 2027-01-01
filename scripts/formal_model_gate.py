@@ -26331,7 +26331,7 @@ for _owners, _files in (
         if _owner in REQUIRED_SOURCE_SCOPES:
             REQUIRED_SOURCE_SCOPES[_owner].update(_files)
 
-# Earth Engine in Rust
+# Earth Engine and Media CDN in Rust
 for _owners, _files in (
     (
         (
@@ -26341,6 +26341,8 @@ for _owners, _files in (
             'rust/crates/gcp/src/earthengine/assets.rs',
             'rust/crates/gcp/src/earthengine/imports.rs',
             'rust/crates/simulator/tests/gcp_earthengine.rs',
+            'rust/crates/gcp/src/mediacdn/store.rs',
+            'rust/crates/simulator/tests/gcp_mediacdn.rs',
         ),
     ),
 ):

@@ -28,6 +28,7 @@ pub mod firebasestorage;
 pub mod front;
 pub mod licensemanager;
 pub mod material;
+pub mod mediacdn;
 pub mod message;
 pub mod moment;
 pub mod profiler;
