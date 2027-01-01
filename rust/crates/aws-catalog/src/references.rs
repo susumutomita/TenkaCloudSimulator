@@ -30,6 +30,11 @@ impl From<Failure> for Error {
         Self::Modeled(e)
     }
 }
+impl From<rusqlite::Error> for Error {
+    fn from(e: rusqlite::Error) -> Self {
+        Self::Store(e.into())
+    }
+}
 
 type Document = BTreeMap<String, Raw>;
 

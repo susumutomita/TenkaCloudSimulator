@@ -9,6 +9,7 @@ pub const CONTROLS: &[tenka_sim_aws_catalog::control::Control] = &[iot::detect::
 pub fn hooks(model: &str) -> &'static [tenka_sim_aws_catalog::attach::Attachment] {
     match model {
         "iot" => &iot::HOOKS,
+        "iot-jobs-data" => iot::jobs::DEVICE,
         "location" => location::HOOKS,
         _ => &[],
     }

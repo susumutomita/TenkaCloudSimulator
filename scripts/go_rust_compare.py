@@ -49,6 +49,7 @@ from datetime import datetime, timezone
 
 UUID = r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 WORD = re.compile(UUID + r'|[A-Za-z0-9_]+')
+OPAQUE = re.compile(r'(?<![\w-])(?=[\w-]*\d)(?=[\w-]*[a-z])(?=[\w-]*[A-Z])[A-Za-z0-9_-]{64,}')
 REST = re.compile(r'(?<![\w.])\d+\.\d+s\b')
 STAMP = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)|\d{8}T\d{6}Z')
 HEADERS = ('content-type', 'location', 'x-amzn-errortype', 'x-amzn-error-type', 'x-simulator-gcp-permission', 'x-ms-error-code')
@@ -155,6 +156,10 @@ class Pairs:
         if len(a) == len(b) >= 11 and re.fullmatch(r'[A-Za-z0-9+/_-]+={0,2}', a) and re.fullmatch(r'[A-Za-z0-9+/_-]+={0,2}', b) and not re.search('[/_-].*[/_-].*[/_-]', a):
             if WORD.sub('', a) != WORD.sub('', b) or a.endswith('='):
                 return self.pair(a, b)
+        # A long URL-safe base64 ID has other word borders, also inside a path or a message.
+        x, y = OPAQUE.findall(a), OPAQUE.findall(b)
+        if x and [len(p) for p in x] == [len(q) for q in y]:
+            return all(p == q or self.pair(p, q) for p, q in zip(x, y)) and self.text(OPAQUE.sub('', a), OPAQUE.sub('', b))
         x, y = WORD.findall(a), WORD.findall(b)
         if len(x) != len(y) or WORD.sub('', a) != WORD.sub('', b):
             # An opaque token may have another length.

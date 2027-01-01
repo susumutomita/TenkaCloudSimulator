@@ -78,7 +78,7 @@ pub use catalog::program as container_program;
 #[cfg(all(feature = "aws", feature = "containers", not(target_family = "wasm")))]
 pub use catalog::worker as container_worker;
 #[cfg(has_catalog)]
-pub use catalog::{control_limit, owns as catalog_selected};
+pub use catalog::{body_limit as catalog_body_limit, control_limit};
 #[cfg(feature = "aws")]
 pub use ingress::ports::docdb;
 #[cfg(feature = "aws")]
