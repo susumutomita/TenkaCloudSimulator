@@ -451,7 +451,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
     // overrides that are not represented as generated callback fields.
     if matches!(
         model,
-        "service-quotas" | "rds" | "lexv2-models" | "dsql" | "auditmanager" | "cur" | "mgh"
+        "service-quotas" | "rds" | "lexv2-models" | "dsql" | "auditmanager" | "mgh"
     ) || matches!(
         (model, resource),
         ("bedrock", "foundationModel") | ("sesv2", "domainIdentity") | ("batch", "jobDefinition")
