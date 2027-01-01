@@ -184,8 +184,17 @@ fn write_answer(body: &mut String, boundary: &str, p: &Part<'_>, r: Reply) -> Re
         )
         .map_err(|_| INTERNAL)?;
     }
-    for (k, v) in r.headers() {
-        write!(body, "{k}: {}\r\n", v.to_str().map_err(|_| INTERNAL)?).map_err(|_| INTERNAL)?;
+    let mut names = r.headers().iter().collect::<Vec<_>>();
+    names.sort_by_key(|(k, _)| k.as_str());
+    for (k, v) in names {
+        // The server writes its own names. These stand in the body.
+        let name = k
+            .as_str()
+            .split('-')
+            .map(|word| word[..1].to_ascii_uppercase() + &word[1..])
+            .collect::<Vec<_>>()
+            .join("-");
+        write!(body, "{name}: {}\r\n", v.to_str().map_err(|_| INTERNAL)?).map_err(|_| INTERNAL)?;
     }
     body.push_str("\r\n");
     body.push_str(std::str::from_utf8(r.body()).map_err(|_| INTERNAL)?);
