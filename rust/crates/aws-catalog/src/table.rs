@@ -68,7 +68,15 @@ pub(crate) mod rtb;
 pub(crate) mod schemas;
 #[path = "checks/stepfunctions.rs"]
 mod stepfunctions;
-#[cfg(all(test, any(feature = "all-services", feature = "service-textract")))]
+#[cfg(all(
+    test,
+    any(
+        feature = "all-services",
+        feature = "service-textract",
+        feature = "service-mediapackage-vod",
+        feature = "service-mediatailor"
+    )
+))]
 mod tests;
 pub mod timestream;
 pub(crate) use timestream::store_records as timestream_records;
@@ -794,6 +802,12 @@ impl Executor for Tables<'_> {
         } else if call.service.attached(call.spec, "Check").is_some() {
             if let Err(err) = call.service.checked(call.spec, &mut fields, self.now) {
                 return Some(Err(err));
+            }
+            // Bind the cursor to the normalized filter, as for omitted ScheduleType.
+            if call.spec["Check"] == "mediatailor.ListPrefetchSchedules.check"
+                && !fields.contains_key("ScheduleType")
+            {
+                input.remove("ScheduleType");
             }
         } else if crate::ivs_realtime::handles(call.service, call.name, call.spec) {
             // The tagging entry point runs the check for TagResource.

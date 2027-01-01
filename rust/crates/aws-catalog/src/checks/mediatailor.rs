@@ -85,10 +85,19 @@ pub(super) fn source_location(input: &Fields) -> Result<(), Failure> {
     Ok(())
 }
 
-// These sites store only source and stopped-channel configuration. The
+// These sites cover source, stopped-channel and schedule metadata. The
 // common executor still performs its ordinary authorization, reference
 // checks and atomic persistence. No playback endpoint is supplied here.
 pub(crate) const HOOKS: &[Attachment] = &[
+    (
+        "mediatailor.ListPrefetchSchedules.check",
+        Hook::Check(|fields| {
+            if matches!(fields.get("ScheduleType"), Some(Raw::String(s)) if s == "ALL") {
+                fields.remove("ScheduleType");
+            }
+            Ok(())
+        }),
+    ),
     (
         "mediatailor.CreateVodSource.check",
         Hook::Check(|fields| metadata_tags(fields)),
