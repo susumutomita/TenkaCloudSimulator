@@ -17,6 +17,7 @@ pub mod eventarc;
 pub mod licensemanager;
 pub mod profiler;
 pub mod pubsub;
+pub mod re2;
 pub mod rest;
 pub mod retry;
 #[path = "gcp/cloudscheduler/locations.rs"]

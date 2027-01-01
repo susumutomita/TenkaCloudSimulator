@@ -25,7 +25,7 @@ regex.workspace = true
 regex-syntax.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["unbounded_depth"] }
 sha1 = "0.10"
 sha2 = "0.11"
 time = { workspace = true, features = ["formatting"] }

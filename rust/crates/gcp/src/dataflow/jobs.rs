@@ -202,7 +202,7 @@ const LAUNCH: Fields = &[
         "environment",
         Kind::Object(&[
             ("tempLocation", Kind::Text),
-            ("additionalUserLabels", Kind::Read(labels)),
+            ("additionalUserLabels", Kind::Own(labels)),
             // gcloud sends these without a value.
             ("enableStreamingEngine", Kind::Flag),
             ("additionalExperiments", Kind::List(&Kind::Text)),
