@@ -95,22 +95,27 @@ pub(super) fn encode(value: &impl Serialize) -> serde_json::Result<String> {
 pub(super) struct Answer {
     pub status: StatusCode,
     body: Option<String>,
+    /// The connection ends after the answer.
+    last: bool,
 }
 
 impl Answer {
     pub const DONE: Self = Self {
         status: StatusCode::NO_CONTENT,
         body: None,
+        last: false,
     };
     pub fn new(status: StatusCode, value: &impl Serialize) -> Self {
         match encode(value) {
             Ok(text) => Self {
                 status,
                 body: Some(text + "\n"),
+                last: false,
             },
             Err(_) => Self {
                 status: StatusCode::INTERNAL_SERVER_ERROR,
                 body: None,
+                last: false,
             },
         }
     }
@@ -123,6 +128,9 @@ impl Answer {
             header::X_CONTENT_TYPE_OPTIONS,
             HeaderValue::from_static("nosniff"),
         );
+        if self.last {
+            headers.insert(header::CONNECTION, HeaderValue::from_static("close"));
+        }
         if let Some(body) = self.body {
             headers.insert(
                 header::CONTENT_TYPE,
@@ -149,6 +157,8 @@ pub(super) fn page(rows: Vec<Fields>) -> Outcome {
 #[derive(Debug)]
 pub(super) enum Refusal {
     Status(StatusCode),
+    /// The body is too long. Its rest can still be on the connection.
+    TooLong,
     /// A Graph error with its own code and text.
     Coded(&'static str, String),
     /// An error of the token endpoint.
@@ -189,6 +199,12 @@ impl From<Refusal> for Answer {
             Refusal::Status(status) => {
                 let message = "Directory request refused.".to_owned();
                 (status, code(status), message)
+            }
+            Refusal::TooLong => {
+                return Self {
+                    last: true,
+                    ..INVALID.into()
+                };
             }
             Refusal::Coded(code, message) => (StatusCode::BAD_REQUEST, code, message),
             Refusal::Token(status, error) => {
