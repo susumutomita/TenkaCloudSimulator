@@ -224,6 +224,8 @@ fn configured_connection_survives_both_catalog_orders_and_restarts() {
                         name: "catalog",
                         configure: None,
                         visible: None,
+                        #[cfg(has_gcp)]
+                        worker: None,
                         console: None,
                         capabilities: |_, _| {},
                         before: None,
