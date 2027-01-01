@@ -73,6 +73,10 @@ pub fn owns(request: &Request<Vec<u8>>) -> bool {
     };
     !native_ec2 && !tenka_sim_aws::sns::matches(request) && index().owns(request)
 }
+/// The bytes of a body that the catalog reads for this request, if it owns it.
+pub fn body_limit(request: &Request<Vec<u8>>) -> Option<usize> {
+    owns(request).then(|| index().body_limit(request))
+}
 pub fn capabilities() -> serde_json::Value {
     catalog::describe::capabilities(index())
 }
@@ -205,7 +209,7 @@ pub fn handle(
         rds: catalog::rds::Runtime {
             validate_topology: runtime.validate_topology,
             operator: runtime.operator.get(),
-            platform: Some(&Neighbors),
+            platform: Some(&Neighbors(host)),
             owns: None,
         },
         quota: runtime.quotas.get(),
@@ -249,9 +253,56 @@ pub fn handle(
     Some(router.serve(request, &id, &mut tables))
 }
 
+/// The controls of the operator, by path.
+#[cfg(feature = "aws")]
+pub fn control(path: &str) -> Option<&'static catalog::control::Control> {
+    [tenka_sim_catalog_network::CONTROLS]
+        .into_iter()
+        .flatten()
+        .find(|control| control.path == path)
+}
+
+/// The largest body that a control of the operator takes.
+pub fn control_limit(path: &str) -> Option<usize> {
+    #[cfg(feature = "aws")]
+    return control(path).map(|control| control.limit);
+    #[cfg(not(feature = "aws"))]
+    {
+        let _ = path;
+        None
+    }
+}
+
+/// Serve a control. The caller has checked that its operator asks.
+#[cfg(feature = "aws")]
+pub fn operate(
+    control: &catalog::control::Control,
+    db: &Connection,
+    host: &dyn Host,
+    body: &[u8],
+) -> Result<Vec<u8>, catalog::control::Stop> {
+    use catalog::control::{Desk, Stop, serve};
+    let regions = REGIONS
+        .iter()
+        .map(|region| region.to_string())
+        .collect::<Vec<_>>();
+    let now =
+        OffsetDateTime::from_unix_timestamp_nanos(host.unix_nanos()).map_err(|_| Stop::Internal)?;
+    let mut desk = Desk {
+        db,
+        account: ACCOUNT,
+        regions: &regions,
+        services: index(),
+        now,
+        entropy: &mut |bytes: &mut [u8]| host.random(bytes),
+        platform: &Neighbors(host),
+    };
+    serve(control, &mut desk, body)
+}
+
 /// The native services of this process that catalog services look up.
-struct Neighbors;
-impl catalog::attach::Platform for Neighbors {
+struct Neighbors<'a>(&'a dyn Host);
+impl catalog::attach::Platform for Neighbors<'_> {
     fn budget_targets(
         &self,
         tx: &rusqlite::Transaction<'_>,
@@ -299,6 +350,18 @@ impl catalog::attach::Platform for Neighbors {
             Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
             Err(_) => Err(internal()),
         }
+    }
+
+    fn store(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        region: &str,
+        bucket: &str,
+        key: &str,
+        content_type: &str,
+        data: &[u8],
+    ) -> Result<(), Failure> {
+        buckets::write(tx, self.0, region, bucket, key, content_type, data).map_err(object_error)
     }
 
     fn template(&self, body: &str) -> Result<(), String> {
