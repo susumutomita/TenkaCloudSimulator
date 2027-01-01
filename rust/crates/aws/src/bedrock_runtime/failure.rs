@@ -3,6 +3,7 @@ use super::Operation;
 use http::{Response, StatusCode, header};
 use serde_json::{Value, json};
 use std::time::Duration;
+use tenka_sim_rules::policy::quoted_key;
 
 #[derive(Debug, PartialEq)]
 pub enum Error {
@@ -19,6 +20,19 @@ pub enum Error {
     Timeout(Duration),
     Unavailable,
     Canceled,
+    /// A failure of the Apple helper, in fixed words.
+    Apple(Kind, String),
+}
+
+/// What a failure of a helper means for the caller.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Kind {
+    Unavailable,
+    Busy,
+    Timeout,
+    Failure,
+    Unrepresentable,
+    TooLarge,
 }
 
 #[derive(Debug, PartialEq)]
@@ -96,7 +110,7 @@ pub(super) fn response(status: StatusCode, body: Value) -> Response<Value> {
     reply
 }
 
-fn bedrock(status: StatusCode, code: &'static str, message: &str) -> Response<Value> {
+pub(super) fn bedrock(status: StatusCode, code: &'static str, message: &str) -> Response<Value> {
     let mut reply = response(status, json!({"message":message}));
     reply
         .headers_mut()
@@ -104,29 +118,17 @@ fn bedrock(status: StatusCode, code: &'static str, message: &str) -> Response<Va
     reply
 }
 
-/// The three recognized streaming operations always fail before model lookup.
-/// They cannot be converted to a non-streaming Call.
-pub enum Stream {
-    InvokeResponse,
-    Converse,
-    InvokeBidirectional,
-}
-
-impl Stream {
-    pub fn refusal(self) -> Response<Value> {
-        let name = match self {
-            Self::InvokeResponse => "InvokeModelWithResponseStream",
-            Self::Converse => "ConverseStream",
-            Self::InvokeBidirectional => "InvokeModelWithBidirectionalStream",
-        };
-        bedrock(
-            StatusCode::NOT_IMPLEMENTED,
-            "UnknownOperationException",
-            &format!(
-                "The simulator does not implement Amazon Bedrock Runtime {name}; only non-streaming text InvokeModel and Converse are available."
-            ),
-        )
+fn model_error(model: &str, status: u16, message: &str) -> Response<Value> {
+    let mut reply = bedrock(
+        StatusCode::FAILED_DEPENDENCY,
+        "ModelErrorException",
+        message,
+    );
+    reply.body_mut()["resourceName"] = model.into();
+    if status > 0 {
+        reply.body_mut()["originalStatusCode"] = status.into();
     }
+    reply
 }
 
 impl Error {
@@ -141,10 +143,20 @@ impl Error {
             Self::Unavailable => UNAVAILABLE.into(),
             Self::Canceled => CANCELED.into(),
             Self::Backend(status, reason) => reason.message(*status),
-            Self::Invalid(message) => message.clone(),
+            Self::Invalid(message) | Self::Apple(_, message) => message.clone(),
             Self::Disabled | Self::Configuration | Self::MissingModel(_) | Self::TooLarge => {
                 "The local inference request is incomplete.".into()
             }
+        }
+    }
+
+    /// What the operator reads when startup cannot use the backend.
+    pub fn message(&self) -> String {
+        match self {
+            Self::Apple(_, message) => message.clone(),
+            // Go names the longest generation here, not the time of the check.
+            Self::Timeout(_) => timeout_message(Duration::from_secs(300)),
+            _ => UNAVAILABLE.into(),
         }
     }
 
@@ -153,18 +165,21 @@ impl Error {
     pub fn response(self, operation: Operation<'_>, request_id: &str) -> Option<Response<Value>> {
         match operation {
             Operation::Claude(_) => self.claude(request_id),
-            Operation::InvokeModel(model) | Operation::Converse(model) => self.bedrock(model),
+            Operation::InvokeModel(_) | Operation::Converse(_) if self == Self::Configuration => {
+                None
+            }
+            Operation::InvokeModel(model) | Operation::Converse(model) => Some(self.bedrock(model)),
         }
     }
 
-    fn bedrock(self, model: &str) -> Option<Response<Value>> {
+    /// Configuration errors stop startup, so they have no reply here.
+    pub(super) fn bedrock(self, model: &str) -> Response<Value> {
         let invalid =
             |message: &str| bedrock(StatusCode::BAD_REQUEST, "ValidationException", message);
         let missing =
             |message: &str| bedrock(StatusCode::NOT_FOUND, "ResourceNotFoundException", message);
-        Some(match self {
-            Self::Configuration => return None,
-            Self::Disabled => bedrock(
+        match self {
+            Self::Disabled | Self::Configuration => bedrock(
                 StatusCode::NOT_IMPLEMENTED,
                 "UnknownOperationException",
                 "Amazon Bedrock Runtime inference is disabled in this simulator process. The operator must explicitly select a local backend; there is no cloud or synthetic fallback.",
@@ -197,22 +212,26 @@ impl Error {
                 &slots_message(n),
             ),
             Self::Busy => bedrock(StatusCode::TOO_MANY_REQUESTS, "ThrottlingException", BUSY),
-            Self::Backend(status, reason) => {
-                let mut reply = bedrock(
-                    StatusCode::FAILED_DEPENDENCY,
-                    "ModelErrorException",
-                    &reason.message(status),
-                );
-                reply.body_mut()["resourceName"] = model.into();
-                if status > 0 {
-                    reply.body_mut()["originalStatusCode"] = status.into();
-                }
-                reply
+            Self::Backend(status, reason) => model_error(model, status, &reason.message(status)),
+            Self::Apple(kind, message) => {
+                let (status, code) = match kind {
+                    Kind::Unavailable => (
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        "ServiceUnavailableException",
+                    ),
+                    Kind::Busy => (StatusCode::TOO_MANY_REQUESTS, "ThrottlingException"),
+                    Kind::Timeout => (StatusCode::REQUEST_TIMEOUT, "ModelTimeoutException"),
+                    Kind::TooLarge => (StatusCode::BAD_REQUEST, "ValidationException"),
+                    Kind::Failure | Kind::Unrepresentable => {
+                        return model_error(model, 0, &message);
+                    }
+                };
+                bedrock(status, code, &message)
             }
-        })
+        }
     }
 
-    fn claude(self, id: &str) -> Option<Response<Value>> {
+    pub(super) fn claude(self, id: &str) -> Option<Response<Value>> {
         let overload = StatusCode::from_u16(529).expect("Claude overload status");
         let api_error = |message: &str| {
             (
@@ -232,7 +251,10 @@ impl Error {
             Self::Invalid(message) => (StatusCode::BAD_REQUEST, "invalid_request_error", message, false),
             Self::MissingModel(model) => (
                 StatusCode::NOT_FOUND, "not_found_error",
-                format!("The operator has not mapped the model {model:?} to a local model."), false,
+                format!(
+                    "The operator has not mapped the model {} to a local model.",
+                    quoted_key(&model)
+                ), false,
             ),
             Self::TooLarge => (
                 StatusCode::PAYLOAD_TOO_LARGE, "request_too_large",
@@ -249,6 +271,18 @@ impl Error {
                 StatusCode::INTERNAL_SERVER_ERROR, "api_error", reason.message(status),
                 matches!(reason, Reason::Remote | Reason::NonText),
             ),
+            Self::Apple(kind, message) => {
+                let (status, code, no_retry) = match kind {
+                    Kind::Busy => (overload, "overloaded_error", false),
+                    Kind::Timeout => (StatusCode::GATEWAY_TIMEOUT, "timeout_error", true),
+                    Kind::TooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "request_too_large", false),
+                    Kind::Unavailable | Kind::Failure => {
+                        (StatusCode::INTERNAL_SERVER_ERROR, "api_error", false)
+                    }
+                    Kind::Unrepresentable => (StatusCode::INTERNAL_SERVER_ERROR, "api_error", true),
+                };
+                (status, code, message, no_retry)
+            }
         };
         let mut reply = response(
             status,

@@ -3,11 +3,10 @@
 #![cfg(feature = "aws")]
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
-use tenka_simulator::{
-    NativeHost, Simulator,
-    inference::{Backend, Error, Reply},
-    schema,
-};
+use tenka_sim_aws::bedrock_runtime::{Backend, Error, Inference, Limit, Prompt, Stop, Text};
+use tenka_simulator::{NativeHost, Simulator, schema};
+
+const TOKEN: &str = "0123456789012345678901234567890123456789012345678901234567890123";
 
 type Sim = Simulator<NativeHost>;
 
@@ -16,6 +15,7 @@ fn send(sim: &Sim, method: &str, path: &str, body: &str) -> (u16, Value) {
         .method(method)
         .uri(path)
         .header("Host", "127.0.0.1:9000")
+        .header("x-simulator-token", TOKEN)
         .header("x-simulator-service", "qbusiness")
         .header("content-type", "application/json")
         .body(body.as_bytes().to_vec())
@@ -30,22 +30,27 @@ fn send(sim: &Sim, method: &str, path: &str, body: &str) -> (u16, Value) {
 struct Busy {
     sim: OnceLock<Weak<Sim>>,
     path: Mutex<String>,
-    asked: Mutex<Vec<Value>>,
+    asked: Mutex<Vec<String>>,
 }
-impl Backend for Busy {
-    fn chat(&self, body: &[u8], stopped: &dyn Fn() -> bool) -> Result<Reply, Error> {
-        assert!(!stopped());
-        let sim = self.sim.get().and_then(Weak::upgrade).unwrap();
-        let path = self.path.lock().unwrap().clone();
+struct Engine(Arc<Busy>);
+impl Backend for Engine {
+    fn name(&self) -> &'static str {
+        "ollama"
+    }
+    fn generate(&self, model: &str, prompt: &Prompt, limit: &Limit<'_>) -> Result<Text, Error> {
+        let busy = &self.0;
+        assert!(!limit.canceled());
+        let sim = busy.sim.get().and_then(Weak::upgrade).unwrap();
+        let path = busy.path.lock().unwrap().clone();
         assert_eq!(send(&sim, "GET", &path, "").0, 200);
-        let asked: Value = serde_json::from_slice(body).unwrap();
-        self.asked.lock().unwrap().push(asked);
-        let answer = json!({"message":{"role":"assistant","content":"synthetic answer"},
-            "done":true,"done_reason":"stop","prompt_eval_count":3,"eval_count":2});
-        Ok(Reply {
-            status: 200,
-            media: "application/json".into(),
-            body: answer.to_string().into_bytes(),
+        assert_eq!(prompt.turns.len(), 1);
+        assert_eq!(prompt.turns[0].text, "synthetic question");
+        busy.asked.lock().unwrap().push(model.to_owned());
+        Ok(Text {
+            text: "synthetic answer".into(),
+            stop: Stop::End,
+            input_tokens: 3,
+            output_tokens: 2,
         })
     }
 }
@@ -61,12 +66,17 @@ fn a_question_holds_no_database_and_leaves_one_event_without_its_text() {
     let host = NativeHost::default();
     let db = schema::open(&file, &Default::default(), &host).unwrap();
     let backend = Arc::new(Busy::default());
-    let sim = Simulator::development(host, "127.0.0.1:9000".parse().unwrap(), db)
+    let models = ["local.amazon-q-business=synthetic:latest".into()];
+    let config = tenka_sim_rules::startup::Bedrock {
+        backend: Some("ollama"),
+        models: &models,
+        ..Default::default()
+    };
+    let inference = Inference::with_backend(&config, Box::new(Engine(backend.clone()))).unwrap();
+    let sim = Simulator::new(host, TOKEN, db)
         .unwrap()
-        .with_local_models(
-            Some(backend.clone()),
-            &["local.amazon-q-business=synthetic:latest".into()],
-        );
+        .with_inference(Some(Arc::new(inference)))
+        .unwrap();
     let sim = Arc::new(sim);
     backend.sim.set(Arc::downgrade(&sim)).unwrap();
     let app = json!({"displayName":"a","identityType":"ANONYMOUS"});
@@ -88,7 +98,7 @@ fn a_question_holds_no_database_and_leaves_one_event_without_its_text() {
     );
     let asked = backend.asked.lock().unwrap();
     assert_eq!(asked.len(), 1);
-    assert_eq!(asked[0]["model"], "synthetic:latest");
+    assert_eq!(asked[0], "synthetic:latest");
 
     let db = rusqlite::Connection::open(&file).unwrap();
     let events: i64 = db

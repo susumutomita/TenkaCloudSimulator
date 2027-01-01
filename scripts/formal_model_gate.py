@@ -15535,6 +15535,10 @@ REQUIRED_MUTANTS['AppStreamProvisioning'] = {
     'CreateStackInOtherRegion',
 }
 REQUIRED_SOURCE_SCOPES['AppStreamProvisioning'] = {
+    'rust/crates/aws-catalog/src/table.rs',
+    'rust/crates/aws-catalog/src/table/appstream.rs',
+    'rust/crates/aws-catalog/src/table/tests.rs',
+    'rust/crates/aws-catalog/src/tagging.rs',
     'internal/aws/catalog/appstream_fleet.go',
     'internal/aws/catalog/appstream_users.go',
     'internal/aws/catalog/appstream_fleet_test.go',
@@ -27128,7 +27132,6 @@ for _owners, _files in (
             'QBusinessDocumentIndex',
         ),
         (
-            'rust/crates/cli/src/ollama.rs',
             'rust/crates/simulator/src/inference.rs',
             'rust/crates/simulator/tests/inference.rs',
         ),
@@ -27420,6 +27423,117 @@ for _owners, _files in (
             'rust/crates/aws/src/shared/sdk/sessions/registry/tests.rs',
             'rust/crates/simulator/src/ingress/images.rs',
             'rust/crates/simulator/src/ingress/images/tests.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Azure ARM replaces the resource-group and workspace-only provider; its
+# resource lifecycle remains bound to the existing catalog model.
+if "CatalogResourceLifecycle" in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES["CatalogResourceLifecycle"].update({
+        'rust/crates/azure/src/arm/call.rs',
+        'rust/crates/azure/src/arm/deployments.rs',
+        'rust/crates/azure/src/arm/describe.rs',
+        'rust/crates/azure/src/arm/elements.rs',
+        'rust/crates/azure/src/arm/hooks/balancer.rs',
+        'rust/crates/azure/src/arm/hooks/bastion.rs',
+        'rust/crates/azure/src/arm/hooks/core.rs',
+        'rust/crates/azure/src/arm/hooks/dns.rs',
+        'rust/crates/azure/src/arm/hooks/firewall.rs',
+        'rust/crates/azure/src/arm/hooks/gateway.rs',
+        'rust/crates/azure/src/arm/hooks/mod.rs',
+        'rust/crates/azure/src/arm/hooks/network.rs',
+        'rust/crates/azure/src/arm/hooks/platform.rs',
+        'rust/crates/azure/src/arm/hooks/private_link.rs',
+        'rust/crates/azure/src/arm/hooks/storage.rs',
+        'rust/crates/azure/src/arm/hooks/vpn.rs',
+        'rust/crates/azure/src/arm/mod.rs',
+        'rust/crates/azure/src/arm/model.rs',
+        'rust/crates/azure/src/arm/read.rs',
+        'rust/crates/azure/src/arm/records.rs',
+        'rust/crates/azure/src/arm/related.rs',
+        'rust/crates/azure/src/arm/service.rs',
+        'rust/crates/azure/src/arm/spec.rs',
+        'rust/crates/azure/src/arm/store.rs',
+        'rust/crates/azure/src/arm/template.rs',
+        'rust/crates/azure/src/arm/template/functions.rs',
+        'rust/crates/azure/src/arm/tests.rs',
+        'rust/crates/azure/src/arm/value.rs',
+        'rust/crates/azure/src/arm/whatif.rs',
+        'rust/crates/azure/src/arm/write.rs',
+        'rust/crates/rules/src/azure/balancer.rs',
+        'rust/crates/rules/src/azure/dns.rs',
+        'rust/crates/rules/src/azure/expression/networks.rs',
+        'rust/crates/rules/src/azure/expression/uri.rs',
+        'rust/crates/rules/src/azure/gateway.rs',
+        'rust/crates/rules/src/azure/network.rs',
+        'rust/crates/rules/src/azure/private_link.rs',
+        'rust/crates/rules/src/azure/template.rs',
+        'rust/crates/rules/src/azure/vpn.rs',
+        'rust/generated/azure-catalog/bindings.json',
+        'tools/azurecatalogspec/README.md',
+        'tools/azurecatalogspec/main.go',
+        'tools/azurecatalogspec/main_test.go',
+    })
+
+# Bedrock Runtime and Claude Platform on AWS through a local model, and Quick Sight data sets, in Rust
+for _owners, _files in (
+    (
+        (
+            'AWSServiceRouting',
+            'BedrockRuntimeAdmission',
+            'ClaudePlatformFiles',
+        ),
+        (
+            'rust/crates/aws/src/claudeplatform/service.rs',
+        ),
+    ),
+    (
+        (
+            'BedrockRuntimeAdmission',
+        ),
+        (
+            'rust/crates/aws/src/bedrock_runtime/apple.rs',
+            'rust/crates/aws/src/bedrock_runtime/ollama.rs',
+            'rust/crates/aws/src/bedrock_runtime/runtime.rs',
+            'rust/crates/rules/src/aws/bedrock_runtime.rs',
+        ),
+    ),
+    (
+        (
+            'BedrockRuntimeAdmission',
+            'ClaudePlatformFiles',
+        ),
+        (
+            'rust/crates/aws/src/claudeplatform/gateway.rs',
+            'rust/crates/aws/src/claudeplatform/models.rs',
+            'rust/crates/aws/src/claudeplatform/request.rs',
+        ),
+    ),
+    (
+        (
+            'ClaudePlatformFiles',
+        ),
+        (
+            'rust/crates/aws/src/claudeplatform/files.rs',
+            'rust/crates/aws/src/claudeplatform/form.rs',
+            'rust/crates/aws/src/claudeplatform/mod.rs',
+            'rust/crates/aws/src/claudeplatform/sniff.rs',
+            'rust/crates/aws/src/claudeplatform/tests.rs',
+            'rust/crates/aws/src/claudeplatform/workspaces.rs',
+        ),
+    ),
+    (
+        (
+            'QuickSightSharing',
+        ),
+        (
+            'rust/crates/catalog-business/src/quicksight/datasets.rs',
+            'rust/crates/catalog-business/src/quicksight/delimited.rs',
+            'rust/crates/catalog-business/src/quicksight/manifest.rs',
         ),
     ),
 ):

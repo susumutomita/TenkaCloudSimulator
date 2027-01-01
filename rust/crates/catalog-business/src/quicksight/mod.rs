@@ -16,7 +16,10 @@ use tenka_sim_aws_catalog::{
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 mod dashboard;
+mod datasets;
 mod definition;
+mod delimited;
+mod manifest;
 mod metadata;
 mod sharing;
 #[cfg(test)]
@@ -33,9 +36,12 @@ pub(crate) const HOOKS: &[Attachment] = &[
     ("quicksight.DescribeDataSource.handle", Hook::Handle(serve)),
     ("quicksight.ListDataSources.handle", Hook::Handle(serve)),
     ("quicksight.DeleteDataSource.handle", Hook::Handle(serve)),
+    ("quicksight.CreateDataSet.handle", Hook::Handle(serve)),
+    ("quicksight.UpdateDataSet.handle", Hook::Handle(serve)),
     ("quicksight.DescribeDataSet.handle", Hook::Handle(serve)),
     ("quicksight.ListDataSets.handle", Hook::Handle(serve)),
     ("quicksight.DeleteDataSet.handle", Hook::Handle(serve)),
+    ("quicksight.CreateIngestion.handle", Hook::Handle(serve)),
     ("quicksight.DescribeIngestion.handle", Hook::Handle(serve)),
     ("quicksight.ListIngestions.handle", Hook::Handle(serve)),
     ("quicksight.CreateDashboard.handle", Hook::Handle(serve)),
@@ -375,8 +381,9 @@ fn serve(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
     let mut out = match q.call.name {
         "CreateGroup" | "DescribeGroup" | "ListGroups" | "DeleteGroup" => metadata::group(q, now)?,
         "CreateDataSource" | "UpdateDataSource" | "DescribeDataSource" | "ListDataSources"
-        | "DeleteDataSource" | "DescribeDataSet" | "ListDataSets" | "DeleteDataSet"
-        | "DescribeIngestion" | "ListIngestions" => metadata::data(q, now)?,
+        | "DeleteDataSource" | "CreateDataSet" | "UpdateDataSet" | "CreateIngestion"
+        | "DescribeDataSet" | "ListDataSets" | "DeleteDataSet" | "DescribeIngestion"
+        | "ListIngestions" => metadata::data(q, now)?,
         "CreateDashboard"
         | "UpdateDashboard"
         | "DescribeDashboard"

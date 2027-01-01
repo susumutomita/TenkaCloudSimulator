@@ -31,6 +31,7 @@ use time::OffsetDateTime;
 mod account;
 mod amplify;
 mod appmesh;
+pub(crate) mod appstream;
 pub(crate) mod athena;
 #[path = "checks/b2bi.rs"]
 mod b2bi;
@@ -276,6 +277,17 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)
         }
+        ("appstream", "create", "appstream.CreateStack.check", "")
+            if spec["Name"] == "CreateStack" && spec["Resource"] == "stack" =>
+        {
+            Some(appstream::tags)
+        }
+        (model, "tag", _, "") if appstream::tag_spec(model, spec) => Some(appstream::tags),
+        ("rekognition", "create", "rekognition.CreateProject.check", "")
+            if spec["Name"] == "CreateProject" && spec["Resource"] == "project" =>
+        {
+            Some(project_updates)
+        }
         ("codecommit", "create", "codecommit.CreateRepository.check", "")
             if spec["Name"] == "CreateRepository" && spec["Resource"] == "repository" =>
         {
@@ -354,6 +366,19 @@ fn repository_name(fields: &Fields) -> std::result::Result<(), Failure> {
             fields: Fields::new(),
             fault: Fault::invalid("Repository names cannot end in .git."),
             code: Some("InvalidRepositoryNameException".into()),
+        });
+    }
+    Ok(())
+}
+
+fn project_updates(fields: &Fields) -> std::result::Result<(), Failure> {
+    if fields.contains_key("AutoUpdate")
+        && !matches!(fields.get("Feature"), Some(crate::raw::Raw::String(feature)) if feature == "CONTENT_MODERATION")
+    {
+        return Err(Failure {
+            fields: Fields::new(),
+            fault: Fault::invalid("AutoUpdate applies only to CONTENT_MODERATION projects."),
+            code: Some("InvalidParameterException".into()),
         });
     }
     Ok(())
