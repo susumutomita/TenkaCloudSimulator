@@ -48,7 +48,10 @@ impl Projects for Delegated {
 
 #[test]
 fn an_answer_names_exactly_the_wanted_project() {
-    let found = project(br#"{"projects":[{"name":"app"}],"projectsNotFound":[]}"#, "app");
+    let found = project(
+        br#"{"projects":[{"name":"app"}],"projectsNotFound":[]}"#,
+        "app",
+    );
     assert!(matches!(found, Some(Some(fields)) if fields.contains_key("name")));
     let gone = project(br#"{"projects":[],"projectsNotFound":["app"]}"#, "app");
     assert!(matches!(gone, Some(None)));

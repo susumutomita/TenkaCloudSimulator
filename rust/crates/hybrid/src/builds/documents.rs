@@ -3,16 +3,19 @@
 //! and a denial with one or a statement of another form makes the role unusable.
 use crate::provision::json;
 use serde_json::{Value, json};
-use tenka_sim_core::policy::{Decision, Policy, normalize_json};
+use tenka_sim_core::policy::{Policy, normalize_json};
 
 const LARGEST: usize = 64 << 10;
 const MOST: usize = 100;
 const DEEPEST: usize = 32;
 const VERSION: &str = "2012-10-17";
 
-/// The statements of a role, each one as a policy of its own.
+/// What the documents of a role say together.
 #[derive(Default)]
-pub struct Statements(Vec<Policy>);
+pub struct Statements {
+    policy: Option<Policy>,
+    count: usize,
+}
 
 impl Statements {
     /// False if the document makes the role unusable.
@@ -50,26 +53,26 @@ impl Statements {
             }
             let policy = json!({"Version": VERSION, "Statement": fields}).to_string();
             let policy = Policy::parse(policy.as_bytes()).ok()?;
-            if self.0.len() >= MOST {
+            if self.count >= MOST {
                 return None;
             }
-            self.0.push(policy);
+            self.count += 1;
+            self.policy = Some(match self.policy.take() {
+                Some(known) => known.with(policy),
+                None => policy,
+            });
         }
         Some(())
     }
 
-    /// A denial in one statement wins over every grant.
-    pub fn allow(&self, action: &str, resource: &str) -> bool {
-        let mut allowed = false;
-        for statement in &self.0 {
-            match statement.evaluate(action, resource) {
-                Decision::Allowed => allowed = true,
-                Decision::ImplicitDeny => {}
-                _ => return false,
-            }
-        }
-        allowed
+    /// Nothing if no statement says anything, which allows nothing.
+    pub fn policy(self) -> Option<Policy> {
+        self.policy
     }
+}
+
+pub fn allows(policy: &Policy, action: &str, resource: &str) -> bool {
+    policy.evaluate(action, resource) == tenka_sim_core::policy::Decision::Allowed
 }
 
 /// IAM gives a document in the form of a URL, and the emulator sometimes as it is.
@@ -113,23 +116,40 @@ fn only(value: Value, allowed: &[&str]) -> Option<serde_json::Map<String, Value>
 #[test]
 fn a_statement_that_nobody_can_evaluate_makes_the_role_unusable() {
     let object = "arn:aws:s3:::source/app.zip";
-    let document = |statements: &str| format!(r#"{{"Version":"2012-10-17","Statement":{statements}}}"#);
-    let grant = r#"{"Effect":"Allow","Action":"s3:GetObject","Resource":"*"}"#;
-    let mut role = Statements::default();
-    assert!(role.add(&document(grant)));
-    assert!(role.allow("s3:GetObject", object) && !role.allow("s3:PutObject", object));
+    let document =
+        |statements: &str| format!(r#"{{"Version":"2012-10-17","Statement":{statements}}}"#);
+    let role = |documents: &[String]| {
+        let mut role = Statements::default();
+        let usable = documents.iter().all(|document| role.add(document));
+        usable.then(|| role.policy())
+    };
+    let grant = document(r#"{"Effect":"Allow","Action":"s3:GetObject","Resource":"*"}"#);
     // The form of a URL, and a grant with a condition that conveys nothing.
-    let conditional = r#"[{"Effect":"Allow","Action":"s3:PutObject","Resource":"*","Condition":{"Bool":{"aws:SecureTransport":"true"}}}]"#;
-    assert!(role.add(&crate::form::escape(&document(conditional))));
-    assert!(!role.allow("s3:PutObject", object));
-    let denial = r#"[{"Effect":"Deny","Action":"s3:*","Resource":"arn:aws:s3:::source/*"}]"#;
-    assert!(role.add(&document(denial)) && !role.allow("s3:GetObject", object));
+    let conditional = document(
+        r#"[{"Effect":"Allow","Action":"s3:PutObject","Resource":"*","Condition":{"Bool":{"aws:SecureTransport":"true"}}}]"#,
+    );
+    let policy = role(&[grant.clone(), crate::form::escape(&conditional)]);
+    let policy = policy.flatten().unwrap();
+    assert!(allows(&policy, "s3:GetObject", object) && !allows(&policy, "s3:PutObject", object));
+    assert!(matches!(
+        role(std::slice::from_ref(&conditional)),
+        Some(None)
+    ));
+    let denial =
+        document(r#"[{"Effect":"Deny","Action":"s3:*","Resource":"arn:aws:s3:::source/*"}]"#);
+    let policy = role(&[grant.clone(), denial]).flatten().unwrap();
+    assert!(!allows(&policy, "s3:GetObject", object));
+    assert!(allows(
+        &policy,
+        "s3:GetObject",
+        "arn:aws:s3:::other/app.zip"
+    ));
     for unusable in [
         conditional.replace("Allow", "Deny"),
         grant.replace(r#""Action""#, r#""NotAction""#),
         grant.replace(r#""Resource":"*""#, r#""Resource":"*","Resource":"*""#),
-        "[]".into(),
+        document("[]"),
     ] {
-        assert!(!role.add(&document(&unusable)), "{unusable}");
+        assert!(role(&[unusable]).is_none());
     }
 }

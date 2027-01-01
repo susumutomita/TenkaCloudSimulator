@@ -44,7 +44,9 @@ impl Stock {
     ) -> Result<(HeaderMap, Vec<u8>), ObjectFault> {
         let ctx = self.ctx();
         let send = |method: Method, query: Form, headers: HeaderMap, body: Vec<u8>| {
-            let mut call = Call::new(region, "s3", method, path).query(query).body(body);
+            let mut call = Call::new(region, "s3", method, path)
+                .query(query)
+                .body(body);
             call.headers = headers;
             let request = call.compose(&self.emulator.host, self.emulator.operator())?;
             self.emulator.send(&ctx, request, LARGEST)

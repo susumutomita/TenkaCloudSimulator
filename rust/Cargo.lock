@@ -2014,6 +2014,7 @@ dependencies = [
  "tenka-sim-catalog-integration",
  "tenka-sim-core",
  "tenka-sim-rules",
+ "tenka-sim-wire",
  "tenka-sim-workload",
  "time",
  "tokio",

@@ -5,11 +5,11 @@
 mod documents;
 mod logs;
 mod projects;
-mod roles;
+pub mod roles;
 pub mod routes;
 mod sources;
 pub mod tasks;
-
+mod worker;
 
 use crate::{
     clock::Ctx,

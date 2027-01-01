@@ -40,6 +40,7 @@ tenka-sim-catalog-compute = { version = "0.1.0", path = "../catalog-compute" }
 tenka-sim-catalog-integration = { version = "0.1.0", path = "../catalog-integration" }
 tenka-sim-core = { version = "0.1.0", path = "../core" }
 tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["aws"] }
+tenka-sim-wire = { version = "0.1.0", path = "../wire" }
 tenka-sim-workload = { version = "0.1.0", path = "../workload" }
 
 [target.'cfg(target_os = "macos")'.dependencies]

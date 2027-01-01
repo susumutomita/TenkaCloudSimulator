@@ -2,7 +2,7 @@
 //! change counts from the next step of a build.
 use super::{
     Delegated,
-    documents::{Statements, plain},
+    documents::{Statements, allows, plain},
 };
 use crate::{
     clock::Ctx,
@@ -11,9 +11,10 @@ use crate::{
 };
 use roxmltree::Node;
 use rusqlite::Transaction;
-use std::{sync::Arc, time::Duration};
+use std::time::Duration;
 use tenka_sim_aws_catalog::{attach::Allows, value::Failure};
 use tenka_sim_catalog_compute::codebuild::ports::{Caller, Roles};
+use tenka_sim_core::policy::Policy;
 
 const PREFIX: &str = "arn:aws:iam::000000000000:role/";
 const POLICY: &str = "arn:aws:iam::000000000000:policy/";
@@ -35,6 +36,17 @@ fn flag(node: Node<'_, '_>, path: &str) -> Option<bool> {
         "true" | "TRUE" | "True" | "1" | "t" | "T" => Some(true),
         "false" | "FALSE" | "False" | "0" | "f" | "F" => Some(false),
         _ => None,
+    }
+}
+
+/// A usable role. Without a policy it may do nothing.
+pub struct Role(pub Option<Policy>);
+
+impl Role {
+    pub fn allows(&self, action: &str, resource: &str) -> bool {
+        self.0
+            .as_ref()
+            .is_some_and(|policy| allows(policy, action, resource))
     }
 }
 
@@ -88,7 +100,8 @@ impl Questions<'_> {
         let fields = [("PolicyArn", arn), ("VersionId", version.as_str())];
         let document = self.ask("GetPolicyVersion", &fields, |root| {
             let found = at(root, "GetPolicyVersionResult>PolicyVersion").pop()?;
-            (flag(found, "IsDefaultVersion") == Some(true) && text_at(found, "VersionId") == version)
+            (flag(found, "IsDefaultVersion") == Some(true)
+                && text_at(found, "VersionId") == version)
                 .then(|| text_at(found, "Document"))
         })?;
         statements.add(&document).then_some(())
@@ -96,7 +109,7 @@ impl Questions<'_> {
 
     /// None if the role does not exist, does not trust CodeBuild, or has a policy that
     /// this simulator cannot evaluate as a whole.
-    fn role(&self, name: &str) -> Option<Statements> {
+    fn role(&self, name: &str) -> Option<Role> {
         let trust = self.ask("GetRole", &[("RoleName", name)], |root| {
             let role = at(root, "GetRoleResult>Role").pop()?;
             (text_at(role, "Arn").strip_prefix(PREFIX) == Some(name)
@@ -130,12 +143,13 @@ impl Questions<'_> {
         for arn in &attached {
             self.managed(&mut statements, arn)?;
         }
-        Some(statements)
+        Some(Role(statements.policy()))
     }
 }
 
 impl Delegated {
-    pub(super) fn statements(&self, region: &str, role: &str) -> Option<Statements> {
+    /// The role with this ARN, for a request that the operator signed.
+    pub fn role(&self, region: &str, role: &str) -> Option<Role> {
         let name = role.strip_prefix(PREFIX).unwrap_or(role);
         let questions = Questions {
             from: self,
@@ -156,9 +170,9 @@ impl Roles for Delegated {
         if !(self.natives.operator)(caller.extensions, caller.region) {
             return Ok(None);
         }
-        let statements = self.statements(caller.region, role).map(Arc::new);
-        Ok(statements.map(|statements| -> Allows {
-            Box::new(move |action, resource| statements.allow(action, resource))
+        let role = self.role(caller.region, role);
+        Ok(role.map(|role| -> Allows {
+            Box::new(move |action, resource| role.allows(action, resource))
         }))
     }
 }

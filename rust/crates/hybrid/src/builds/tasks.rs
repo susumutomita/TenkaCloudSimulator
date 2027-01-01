@@ -6,8 +6,8 @@ use crate::{
     failure::EmulatorFailure,
     form::Form,
     ports::{Builds, Owned, OwnedCall, Policies, Principal},
-    start::Start,
     stacks::{text_at, xml},
+    start::Start,
 };
 use anyhow::{Context, Error, Result};
 use serde_json::Value;
@@ -36,16 +36,11 @@ struct Shop {
 
 /// The ARN that the emulator gives to this simulator.
 fn identity(emulator: &Emulator, ctx: &Ctx, region: &str) -> Result<String> {
-    let form = Form::of([
-        ("Action", "GetCallerIdentity"),
-        ("Version", "2011-06-15"),
-    ]);
+    let form = Form::of([("Action", "GetCallerIdentity"), ("Version", "2011-06-15")]);
     let answer = emulator.query(ctx, region, "sts", &form).ok();
     answer
         .filter(|(_, status)| *status == 200)
-        .and_then(|(data, _)| {
-            xml(&data, |root| text_at(root, "GetCallerIdentityResult>Arn")).ok()
-        })
+        .and_then(|(data, _)| xml(&data, |root| text_at(root, "GetCallerIdentityResult>Arn")).ok())
         .filter(|arn| arn.starts_with("arn:aws:iam::"))
         .context("cannot read the identity of this simulator in the AWS Emulator")
 }
@@ -69,9 +64,8 @@ impl Shop {
 impl Machines for Shop {
     fn operator<'a>(&'a self, region: &'a str) -> Later<'a, Result<String, String>> {
         let (emulator, region) = (self.emulator.clone(), region.to_owned());
-        let answer = self.apart(move |ctx| {
-            identity(&emulator, ctx, &region).map_err(|error| error.to_string())
-        });
+        let answer = self
+            .apart(move |ctx| identity(&emulator, ctx, &region).map_err(|error| error.to_string()));
         Box::pin(async move { answer.await.unwrap_or_else(|| Err(String::new())) })
     }
 
@@ -131,10 +125,7 @@ impl Machines for Shop {
         input: Value,
     ) -> Later<'a, (u16, Vec<u8>)> {
         let builds = self.builds.clone();
-        let (region, target) = (
-            region.to_owned(),
-            format!("CodeBuild_20161006.{operation}"),
-        );
+        let (region, target) = (region.to_owned(), format!("CodeBuild_20161006.{operation}"));
         let answer = self.apart(move |ctx| {
             let call = OwnedCall {
                 region: &region,

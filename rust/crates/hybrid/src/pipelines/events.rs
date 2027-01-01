@@ -115,7 +115,8 @@ impl Telegraph {
     /// be read.
     fn to_rules(&self, ctx: &Ctx, event: &Event) -> Result<()> {
         let region = &event.region;
-        let body = event.json(LOCAL_ACCOUNT).to_string();
+        let body = event.text(LOCAL_ACCOUNT);
+        let body = body.map_err(|error| anyhow::Error::msg(format!("{error:?}")))?;
         for rule in self.all(ctx, region, "ListRules", json!({}), "Rules")? {
             let text = |name: &str| rule[name].as_str().unwrap_or_default();
             let pattern = text("EventPattern");
@@ -164,9 +165,15 @@ impl Telegraph {
             query.set("Qualifier", qualifier);
         }
         let place = format!("{path}/policy");
-        let (data, status) =
-            self.emulator
-                .rest(ctx, region, "lambda", Method::GET, &place, query.clone(), None)?;
+        let (data, status) = self.emulator.rest(
+            ctx,
+            region,
+            "lambda",
+            Method::GET,
+            &place,
+            query.clone(),
+            None,
+        )?;
         let answer: Value = serde_json::from_slice(&data).unwrap_or_default();
         let request = ServiceRequest {
             action: "lambda:InvokeFunction",
@@ -216,7 +223,8 @@ impl Telegraph {
                 at(root, "GetTopicAttributesResult>Attributes>entry")
                     .into_iter()
                     .any(|entry| {
-                        text_at(entry, "key") == "Policy" && request.grants(&text_at(entry, "value"))
+                        text_at(entry, "key") == "Policy"
+                            && request.grants(&text_at(entry, "value"))
                     })
             })
             .unwrap_or_default();
@@ -312,7 +320,11 @@ fn a_target_gets_the_event_or_its_own_input() {
         Ok(Parcel::Topic(topic, "{}".into()))
     );
     let changed = json!({"Id": "1", "Arn": topic, "InputPath": "$.detail"});
-    assert!(parcel(region, &changed, "event").unwrap_err().contains("InputPath"));
+    assert!(
+        parcel(region, &changed, "event")
+            .unwrap_err()
+            .contains("InputPath")
+    );
     for arn in [
         "arn:aws:sqs:us-east-1:000000000000:queue",
         "arn:aws:sns:eu-west-1:000000000000:news",
