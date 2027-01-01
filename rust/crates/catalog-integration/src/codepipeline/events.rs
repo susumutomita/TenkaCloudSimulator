@@ -76,9 +76,28 @@ const NOTED: &[(&str, &str, &str, &str)] = &[
     ),
 ];
 
-/// Let the database note changes, or end that when nobody reads them.
+/// What an execution did not store before pipelines had connection sources.
+const LATER: [(&str, &str); 2] = [
+    ("trigger_type", "'StartPipelineExecution'"),
+    ("sources", "'{}'"),
+];
+
+/// Bring a database of an earlier release up to date, and let the database note
+/// changes, or end that when nobody reads them.
 pub fn prepare(db: &Connection, wanted: bool) -> rusqlite::Result<()> {
     let tx = db.unchecked_transaction()?;
+    for (column, default) in LATER {
+        let known: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('aws_codepipeline_executions') WHERE name=?)",
+            [column],
+            |row| row.get(0),
+        )?;
+        if !known {
+            tx.execute_batch(&format!(
+                "ALTER TABLE aws_codepipeline_executions ADD COLUMN {column} TEXT NOT NULL DEFAULT {default}"
+            ))?;
+        }
+    }
     for (kind, table, execution, columns) in NOTED {
         tx.execute_batch(&format!(
             "DROP TRIGGER IF EXISTS {table}_started; DROP TRIGGER IF EXISTS {table}_changed;"
