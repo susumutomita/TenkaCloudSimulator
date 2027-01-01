@@ -29,9 +29,9 @@ macro_rules! service {
 
 /// A Google Cloud service whose module answers all of its paths.
 macro_rules! google {
-    (module: $module:ident, name: $name:literal, tables: $tables:literal, capability: $about:literal $(, worker: $worker:expr)? $(,)?) => {
+    (module: $module:ident, name: $name:literal, tables: $($tables:literal)|+, capability: $about:literal $(, worker: $worker:expr)? $(,)?) => {
         service! {
-            name: $name, requires: &[], owns: |name: &str| name.starts_with($tables),
+            name: $name, requires: &[], owns: |name: &str| [$($tables),+].iter().any(|t| name.starts_with(t)),
             capabilities: (), before: (), handle: (),
         }
     };

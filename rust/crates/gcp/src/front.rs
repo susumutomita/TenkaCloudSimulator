@@ -197,18 +197,19 @@ pub fn page<T>(
     Ok((all, Some(URL_SAFE_NO_PAD.encode(format!("{list}\n{last}")))))
 }
 
-/// The reply of a list method.
-pub fn list<T: Into<Value>>(
+/// The reply of a list method, of the items as shown gives them.
+pub fn list<T>(
     query: &BTreeMap<String, String>,
     member: &str,
     most: usize,
     all: Vec<T>,
     key: impl Fn(&T) -> String,
+    shown: impl FnMut(&T) -> Value,
 ) -> Result<Value> {
     let (items, next) = page(query, member, most, all, key)?;
     let mut reply = Map::new();
     if !items.is_empty() {
-        let items: Vec<Value> = items.into_iter().map(Into::into).collect();
+        let items: Vec<Value> = items.iter().map(shown).collect();
         reply.insert(member.into(), items.into());
     }
     if let Some(next) = next {

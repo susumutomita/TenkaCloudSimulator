@@ -26,6 +26,11 @@ pub enum Kind {
     Bytes,
     Texts,
     Labels,
+    /// A map of 64-bit integers, which protobuf JSON writes as texts.
+    Counts,
+    /// A name of the list or its number: the member in a refusal and the list
+    /// as enumeration takes it.
+    Enum(&'static str, &'static [&'static str]),
     Object(Fields),
     List(&'static Kind),
 }
@@ -209,8 +214,9 @@ fn plain(raw: &str, integer: bool) -> Option<Value> {
 /// What a missing element of a list is.
 fn zero(kind: Kind) -> Value {
     match kind {
-        Kind::Object(_) | Kind::Texts | Kind::Labels => Value::Object(Map::new()),
+        Kind::Object(_) | Kind::Texts | Kind::Labels | Kind::Counts => Value::Object(Map::new()),
         Kind::List(_) => Value::Array(Vec::new()),
+        Kind::Enum(_, names) => names[0].into(),
         Kind::Text | Kind::Bytes => "".into(),
         Kind::Duration => "0s".into(),
         Kind::Flag => false.into(),
@@ -275,6 +281,13 @@ fn value(
         }
         Kind::Texts => Value::Object(texts(text)?),
         Kind::Labels => Value::Object(labels(text)?),
+        Kind::Counts if text.starts_with('{') => Value::Object(counts(text)?),
+        Kind::Enum(member, names) => {
+            let given: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+            enumeration(Some(&given), member, names)
+                .map_err(|refusal| refusal.message)?
+                .into()
+        }
         Kind::Object(fields) if text.starts_with('{') => {
             let Members(pairs) = serde_json::from_str(text).map_err(|e| e.to_string())?;
             let mut out = Map::new();
@@ -400,6 +413,43 @@ fn texts(raw: &str) -> Result<Map<String, Value>, String> {
         };
     }
     Ok(out)
+}
+
+fn counts(raw: &str) -> Result<Map<String, Value>, String> {
+    let Members(pairs) = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+    let mut out = Map::new();
+    for (key, item) in pairs {
+        let text = item.get();
+        let bare = text.strip_prefix('"').and_then(|t| t.strip_suffix('"'));
+        let bare = bare.unwrap_or(text);
+        // Go's ParseInt takes a plus sign too.
+        let n = match text {
+            "null" => 0,
+            _ => bare
+                .parse::<i64>()
+                .map_err(|_| format!("{} is not a 64-bit integer.", quoted(bare, 32)))?,
+        };
+        out.insert(key, n.to_string().into());
+    }
+    Ok(out)
+}
+
+/// The first characters of a text as Go's %q writes them.
+pub fn quoted(text: &str, most: usize) -> String {
+    let mut out = String::from("\"");
+    for c in text.chars().take(most) {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_ascii_control() => out.push_str(&format!("\\x{:02x}", u32::from(c))),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }
 
 fn labels(raw: &str) -> Result<Map<String, Value>, String> {
@@ -552,6 +602,15 @@ pub fn uuid(host: &dyn tenka_sim_core::Host) -> Result<String, String> {
         &hex[16..20],
         &hex[20..]
     ))
+}
+
+/// The Castagnoli checksum, which the Google APIs send beside their bytes.
+pub fn crc32c(data: &[u8]) -> u32 {
+    !data.iter().fold(!0, |crc, byte| {
+        (0..8).fold(crc ^ u32::from(*byte), |crc, _| {
+            (crc >> 1) ^ if crc & 1 == 1 { 0x82f6_3b78 } else { 0 }
+        })
+    })
 }
 
 /// Base64 of stored bytes.

@@ -28,6 +28,13 @@ pub fn date(days: i64) -> (i64, i64, i64) {
     (year + era * 400 + i64::from(month <= 2), month, day)
 }
 
+/// A time some calendar years later. February 29 of a year without it is March 1.
+pub fn years_later(nanos: i128, years: i64) -> i128 {
+    const DAY: i128 = 86_400 * SECOND;
+    let (year, month, day) = date(nanos.div_euclid(DAY) as i64);
+    i128::from(days(year + years, month, day)) * DAY + nanos.rem_euclid(DAY)
+}
+
 /// The nanoseconds since 1970 of a text in RFC 3339, read like Go's
 /// time.Parse(time.RFC3339Nano): the hour may have one digit, the fraction may
 /// follow a comma and have more than nine digits.

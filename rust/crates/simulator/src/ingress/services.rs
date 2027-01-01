@@ -68,11 +68,11 @@ macro_rules! service {
 #[cfg(has_gcp)]
 #[allow(unused_macros)] // A build may have only services with another form.
 macro_rules! google {
-    (module: $module:ident, name: $name:literal, tables: $tables:literal, capability: $about:literal $(, worker: $worker:expr)? $(,)?) => {
+    (module: $module:ident, name: $name:literal, tables: $($tables:literal)|+, capability: $about:literal $(, worker: $worker:expr)? $(,)?) => {
         service! {
             name: $name,
             requires: &[],
-            owns: |name: &str| name.starts_with($tables),
+            owns: |name: &str| [$($tables),+].iter().any(|t| name.starts_with(t)),
             $(worker: $worker,)?
             visible: |actor: &Principal| actor.console_scope.is_none()
                 && actor.selected == tenka_sim_gcp::OWNER,
