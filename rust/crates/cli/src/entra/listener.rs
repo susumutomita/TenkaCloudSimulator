@@ -192,7 +192,8 @@ async fn connection(client: TcpStream, peer: SocketAddr, endpoint: Endpoint) {
     http.half_close(true)
         .title_case_headers(true)
         .header_read_timeout(None)
-        .max_buf_size(endpoint.limits.head_bytes);
+        .max_header_size(endpoint.limits.head_bytes)
+        .max_buf_size(2 * endpoint.limits.head_bytes);
     let stream = TokioIo::new(Paced::new(stream, pace.clone()));
     let mut stage = endpoint.stage.clone();
     let service =
@@ -251,10 +252,11 @@ async fn exchange(
         absolute,
     });
     let version = parts.version;
-    let body = match timeout_at(until, bounded(body)).await {
-        Ok(Some(body)) => body,
-        _ => return Ok(bad_request("")),
-    };
+    let body = timeout_at(until, bounded(body))
+        .await
+        .ok()
+        .flatten()
+        .ok_or("the request is not complete")?;
     let request = Request::from_parts(parts, body);
     let Endpoint {
         handler, running, ..
