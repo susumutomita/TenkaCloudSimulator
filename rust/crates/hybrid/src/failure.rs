@@ -148,8 +148,17 @@ pub fn unanswered(operation: impl Into<Word>, field: impl Into<Word>, status: u1
     }
 }
 
+/// Gives a failure the public text of `fault`.
+pub fn publicly(fault: Fault, error: impl Into<anyhow::Error>) -> anyhow::Error {
+    error.into().context(fault)
+}
+
 /// The public text of a failure, if it has one.
 pub fn public(error: &anyhow::Error) -> Option<Fault> {
+    // The chain of an error does not show what `context` added as a type.
+    if let Some(fault) = error.downcast_ref::<Fault>() {
+        return Some(fault.clone());
+    }
     error.chain().find_map(|e| {
         e.downcast_ref::<Fault>()
             .cloned()
@@ -238,6 +247,14 @@ fn a_public_failure_holds_no_message_of_the_emulator() {
         "GetRole failed: NoSuchEntity"
     );
     assert!(!failure.to_string().contains("private"));
+    let lost = publicly(
+        unanswered("GetRole", "", 0),
+        anyhow::anyhow!("a private address"),
+    );
+    assert_eq!(
+        public(&lost.context("the stack")).unwrap(),
+        unanswered("GetRole", "", 0)
+    );
     let reply = stack_failure(&Failure::new("AccessDenied", "<no>").into());
     assert_eq!(reply.status(), 403);
     assert!(String::from_utf8_lossy(reply.body()).contains("&lt;no&gt;"));

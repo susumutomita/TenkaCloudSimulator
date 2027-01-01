@@ -1,6 +1,8 @@
 pub const COMPONENT: &str = "hybrid";
 
 #[cfg(not(target_family = "wasm"))]
+pub mod channel;
+#[cfg(not(target_family = "wasm"))]
 pub mod clock;
 #[cfg(not(target_family = "wasm"))]
 pub mod emulator;
