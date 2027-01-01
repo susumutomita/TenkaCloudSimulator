@@ -9,7 +9,21 @@ use tenka_sim_aws_catalog::{
     store::Row,
 };
 
-pub(super) const HOOKS: &[Attachment] = &[("ecr.DeleteRepository.record", Hook::Stored(check))];
+mod images;
+pub mod registry;
+mod store;
+
+pub(super) const HOOKS: &[Attachment] = &[
+    ("ecr.DeleteRepository.record", Hook::Stored(check)),
+    (
+        "ecr.GetAuthorizationToken.handle",
+        Hook::Handle(images::token),
+    ),
+    ("ecr.ListImages.handle", Hook::Handle(images::list)),
+    ("ecr.DescribeImages.handle", Hook::Handle(images::describe)),
+    ("ecr.BatchGetImage.handle", Hook::Handle(images::get)),
+    ("ecr.BatchDeleteImage.handle", Hook::Handle(images::delete)),
+];
 
 fn check(q: &mut Lookup<'_, '_, '_, '_>, tx: &Transaction<'_>, row: &mut Row) -> Result<()> {
     let force = q.input.get("force") == Some(&Raw::Bool(true));
