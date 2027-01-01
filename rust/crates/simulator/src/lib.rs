@@ -79,6 +79,8 @@ pub use catalog::owns as catalog_selected;
 pub use catalog::program as container_program;
 #[cfg(all(feature = "aws", feature = "containers", not(target_family = "wasm")))]
 pub use catalog::worker as container_worker;
+#[cfg(all(feature = "aws", feature = "containers", not(target_family = "wasm")))]
+pub use ingress::containers;
 #[cfg(feature = "aws")]
 pub use ingress::ports::docdb;
 #[cfg(feature = "aws")]

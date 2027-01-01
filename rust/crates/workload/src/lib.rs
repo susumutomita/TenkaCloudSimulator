@@ -2,6 +2,8 @@
 //! of CodeBuild. Only a program that starts processes has this.
 #![cfg(not(target_family = "wasm"))]
 
+pub const COMPONENT: &str = "workload";
+
 pub mod access;
 pub mod agent;
 pub mod browser;

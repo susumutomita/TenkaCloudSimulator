@@ -1,3 +1,4 @@
+mod containers;
 mod sakura;
 use anyhow::{Result, ensure};
 use http_body_util::{BodyExt, Full};
@@ -402,6 +403,7 @@ pub async fn run(opts: Options) -> Result<()> {
         // option unavailable until a provider owns the VM and its shutdown.
         anyhow::bail!("unsupported startup option: --battle-runtime-config");
     }
+    let containers = containers::setup(&opts).await?;
     let listener = match numeric {
         Ok(ip) => TcpListener::bind(std::net::SocketAddr::new(ip, port)).await?,
         Err(_) if name.is_empty() => {
@@ -468,6 +470,7 @@ pub async fn run(opts: Options) -> Result<()> {
         .and_then(|sim| sim.with_code_connections(connections))
         .and_then(|sim| sim.with_codecatalyst_fixture(codecatalyst.as_deref()))
         .and_then(|sim| sim.with_health_events(health_events))
+        .map(|sim| sim.with_container_builds(containers.clone(), None))
         .map_err(anyhow::Error::msg)?,
     );
     // The SDK endpoint file is observable before the startup line.
@@ -483,6 +486,7 @@ pub async fn run(opts: Options) -> Result<()> {
             )
         })
         .transpose()?;
+    containers::attach(&opts, containers.as_deref(), addr)?;
     let scheme = if profile.is_some() { "https" } else { "http" };
     {
         let mut out = std::io::stdout().lock();
@@ -560,6 +564,7 @@ pub async fn run(opts: Options) -> Result<()> {
     // Dropping a connection does not interrupt a running synchronous call.
     // Drain those calls as well before removing SDK files and closing state.
     close.closed().await;
+    sim.close_builds().await;
     if let Some(profile) = profile {
         profile.close()?;
     }

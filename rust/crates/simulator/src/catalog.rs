@@ -146,6 +146,11 @@ pub struct Runtime {
     pub given: catalog::attach::Operator,
     operator: OnceLock<catalog::attach::Operator>,
     pub ports: Option<catalog::ports::Directory>,
+    /// What the builds of CodeBuild need from outside the database.
+    #[cfg(feature = "aws")]
+    pub codebuild: std::sync::Arc<tenka_sim_catalog_compute::codebuild::ports::Config>,
+    #[cfg(all(feature = "aws", feature = "containers", not(target_family = "wasm")))]
+    pub builds: Option<tenka_sim_workload::codebuild::Builds>,
 }
 
 pub fn handle(
@@ -158,6 +163,8 @@ pub fn handle(
     if let Some(directory) = &runtime.ports {
         request.extensions_mut().insert(directory.clone());
     }
+    #[cfg(feature = "aws")]
+    request.extensions_mut().insert(runtime.codebuild.clone());
     request.headers_mut().remove("x-simulator-principal");
     let address = request
         .extensions()
