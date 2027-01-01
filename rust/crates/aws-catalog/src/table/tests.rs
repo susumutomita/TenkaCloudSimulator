@@ -519,6 +519,98 @@ fn empty_package_tags_preserve_go_character_limits() {
     assert!(check("label", "two\nlines").is_err());
 }
 
+#[cfg(feature = "all-services")]
+#[test]
+fn appflow_tags_round_trip_on_flows_and_reject_profiles() {
+    let service = crate::load("appflow").unwrap().with_service_checks();
+    let index = Index::new(vec![service]).unwrap();
+    let dispatcher = Dispatcher {
+        index: &index,
+        regions: &["us-east-1".into()],
+        default_principal: "user",
+    };
+    let db = store::testing::db();
+    let prefix = "arn:aws:appflow:us-east-1:000000000000:";
+    let tx = db.unchecked_transaction().unwrap();
+    write::insert_row(
+        &tx,
+        &Row {
+            service: "appflow".into(),
+            region: "us-east-1".into(),
+            kind: "flow".into(),
+            id: "demo".into(),
+            name: "demo".into(),
+            arn: format!("{prefix}flow/demo"),
+            tags: BTreeMap::from([("stage".into(), "dev".into())]),
+            seq: 1,
+            ..Row::default()
+        },
+    )
+    .unwrap();
+    tx.commit().unwrap();
+    let send = |method: &str, target: &str, status: u16| {
+        let arn = format!("{prefix}{target}")
+            .replace(':', "%3A")
+            .replace('/', "%2F");
+        let query = if method == "DELETE" {
+            "?tagKeys=team"
+        } else {
+            ""
+        };
+        let body = if method == "POST" {
+            br#"{"tags":{"team":"blue"}}"#.to_vec()
+        } else {
+            vec![]
+        };
+        let req = Request::builder()
+            .method(method)
+            .uri(format!("/tags/{arn}{query}"))
+            .header("x-simulator-service", "appflow")
+            .header("content-type", "application/json")
+            .body(body)
+            .unwrap();
+        let rep = dispatcher.serve(
+            &req,
+            "rid",
+            &mut Tables {
+                rds: Default::default(),
+                quota: None,
+                objects: None,
+                db: &db,
+                account: "000000000000",
+                now: OffsetDateTime::UNIX_EPOCH,
+                entropy: &mut Random(0),
+                policy: &mut Caller(true),
+                audit: &mut |_, _| {},
+            },
+        );
+        assert_eq!(
+            rep.status(),
+            status,
+            "{method} {target} {}",
+            String::from_utf8_lossy(rep.body())
+        );
+        if status == 400 {
+            assert_eq!(rep.headers()["x-amzn-errortype"], "ValidationException");
+        }
+        serde_json::from_slice::<Value>(rep.body()).unwrap()
+    };
+    for method in ["POST", "GET", "DELETE"] {
+        let error = send(method, "connectorprofile/demo", 400);
+        assert_eq!(error["message"], "A connector profile cannot be tagged.");
+    }
+    send("POST", "flow/demo", 200);
+    assert_eq!(
+        send("GET", "flow/demo", 200)["tags"],
+        json!({"stage":"dev","team":"blue"})
+    );
+    send("DELETE", "flow/demo", 200);
+    assert_eq!(
+        send("GET", "flow/demo", 200)["tags"],
+        json!({"stage":"dev"})
+    );
+}
+
 #[test]
 fn appstream_checks_tag_suffix_and_nested_text_before_storage() {
     use crate::raw::Raw;
