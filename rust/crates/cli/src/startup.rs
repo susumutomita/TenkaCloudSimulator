@@ -59,70 +59,7 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
         if opts.disabled_by_default(name) {
             continue;
         }
-        #[cfg(unix)]
-        if name == "battle-runtime-config" && opts.get(name).is_some_and(|s| !s.is_empty()) {
-            continue;
-        }
-        // The validation above refused routes to another owner than this program.
-        #[cfg(unix)]
-        if name.starts_with("codebuild-") {
-            continue;
-        }
-        if !matches!(
-            name,
-            "listen"
-                | "aws-route"
-                | "aws-emulator-dir"
-                | "aws-lambda-layer"
-                | "aws-lambda-agent-image"
-                | "aws-lambda-engine"
-                | "aws-lambda-host"
-                | "aws-lambda-host-ca"
-                | "aws-lambda-network"
-                | "aws-saml-metadata-ca"
-                | "entra-directory"
-                | "hosted-zone"
-                | "unsafe-no-auth"
-                | "allow-remote"
-                | "state"
-                | "code-connection"
-                | "codecatalyst-fixture"
-                | "health-events-file"
-                | "continuum-package-file"
-                | "rds-private-postgres-topology"
-                | "token-file"
-                | "ssm-key-file"
-                | "aws-sdk-dir"
-                | "aws-support-dir"
-                | "build-engine"
-                | "build-host"
-                | "build-image"
-                | "build-network"
-                | "build-privileged"
-                | "show-token"
-                | "rosa-owner"
-                | "vmware-cloud-owner"
-                | "enable-sakura-disks"
-                | "sakura-environment"
-                | "sakura-project"
-                | "sakura-zone"
-                | "sakura-owner"
-                | "ce-s3-microusd-per-byte-day"
-                | "repostspace-member"
-                | "enable-license-manager"
-                | "license-manager-product"
-                | "enable-firebase-storage"
-                | "cloud-storage-owner"
-                | "gcp-project"
-                | "gcp-project-number"
-                | "enable-telco-automation"
-                | "bedrock-runtime-backend"
-                | "bedrock-ollama-url"
-                | "bedrock-runtime-timeout"
-                | "bedrock-runtime-concurrency"
-                | "bedrock-model"
-                | "universal-ledger-operator-key-file"
-        ) {
+        if crate::unported::option(name) {
             bail!("unsupported startup option: --{name}");
         }
     }

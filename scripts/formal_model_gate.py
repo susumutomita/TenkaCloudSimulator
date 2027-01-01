@@ -27988,3 +27988,19 @@ for _owners, _files in (
     for _owner in _owners:
         if _owner in REQUIRED_SOURCE_SCOPES:
             REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# The options that the Rust program does not have yet
+for _owners, _files in (
+    (
+        (
+            'AWSServiceRouting',
+            'DelegatedRoleRouting',
+        ),
+        (
+            'rust/crates/cli/src/unported.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)

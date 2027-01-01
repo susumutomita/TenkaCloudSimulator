@@ -5,6 +5,7 @@ pub mod official;
 pub mod ollama;
 pub mod ports;
 pub mod startup;
+mod unported;
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -44,6 +45,9 @@ impl Command {
         };
         let mut text = format!("Usage of {name}:\n");
         for &Flag(name, kind, default, description) in self.flags {
+            if self.name.is_empty() && unported::option(name) {
+                continue;
+            }
             let suffix = match kind {
                 Kind::Bool => "",
                 Kind::String => " string",
@@ -57,6 +61,14 @@ impl Command {
             text.push('\n');
         }
         text
+    }
+
+    fn help(&self) -> Result<Invocation, Failure> {
+        if unported::command(self.name) {
+            let message = format!("unsupported command: {}", self.name);
+            return Err(Failure::plain(&message));
+        }
+        Ok(Invocation::Help(self.usage()))
     }
 
     // The Go subcommands that discard flag output use fixed diagnostics
@@ -339,7 +351,7 @@ pub fn parse(args: &[String]) -> Result<Invocation, Failure> {
         .expect("the main command has no prefix");
     if matches!(command.name, "github-app" | "entra-graph") {
         if args == ["--help"] {
-            return Ok(Invocation::Help(command.usage()));
+            return command.help();
         }
         return Err(Failure::plain(command.diagnostic().unwrap()));
     }
@@ -361,7 +373,7 @@ pub fn parse(args: &[String]) -> Result<Invocation, Failure> {
     let registers = command.name == "entra-graph register-application";
     let patient = registers || command.name == "entra-saml";
     match read(args, &mut options) {
-        Ok(None) => return Ok(Invocation::Help(command.usage())),
+        Ok(None) => return command.help(),
         Ok(Some([])) => {}
         Ok(Some(_)) if patient => options.malformed = true,
         Ok(Some(_)) => {
