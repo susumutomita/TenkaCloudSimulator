@@ -6,9 +6,17 @@ use std::{net::SocketAddr, path::Path, sync::Arc};
 use tenka_simulator::{
     NativeHost, Simulator,
     hybrid::{
+        Input, Reply,
+        clock::Ctx,
         failure::plain,
         forward::Forwarding,
-        functions::{self, containers::Containers, egress::Egress, engine},
+        functions::{
+            self,
+            containers::Containers,
+            egress::Egress,
+            engine,
+            hosts::{NoAnswer, Way},
+        },
         ports::{Conditions, Ports},
         registry::Registries,
         roles::{RoleCalls, RolePolicies, StandIns},
@@ -45,12 +53,25 @@ fn owners(opts: &Options) -> Result<Option<Plan>> {
     Ok(leaves.leaves().then_some(plan))
 }
 
+/// What is meant for a local Entra must not reach the real one.
+const ENTRA: [&str; 2] = ["graph.microsoft.com", "login.microsoftonline.com"];
+
+/// Stands where functions reach the local Entra, until its part of this simulator does.
+struct NoEntra;
+
+impl Way for NoEntra {
+    fn send(&self, _: &Ctx, _: Input) -> Result<Reply, NoAnswer> {
+        Err(NoAnswer::Unreachable(
+            "the local Entra is not connected".into(),
+        ))
+    }
+}
+
 /// The operator's choice to run functions with a container image. Such a container has no
-/// way to the local Entra, and must not send what is meant for it to the real one.
+/// way to the local Entra.
 fn runners(opts: &Options, entra: bool) -> engine::Options {
     let text = |name| opts.get(name).unwrap_or_default().to_owned();
-    let hosts = ["graph.microsoft.com", "login.microsoftonline.com"];
-    let nowhere = hosts.iter().filter(|_| entra).map(|host| host.to_string());
+    let nowhere = ENTRA.iter().filter(|_| entra).map(|host| host.to_string());
     engine::Options {
         engine: text("aws-lambda-engine"),
         agent: text("aws-lambda-agent-image"),
@@ -88,13 +109,16 @@ impl Beside {
         )?;
         let policies = Arc::new(RolePolicies(start.emulator.clone()));
         let calls = RoleCalls::open(&start, policies);
-        let hosts = functions::select(
+        let mut hosts = functions::select(
             &start,
             opts.values("aws-lambda-host"),
             opts.get("aws-lambda-host-ca").unwrap_or_default(),
         )?;
         let registries = Registries::new(start.emulator.clone())?;
         let entra = start.completed || opts.get("entra-directory").is_some_and(|d| !d.is_empty());
+        if entra {
+            functions::lead(&mut hosts, &ENTRA, &(Arc::new(NoEntra) as _));
+        }
         let images = engine::select(&start, runners(opts, entra), registries).await?;
         ensure!(
             images.is_none() || opts.get("aws-sdk-dir").is_some_and(|dir| !dir.is_empty()),
