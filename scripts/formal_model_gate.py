@@ -22363,9 +22363,6 @@ if 'GCPServiceOperations' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/gcp/src/catalog/mod.rs',
         'rust/crates/gcp/src/catalog/service.rs',
         'rust/crates/gcp/src/catalog/spec.rs',
-        'rust/crates/gcp/src/catalog/dataplex.rs',
-        'rust/crates/gcp/src/catalog/dataplex/fields.rs',
-        'rust/crates/gcp/src/catalog/dataplex/history.rs',
         'rust/crates/gcp/src/catalog/store.rs',
         'rust/crates/gcp/src/catalog/tests.rs',
         'rust/crates/rules/src/gcp/catalog/mod.rs',
@@ -26062,7 +26059,6 @@ for _owners, _files in (
             'GCPServiceOperations',
         ),
         (
-            'rust/crates/gcp/src/alloydb/service.rs',
             'rust/crates/gcp/src/pubsub/service.rs',
             'rust/crates/gcp/src/storage/service.rs',
         ),
@@ -26158,21 +26154,6 @@ for _owners, _files in (
         if _owner in REQUIRED_SOURCE_SCOPES:
             REQUIRED_SOURCE_SCOPES[_owner].update(_files)
 
-# Pages of Google Cloud lists
-for _owners, _files in (
-    (
-        (
-            'GCPServiceOperations',
-        ),
-        (
-            'rust/crates/gcp/src/page.rs',
-        ),
-    ),
-):
-    for _owner in _owners:
-        if _owner in REQUIRED_SOURCE_SCOPES:
-            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
-
 # Azure Queue, Table and expressions, VMware Cloud and the official emulator's process
 for _owners, _files in (
     (
@@ -26210,6 +26191,49 @@ for _owners, _files in (
             'rust/crates/azure/src/queue/mod.rs',
             'rust/crates/azure/src/queue/service.rs',
             'rust/crates/azure/src/storage.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# the Google Cloud catalog
+for _owners, _files in (
+    (
+        (
+            'CrossSiteNetworkMutation',
+            'GCPInterconnectLocationDirectory',
+            'GCPServiceOperations',
+        ),
+        (
+            'rust/crates/gcp/src/catalog/hooks/compute.rs',
+            'rust/crates/gcp/src/catalog/hooks/directory.rs',
+            'rust/crates/gcp/src/catalog/hooks/mod.rs',
+            'rust/crates/gcp/src/catalog/operations.rs',
+            'rust/crates/gcp/src/catalog/read.rs',
+            'rust/crates/gcp/src/catalog/write.rs',
+            'rust/crates/rules/src/gcp/catalog/network.rs',
+        ),
+    ),
+    (
+        (
+            'GCPServiceOperations',
+        ),
+        (
+            'rust/crates/gcp/src/catalog/call.rs',
+            'rust/crates/gcp/src/catalog/describe.rs',
+            'rust/crates/gcp/src/catalog/hooks/analytics.rs',
+            'rust/crates/gcp/src/catalog/hooks/developer.rs',
+            'rust/crates/gcp/src/catalog/hooks/lustre.rs',
+            'rust/crates/gcp/src/catalog/hooks/netops.rs',
+            'rust/crates/gcp/src/catalog/hooks/private_connect.rs',
+            'rust/crates/gcp/src/catalog/hooks/storage.rs',
+            'rust/crates/gcp/src/catalog/model.rs',
+            'rust/crates/gcp/src/catalog/reference.rs',
+            'rust/crates/gcp/src/catalog/value.rs',
+            'rust/crates/rules/src/gcp/catalog/lustre.rs',
+            'rust/crates/rules/src/gcp/catalog/psc.rs',
         ),
     ),
 ):

@@ -19,6 +19,16 @@ Rust 版で動く範囲を確認するには、対象のビルドで認証後に
 - `tenka-parity whole` は起動、保存形式、画面や資料を含む共通の応答を比較します。
 - `tenka-parity compare --unit <単位番号>` はその単位に登録された要求を再生して応答と保存結果を比較します。再生対象が登録されていない場合は、差分 0 と判定できません。
 - `SIMULATOR_BINARY` に検証する Rust 実行ファイルの絶対パスを指定して、対象の既存 e2e を実行します。
+- `scripts/go_rust_compare.py` は Go 版と Rust 版を並べて起動し、同じ要求を両方に送って応答を比べます。ID や時刻のように毎回変わる値は組にして扱うので、値が違うだけでは差になりません。既存の e2e をそのまま使えます。
+
+```sh
+export GO_SIMULATOR=/絶対パス/go版 RUST_SIMULATOR=/絶対パス/rust版
+export SIMULATOR_BINARY=$PWD/scripts/go_rust_compare.py COMPARE_LOG=/tmp/compare/kms.jsonl
+python3 test/e2e/aws_catalog_fixtures.py kms
+python3 scripts/go_rust_compare.py --report /tmp/compare/*.jsonl
+```
+
+最後の行の `remaining` は、Rust 版が提供する AWS カタログの操作のうち、Go 版と同じだとまだ示せていない操作の数です。`behind` は、Rust 版に無い操作より後で出た差です。無い操作を移すと消えることがあります。
 
 ## macOS での SDK 用 HTTPS ビルド
 
