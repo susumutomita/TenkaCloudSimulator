@@ -9315,6 +9315,8 @@
         "rust/crates/catalog-integration/src/ecr/registry/tests.rs",
         "rust/crates/simulator/src/ingress/images.rs",
         "rust/crates/simulator/src/ingress/images/tests.rs",
+        "rust/crates/cli/src/server/registry.rs",
+        "rust/crates/cli/src/server/registry/tests.rs",
         "rust/crates/aws-catalog/src/ecr.rs",
         "rust/crates/aws-catalog/src/ecr/tests.rs",
         "rust/crates/aws-catalog/src/stack.rs",

@@ -1,3 +1,4 @@
+mod registry;
 mod sakura;
 use anyhow::{Result, ensure};
 use http_body_util::{BodyExt, Full};
@@ -530,8 +531,15 @@ pub async fn run(opts: Options) -> Result<()> {
                     server.timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(5)).max_buf_size(32<<10);
                     let active = closing.clone();
                     let service = service_fn(move |req: Request<Incoming>| {
-                        let sim = sim.clone();
-                        dispatch(secure, peer, active.clone(), req, move |request| sim.handle(request))
+                        let (sim, active) = (sim.clone(), active.clone());
+                        async move {
+                            if registry::selected(&sim, &req) {
+                                return registry::serve(sim, active, req).await;
+                            }
+                            let handle = move |request| sim.handle(request);
+                            let reply = dispatch(secure, peer, active, req, handle).await?;
+                            Ok(reply.map(registry::Reply::Whole))
+                        }
                     });
                     let connection=server.serve_connection(TokioIo::new(socket),service).with_upgrades();
                     tokio::pin!(connection);
