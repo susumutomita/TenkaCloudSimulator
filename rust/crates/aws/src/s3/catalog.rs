@@ -27,6 +27,25 @@ pub fn check_bucket(tx: &Transaction<'_>, region: &str, bucket: &str) -> Result<
     Ok(())
 }
 
+/// The objects whose keys start with the prefix, by key, and at most one more
+/// than the limit.
+pub fn with_prefix(
+    tx: &Transaction<'_>,
+    bucket: &str,
+    prefix: &str,
+    limit: usize,
+) -> rusqlite::Result<Vec<(String, Vec<u8>)>> {
+    let rows = i64::try_from(limit).unwrap_or(i64::MAX).saturating_add(1);
+    tx.prepare(
+        "SELECT key,data FROM objects WHERE bucket=?1 AND substr(key,1,length(?2))=?2
+         ORDER BY key LIMIT ?3",
+    )?
+    .query_map(rusqlite::params![bucket, prefix, rows], |row| {
+        Ok((row.get(0)?, row.get(1)?))
+    })?
+    .collect()
+}
+
 pub fn write_json(
     tx: &Transaction<'_>,
     host: &dyn Host,

@@ -1861,12 +1861,14 @@ dependencies = [
 name = "tenka-sim-catalog-ml"
 version = "0.1.0"
 dependencies = [
+ "http",
  "roxmltree",
  "rusqlite",
  "serde",
  "serde_json",
  "tempfile",
  "tenka-sim-aws-catalog",
+ "tenka-sim-rules",
  "time",
 ]
 

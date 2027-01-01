@@ -305,6 +305,18 @@ pub trait Platform {
         Ok(false)
     }
 
+    /// The objects of a local bucket whose keys start with the prefix, by
+    /// key. At most one more than the limit, so that the caller sees the rest.
+    fn objects(
+        &self,
+        _: &Transaction<'_>,
+        _bucket: &str,
+        _prefix: &str,
+        _limit: usize,
+    ) -> std::result::Result<Vec<(String, Vec<u8>)>, Failure> {
+        Ok(Vec::new())
+    }
+
     /// Store an object in a local bucket of the Region. A refusal that is not
     /// internal says what its owner can correct.
     fn store(
@@ -317,6 +329,17 @@ pub trait Platform {
         _data: &[u8],
     ) -> std::result::Result<(), Failure> {
         Err(Fault::invalid("This provider has no local object store.").into())
+    }
+
+    /// The ARN of a customer managed key of the Region, and whether it is
+    /// enabled. The key is named by its ID or its ARN.
+    fn kms_key(
+        &self,
+        _: &Transaction<'_>,
+        _region: &str,
+        _key: &str,
+    ) -> std::result::Result<Option<(String, bool)>, Failure> {
+        Ok(None)
     }
 
     /// Why the local CloudFormation engine refuses a template.

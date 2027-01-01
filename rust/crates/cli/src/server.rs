@@ -523,7 +523,7 @@ pub async fn run(opts: Options) -> Result<()> {
             _=workers.join_next(),if !workers.is_empty()=>{}
             socket=listener.accept(),if workers.len()<1024=>{
                 let (socket,peer)=match socket { Ok(pair)=>pair, Err(e)=>break Err(e.into()) };
-                let arrived=socket.local_addr().map(tenka_sim_rules::sdk::Arrived);
+                let address=socket.local_addr();
                 let sim=sim.clone();
                 let sakura_zone = startup.sakura.map(|s| s.zone.to_owned());
                 let tls=profile.as_ref().map(|p|p.acceptor.clone());
@@ -537,10 +537,12 @@ pub async fn run(opts: Options) -> Result<()> {
                     let active = closing.clone();
                     let service = service_fn(move |req: Request<Incoming>| {
                         let sim = sim.clone();
-                        let arrived = arrived.as_ref().ok().copied();
+                        let address = address.as_ref().ok().copied();
                         dispatch(secure, peer, active.clone(), req, move |mut request| {
-                            if let Some(arrived) = arrived {
-                                request.extensions_mut().insert(arrived);
+                            if let Some(address) = address {
+                                request
+                                    .extensions_mut()
+                                    .insert(tenka_sim_rules::sdk::Arrived { address, secure });
                             }
                             sim.handle(request)
                         })
