@@ -23915,6 +23915,7 @@
         "rust/crates/aws/src/ssm/channel/tests.rs",
         "rust/crates/aws/src/ssm/sessions.rs",
         "rust/crates/aws/src/ssm/sessions/tests.rs",
+        "rust/crates/aws/src/ssm/sessions/native.rs",
         "rust/crates/aws/src/cloudshell/mod.rs",
         "rust/crates/aws/src/cloudshell/environment.rs",
         "rust/crates/aws/src/cloudshell/environment/lifecycle.rs",
@@ -23929,7 +23930,8 @@
         "rust/crates/simulator/src/cloudshell/tests.rs",
         "rust/crates/simulator/src/lib.rs",
         "rust/crates/simulator/src/vm/terminal.rs",
-        "rust/crates/simulator/src/vm/terminal/page.rs"
+        "rust/crates/simulator/src/vm/terminal/page.rs",
+        "rust/crates/simulator/src/vm/terminal/plugin.rs"
       ],
       "mutants": [
         {
@@ -104588,6 +104590,9 @@
         "rust/crates/aws/src/ec2/runtime/tests.rs",
         "rust/crates/aws/src/ec2/vm_journal.rs",
         "rust/crates/aws/src/ec2/vm_journal/tests.rs",
+        "rust/crates/aws/src/ec2/machine.rs",
+        "rust/crates/aws/src/ec2/machine/shells.rs",
+        "rust/crates/aws/src/ec2/machine/shells/setup.sh",
         "rust/crates/guest/src/battle/instance.rs",
         "rust/crates/guest/src/battle/instance/backend.rs",
         "rust/crates/guest/src/battle/instance/backend/lifecycle.rs",
@@ -104616,7 +104621,9 @@
         "rust/crates/simulator/src/cloudshell/configured.rs",
         "rust/crates/simulator/src/cloudshell/tests.rs",
         "rust/crates/simulator/src/ingress.rs",
-        "rust/crates/simulator/src/lib.rs"
+        "rust/crates/simulator/src/lib.rs",
+        "rust/crates/simulator/src/vm/shell.rs",
+        "rust/crates/simulator/src/vm/terminal/page.rs"
       ],
       "mutants": [
         {

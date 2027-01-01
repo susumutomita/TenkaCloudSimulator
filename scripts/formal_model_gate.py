@@ -26920,3 +26920,31 @@ for _owners, _files in (
     for _owner in _owners:
         if _owner in REQUIRED_SOURCE_SCOPES:
             REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Shells of the AWS CLI and CloudShell on machines of the Rust program.
+for _owners, _files in (
+    (
+        (
+            'CloudShellEnvironment',
+        ),
+        (
+            'rust/crates/aws/src/ec2/machine.rs',
+            'rust/crates/aws/src/ec2/machine/shells.rs',
+            'rust/crates/aws/src/ec2/machine/shells/setup.sh',
+            'rust/crates/simulator/src/vm/shell.rs',
+            'rust/crates/simulator/src/vm/terminal/page.rs',
+        ),
+    ),
+    (
+        (
+            'ParticipantSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/ssm/sessions/native.rs',
+            'rust/crates/simulator/src/vm/terminal/plugin.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
