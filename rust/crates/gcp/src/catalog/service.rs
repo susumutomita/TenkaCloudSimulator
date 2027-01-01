@@ -3,7 +3,7 @@ service! {
     requires: &[],
     owns: |name: &str| name.starts_with("gcp_catalog_"),
     visible: |actor: &Principal| actor.console_scope.is_none()
-        && actor.selected == tenka_sim_rules::gcp::OWNER,
+        && actor.selected == tenka_sim_gcp::OWNER,
     capabilities: |_, out| {
         out["gcpCatalog"] = tenka_sim_gcp::catalog::capabilities();
     },

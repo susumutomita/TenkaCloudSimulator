@@ -1,11 +1,12 @@
 //! Managed Lustre instances, checked as they are about to be stored, so that
 //! a creation and an update keep to the same rules.
 use super::{list, number, object, objects, range, text};
+use crate::PROJECT;
 use crate::catalog::{Map, Result, invalid, missing, store};
 use regex::Regex;
 use rusqlite::Transaction;
 use std::sync::LazyLock;
-use tenka_sim_rules::gcp::{PROJECT, catalog as rules};
+use tenka_sim_rules::gcp::catalog as rules;
 use time::{Date, Duration, Month};
 
 /// The label rules of Google Cloud.
@@ -185,7 +186,7 @@ pub(super) fn fit(tx: &Transaction<'_>, previous: Option<&Map>, next: &mut Map) 
             "Field 'filesystem' must have 1 to 8 letters and digits.",
         ));
     }
-    let network = rules::normalize(text(next, "network"));
+    let network = crate::catalog::normalize(text(next, "network"));
     let own = format!("projects/{PROJECT}/global/networks/");
     if !network.strip_prefix(&own).is_some_and(rules::resource_id) {
         return Err(invalid(format!(

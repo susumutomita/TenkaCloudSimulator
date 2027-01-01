@@ -16,10 +16,7 @@ use std::{
     collections::{BTreeMap, HashMap},
 };
 use tenka_sim_core::Host;
-use tenka_sim_rules::{
-    azure::{OWNER, SUBSCRIPTION},
-    policy::lower,
-};
+use tenka_sim_rules::{azure::SUBSCRIPTION, policy::lower};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 /// The limit of a request body without a limit of its own.
@@ -287,7 +284,7 @@ impl Call<'_> {
         } else {
             SUBSCRIPTION
         };
-        if same(subscription, SUBSCRIPTION) && self.subject == OWNER {
+        if same(subscription, SUBSCRIPTION) && self.subject == crate::OWNER {
             return Ok(());
         }
         let scope: Vec<&str> = raw_parts(self.request.uri().path()).collect();

@@ -1,10 +1,11 @@
 //! What the Azure Queue and Table services share: one local account, one owner,
 //! one transaction for each request.
+use crate::OWNER;
 use http::{Request, Response};
 use rusqlite::{Connection, Transaction};
 use std::collections::BTreeMap;
 use tenka_sim_core::Host;
-use tenka_sim_rules::azure::{ACCOUNT, ENV, OWNER};
+use tenka_sim_rules::azure::{ACCOUNT, ENV};
 
 pub(crate) type Input = Request<Vec<u8>>;
 pub(crate) type Reply = Response<Vec<u8>>;
@@ -117,7 +118,7 @@ pub(crate) fn admit(
              WHERE singleton=1 AND account=? AND environment=? AND owner=?)",
             service.scope
         ),
-        [ACCOUNT, ENV, OWNER],
+        [ACCOUNT, ENV, OWNER.get()],
         |row| row.get(0),
     )?;
     if !bound {
@@ -214,7 +215,7 @@ pub(crate) mod testing {
             }
             let r = request.body(body.as_bytes().to_vec()).unwrap();
             assert_eq!(handle(&mut db, &host, "other", &r).status(), 403);
-            let reply = handle(&mut db, &host, OWNER, &r);
+            let reply = handle(&mut db, &host, OWNER.get(), &r);
             assert_eq!(reply.status(), want, "{method} {path}");
             reply
         }

@@ -466,3 +466,19 @@ fn rds_describe_uses_the_checked_identifier() {
         );
     }
 }
+
+#[test]
+fn repository_suffix_rule_matches_the_literal_go_suffix() {
+    let check = |s: &str| {
+        repository_name(&Fields::from([(
+            "repositoryName".into(),
+            crate::raw::Raw::String(s.into()),
+        )]))
+    };
+    assert!(check("fixture.git.backup").is_ok());
+    assert!(check("fixture.GIT").is_ok());
+    assert_eq!(
+        check("fixture.git").err().unwrap().code.as_deref(),
+        Some("InvalidRepositoryNameException")
+    );
+}

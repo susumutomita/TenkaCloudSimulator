@@ -1,14 +1,12 @@
 //! Local Cloud SQL Admin v1 metadata. Only the ordinary instance shape is
 //! accepted. Existing specifications are retained verbatim on reads.
+use crate::{OWNER, PROJECT};
 use http::{Request, Response};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tenka_sim_core::{Host, id};
-use tenka_sim_rules::gcp::{
-    PROJECT,
-    cloudsql::{self, Action, Change, Error, Instance, REGIONS},
-};
+use tenka_sim_rules::gcp::cloudsql::{self, Action, Change, Error, Instance, REGIONS};
 use time::{OffsetDateTime, format_description};
 
 mod operations;
@@ -148,7 +146,7 @@ impl Stored {
         })
     }
     fn show(mut self) -> Value {
-        let v = self.instance.show(PROJECT, &self.created);
+        let v = self.instance.show(PROJECT.get(), &self.created);
         self.spec["kind"] = json!(v.kind);
         self.spec["state"] = json!(v.state);
         self.spec["project"] = json!(v.project);
@@ -190,7 +188,7 @@ fn record(
     tx.execute(
         "DELETE FROM gcp_sql_operations WHERE project=?1 AND ended<>'' AND seq<=(
          SELECT seq FROM gcp_sql_operations WHERE project=?1 ORDER BY seq DESC LIMIT 1 OFFSET 1000)",
-        [PROJECT],
+        [PROJECT.get()],
     ).map_err(internal)?;
     Ok(operations::Operation {
         id,
@@ -266,8 +264,11 @@ fn patch(tx: &Transaction<'_>, host: &dyn Host, row: Stored, body: &[u8]) -> Res
     if specification(&before) != row.spec {
         return Err(unsupported());
     }
-    let next =
-        candidate(patch::apply(document, body)?).normalize(PROJECT, REGIONS, Some(&before))?;
+    let next = candidate(patch::apply(document, body)?).normalize(
+        PROJECT.get(),
+        REGIONS,
+        Some(&before),
+    )?;
     tx.execute(
         "UPDATE gcp_sql_instances SET spec=? WHERE seq=?",
         params![specification(&next).to_string(), row.seq],
@@ -302,7 +303,7 @@ fn execute(
         Action::Insert => {
             let input = serde_json::from_slice(body)
                 .map_err(|_| invalid("Unsupported or invalid instance configuration."))?;
-            let next = candidate(input).normalize(PROJECT, REGIONS, None)?;
+            let next = candidate(input).normalize(PROJECT.get(), REGIONS, None)?;
             let (count,taken)=tx.query_row(
                 "SELECT count(*),coalesce(sum(name=?),0) FROM gcp_sql_instances WHERE project=?",
                 params![next.name,PROJECT],
@@ -323,7 +324,7 @@ fn execute(
                 "SELECT seq,spec,created FROM gcp_sql_instances WHERE project=? ORDER BY seq DESC",
             ).map_err(internal)?;
             let items = query
-                .query_map([PROJECT], Stored::read)
+                .query_map([PROJECT.get()], Stored::read)
                 .map_err(internal)?
                 .map(|v| v.map(Stored::show))
                 .collect::<rusqlite::Result<Vec<_>>>()
@@ -334,7 +335,7 @@ fn execute(
             let row = tx
                 .query_row(
                     "SELECT seq,spec,created FROM gcp_sql_instances WHERE project=? AND name=?",
-                    [PROJECT, name],
+                    [PROJECT.get(), name],
                     Stored::read,
                 )
                 .optional()
@@ -374,7 +375,7 @@ pub fn handle(
 ) -> Option<Response<Vec<u8>>> {
     let path = request.uri().path().strip_prefix("/sqladmin/v1/")?;
     let (project, action) = if path == "flags" && request.method() == "GET" {
-        (PROJECT, Action::Flags)
+        (PROJECT.get(), Action::Flags)
     } else {
         let (project, rest) = path.strip_prefix("projects/")?.split_once('/')?;
         let action = match (request.method().as_str(), rest) {
@@ -405,7 +406,7 @@ pub fn handle(
         (project, action)
     };
     let result = (|| {
-        action.authorize(project, selected)?;
+        action.authorize((project, selected), (&PROJECT, &OWNER))?;
         let query = Query::parse(action, request.uri().query().unwrap_or(""))?;
         let body = request.body();
         if body.len() > 65536 {

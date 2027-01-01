@@ -1,10 +1,11 @@
 use super::{handle, hooks, spec};
+use crate::OWNER;
 use http::Request;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 use std::time::Duration;
 use tenka_sim_core::{Host, Task};
-use tenka_sim_rules::azure::{OWNER, SUBSCRIPTION};
+use tenka_sim_rules::azure::SUBSCRIPTION;
 
 /// A hook that is missing here answers 501 in front of the user, so the list
 /// of what is not ported yet is written down.
@@ -53,7 +54,7 @@ fn a_template_is_checked_previewed_and_deployed() {
                 body.to_string().into()
             })
             .unwrap();
-        let answer = handle(&Fixture, OWNER, &request, || Ok::<_, ()>(&mut db)).unwrap();
+        let answer = handle(&Fixture, &OWNER, &request, || Ok::<_, ()>(&mut db)).unwrap();
         let body: Value = serde_json::from_slice(answer.body()).unwrap_or_default();
         (answer.status().as_u16(), body)
     };

@@ -1,46 +1,56 @@
 //! Initial rows and restart checks for DefaultCloudStorageConfig.
 //! Keep all project bindings independent of the current request identity.
+use crate::{NUMBER, OWNER, PROJECT};
 use rusqlite::{OptionalExtension, Transaction};
 use tenka_sim_core::schema::Result;
-use tenka_sim_rules::gcp::{
-    self as rules, Binding, ENVIRONMENT, NUMBER, OWNER, PROJECT, Service, Usage,
-};
+use tenka_sim_rules::gcp::{self as rules, Binding, ENVIRONMENT, Service, Usage};
 
-pub fn bind_catalog(tx: &Transaction<'_>) -> Result<()> {
-    tx.execute("INSERT OR IGNORE INTO gcp_catalog_sequence VALUES(1,1)", [])?;
-    Ok(())
+/// A build with some of the services has only their tables.
+fn has(tx: &Transaction<'_>, table: &str) -> rusqlite::Result<bool> {
+    tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?)",
+        [table],
+        |r| r.get(0),
+    )
 }
 
 pub fn bind(tx: &Transaction<'_>, host: &dyn tenka_sim_core::Host) -> Result<()> {
-    bind_storage(tx)?;
-    bind_catalog(tx)?;
-    dns(tx, host)?;
+    if has(tx, "gcp_storage_projects")? {
+        storage(tx)?;
+    }
+    if has(tx, "gcp_dns_projects")? {
+        dns(tx, host)?;
+    }
+    for table in ["gcp_catalog_sequence", "gcp_appengine_sequence"] {
+        if has(tx, table)? {
+            tx.execute(&format!("INSERT OR IGNORE INTO {table} VALUES(1,1)"), [])?;
+        }
+    }
     for (table, service) in [
         ("gcp_trace_projects", Service::Trace),
         ("gcp_profiler_projects", Service::Profiler),
         ("gcp_error_projects", Service::ErrorReporting),
     ] {
+        if !has(tx, table)? {
+            continue;
+        }
         tx.execute(
             &format!(
                 "INSERT INTO {table}(project,owner) VALUES(?,?) ON CONFLICT(project) DO NOTHING"
             ),
-            [PROJECT, OWNER],
+            [PROJECT.get(), OWNER.get()],
         )?;
         let saved: String = tx.query_row(
             &format!("SELECT owner FROM {table} WHERE project=?"),
-            [PROJECT],
+            [PROJECT.get()],
             |r| r.get(0),
         )?;
-        rules::owner(service, &saved)?;
+        rules::owner(service, &saved, &OWNER)?;
     }
-    tx.execute(
-        "INSERT OR IGNORE INTO gcp_appengine_sequence VALUES(1,1)",
-        [],
-    )?;
     Ok(())
 }
 
-pub fn bind_storage(tx: &Transaction<'_>) -> Result<()> {
+fn storage(tx: &Transaction<'_>) -> Result<()> {
     if !tx.pragma_query_value(None, "foreign_keys", |r| r.get::<_, bool>(0))? {
         return Err("GCP Storage requires SQLite foreign keys enabled".into());
     }
@@ -54,17 +64,17 @@ pub fn bind_storage(tx: &Transaction<'_>) -> Result<()> {
     }
     tx.execute(
         "INSERT INTO gcp_storage_projects(environment,id,number) VALUES(?,?,?) ON CONFLICT(environment,id) DO NOTHING",
-        [ENVIRONMENT, PROJECT, NUMBER],
+        [ENVIRONMENT, PROJECT.get(), NUMBER.get()],
     )?;
     let number: String = tx.query_row(
         "SELECT number FROM gcp_storage_projects WHERE environment=? AND id=?",
-        [ENVIRONMENT, PROJECT],
+        [ENVIRONMENT, PROJECT.get()],
         |r| r.get(0),
     )?;
-    rules::project(&number)?;
+    rules::project(&number, &NUMBER)?;
     rules::bucket_owners(tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM gcp_storage_buckets WHERE environment=? AND project IS NOT ?)",
-        [ENVIRONMENT, PROJECT],
+        [ENVIRONMENT, PROJECT.get()],
         |r| r.get::<_, bool>(0),
     )?)?;
     rules::parents(tx.query_row(
@@ -113,13 +123,16 @@ pub fn bind_storage(tx: &Transaction<'_>) -> Result<()> {
     let mut rows = statement.query([ENVIRONMENT])?;
     let mut bound = false;
     while let Some(row) = rows.next()? {
-        rules::storage_owner(row.get_ref(0)?.as_str()?, row.get_ref(1)?.as_str()?)?;
+        rules::storage_owner(
+            (row.get_ref(0)?.as_str()?, row.get_ref(1)?.as_str()?),
+            (&PROJECT, &OWNER),
+        )?;
         bound = true;
     }
     if rules::storage_binding(bound, buckets)? == Binding::Create {
         let changed = tx.execute(
             "INSERT INTO gcp_storage_project_owners(environment,project,subject) VALUES(?,?,?)",
-            [ENVIRONMENT, PROJECT, OWNER],
+            [ENVIRONMENT, PROJECT.get(), OWNER.get()],
         )?;
         if changed != 1 {
             return Err("Storage mutation did not affect exactly one row".into());
@@ -139,16 +152,16 @@ fn dns(tx: &Transaction<'_>, host: &dyn tenka_sim_core::Host) -> Result<()> {
     let owner: Option<String> = tx
         .query_row(
             "SELECT owner FROM gcp_dns_projects WHERE project=?",
-            [PROJECT],
+            [PROJECT.get()],
             |r| r.get(0),
         )
         .optional()?;
-    if rules::dns_binding(owner.as_deref())? == Binding::Create {
+    if rules::dns_binding(owner.as_deref(), &OWNER)? == Binding::Create {
         let count: i64 = tx.query_row("SELECT count(*) FROM gcp_dns_projects", [], |r| r.get(0))?;
         rules::dns_capacity(count)?;
         if tx.execute(
             "INSERT INTO gcp_dns_projects(project,owner) VALUES(?,?)",
-            [PROJECT, OWNER],
+            [PROJECT.get(), OWNER.get()],
         )? != 1
         {
             return Err("Cloud DNS state write did not change exactly one row".into());
