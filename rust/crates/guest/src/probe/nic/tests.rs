@@ -80,7 +80,8 @@ fn plan() -> Descriptor {
 }
 
 /// The machine: its own TCP, a web server on port 80 and a metadata client.
-async fn machine(mut cable: UnixStream, call: bool) {
+/// It gives its end of the cable back, because a cut cable is a failure.
+async fn machine(mut cable: UnixStream, call: bool) -> UnixStream {
     let d = plan();
     let mut guest = Guest::on(&d.config.nic);
     let mut web = guest.serve(80);
@@ -121,13 +122,13 @@ async fn machine(mut cable: UnixStream, call: bool) {
             cable.write_all(&frame::pack(&f).unwrap()).await.unwrap();
         }
         if answer == b"i-1" {
-            return;
+            return cable;
         }
         if let Ok(read) = tokio::time::timeout(Duration::from_millis(5), cable.read(&mut buf)).await
         {
             match read {
                 Ok(n) if n > 0 => held.extend_from_slice(&buf[..n]),
-                _ => return,
+                _ => return cable,
             }
         }
     }
@@ -190,7 +191,8 @@ async fn get(stream: &mut (impl AsyncReadExt + AsyncWriteExt + Unpin)) -> String
 
 #[tokio::test]
 async fn a_machine_serves_its_visitors_and_asks_for_metadata() {
-    let _guard = SLOT_TEST.lock().await;
+    let _cards = SLOT_TEST.lock().await;
+    let _observers = crate::probe::SLOT_TEST.lock().await;
     let (ours, theirs) = UnixStream::pair().unwrap();
     let guest = tokio::spawn(machine(theirs, false));
     let b = plug(ours);
@@ -200,11 +202,9 @@ async fn a_machine_serves_its_visitors_and_asks_for_metadata() {
         assert!(get(&mut stream).await.ends_with("\r\n\r\nok"));
     }
     // The same path that scores a service, with the evidence kept by the owner.
-    let seen = Observer::new(b.card.clone(), 80, "/")
-        .unwrap()
-        .observe(&ctx)
-        .await
-        .unwrap();
+    let observer = Observer::new(b.card.clone(), 80, "/").unwrap();
+    let seen = observer.observe(&ctx).await.unwrap();
+    observer.wait(&ctx).await.unwrap();
     assert_eq!((seen.status, seen.route.peer_port), (200, 80));
     assert!(b.live.scope().is_some());
     assert!(b.cable.frames.load(SeqCst) > 20);
@@ -220,7 +220,7 @@ async fn a_machine_serves_its_visitors_and_asks_for_metadata() {
     let (ours, theirs) = UnixStream::pair().unwrap();
     let guest = tokio::spawn(machine(theirs, true));
     let b = plug(ours);
-    guest.await.unwrap();
+    let _plugged = guest.await.unwrap();
     b.live.close(&ctx).await.unwrap();
 }
 
