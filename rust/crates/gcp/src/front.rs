@@ -144,6 +144,12 @@ impl Service {
         }
     }
 
+    /// The name of the called method in the discovery document.
+    pub fn id(&self, call: &Checked<'_>) -> &'static str {
+        let called = |method: &&Method| method.0 == call.key();
+        self.methods.iter().find(called).map_or("", |m| m.1)
+    }
+
     /// The names of the served methods, sorted.
     pub fn ids(&self) -> Vec<&'static str> {
         let mut ids: Vec<&str> = self.methods.iter().map(|m| m.1).collect();

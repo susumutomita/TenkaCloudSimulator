@@ -1918,6 +1918,7 @@ dependencies = [
  "hmac",
  "http",
  "md-5",
+ "openssl",
  "percent-encoding",
  "regex",
  "rusqlite",
@@ -1928,6 +1929,7 @@ dependencies = [
  "tenka-sim-rules",
  "tenka-sim-wire",
  "time",
+ "yaml-rust2",
 ]
 
 [[package]]
