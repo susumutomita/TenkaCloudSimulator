@@ -4,7 +4,13 @@ use rusqlite::{Transaction, params};
 use serde::Serialize;
 use std::{collections::BTreeMap, net::IpAddr};
 use tenka_sim_core::Host;
-#[cfg(any(test, all(feature = "python", not(target_family = "wasm"))))]
+#[cfg(any(
+    test,
+    all(
+        feature = "python",
+        any(not(target_family = "wasm"), feature = "browser-stack")
+    )
+))]
 use tenka_sim_rules::waf::{MAX_WINDOW, RateBased};
 use tenka_sim_rules::waf::{RATE_ADDRESSES, RATE_SLOT, WebAcl};
 
@@ -14,7 +20,13 @@ fn slot(host: &dyn Host) -> i64 {
 
 /// Return the completed slots, excluding the request just counted. A stale
 /// generation must neither increment nor see the current generation's counts.
-#[cfg(any(test, all(feature = "python", not(target_family = "wasm"))))]
+#[cfg(any(
+    test,
+    all(
+        feature = "python",
+        any(not(target_family = "wasm"), feature = "browser-stack")
+    )
+))]
 #[expect(
     clippy::too_many_arguments,
     reason = "identity, generation and request key correspond to the WAF rate statement"

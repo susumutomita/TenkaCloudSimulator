@@ -15,6 +15,7 @@ pub fn bind_origin(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
 }
 
 pub fn bind(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
+    #[cfg(feature = "dynamodb")]
     crate::plans::check(tx)?;
     bind_kms(tx, host)?;
     #[cfg(feature = "dynamodb")]

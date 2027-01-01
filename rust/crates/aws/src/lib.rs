@@ -4,6 +4,8 @@ pub const COMPONENT: &str = "aws";
     any(not(target_family = "wasm"), feature = "browser-stack")
 ))]
 pub mod apigateway;
+// Plans scale tables, so they need the table state.
+#[cfg(feature = "dynamodb")]
 #[path = "autoscaling-plans/mod.rs"]
 pub mod autoscaling_plans;
 pub mod cloudformation;
@@ -37,6 +39,7 @@ pub mod support;
 pub mod wafv2;
 
 // Keep the original module paths available to embedders.
+#[cfg(feature = "dynamodb")]
 pub use autoscaling_plans as plans;
 pub use cloudformation as cfn;
 pub use cloudwatch as monitoring;

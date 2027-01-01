@@ -292,7 +292,10 @@ fn operate(
     })
 }
 
-#[cfg(all(feature = "python", not(target_family = "wasm")))]
+#[cfg(all(
+    feature = "python",
+    any(not(target_family = "wasm"), feature = "browser-stack")
+))]
 pub(crate) fn blocked(
     tx: &Transaction<'_>,
     host: &dyn Host,
