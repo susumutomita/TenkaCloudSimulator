@@ -153,11 +153,14 @@ pub fn publicly(fault: Fault, error: impl Into<anyhow::Error>) -> anyhow::Error 
     error.into().context(fault)
 }
 
-/// The public text of a failure, if it has one.
+/// The public text of a failure, if it has one. A context that somebody added is
+/// not in the chain itself, so the error gets asked first.
 pub fn public(error: &anyhow::Error) -> Option<Fault> {
-    // The chain of an error does not show what `context` added as a type.
     if let Some(fault) = error.downcast_ref::<Fault>() {
         return Some(fault.clone());
+    }
+    if let Some(failure) = error.downcast_ref::<EmulatorFailure>() {
+        return Some(failure.fault());
     }
     error.chain().find_map(|e| {
         e.downcast_ref::<Fault>()
@@ -247,6 +250,12 @@ fn a_public_failure_holds_no_message_of_the_emulator() {
         "GetRole failed: NoSuchEntity"
     );
     assert!(!failure.to_string().contains("private"));
+    let lost = anyhow::anyhow!("a broken connection to a private address");
+    let lost = lost.context(unanswered("GetRole", "RoleName", 0));
+    assert_eq!(
+        public(&lost.context("the stack")).unwrap().to_string(),
+        "GetRole failed: RoleName: the AWS Emulator gave no usable answer"
+    );
     let lost = publicly(
         unanswered("GetRole", "", 0),
         anyhow::anyhow!("a private address"),
