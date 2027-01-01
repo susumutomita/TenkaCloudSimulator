@@ -1850,6 +1850,7 @@ dependencies = [
  "tenka-sim-aws-catalog",
  "tenka-sim-rules",
  "time",
+ "yaml-rust2",
 ]
 
 [[package]]

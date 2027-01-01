@@ -4,6 +4,8 @@ use flate2::Crc;
 use tenka_sim_rules::aws::deflate::{Level, compress};
 use time::OffsetDateTime;
 
+pub(crate) mod unzip;
+
 const LOCAL: &[u8] = b"PK\x03\x04";
 const CENTRAL: &[u8] = b"PK\x01\x02";
 const DESCRIPTOR: &[u8] = b"PK\x07\x08";

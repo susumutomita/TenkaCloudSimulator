@@ -8,6 +8,7 @@ pub mod ce;
 pub mod config;
 pub mod continuum;
 mod cur;
+mod devops_agent;
 pub mod health;
 mod paged;
 mod rbin;
@@ -28,6 +29,7 @@ pub fn hooks(model: &str) -> &'static [Attachment] {
         "config" => config::serve::HOOKS,
         "continuum" => continuum::HOOKS,
         "cur" => cur::HOOKS,
+        "devops-agent" => devops_agent::HOOKS,
         "health" => health::serve::HOOKS,
         "rbin" => rbin::HOOKS,
         "servicecatalog" => servicecatalog::serve::HOOKS,

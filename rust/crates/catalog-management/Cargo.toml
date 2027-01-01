@@ -23,6 +23,7 @@ sha2 = "0.11"
 time = { workspace = true, features = ["formatting", "macros"] }
 tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["aws"] }
 tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", default-features = false }
+yaml-rust2 = { version = "=0.13.2", default-features = false }
 
 [dev-dependencies]
 anyhow.workspace = true

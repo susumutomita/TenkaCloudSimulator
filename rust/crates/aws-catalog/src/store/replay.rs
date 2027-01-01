@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 mod tests;
 
 const DAY: i64 = 24 * 3600;
+const MISMATCH: &str = "The client token was already used with different parameters.";
 pub fn lifetime(service: &str, operation: &str) -> i64 {
     match (service, operation) {
         ("appflow" | "ds-data" | "wickr", _)
@@ -84,9 +85,22 @@ impl<'a> Intent<'a> {
             digest,
         }))
     }
+    /// The request that recorded the token, and what it recorded of its result.
+    fn previous(&self, db: &Connection, now: i64) -> Result<Option<(String, String)>> {
+        let r = self.row;
+        Ok(db.query_row("SELECT fingerprint, arn FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?",params![r.service,r.region,self.operation,self.token,now.saturating_sub(lifetime(&r.service,self.operation))],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?))).optional()?)
+    }
+    /// What `record` kept of the same request in the place of an ARN, for an
+    /// answer that needs more than the resource.
+    pub fn outcome(&self, db: &Connection, now_seconds: i64) -> Result<Option<String>> {
+        match self.previous(db, now_seconds)? {
+            Some((digest, _)) if digest != self.digest => Err(mismatch(MISMATCH)),
+            previous => Ok(previous.map(|(_, outcome)| outcome)),
+        }
+    }
     fn lookup(&self, db: &Connection, now: i64, create: bool) -> Result<Replay> {
         let r = self.row;
-        let previous=db.query_row("SELECT fingerprint, arn FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?",params![r.service,r.region,self.operation,self.token,now.saturating_sub(lifetime(&r.service,self.operation))],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?))).optional()?;
+        let previous = self.previous(db, now)?;
         let Some((digest, arn)) = previous else {
             return Ok(Replay::Miss);
         };
@@ -99,9 +113,7 @@ impl<'a> Intent<'a> {
             if create && r.service == "billingconductor" {
                 return Ok(Replay::CheckBillingConflict(arn));
             }
-            return Err(mismatch(
-                "The client token was already used with different parameters.",
-            ));
+            return Err(mismatch(MISMATCH));
         }
         if !create {
             return Ok(Replay::Current(Box::new(find_arn(db, &r.service, &r.arn)?)));

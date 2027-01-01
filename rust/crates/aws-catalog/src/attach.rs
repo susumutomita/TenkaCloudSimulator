@@ -20,6 +20,7 @@ use std::collections::BTreeMap;
 use time::OffsetDateTime;
 
 pub use crate::authorize::internal;
+pub use tenka_sim_rules::aws::cloudwatch::AlarmObservation;
 
 pub type Input = BTreeMap<String, Canonical>;
 pub type Checked = std::result::Result<(), Failure>;
@@ -352,6 +353,18 @@ pub trait Platform {
     /// Evaluate the alarms that start incidents.
     fn evaluate_alarms(&self, _: &Transaction<'_>) -> std::result::Result<(), Failure> {
         Ok(())
+    }
+
+    /// What the last complete minute of samples says about a local alarm of the
+    /// Region. None when it does not exist.
+    fn alarm(
+        &self,
+        _: &Transaction<'_>,
+        _region: &str,
+        _name: &str,
+        _now: OffsetDateTime,
+    ) -> std::result::Result<Option<AlarmObservation>, Failure> {
+        Ok(None)
     }
 
     /// The services that take a message from another one.

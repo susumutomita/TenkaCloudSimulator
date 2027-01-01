@@ -25,6 +25,7 @@ pub const SECTORS: &[&str] = &[
 ];
 
 pub mod admit;
+pub mod agent_records;
 pub mod attach;
 pub mod authorize;
 pub mod b2bi;

@@ -438,6 +438,21 @@ impl catalog::attach::Platform for Neighbors<'_> {
         tenka_sim_aws::cloudwatch::evaluate_actions(tx, self.0).map_err(|_| internal())
     }
 
+    fn alarm(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        region: &str,
+        name: &str,
+        now: OffsetDateTime,
+    ) -> Result<Option<catalog::attach::AlarmObservation>, Failure> {
+        let now = i64::try_from(now.unix_timestamp_nanos()).map_err(|_| internal())?;
+        match tenka_sim_aws::cloudwatch::observe_alarm(tx, region, name, now) {
+            Ok(observed) => Ok(Some(observed)),
+            Err(error) if error.0 == "ResourceNotFound" => Ok(None),
+            Err(_) => Err(internal()),
+        }
+    }
+
     #[cfg(feature = "aws")]
     fn deliveries(&self) -> &dyn catalog::deliver::Deliveries {
         self
