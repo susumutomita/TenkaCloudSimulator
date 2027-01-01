@@ -24,7 +24,7 @@ use tenka_sim_aws_catalog::{
     value::{Failure, stamp},
 };
 
-const MODEL: &str = "ssm-contacts";
+pub(crate) const MODEL: &str = "ssm-contacts";
 const CONTACT: &str = "contact";
 const CHANNEL: &str = "contactChannel";
 const ENGAGEMENT: &str = "engagement";

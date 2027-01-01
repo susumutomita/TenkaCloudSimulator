@@ -71,6 +71,7 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
                 | "code-connection"
                 | "codecatalyst-fixture"
                 | "health-events-file"
+                | "continuum-package-file"
                 | "rds-private-postgres-topology"
                 | "token-file"
                 | "ssm-key-file"

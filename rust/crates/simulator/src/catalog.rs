@@ -73,8 +73,24 @@ pub fn owns(request: &Request<Vec<u8>>) -> bool {
         Some(service) if !service.is_empty() => service == "ec2",
         _ => catalog::route::credential_service(request) == "ec2",
     };
-    !native_ec2 && !tenka_sim_aws::sns::matches(request) && index().owns(request)
+    !native_ec2
+        && !tenka_sim_aws::sns::matches(request)
+        && (index().owns(request) || traffic(request).is_some())
 }
+
+/// The data plane outside the official models that this request addresses.
+#[cfg(feature = "aws")]
+fn traffic(request: &Request<Vec<u8>>) -> Option<&'static catalog::traffic::Traffic> {
+    [tenka_sim_catalog_ml::TRAFFIC]
+        .into_iter()
+        .flatten()
+        .find(|traffic| traffic.finds(request))
+}
+#[cfg(not(feature = "aws"))]
+fn traffic(_: &Request<Vec<u8>>) -> Option<&'static catalog::traffic::Traffic> {
+    None
+}
+
 /// The bytes of a body that the catalog reads for this request, if it owns it.
 pub fn body_limit(request: &Request<Vec<u8>>) -> Option<usize> {
     owns(request).then(|| index().body_limit(request))
@@ -213,6 +229,21 @@ pub fn handle(
         Some(_) => None,
         None => Identities::snapshot_in(db, principal).ok(),
     };
+    if let Some(traffic) = traffic(request) {
+        return Some((traffic.serve)(&mut catalog::traffic::Visit {
+            request,
+            services: index(),
+            model: traffic.model,
+            db,
+            regions: &regions,
+            account: ACCOUNT,
+            principal,
+            now,
+            entropy: &mut |bytes: &mut [u8]| host.random(bytes),
+            policy: &mut Iam(policy),
+            platform: &Neighbors(host),
+        }));
+    }
     if runtime.operator.get().is_none() {
         let mut key = [0; 32];
         host.random(&mut key).ok()?;
@@ -430,8 +461,43 @@ impl catalog::attach::Platform for Neighbors<'_> {
         buckets::write(tx, self.0, region, bucket, key, content_type, data).map_err(object_error)
     }
 
+    fn objects(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        bucket: &str,
+        prefix: &str,
+        limit: usize,
+    ) -> Result<Vec<(String, Vec<u8>)>, Failure> {
+        buckets::with_prefix(tx, bucket, prefix, limit).map_err(|_| internal())
+    }
+
+    fn kms_key(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        region: &str,
+        key: &str,
+    ) -> Result<Option<(String, bool)>, Failure> {
+        tenka_sim_aws::kms::customer_key(tx, region, key).map_err(|_| internal())
+    }
+
     fn template(&self, body: &str) -> Result<(), String> {
         tenka_sim_aws::cloudformation::check_declarations(body)
+    }
+
+    fn announce(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        service: &str,
+        topic: &str,
+        message: &str,
+    ) -> Result<String, Failure> {
+        tenka_sim_aws::sns::announce(tx, self.0, service, topic, message)
+            .map_err(|_| internal())?
+            .map_err(|reason| catalog::attach::fault("unsupported", "", reason))
+    }
+
+    fn evaluate_alarms(&self, tx: &rusqlite::Transaction<'_>) -> Result<(), Failure> {
+        tenka_sim_aws::cloudwatch::evaluate_actions(tx, self.0).map_err(|_| internal())
     }
 
     #[cfg(feature = "aws")]

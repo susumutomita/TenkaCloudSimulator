@@ -26,6 +26,10 @@ impl Seal {
         }))
     }
 
+    pub fn token(&self) -> Option<&str> {
+        self.0.as_ref().map(|(token, _)| token.as_str())
+    }
+
     /// What an earlier request with the same token created. The same request
     /// gets it again, and another one is refused.
     pub fn replay(&self, rows: Vec<Row>) -> std::result::Result<Option<Row>, Failure> {

@@ -1,10 +1,10 @@
 //! What one delivery holds: the plan that a definition asks for, the usage
 //! lines as CSV, the compressed file and its manifest. Values in, values out.
 use super::invalid;
-use flate2::{Compression, Crc, GzBuilder, write::DeflateEncoder};
+use crate::archive::{Part, gzip, zip};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use std::{fmt::Write as _, io::Write as _};
+use std::fmt::Write as _;
 use tenka_sim_aws_catalog::{attach::text, dispatch::Fields, raw::Raw, value::Failure};
 use time::{Date, Duration, Month, OffsetDateTime, Time};
 
@@ -140,9 +140,14 @@ impl<'a> Plan<'a> {
         }
         let file = format!("{}-1.csv", self.name);
         let (data, content_type, extension) = if self.compression == "ZIP" {
-            (zip(&file, lines.as_bytes())?, "application/zip", "zip")
+            let part = Part {
+                name: &file,
+                data: lines.as_bytes(),
+                modified: None,
+            };
+            (zip(&[part])?, "application/zip", "zip")
         } else {
-            (gzip(lines.as_bytes())?, "application/gzip", "gz")
+            (gzip(lines.as_bytes()), "application/gzip", "gz")
         };
 
         // The name of an assembly binds its output to the period, also for a
@@ -276,59 +281,4 @@ fn interval(at: OffsetDateTime, unit: &str) -> (OffsetDateTime, OffsetDateTime) 
             (start, start + Duration::HOUR)
         }
     }
-}
-
-fn gzip(data: &[u8]) -> std::io::Result<Vec<u8>> {
-    let mut file = GzBuilder::new().write(Vec::new(), Compression::default());
-    file.write_all(data)?;
-    file.finish()
-}
-
-/// An archive of one file. Its sizes follow the data, as in every archive
-/// that is written as a stream.
-fn zip(name: &str, data: &[u8]) -> std::io::Result<Vec<u8>> {
-    const DEFLATE: u16 = 8;
-    const STREAMED: u16 = 1 << 3;
-    const VERSION: u16 = 20;
-    let size = |bytes: &[u8]| {
-        u32::try_from(bytes.len()).map_err(|_| std::io::Error::other("the report is too large"))
-    };
-    let mut deflate = DeflateEncoder::new(Vec::new(), Compression::default());
-    deflate.write_all(data)?;
-    let packed = deflate.finish()?;
-    let mut crc = Crc::new();
-    crc.update(data);
-
-    let mut sums = Vec::new();
-    for value in [crc.sum(), size(&packed)?, size(data)?] {
-        sums.extend(value.to_le_bytes());
-    }
-    let short = |out: &mut Vec<u8>, values: &[u16]| {
-        out.extend(values.iter().flat_map(|value| value.to_le_bytes()));
-    };
-    let length = u16::try_from(name.len()).map_err(std::io::Error::other)?;
-
-    let mut out = b"PK\x03\x04".to_vec();
-    short(&mut out, &[VERSION, STREAMED, DEFLATE, 0, 0]);
-    out.extend([0; 12]);
-    short(&mut out, &[length, 0]);
-    out.extend(name.as_bytes());
-    out.extend(&packed);
-    out.extend(b"PK\x07\x08");
-    out.extend(&sums);
-
-    let directory = size(&out)?;
-    out.extend(b"PK\x01\x02");
-    short(&mut out, &[VERSION, VERSION, STREAMED, DEFLATE, 0, 0]);
-    out.extend(&sums);
-    short(&mut out, &[length, 0, 0, 0, 0]);
-    out.extend([0; 8]);
-    out.extend(name.as_bytes());
-    let length = size(&out)? - directory;
-    out.extend(b"PK\x05\x06");
-    short(&mut out, &[0, 0, 1, 1]);
-    out.extend(length.to_le_bytes());
-    out.extend(directory.to_le_bytes());
-    short(&mut out, &[0]);
-    Ok(out)
 }

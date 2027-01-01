@@ -1,6 +1,6 @@
 //! Engagements and their pages in the transaction of a request. No message
 //! leaves the process: a page is a row for the team operator to read.
-use super::{CHANNEL, ENGAGEMENT, MODEL, PAGE, plan};
+use super::{CHANNEL, CONTACT, ENGAGEMENT, MODEL, PAGE, plan};
 use plan::{CODE, DUE, ENDS, LEFT, State, refuse};
 use rusqlite::{Connection, Transaction, params};
 use tenka_sim_aws_catalog::{
@@ -31,7 +31,7 @@ pub(crate) struct Desk<'a, 'd> {
     pub entropy: &'a mut dyn Entropy,
 }
 
-pub(super) fn found(result: store::Result<Row>) -> Result<Option<Row>> {
+pub(crate) fn found(result: store::Result<Row>) -> Result<Option<Row>> {
     match result {
         Ok(row) => Ok(Some(row)),
         Err(store::Error::Database(rusqlite::Error::QueryReturnedNoRows)) => Ok(None),
@@ -177,6 +177,16 @@ impl Desk<'_, '_> {
         self.run(&mut engagement, state)?;
         write::insert_unchecked(self.tx, &engagement)?;
         Ok(engagement.arn)
+    }
+
+    /// Engage the contact of an ARN for another service of this process, in
+    /// the Region of that contact.
+    pub fn page(&mut self, arn: &str, document: Fields) -> Result<String> {
+        let contact = named(self.tx, arn)?
+            .filter(|contact| contact.kind == CONTACT)
+            .ok_or_else(|| super::missing(CONTACT, arn))?;
+        self.settle(&contact.region)?;
+        self.engage(&contact, document)
     }
 
     /// Delete the oldest ended engagements until the Region has room for a new

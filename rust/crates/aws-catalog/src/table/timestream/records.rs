@@ -195,6 +195,50 @@ pub fn table_arn(q: &Lookup<'_, '_, '_, '_>, db: &str, table: &str) -> Result<St
     ))
 }
 
+type Rejected = (usize, &'static str, i64);
+
+/// Apply records to the memory store of a table. Each that it does not store
+/// comes back with its position, the reason and the version that stands.
+pub(crate) fn store(
+    tx: &Transaction<'_>,
+    table: &store::Row,
+    clock: time::OffsetDateTime,
+    common: &Fields,
+    records: &[Raw],
+) -> Result<(usize, Vec<Rejected>)> {
+    let (now, window) = prune(tx, table, clock)?;
+    let seq = table.seq;
+    let (global, local) = tx
+        .query_row(
+            "SELECT COUNT(*),COUNT(CASE WHEN table_seq=? THEN 1 END) FROM aws_timestream_records",
+            [seq],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .map_err(store::Error::from)?;
+    let mut batch = Batch {
+        tx,
+        seq,
+        now,
+        window,
+        global,
+        local,
+    };
+    let mut rejected = Vec::new();
+    for (index, item) in records.iter().enumerate() {
+        let Raw::Object(item) = item else {
+            return Err(store::Error::Invalid("invalid Timestream record").into());
+        };
+        let reason = match parse(common, item) {
+            Ok(record) => batch.save(record)?,
+            Err(msg) => Some((msg, 0)),
+        };
+        if let Some((reason, version)) = reason {
+            rejected.push((index, reason, version));
+        }
+    }
+    Ok((records.len() - rejected.len(), rejected))
+}
+
 pub(in crate::table) fn write(q: &mut Lookup<'_, '_, '_, '_>) -> Result<Fields> {
     let name = |member: &str| text(q.input.get(member)).unwrap_or_default();
     let arn = table_arn(q, name("DatabaseName"), name("TableName"))?;
@@ -224,49 +268,23 @@ pub(in crate::table) fn write(q: &mut Lookup<'_, '_, '_, '_>) -> Result<Fields> 
         Some(Raw::Object(v)) => v,
         _ => &empty,
     };
-    let (now, window) = prune(&tx, &table, q.env.now)?;
-    let seq = table.seq;
-    let (global, local) = tx
-        .query_row(
-            "SELECT COUNT(*),COUNT(CASE WHEN table_seq=? THEN 1 END) FROM aws_timestream_records",
-            [seq],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .map_err(store::Error::from)?;
-    let mut batch = Batch {
-        tx: &tx,
-        seq,
-        now,
-        window,
-        global,
-        local,
-    };
-    let mut rejected = Vec::new();
-    for (index, item) in records.iter().enumerate() {
-        let Raw::Object(item) = item else {
-            return Err(store::Error::Invalid("invalid Timestream record").into());
-        };
-        let reason = match parse(common, item) {
-            Ok(record) => batch.save(record)?,
-            Err(msg) => Some((msg, 0)),
-        };
-        if let Some((msg, version)) = reason {
+    let (_, rejected) = store(&tx, &table, q.env.now, common, records)?;
+    mutation::commit(q.call.request, tx)?;
+    if !rejected.is_empty() {
+        let rejected = rejected.into_iter().map(|(index, reason, version)| {
             let mut fields = Fields::from([
                 ("RecordIndex".into(), Raw::Number(index.to_string())),
-                ("Reason".into(), Raw::String(msg.into())),
+                ("Reason".into(), Raw::String(reason.into())),
             ]);
             if version > 0 {
                 fields.insert("ExistingVersion".into(), Raw::Number(version.to_string()));
             }
-            rejected.push(Raw::Object(fields));
-        }
-    }
-    mutation::commit(q.call.request, tx)?;
-    if !rejected.is_empty() {
+            Raw::Object(fields)
+        });
         return Err(Failure {
             fault: Fault::invalid("One or more records were rejected."),
             code: Some("RejectedRecordsException".into()),
-            fields: Fields::from([("RejectedRecords".into(), Raw::Array(rejected))]),
+            fields: Fields::from([("RejectedRecords".into(), Raw::Array(rejected.collect()))]),
         }
         .into());
     }

@@ -1834,9 +1834,11 @@ dependencies = [
 name = "tenka-sim-catalog-management"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "base64",
  "flate2",
  "hmac",
+ "http",
  "md-5",
  "percent-encoding",
  "regex",
@@ -1861,12 +1863,14 @@ dependencies = [
 name = "tenka-sim-catalog-ml"
 version = "0.1.0"
 dependencies = [
+ "http",
  "roxmltree",
  "rusqlite",
  "serde",
  "serde_json",
  "tempfile",
  "tenka-sim-aws-catalog",
+ "tenka-sim-rules",
  "time",
 ]
 
@@ -1875,6 +1879,7 @@ name = "tenka-sim-catalog-network"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "flate2",
  "form_urlencoded",
  "http",
  "openssl",
