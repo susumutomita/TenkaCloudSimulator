@@ -159,21 +159,24 @@ impl Type {
 
     /// The elements of a set or the entries of a map in their order. Of two
     /// entries with the same key the last one stays.
-    fn sorted(&self, parts: Vec<Part>, stride: usize) -> Vec<Part> {
-        let mut entries = parts
-            .chunks(stride)
-            .map(|entry| {
+    fn sorted(&self, mut parts: Vec<Part>, stride: usize) -> Vec<Part> {
+        let mut keys = parts
+            .iter()
+            .step_by(stride)
+            .enumerate()
+            .map(|(place, part)| {
                 let mut key = Vec::new();
                 self.item(0)
-                    .order(&mut key, entry[0].as_deref().unwrap_or_default());
-                (key, entry)
+                    .order(&mut key, part.as_deref().unwrap_or_default());
+                (key, place)
             })
             .collect::<Vec<_>>();
-        entries.sort_by(|a, b| a.0.cmp(&b.0));
+        keys.sort_unstable();
         let mut out = Vec::with_capacity(parts.len());
-        for (i, (key, entry)) in entries.iter().enumerate() {
-            if entries.get(i + 1).is_none_or(|(next, _)| next != key) {
-                out.extend_from_slice(entry);
+        for (i, (key, place)) in keys.iter().enumerate() {
+            if keys.get(i + 1).is_none_or(|(next, _)| next != key) {
+                let entry = place * stride..(place + 1) * stride;
+                out.extend(parts[entry].iter_mut().map(Option::take));
             }
         }
         out
