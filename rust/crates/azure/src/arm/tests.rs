@@ -7,9 +7,8 @@ use std::time::Duration;
 use tenka_sim_core::{Host, Task};
 use tenka_sim_rules::azure::SUBSCRIPTION;
 
-/// A hook that is missing here answers 501 in front of the user, so what is
-/// not ported yet is written down: storage accounts, which wait for the parts
-/// of the Blob and Queue services that keep them.
+/// These write checks are still unported. Account metadata reads do not
+/// enable any of the missing storage lifecycle hooks.
 #[test]
 fn every_declared_hook_but_those_of_storage_has_a_counterpart() {
     let storage = [
@@ -169,4 +168,85 @@ fn a_template_is_checked_previewed_and_deployed() {
         status == 400 && message.contains("more than 256 levels"),
         "{message}"
     );
+}
+
+#[cfg(all(feature = "blob", feature = "queue"))]
+#[test]
+fn storage_account_reads_require_the_shared_account() {
+    let mut db = Connection::open_in_memory().unwrap();
+    db.execute_batch(include_str!("../../../../generated/schema/default.sql"))
+        .unwrap();
+    let subscription = format!("/subscriptions/{SUBSCRIPTION}");
+    let group = format!("{subscription}/resourceGroups/demo");
+    let collection = "/providers/Microsoft.Storage/storageAccounts";
+    let id = format!("{group}{collection}/example123");
+    let get = |db: &mut Connection, path: &str| {
+        let request = Request::get(format!("{path}?api-version=2026-09-01"))
+            .header("host", "localhost:9000")
+            .body(Vec::new())
+            .unwrap();
+        let answer = handle(&Fixture, &OWNER, &request, || Ok::<_, ()>(db)).unwrap();
+        let body: Value = serde_json::from_slice(answer.body()).unwrap();
+        (answer.status().as_u16(), body)
+    };
+    let list = format!("{subscription}{collection}");
+    let by_group = format!("{group}{collection}");
+    assert_eq!(get(&mut db, &list), (200, json!({"value":[]})));
+    for path in [&by_group, &id] {
+        let (status, error) = get(&mut db, path);
+        assert_eq!(status, 404);
+        assert_eq!(error["error"]["code"], "ResourceGroupNotFound");
+    }
+    let seed = |path: &str, parent: &str, kind: &str, doc: &Value, seq: i64| {
+        db.execute(
+            "INSERT INTO azure_arm_resources VALUES(lower(?1),?1,?2,lower(?3),lower(?4),?5,?6,1)",
+            rusqlite::params![path, SUBSCRIPTION, parent, kind, doc.to_string(), seq],
+        )
+        .unwrap();
+    };
+    seed(
+        &group,
+        &subscription,
+        "Microsoft.Resources/resourceGroups",
+        &json!({"id":group,"name":"demo"}),
+        1,
+    );
+    let mut expected = json!({"id":id,"name":"example123","type":"Microsoft.Storage/storageAccounts",
+      "location":"eastus","kind":"StorageV2","sku":{"name":"Standard_LRS"},"properties":{"provisioningState":"Succeeded"}});
+    seed(
+        &id,
+        &group,
+        "Microsoft.Storage/storageAccounts",
+        &expected,
+        2,
+    );
+    let (status, error) = get(&mut db, &format!("{by_group}/missing"));
+    assert_eq!(status, 404);
+    assert_eq!(error["error"]["code"], "ResourceNotFound");
+    for path in [&id, &list, &by_group] {
+        assert_eq!(get(&mut db, path).0, 501);
+    }
+    db.execute(
+        "INSERT INTO azure_blob_accounts VALUES(?1,'example123',?2,zeroblob(32))",
+        [tenka_sim_rules::azure::ENV, OWNER.get()],
+    )
+    .unwrap();
+    expected["properties"]["primaryEndpoints"] = json!({
+        "blob":"http://localhost:9000/_simulator/providers/azure/example123/",
+        "queue":"http://localhost:9000/_simulator/providers/azure-queue/example123/"
+    });
+    assert_eq!(get(&mut db, &id), (200, expected.clone()));
+    for path in [&list, &by_group] {
+        assert_eq!(get(&mut db, path), (200, json!({"value":[expected]})));
+    }
+}
+
+#[cfg(not(all(feature = "blob", feature = "queue")))]
+#[test]
+fn account_listing_requires_both_storage_services() {
+    let mut db = Connection::open_in_memory().unwrap();
+    let request = Request::get(format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Storage/storageAccounts?api-version=2026-09-01"))
+        .body(Vec::new()).unwrap();
+    let answer = handle(&Fixture, &OWNER, &request, || Ok::<_, ()>(&mut db)).unwrap();
+    assert_eq!(answer.status(), 501);
 }

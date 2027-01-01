@@ -52,12 +52,11 @@ pub(crate) fn one(n: usize) -> Result<()> {
 
 #[cfg(test)]
 pub(crate) mod testing {
-    use super::*;
-    use crate::OWNER;
+    #[cfg(any(feature = "queue", feature = "table"))]
+    use super::{Input, Reply, Request};
     use rusqlite::Connection;
     use std::{cell::Cell, time::Duration};
     use tenka_sim_core::{Host, Task};
-    use tenka_sim_rules::azure::ACCOUNT;
 
     #[derive(Default)]
     struct Fixture(Cell<u8>);
@@ -93,11 +92,15 @@ pub(crate) mod testing {
         tx.commit().unwrap();
         (db, host)
     }
+    #[cfg(any(feature = "queue", feature = "table"))]
     pub(crate) fn fixture(
         version: &'static str,
         media: &'static str,
         handle: fn(&mut Connection, &dyn Host, &str, &Input) -> Reply,
     ) -> impl FnMut(&str, &str, &str, Option<&str>, u16) -> Reply {
+        use crate::OWNER;
+        use tenka_sim_rules::azure::ACCOUNT;
+
         let (mut db, host) = state();
         move |method, path, body, etag, want| {
             let mut request = Request::builder()
