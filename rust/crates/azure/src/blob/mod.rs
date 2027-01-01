@@ -6,6 +6,7 @@ mod request;
 mod store;
 mod structured;
 
+use crate::OWNER;
 use crate::storage::{Error, INTERNAL, Input, Reply, Result, because, escape};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use http::{HeaderValue, Response, header as names, response::Builder};
@@ -15,7 +16,7 @@ use serde_json::{Value, json};
 use std::sync::atomic::{AtomicU64, Ordering};
 use store::{Account, Blob, Entity, md5, stamp};
 use tenka_sim_core::Host;
-use tenka_sim_rules::azure::{ACCOUNT, OWNER, blob as rules};
+use tenka_sim_rules::azure::{ACCOUNT, blob as rules};
 
 const OPERATIONS: [&str; 9] = [
     "CreateContainer",

@@ -1,4 +1,5 @@
 //! Resource groups of the locally bound ARM subscription.
+use crate::OWNER;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use http::{Request, Response};
 use regex::Regex;
@@ -7,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::sync::LazyLock;
 use tenka_sim_core::Host;
-use tenka_sim_rules::azure::{self, ENV, OWNER, SUBSCRIPTION};
+use tenka_sim_rules::azure::{self, ENV, SUBSCRIPTION};
 mod write;
 
 const VERSION: &str = "2025-04-01";
@@ -266,7 +267,7 @@ fn serve(
         [ENV],
         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
     )?;
-    azure::arm(&subscription, &tenant, &owner).map_err(|_| internal())?;
+    azure::arm(&subscription, &tenant, &owner, &OWNER).map_err(|_| internal())?;
     let parent = format!("/subscriptions/{SUBSCRIPTION}");
     if op == LIST {
         return list(&tx, r, &parent, top, token.unwrap_or_default());
@@ -419,21 +420,21 @@ mod tests {
         for (name, other) in [("İstanbul", "istanbul"), ("ΟΣ", "οσ")] {
             let group = json!({"location":"Japan East","tags":{"team":"a"}});
             assert_eq!(call("another", "PUT", name, group.clone()).0, 403);
-            let (status, doc) = call(OWNER, "PUT", name, group.clone());
+            let (status, doc) = call(OWNER.get(), "PUT", name, group.clone());
             assert_eq!((status, &doc["location"]), (201, &json!("japaneast")));
-            assert_eq!(call(OWNER, "PUT", other, group).0, 200);
+            assert_eq!(call(OWNER.get(), "PUT", other, group).0, 200);
             assert_eq!(
-                call(OWNER, "PUT", name, json!({"location":"eastus"})).0,
+                call(OWNER.get(), "PUT", name, json!({"location":"eastus"})).0,
                 409
             );
-            let tagged = call(OWNER, "PATCH", name, json!({"tags":{"team":"b"}}));
+            let tagged = call(OWNER.get(), "PATCH", name, json!({"tags":{"team":"b"}}));
             assert_eq!((tagged.0, &tagged.1["tags"]["team"]), (200, &json!("b")));
-            let read = call(OWNER, "GET", other, Value::Null);
+            let read = call(OWNER.get(), "GET", other, Value::Null);
             assert_eq!((read.0, &read.1["name"]), (200, &json!(name)));
-            assert_eq!(call(OWNER, "HEAD", name, Value::Null).0, 204);
-            assert_eq!(call(OWNER, "DELETE", name, Value::Null).0, 200);
+            assert_eq!(call(OWNER.get(), "HEAD", name, Value::Null).0, 204);
+            assert_eq!(call(OWNER.get(), "DELETE", name, Value::Null).0, 200);
             for (method, status) in [("GET", 404), ("HEAD", 404), ("DELETE", 404)] {
-                assert_eq!(call(OWNER, method, name, Value::Null).0, status);
+                assert_eq!(call(OWNER.get(), method, name, Value::Null).0, status);
             }
         }
     }

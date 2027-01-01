@@ -80,7 +80,7 @@ impl Service {
 
     /// Call as the owner. The result is the entity tag and the body.
     fn want(&mut self, request: &str, body: &str, header: &str, status: u16) -> (String, Value) {
-        let reply = self.call(OWNER, request, body, header);
+        let reply = self.call(&OWNER, request, body, header);
         let text = String::from_utf8_lossy(reply.body());
         assert_eq!(reply.status(), status, "{request} {header}: {text}");
         let etag = reply.headers().get("etag");
@@ -194,7 +194,7 @@ fn lists_go_on_where_a_page_ended() {
         let (etag, page) = s.want(&format!("GET {list}"), "", "", 200);
         assert_eq!(page["items"].as_array().unwrap().len(), 100);
         let header = format!("if-none-match: {etag}");
-        let same = s.call(OWNER, &format!("GET {list}"), "", &header);
+        let same = s.call(&OWNER, &format!("GET {list}"), "", &header);
         let link = page["@nextLink"].as_str().unwrap();
         let next = format!("<{link}>; rel=\"next\"");
         assert_eq!(same.status(), 304);
@@ -207,7 +207,7 @@ fn lists_go_on_where_a_page_ended() {
             (&json!([last]), None)
         );
     }
-    let ranged = s.call(OWNER, "GET /revisions", "", "range: items=99-");
+    let ranged = s.call(&OWNER, "GET /revisions", "", "range: items=99-");
     assert_eq!(ranged.headers()["content-range"], "items 99-100/101");
     s.want("GET /revisions", "", "range: items=101-", 416);
 }

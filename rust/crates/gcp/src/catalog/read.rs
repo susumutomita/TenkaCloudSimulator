@@ -7,11 +7,12 @@ use super::{
     spec::{Collection, Kind},
     store::{self, Row},
 };
+use crate::PROJECT;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use rusqlite::Transaction;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
-use tenka_sim_rules::gcp::{PROJECT, catalog as rules};
+use tenka_sim_rules::gcp::catalog as rules;
 
 /// Every output-only field takes its official default, such as the kind
 /// `compute#disk`.

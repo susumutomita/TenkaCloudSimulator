@@ -3,7 +3,7 @@ service! {
     requires: &[],
     owns: |name: &str| name == "azure_queues" || name.starts_with("azure_queue_"),
     describe: |actor: &Principal, out: &mut Value| {
-        if actor.console_scope.is_none() && actor.selected == tenka_sim_rules::azure::OWNER {
+        if actor.console_scope.is_none() && actor.selected == tenka_sim_azure::OWNER {
             out["azureQueue"] = tenka_sim_azure::queue::console();
         }
     },

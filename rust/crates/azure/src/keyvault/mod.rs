@@ -9,6 +9,7 @@ mod input;
 mod keys;
 mod objects;
 mod store;
+use crate::OWNER;
 use crate::dataplane::{encode, named, network};
 use http::{HeaderValue, Request, Response, header};
 use keys::{Made, Source, Turn, Work};
@@ -21,7 +22,6 @@ use std::{
 use tenka_sim_core::{Host, id::random_hex};
 use tenka_sim_rules::{
     azure::{
-        OWNER,
         dataplane::{Authorized, Refusal as Unauthorized, authorize},
         keyvault::{self as rules, Action, Refusal, Target, refuse},
     },
@@ -191,7 +191,7 @@ fn serve(
 ) -> Result<(u16, Option<Value>)> {
     static TURN: Turn = Turn::new();
     // Nobody else learns which vaults exist.
-    let access = authorize(OWNER, Some(subject)).map_err(|reason| {
+    let access = authorize(&OWNER, Some(subject)).map_err(|reason| {
         let (status, code) = match reason {
             Unauthorized::Unauthorized => (401, "Unauthorized"),
             _ => (403, "Forbidden"),

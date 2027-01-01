@@ -4,6 +4,7 @@ pub mod accounts;
 mod body;
 mod store;
 
+use crate::OWNER;
 use crate::storage::{
     Error, HEADER, INTERNAL, Input, MISSING, QUERY, Reply, Result, UNSUPPORTED, because, bound,
     empty, escape, options, plain, refuse,
@@ -15,7 +16,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use store::{Message, now, stamp};
 use tenka_sim_core::Host;
-use tenka_sim_rules::azure::{ACCOUNT, ENV, OWNER, account_name, queue::*};
+use tenka_sim_rules::azure::{ACCOUNT, ENV, account_name, queue::*};
 
 const VERSION: &str = "2023-11-03";
 const OPERATIONS: [&str; 8] = [
@@ -179,7 +180,7 @@ fn serve(db: &mut Connection, host: &dyn Host, actor: &str, r: &Input) -> Result
         // The accounts of both services are the same rows.
         let known: bool = tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM azure_blob_accounts WHERE environment=? AND account=? AND owner=?)",
-            [ENV, account, OWNER],
+            [ENV, account, OWNER.get()],
             |r| r.get(0),
         )?;
         if !known {

@@ -1,12 +1,10 @@
 //! Only the two location reads of the App Engine Admin API.
+use crate::{OWNER, PROJECT};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use http::{Request, Response};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, sync::LazyLock};
-use tenka_sim_rules::gcp::{
-    OWNER, PROJECT,
-    appengine_locations::{LOCATIONS, Location, page_size},
-};
+use tenka_sim_rules::gcp::appengine_locations::{LOCATIONS, Location, page_size};
 
 static MODEL: LazyLock<Value> = LazyLock::new(|| {
     serde_json::from_str(include_str!(

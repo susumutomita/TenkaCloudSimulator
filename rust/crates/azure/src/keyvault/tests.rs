@@ -3,6 +3,7 @@ use super::{
     keys::{Source, Turn},
     serve,
 };
+use crate::OWNER;
 use http::Request;
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -15,7 +16,7 @@ use std::{
 };
 use tenka_sim_core::{Host, Task};
 use tenka_sim_rules::azure::{
-    OWNER, SUBSCRIPTION,
+    SUBSCRIPTION,
     keyvault::{
         Refusal,
         keys::{Curve, Spec},
@@ -97,7 +98,7 @@ impl Fixture {
         } else {
             body.to_string().into_bytes()
         };
-        serve(&self.db, self, OWNER, &request.body(body).unwrap())
+        serve(&self.db, self, &OWNER, &request.body(body).unwrap())
             .map(|(_, body)| body.unwrap_or_default())
     }
 
@@ -155,12 +156,14 @@ fn only_the_owner_reaches_an_open_vault_and_a_bare_first_request_is_challenged()
         let request = Request::put(format!("{path}?api-version=7.6"));
         serve(&at.db, &at, owner, &request.body(Vec::new()).unwrap()).err()
     };
-    assert!(matches!(bare(OWNER, "/open/secrets/a"), Some(Failure::Challenge(t)) if t == "tenant"));
+    assert!(
+        matches!(bare(&OWNER, "/open/secrets/a"), Some(Failure::Challenge(t)) if t == "tenant")
+    );
     for (owner, path, status) in [
         ("other", "/open/secrets/a", 403),
-        (OWNER, "/closed/secrets/a", 403),
-        (OWNER, "/none/secrets/a", 404),
-        (OWNER, "/open/secrets/a_b", 400),
+        (OWNER.get(), "/closed/secrets/a", 403),
+        (OWNER.get(), "/none/secrets/a", 404),
+        (OWNER.get(), "/open/secrets/a_b", 400),
     ] {
         let failure = bare(owner, path).unwrap();
         assert!(matches!(failure, Failure::Refused(r) if r.status == status));

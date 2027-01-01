@@ -3,17 +3,18 @@
 //! and shows the same containers as the Blob service.
 pub use super::store::{Account, Entity as Container};
 use super::store::{Entity, Fields, stamp};
+use crate::OWNER;
 use crate::storage::{Error, INTERNAL, Result, one};
 use rusqlite::params;
 use tenka_sim_core::Host;
-use tenka_sim_rules::azure::{CURSOR_BYTES, ENV, OWNER, blob as rules, create_account};
+use tenka_sim_rules::azure::{CURSOR_BYTES, ENV, blob as rules, create_account};
 
 impl Account<'_> {
     /// Whether the owner has the account.
     pub fn exists(&self) -> Result<bool> {
         Ok(self.tx.query_row(
             "SELECT count(*) FROM azure_blob_accounts WHERE environment=? AND account=? AND owner=?",
-            [ENV, self.name, OWNER],
+            [ENV, self.name, OWNER.get()],
             |r| r.get::<_, i64>(0),
         )? == 1)
     }
@@ -44,7 +45,7 @@ impl Account<'_> {
         }
         one(self.tx.execute(
             "DELETE FROM azure_blob_accounts WHERE environment=? AND account=? AND owner=?",
-            [ENV, self.name, OWNER],
+            [ENV, self.name, OWNER.get()],
         )?)
     }
 

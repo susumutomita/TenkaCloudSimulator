@@ -109,12 +109,12 @@ pub fn duration(text: &str) -> bool {
 }
 
 /// The name of a resource of this project: its number becomes its ID.
-pub fn normalize(name: &str) -> String {
+pub fn normalize(name: &str, project: &str, number: &str) -> String {
     match name
         .strip_prefix("projects/")
-        .and_then(|rest| rest.strip_prefix(super::NUMBER))
+        .and_then(|rest| rest.strip_prefix(number))
     {
-        Some(rest) if rest.starts_with('/') => format!("projects/{}{rest}", super::PROJECT),
+        Some(rest) if rest.starts_with('/') => format!("projects/{project}{rest}"),
         _ => name.to_owned(),
     }
 }
@@ -169,11 +169,15 @@ fn places_follow_the_kind_of_path() {
 #[test]
 fn names_and_templates() {
     assert_eq!(
-        normalize("projects/100000000001/locations/global"),
-        "projects/tenkacloud-local/locations/global"
+        normalize(
+            "projects/100000000001/locations/global",
+            "shop",
+            "100000000001"
+        ),
+        "projects/shop/locations/global"
     );
     assert_eq!(
-        normalize("projects/1000000000012/x"),
+        normalize("projects/1000000000012/x", "shop", "100000000001"),
         "projects/1000000000012/x"
     );
     assert_eq!(

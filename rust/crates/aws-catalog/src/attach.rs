@@ -230,6 +230,7 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
     match model {
         "bedrock" => hooks.extend_from_slice(crate::bedrock::HOOKS),
         "forecast" => hooks.extend_from_slice(crate::forecast::HOOKS),
+        "mediatailor" => hooks.extend_from_slice(crate::table::mediatailor::HOOKS),
         "personalize" => hooks.extend_from_slice(crate::personalize::HOOKS),
         "redshift" => hooks.extend(
             crate::redshift::CHECKS

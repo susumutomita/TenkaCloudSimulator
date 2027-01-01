@@ -53,10 +53,11 @@ pub(crate) fn one(n: usize) -> Result<()> {
 #[cfg(test)]
 pub(crate) mod testing {
     use super::*;
+    use crate::OWNER;
     use rusqlite::Connection;
     use std::{cell::Cell, time::Duration};
     use tenka_sim_core::{Host, Task};
-    use tenka_sim_rules::azure::{ACCOUNT, OWNER};
+    use tenka_sim_rules::azure::ACCOUNT;
 
     #[derive(Default)]
     struct Fixture(Cell<u8>);
@@ -117,7 +118,7 @@ pub(crate) mod testing {
             }
             let r = request.body(body.as_bytes().to_vec()).unwrap();
             assert_eq!(handle(&mut db, &host, "other", &r).status(), 403);
-            let reply = handle(&mut db, &host, OWNER, &r);
+            let reply = handle(&mut db, &host, &OWNER, &r);
             assert_eq!(reply.status(), want, "{method} {path}");
             reply
         }

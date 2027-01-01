@@ -1,6 +1,9 @@
 #[cfg(feature = "blob")]
 pub mod blob;
 pub const COMPONENT: &str = "azure";
+/// The exercise identity that owns the local subscription and its account.
+pub static OWNER: tenka_sim_core::setting::Setting =
+    tenka_sim_core::setting::Setting::new("simulator-admin");
 pub mod dataplane;
 #[cfg(feature = "resource-groups")]
 pub mod expression;

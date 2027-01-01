@@ -9,6 +9,7 @@ mod snapshot;
 mod store;
 #[cfg(test)]
 mod tests;
+use crate::OWNER;
 use crate::dataplane;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use http::{HeaderValue, Request, Response, header};
@@ -17,7 +18,7 @@ use request::{Answer, Call, Target};
 use rusqlite::Connection;
 use serde_json::{Value, json};
 use tenka_sim_core::{Host, id::random_text};
-use tenka_sim_rules::azure::{OWNER, appconfig::MAX_REQUEST, dataplane::authorize};
+use tenka_sim_rules::azure::{appconfig::MAX_REQUEST, dataplane::authorize};
 
 const RESOURCE: &str = "Microsoft.AppConfiguration/configurationStores";
 const PROVIDER: &str = "/_simulator/providers/azure-appconfig";
@@ -105,7 +106,7 @@ fn serve(
     subject: &str,
     request: &Request<Vec<u8>>,
 ) -> Result<Reply> {
-    let access = authorize(OWNER, Some(subject)).map_err(problem::not_the_owner)?;
+    let access = authorize(&OWNER, Some(subject)).map_err(problem::not_the_owner)?;
     let target = Target::read(request)?;
     let body = request.body();
     access

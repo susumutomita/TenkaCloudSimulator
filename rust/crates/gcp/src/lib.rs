@@ -1,4 +1,16 @@
 pub const COMPONENT: &str = "gcp";
+use tenka_sim_core::setting::Setting;
+
+/// The one project of this process, its number and its owner.
+pub static PROJECT: Setting = Setting::new("tenkacloud-local");
+pub static NUMBER: Setting = Setting::new("100000000001");
+pub static OWNER: Setting = Setting::new("simulator-admin");
+
+/// Whether a name is the ID or the number of the project.
+fn is_ours(project: &str) -> bool {
+    project == PROJECT || project == NUMBER
+}
+
 pub mod appengine;
 #[path = "appengine/locations.rs"]
 pub mod appengine_locations;
@@ -9,9 +21,18 @@ pub mod cloudscheduler;
 pub mod cloudsql;
 pub mod cloudtasks;
 pub mod dataflow;
+pub mod dns;
+pub mod errorreporting;
+pub mod firebasestorage;
+pub mod front;
+pub mod licensemanager;
 pub mod material;
+pub mod message;
+pub mod moment;
+pub mod profiler;
 pub mod protowire;
 pub mod pubsub;
+pub mod regional;
 pub mod rest;
 pub mod retention;
 #[path = "cloudscheduler/locations.rs"]
@@ -19,4 +40,5 @@ pub mod scheduler_locations;
 pub mod schema;
 pub mod storage;
 pub mod telcoautomation;
+pub mod trace;
 pub mod workflows;

@@ -34,6 +34,10 @@ fn main() {
     if selected.iter().any(|s| s.route && s.provider == "aws") {
         println!("cargo::rustc-cfg=has_aws");
     }
+    println!("cargo::rustc-check-cfg=cfg(has_gcp)");
+    if selected.iter().any(|s| s.route && s.provider == "gcp") {
+        println!("cargo::rustc-cfg=has_gcp");
+    }
     let catalog = selected
         .iter()
         .filter(|s| s.route)

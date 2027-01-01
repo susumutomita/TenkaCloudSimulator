@@ -1,5 +1,6 @@
 //! Databases, storage, backups and API Gateway.
 use super::{given, list, no_tags, object, refuse, refuse_value, text};
+use crate::PROJECT;
 use crate::catalog::{Map, Result, invalid};
 use base64::{
     Engine,
@@ -8,7 +9,6 @@ use base64::{
 use regex::Regex;
 use serde::Deserialize;
 use std::{collections::BTreeMap, sync::LazyLock};
-use tenka_sim_rules::gcp::PROJECT;
 
 /// Passwords are refused. The network comes from `networkConfig` or from the
 /// older field at the top.

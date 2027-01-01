@@ -3,7 +3,7 @@ service! {
     requires: &[],
     owns: |name: &str| name.starts_with("azure_keyvault_"),
     visible: |actor: &Principal| actor.console_scope.is_none()
-        && actor.selected == tenka_sim_rules::azure::OWNER,
+        && actor.selected == tenka_sim_azure::OWNER,
     capabilities: |_, out| {
         let data = &mut out["azureData"];
         data["services"]["azure-keyvault"] = tenka_sim_azure::keyvault::capabilities();

@@ -1909,13 +1909,10 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "flate2",
- "form_urlencoded",
- "hmac",
  "http",
  "openssl",
  "percent-encoding",
  "regex",
- "roxmltree",
  "rusqlite",
  "serde",
  "serde_json",
@@ -1932,6 +1929,7 @@ name = "tenka-sim-gcp"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "flate2",
  "form_urlencoded",
  "hmac",
  "http",

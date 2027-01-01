@@ -1,12 +1,13 @@
 //! The rows of containers and blobs. What is stored is checked again when it
 //! is read: a value that the service would not write is a storage failure.
+use crate::OWNER;
 use crate::storage::{INTERNAL, Result, date, one};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use md5::{Digest, Md5};
 use rusqlite::{OptionalExtension, Row, Transaction, params};
 use std::collections::BTreeMap;
 use tenka_sim_core::{Host, id::random_hex};
-use tenka_sim_rules::azure::{CURSOR_BYTES, ENV, OWNER, blob as rules};
+use tenka_sim_rules::azure::{CURSOR_BYTES, ENV, blob as rules};
 
 pub type Fields = BTreeMap<String, String>;
 
@@ -148,7 +149,7 @@ impl<'a> Account<'a> {
         self.tx
             .query_row(
                 "SELECT cursor_key FROM azure_blob_accounts WHERE environment=? AND account=? AND owner=?",
-                [ENV, self.name, OWNER],
+                [ENV, self.name, OWNER.get()],
                 |r| r.get::<_, Vec<u8>>(0),
             )
             .optional()?

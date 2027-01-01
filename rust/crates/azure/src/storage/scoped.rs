@@ -1,9 +1,10 @@
 //! What Queue and Table share besides the account: the table of a service that
 //! names the account, and their refusals.
 use super::*;
+use crate::OWNER;
 use rusqlite::Transaction;
 use tenka_sim_core::Host;
-use tenka_sim_rules::azure::{ACCOUNT, ENV, OWNER};
+use tenka_sim_rules::azure::{ACCOUNT, ENV};
 
 pub(crate) const HEADER: Error = refuse(400, "InvalidHeaderValue");
 pub(crate) const UNSUPPORTED: Error = refuse(501, "NotImplemented");
@@ -19,7 +20,7 @@ pub(crate) fn bound(tx: &Transaction<'_>, scope: &str) -> Result<bool> {
             "SELECT EXISTS(SELECT 1 FROM {scope}
              WHERE singleton=1 AND account=? AND environment=? AND owner=?)"
         ),
-        [ACCOUNT, ENV, OWNER],
+        [ACCOUNT, ENV, OWNER.get()],
         |row| row.get(0),
     )?)
 }

@@ -1,8 +1,9 @@
 //! The checks before an operation of Azure Table Storage.
 use super::*;
+use crate::OWNER;
 use rusqlite::{Connection, Transaction};
 use std::collections::BTreeMap;
-use tenka_sim_rules::azure::{ACCOUNT, OWNER};
+use tenka_sim_rules::azure::ACCOUNT;
 
 pub(crate) type Query = BTreeMap<String, String>;
 pub(crate) fn header<'a>(r: &'a Input, k: &str) -> Result<Option<&'a str>> {

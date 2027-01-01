@@ -1,9 +1,10 @@
 //! What the capabilities of the simulator say about these APIs. The web
 //! crate serves the full descriptors and the reference documents.
 use super::spec::SERVICES;
+use crate::{NUMBER, PROJECT};
 use serde_json::{Value, json};
 use std::sync::LazyLock;
-use tenka_sim_rules::gcp::{NUMBER, PROJECT, catalog as rules};
+use tenka_sim_rules::gcp::catalog as rules;
 
 pub fn capabilities() -> Value {
     static CAPABILITIES: LazyLock<Value> = LazyLock::new(|| {

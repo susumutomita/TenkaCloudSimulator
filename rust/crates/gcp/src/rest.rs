@@ -88,7 +88,8 @@ impl Checked<'_> {
     }
 }
 
-fn decode(raw: &str, query: bool) -> Option<String> {
+/// A percent-encoded part of a path or query.
+pub fn decode(raw: &str, query: bool) -> Option<String> {
     let mut bytes = raw.bytes();
     let mut out = Vec::with_capacity(raw.len());
     while let Some(byte) = bytes.next() {
@@ -105,16 +106,23 @@ fn decode(raw: &str, query: bool) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-fn query(raw: &str, method: &Method<'_>) -> Result<BTreeMap<String, String>, Refusal<'static>> {
-    let malformed = || invalid("Malformed query parameters.");
+/// The decoded parameters of a query in their order, None when it is malformed.
+pub fn pairs(raw: &str) -> Option<Vec<(String, String)>> {
     if raw.contains(';') {
-        return Err(malformed());
+        return None;
     }
+    raw.split('&')
+        .filter(|p| !p.is_empty())
+        .map(|pair| {
+            let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+            Some((decode(name, true)?, decode(value, true)?))
+        })
+        .collect()
+}
+
+fn query(raw: &str, method: &Method<'_>) -> Result<BTreeMap<String, String>, Refusal<'static>> {
     let mut values = BTreeMap::new();
-    for pair in raw.split('&').filter(|p| !p.is_empty()) {
-        let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
-        let name = decode(name, true).ok_or_else(malformed)?;
-        let value = decode(value, true).ok_or_else(malformed)?;
+    for (name, value) in pairs(raw).ok_or_else(|| invalid("Malformed query parameters."))? {
         let entry = values.entry(name).or_insert((value, 0));
         entry.1 += 1;
     }

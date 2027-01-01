@@ -61,6 +61,39 @@ macro_rules! service {
     };
 }
 
+/// A Google Cloud service: its module says which paths it owns and answers them
+/// for every identity but that of a console page with another scope.
+#[cfg(has_gcp)]
+#[allow(unused_macros)] // A build may have only services with another form.
+macro_rules! google {
+    (module: $module:ident, name: $name:literal, tables: $($tables:literal)|+, capability: $about:literal $(,)?) => {
+        service! {
+            name: $name,
+            requires: &[],
+            owns: |name: &str| [$($tables),+].iter().any(|t| name.starts_with(t)),
+            visible: |actor: &Principal| actor.console_scope.is_none()
+                && actor.selected == tenka_sim_gcp::OWNER,
+            capabilities: |sim, out| {
+                let about = sim._state.lock().ok().map(|db| tenka_sim_gcp::$module::capabilities(&db));
+                if let Some(Ok(Some(about))) = about {
+                    out[$about] = about;
+                }
+            },
+            before: None,
+            handle: |sim, actor, request, db| {
+                use tenka_sim_gcp::$module;
+                if !$module::owns(request.uri().path()) {
+                    return Ok(None);
+                }
+                if actor.console_scope.is_some() {
+                    return Ok(Some(error(StatusCode::FORBIDDEN, "Forbidden")));
+                }
+                Ok(Some($module::handle(db.get()?, &sim.host, &actor.selected, request)))
+            },
+        }
+    };
+}
+
 fn services<H: Host>() -> impl Iterator<Item = (&'static str, Service<H>)> {
     include!(concat!(env!("OUT_DIR"), "/services.rs")).into_iter()
 }

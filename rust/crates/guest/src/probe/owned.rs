@@ -11,6 +11,7 @@ use super::{
 use crate::{
     net::{
         arp::Responder,
+        frame,
         packet::parse_tcp_frame,
         routes::{TcpDirection, TcpRoute, TcpRoutes},
         sessions::{MAX_PROBE_SESSIONS, PROBE_SOURCE_PORT, ProbeNic},
@@ -31,7 +32,7 @@ pub(super) static SLOT_TEST: Gate<()> = Gate::const_new(());
 static SLOTS: Semaphore = Semaphore::const_new(8);
 
 pub type Permit = Box<dyn FnOnce() + Send>;
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
     pub nic: ProbeNic,
     pub paths: Vec<String>,
@@ -61,7 +62,11 @@ pub trait Resource: Send + Sync + 'static {
         apply: &mut dyn FnMut() -> Outcome,
     ) -> Outcome;
     fn read(&self, buf: &mut [u8]) -> impl Future<Output = Result<usize>> + Send;
-    fn write(&self, buf: &[u8]) -> impl Future<Output = Result<usize>> + Send;
+    /// Ready when `deliver` is worth a try. A wrong guess does no harm.
+    fn writable(&self) -> impl Future<Output = Result<()>> + Send;
+    /// Called inside `transact`, so it never waits: the whole packet, or none of
+    /// it and false. A part of a packet is an error, and nobody repeats it.
+    fn deliver(&self, packet: &[u8]) -> Result<bool>;
     fn close(&self) -> impl Future<Output = Result<()>> + Send;
 }
 struct Policy {
@@ -218,16 +223,11 @@ impl<R: Resource> Session<R> {
         self.revoke();
         self.wait(&Context::default()).await
     }
-    /// For trusted transport use only. These methods join I/O on close;
-    /// packet authority must still be enforced through commit_frame.
+    /// For trusted transport use only. It joins I/O on close; packet authority
+    /// must still be enforced through commit_frame.
     pub async fn read(&self, buf: &mut [u8]) -> Result<usize> {
         let _io = self.io.try_read().map_err(|_| Error::OwnedSession)?;
         self.current(&self.ctx)?;
         self.resource.read(buf).await
-    }
-    pub async fn write(&self, buf: &[u8]) -> Result<usize> {
-        let _io = self.io.try_read().map_err(|_| Error::OwnedSession)?;
-        self.current(&self.ctx)?;
-        self.resource.write(buf).await
     }
 }

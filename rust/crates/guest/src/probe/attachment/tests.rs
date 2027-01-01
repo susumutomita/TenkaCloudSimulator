@@ -80,7 +80,10 @@ impl Resource for Memory {
     async fn read(&self, _: &mut [u8]) -> Result<usize> {
         unreachable!()
     }
-    async fn write(&self, _: &[u8]) -> Result<usize> {
+    async fn writable(&self) -> Result<()> {
+        unreachable!()
+    }
+    fn deliver(&self, _: &[u8]) -> Result<bool> {
         unreachable!()
     }
     async fn close(&self) -> Result<()> {
