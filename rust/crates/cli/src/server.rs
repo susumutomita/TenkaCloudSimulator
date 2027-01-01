@@ -111,6 +111,8 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
     {
         // Retain a sentinel byte so the admitted provider can enforce its 64 KiB limit.
         65536 + 1
+    } else if let Some(limit) = tenka_simulator::control_limit(parts.uri.path()) {
+        limit + 1
     } else if tenka_sim_rules::registry::bounds_itself(parts.uri.path()) {
         tenka_sim_rules::registry::PROVIDER_LIMIT + 1
     } else if tenka_simulator::management::iam_path(parts.uri.path()) {
