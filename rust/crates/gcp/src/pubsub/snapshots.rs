@@ -1,177 +1,241 @@
-//! A snapshot holds its explicit backlog and every message issued later.
-//! Topic sequence numbers (not reusable names) identify the stream.
+//! Snapshots of the backlog of a subscription, and the seek to one or to a time.
 use super::*;
-use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-struct Snapshot {
+pub(super) struct Snapshot {
     seq: i64,
     topic: i64,
+    /// The last message that was published before it.
     after: i64,
+    id: String,
     expires: i64,
-    labels: Value,
-}
-fn load(tx: &Transaction<'_>, id: &str) -> Result<Snapshot> {
-    let (seq,topic,after,expires,labels)=tx.query_row(
-        "SELECT seq,topic,after,expires,labels FROM gcp_pubsub_snapshots WHERE project=? AND id=?",
-        [PROJECT.get(),id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get::<_,String>(4)?))
-    ).optional()?.ok_or(MISSING)?;
-    let labels = serde_json::from_str(&labels).map_err(|_| INTERNAL)?;
-    Ok(Snapshot {
-        seq,
-        topic,
-        after,
-        expires,
-        labels,
-    })
-}
-pub(super) fn describe(tx: &Transaction<'_>, id: &str) -> Result<Value> {
-    let s = load(tx, id)?;
-    let topic = tx
-        .query_row(
-            "SELECT id FROM gcp_pubsub_topics WHERE project=? AND seq=?",
-            params![PROJECT, s.topic],
-            |r| r.get::<_, String>(0),
-        )
-        .optional()?;
-    let name = topic
-        .map(|id| resource("topics", &id))
-        .unwrap_or_else(|| "_deleted-topic_".into());
-    let mut doc = json!({"name":resource("snapshots",id),"topic":name,"expireTime":messages::stamp(s.expires)?});
-    if s.labels.as_object().is_some_and(|m| !m.is_empty()) {
-        doc["labels"] = s.labels
-    }
-    Ok(doc)
-}
-fn source<'a>(collection: &str, name: &'a str) -> Result<&'a str> {
-    name.strip_prefix(&resource(collection, ""))
-        .filter(|id| valid_id(collection, id))
-        .ok_or(INVALID)
-}
-pub(super) fn create(tx: &Transaction<'_>, q: &Checked<'_>, id: &str, now: i64) -> Result<Value> {
-    let doc = object(q, &[("subscription", Shape::Text)])?;
-    let from = source(
-        "subscriptions",
-        doc["subscription"].as_str().ok_or(INVALID)?,
-    )?;
-    let (exists, count): (bool, i64) = tx.query_row(
-        "SELECT coalesce(max(id=?),0),count(*) FROM gcp_pubsub_snapshots WHERE project=?",
-        [id, PROJECT.get()],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )?;
-    if exists {
-        return Err(CONFLICT);
-    }
-    let s = active(tx, from, now)?;
-    if count >= 50 {
-        return Err(FULL);
-    }
-    // settle() has already trimmed deliveries outside the subscription's retention window.
-    const BACKLOG: &str =
-        " FROM gcp_pubsub_deliveries d JOIN gcp_pubsub_messages m ON m.seq=d.message
-        WHERE d.subscription=? AND d.state<>'acked' AND m.topic=? AND m.project=?";
-    let oldest: Option<i64> = tx.query_row(
-        &format!("SELECT min(m.published){BACKLOG}"),
-        params![s.seq, s.topic, PROJECT],
-        |r| r.get(0),
-    )?;
-    let expires = oldest
-        .unwrap_or(now)
-        .checked_add(RETENTION_MS)
-        .ok_or(INTERNAL)?;
-    if expires < now + 3600000 {
-        return Err(Error(
-            400,
-            "FAILED_PRECONDITION",
-            "The subscription does not keep the messages that this needs.",
-        ));
-    }
-    let seq:i64=tx.query_row("INSERT INTO gcp_pubsub_snapshots(project,id,topic,after,expires,labels)
-        VALUES(?,?,?,coalesce((SELECT message FROM gcp_pubsub_issued WHERE id=1),0),?,'null') RETURNING seq",
-        params![PROJECT,id,s.topic,expires],|r|r.get(0))?;
-    tx.execute(
-        &format!(
-            "INSERT INTO gcp_pubsub_snapshot_messages(snapshot,message) SELECT ?,m.seq{BACKLOG}"
-        ),
-        params![seq, s.seq, s.topic, PROJECT],
-    )?;
-    describe(tx, id)
+    labels: Map<String, Value>,
+    of: Option<Topic>,
 }
 
-pub(super) fn seek(
-    tx: &Transaction<'_>,
-    q: &Checked<'_>,
-    s: &Subscription,
-    now: i64,
-) -> Result<Value> {
-    let doc = object(q, &[("snapshot", Shape::Text), ("time", Shape::Text)])?;
-    let name = doc["snapshot"].as_str().unwrap_or("");
-    let (snapshot, after, from) = match (name.is_empty(), doc["time"].as_str()) {
-        (false, None) => {
-            let snap = load(tx, source("snapshots", name)?)?;
-            if snap.topic != s.topic {
-                return Err(INVALID);
-            }
-            (Some(snap.seq), Some(snap.after), None)
+const WHY: &str = "a snapshot of the simulator has a name, labels and a subscription.";
+/// What a subscription has not acknowledged and can still deliver.
+const BACKLOG: &str = "FROM gcp_pubsub_deliveries d JOIN gcp_pubsub_messages m ON m.seq=d.message
+ WHERE d.subscription=? AND d.state<>'acked' AND m.published>=?";
+
+impl Snapshot {
+    pub fn shown(&self) -> Value {
+        let mut reply = json!({
+            "name": name("snapshots", &self.id),
+            "topic": Topic::name_of(self.of.as_ref()),
+            "expireTime": stamp(self.expires),
+        });
+        if !self.labels.is_empty() {
+            reply["labels"] = Value::Object(self.labels.clone());
         }
-        (true, Some(text)) if text.len() <= 62 => {
-            let instant = OffsetDateTime::parse(text, &Rfc3339).map_err(|_| INVALID)?;
-            if instant.year() < 1 {
-                return Err(INVALID);
-            }
-            (
-                None,
-                None,
-                Some(instant.unix_timestamp_nanos().div_euclid(1_000_000) as i64),
-            )
+        reply
+    }
+}
+
+/// Labels as Go stores them, null when there are none.
+fn stored(labels: &Map<String, Value>) -> Result<String> {
+    Ok(if labels.is_empty() {
+        "null".into()
+    } else {
+        rest::go_json(labels)?
+    })
+}
+
+impl State<'_> {
+    fn snapshots(&self, condition: &str, value: impl rusqlite::ToSql) -> Result<Vec<Snapshot>> {
+        let found = self.rows(
+            &format!(
+                "SELECT seq,topic,after,expires,id,labels FROM gcp_pubsub_snapshots
+                 WHERE project=? AND {condition} ORDER BY id"
+            ),
+            params![PROJECT, value],
+            |r| {
+                let numbers: [i64; 4] = [r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?];
+                Ok((numbers, r.get(4)?, r.get::<_, String>(5)?))
+            },
+        )?;
+        found
+            .into_iter()
+            .map(|([seq, topic, after, expires], id, labels)| {
+                Ok(Snapshot {
+                    seq,
+                    topic,
+                    after,
+                    id,
+                    expires,
+                    labels: serde_json::from_str::<Option<_>>(&labels)?.unwrap_or_default(),
+                    of: self.find_topic("seq", topic)?,
+                })
+            })
+            .collect()
+    }
+
+    pub fn snapshot(&self, id: &str) -> Result<Snapshot> {
+        self.snapshots("id=?", id)?
+            .pop()
+            .ok_or_else(|| absent("snapshots", id))
+    }
+
+    pub fn create_snapshot(&self, id: &str, body: &[u8]) -> Result<Value> {
+        const REQUEST: Fields = &[("subscription", Kind::Text), ("labels", Kind::Labels)];
+        let mut given = decode(body, "CreateSnapshotRequest", WHY, REQUEST)?;
+        let source = referred(
+            "subscriptions",
+            text(&given, "subscription"),
+            "CreateSnapshotRequest.subscription",
+            "SUBSCRIPTION.",
+        )?
+        .to_owned();
+        self.absent("snapshots", id)?;
+        let from = self.used(&source)?;
+        from.attached()?;
+        self.room_for("snapshots", rules::MOST_SNAPSHOTS)?;
+        let oldest = self.tx.query_row(
+            &format!("SELECT min(m.published) {BACKLOG}"),
+            [from.seq, from.horizon],
+            |r| r.get(0),
+        )?;
+        let end = rules::snapshot_end(self.now, oldest)?;
+        let seq: i64 = self.tx.query_row(
+            "INSERT INTO gcp_pubsub_snapshots(project,id,topic,after,expires,labels)
+             VALUES(?,?,?,coalesce((SELECT message FROM gcp_pubsub_issued),0),?,?) RETURNING seq",
+            params![
+                PROJECT,
+                id,
+                from.topic,
+                end,
+                stored(&inner(&mut given, "labels"))?
+            ],
+            |r| r.get(0),
+        )?;
+        self.tx.execute(
+            &format!(
+                "INSERT INTO gcp_pubsub_snapshot_messages(snapshot,message) SELECT ?,m.seq {BACKLOG}"
+            ),
+            [seq, from.seq, from.horizon],
+        )?;
+        Ok(self.snapshot(id)?.shown())
+    }
+
+    pub fn list_snapshots(&self, query: &BTreeMap<String, String>) -> Result<Value> {
+        let all = self.snapshots("?", 1)?;
+        let key = |s: &Snapshot| name("snapshots", &s.id);
+        list(query, "snapshots", MOST_PAGE, all, key, Snapshot::shown)
+    }
+
+    pub fn patch_snapshot(&self, id: &str, body: &[u8]) -> Result<Value> {
+        const SNAPSHOT: Fields = &[
+            ("name", Kind::Text),
+            ("labels", Kind::Labels),
+            ("topic", Kind::Any),
+            ("expireTime", Kind::Any),
+        ];
+        const REQUEST: Fields = &[
+            ("snapshot", Kind::Object(SNAPSHOT)),
+            ("updateMask", Kind::Text),
+        ];
+        let mut given = decode(body, "UpdateSnapshotRequest", WHY, REQUEST)?;
+        let change = inner(&mut given, "snapshot");
+        let snapshot = self.snapshot(id)?;
+        let old = Map::from_iter([("labels".to_owned(), Value::Object(snapshot.labels))]);
+        let mut merged = merge(
+            text(&given, "updateMask"),
+            &["labels"],
+            SNAPSHOT,
+            &old,
+            &change,
+        )?;
+        one(self.tx.execute(
+            "UPDATE gcp_pubsub_snapshots SET labels=? WHERE seq=?",
+            params![stored(&inner(&mut merged, "labels"))?, snapshot.seq],
+        )?)?;
+        Ok(self.snapshot(id)?.shown())
+    }
+
+    pub fn delete_snapshot(&self, id: &str) -> Result<Value> {
+        let s = self.snapshot(id)?;
+        self.tx
+            .execute("DELETE FROM gcp_pubsub_snapshots WHERE seq=?", [s.seq])?;
+        self.collect(s.topic)?;
+        Ok(json!({}))
+    }
+
+    pub fn seek(&self, id: &str, body: &[u8]) -> Result<Value> {
+        const REQUEST: Fields = &[("time", Kind::Time), ("snapshot", Kind::Text)];
+        let given = decode(
+            body,
+            "SeekRequest",
+            "a seek has a time or a snapshot.",
+            REQUEST,
+        )?;
+        let (at, named) = (text(&given, "time"), text(&given, "snapshot"));
+        if at.is_empty() == named.is_empty() {
+            return Err(wrong("SeekRequest must have either time or snapshot."));
         }
-        _ => return Err(INVALID),
-    };
-    // A time seek may only recover messages still held by this subscription.
-    // A snapshot seek can also introduce a backlog into a different subscription.
-    let mut stmt = tx.prepare(
-        "SELECT m.seq,d.message IS NOT NULL,
-        m.published>=?1 AND (CASE WHEN ?2 IS NULL THEN d.message IS NOT NULL AND m.published>=?3
-        ELSE m.seq>?4 OR EXISTS(SELECT 1 FROM gcp_pubsub_snapshot_messages x
-          WHERE x.snapshot=?2 AND x.message=m.seq) END), m.attributes
-        FROM gcp_pubsub_messages m LEFT JOIN gcp_pubsub_deliveries d
-        ON d.message=m.seq AND d.subscription=?5 WHERE m.project=?6 AND m.topic=?7",
-    )?;
-    let mut rows = stmt.query(params![
-        now - s.retention,
-        snapshot,
-        from,
-        after,
-        s.seq,
-        PROJECT,
-        s.topic
-    ])?;
-    let mut decisions = Vec::new();
-    while let Some(row) = rows.next()? {
-        let wanted = row.get::<_, bool>(2)?
-            && (s.filter.text.is_empty()
-                || s.filter.matches(
-                    &serde_json::from_str(&row.get::<_, String>(3)?).map_err(|_| INTERNAL)?,
+        let source = if named.is_empty() {
+            None
+        } else {
+            let id = referred("snapshots", named, "SeekRequest.snapshot", "SNAPSHOT.")?;
+            Some(id)
+        };
+        let s = self.used(id)?;
+        s.attached()?;
+        if let Some(source) = source {
+            let snapshot = self.snapshot(source)?;
+            if snapshot.topic != s.topic {
+                return Err(wrong(
+                    "The topic of the snapshot differs from that of the subscription.",
                 ));
-        decisions.push((row.get::<_, i64>(0)?, row.get::<_, bool>(1)?, wanted));
-    }
-    drop(rows);
-    for (seq, held, wanted) in decisions {
-        if wanted {
-            one(tx.execute(
-                "INSERT INTO gcp_pubsub_deliveries(subscription,message,state,due)
-             VALUES(?,?,'ready',0) ON CONFLICT(subscription,message) DO UPDATE SET
-             state='ready',due=0,failures=0,lease=''",
-                params![s.seq, seq],
-            )?)?;
-        } else if held {
-            let sql = if s.retain {
-                "UPDATE gcp_pubsub_deliveries SET state='acked',lease='' WHERE subscription=? AND message=?"
-            } else {
-                "DELETE FROM gcp_pubsub_deliveries WHERE subscription=? AND message=?"
-            };
-            one(tx.execute(sql, params![s.seq, seq])?)?;
+            }
+            let backlog: BTreeSet<i64> = self
+                .rows(
+                    "SELECT message FROM gcp_pubsub_snapshot_messages WHERE snapshot=?",
+                    [snapshot.seq],
+                    |r| r.get(0),
+                )?
+                .into_iter()
+                .collect();
+            self.rewind(&s, |seq, _, _| {
+                seq > snapshot.after || backlog.contains(&seq)
+            })?;
+        } else {
+            let from = moment::parse(at).ok_or("a checked time is not one")?;
+            let from = from.div_euclid(1_000_000) as i64;
+            // What was acknowledged comes back only while the topic retains it.
+            let kept =
+                s.of.as_ref()
+                    .filter(|t| t.retention > 0)
+                    .map_or(i64::MAX, |t| rules::shifted(self.now, -t.retention));
+            self.rewind(&s, |_, published, held| {
+                published >= from && (held || published >= kept)
+            })?;
         }
+        Ok(json!({}))
     }
-    collect(tx)?;
-    Ok(json!({}))
+
+    /// Sets which messages of its topic a subscription still has to deliver. All
+    /// of them start with no failed delivery and no deadline.
+    fn rewind(&self, s: &Subscription, wanted: impl Fn(i64, i64, bool) -> bool) -> Result<()> {
+        let filter = Filter::parse(&s.spec.filter)?;
+        let all = self.rows(
+            "SELECT m.seq,m.published,m.attributes,d.message IS NOT NULL FROM gcp_pubsub_messages m
+             LEFT JOIN gcp_pubsub_deliveries d ON d.message=m.seq AND d.subscription=? WHERE m.topic=?",
+            [s.seq, s.topic],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?, r.get(3)?)),
+        )?;
+        for (seq, published, attributes, held) in all {
+            let again = published >= s.horizon
+                && wanted(seq, published, held)
+                && filter.matches(&messages::attributes(&attributes)?);
+            if again {
+                self.tx.execute(
+                    "INSERT INTO gcp_pubsub_deliveries(subscription,message,state,due) VALUES(?,?,'ready',0)
+                     ON CONFLICT(subscription,message) DO UPDATE SET state='ready',due=0,failures=0,lease=''",
+                    [s.seq, seq],
+                )?;
+            } else if held {
+                self.finish(s, seq)?;
+            }
+        }
+        self.collect(s.topic)
+    }
 }
