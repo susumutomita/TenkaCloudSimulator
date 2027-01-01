@@ -1,6 +1,7 @@
 //! Controls with which the operator of this process supplies what AWS takes
 //! from people, devices or hardware. None is an AWS API, so none has an SDK
 //! operation or an IAM action. The host admits only the operator.
+pub use crate::operator::quote;
 use crate::{
     attach::Platform,
     generate::Entropy,
@@ -80,7 +81,7 @@ impl Desk<'_> {
         }
         Err(refused(
             StatusCode::BAD_REQUEST,
-            format!("Region {} is not served.", crate::operator::quote(region)),
+            format!("Region {} is not served.", quote(region)),
         ))
     }
 

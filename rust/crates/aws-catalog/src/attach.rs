@@ -531,6 +531,39 @@ pub fn reply(q: &Lookup<'_, '_, '_, '_>, value: &Value) -> Result<Fields> {
     }
 }
 
+/// Stored members in the official shape of the reply.
+pub fn output(q: &Lookup<'_, '_, '_, '_>, stored: Fields) -> Result<Fields> {
+    let model = q.call.service.model();
+    let shape = model
+        .operations
+        .get(q.call.name)
+        .and_then(|op| op.output.as_deref())
+        .unwrap_or_default();
+    match crate::value::project(model, shape, &Raw::Object(stored), 0) {
+        Some(Raw::Object(fields)) => Ok(fields),
+        _ => Err(internal().into()),
+    }
+}
+
+/// The clock of stored times, which have milliseconds.
+pub fn clock(q: &Lookup<'_, '_, '_, '_>) -> OffsetDateTime {
+    crate::rds::clock(q.env.now)
+}
+
+/// Write records to the memory store of a local Timestream table. It returns
+/// how many it stored, and the position and the reason of each of the others.
+pub fn timestream_records(
+    tx: &Transaction<'_>,
+    table: &Row,
+    now: OffsetDateTime,
+    common: &Fields,
+    records: &[Raw],
+) -> Result<(usize, Vec<(usize, &'static str)>)> {
+    let (stored, rejected) = crate::table::timestream_records(tx, table, now, common, records)?;
+    let rejected = rejected.into_iter().map(|(at, why, _)| (at, why));
+    Ok((stored, rejected.collect()))
+}
+
 /// The declared work of the operation, for a function that only adds to it.
 pub fn generic(
     q: &mut Lookup<'_, '_, '_, '_>,
