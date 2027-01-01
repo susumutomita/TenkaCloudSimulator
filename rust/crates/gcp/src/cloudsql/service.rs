@@ -3,9 +3,10 @@ service! {
     requires: &[],
     owns: |name: &str| name.starts_with("gcp_sql_"),
     visible: |actor: &Principal| actor.console_scope.is_none()
-        && actor.selected == tenka_sim_rules::gcp::OWNER,
+        && actor.selected == tenka_sim_gcp::OWNER,
     capabilities: |_, out| {
-        use tenka_sim_rules::gcp::{PROJECT, cloudsql::REGIONS};
+use tenka_sim_gcp::PROJECT;
+        use tenka_sim_rules::gcp::{cloudsql::REGIONS};
         out["gcpCloudSQL"] = serde_json::json!({
             "console": false, "project": PROJECT, "regions": REGIONS,
             "endpoint": "/_simulator/providers/gcp/sqladmin/v1",

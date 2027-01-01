@@ -53,7 +53,7 @@ pub(crate) mod mediaconvert;
 #[path = "checks/medialive.rs"]
 mod medialive;
 #[path = "checks/mediatailor.rs"]
-mod mediatailor;
+pub(crate) mod mediatailor;
 #[path = "checks/msk.rs"]
 pub(crate) mod msk;
 mod networkmanager;
@@ -275,6 +275,11 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)
         }
+        ("codecommit", "create", "codecommit.CreateRepository.check", "")
+            if spec["Name"] == "CreateRepository" && spec["Resource"] == "repository" =>
+        {
+            Some(repository_name)
+        }
         ("deadline", _, _, "") => crate::deadline::check(spec),
         ("mediapackage-vod", "create", "mediapackage-vod.CreatePackagingGroup.check", "")
             if spec["Name"] == "CreatePackagingGroup" && spec["Resource"] == "packagingGroup" =>
@@ -306,6 +311,20 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         }
         _ => None,
     }
+}
+
+// The common resource lifecycle validates the modeled pattern. Go also
+// reserves the literal suffix used in clone URLs.
+fn repository_name(fields: &Fields) -> std::result::Result<(), Failure> {
+    if matches!(fields.get("repositoryName"),Some(crate::raw::Raw::String(name)) if name.ends_with(".git"))
+    {
+        return Err(Failure {
+            fields: Fields::new(),
+            fault: Fault::invalid("Repository names cannot end in .git."),
+            code: Some("InvalidRepositoryNameException".into()),
+        });
+    }
+    Ok(())
 }
 
 // The catalog supplies SINGLE_MASTER when ChannelType is omitted.

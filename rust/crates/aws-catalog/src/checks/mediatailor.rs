@@ -1,5 +1,6 @@
-//! Source-location metadata only. The Go catalog checks prefixes without resolving URLs.
+//! Source-location, source and stopped-channel metadata only. No origin lookup.
 use crate::{
+    attach::{Attachment, Hook},
     dispatch::Fields,
     raw::{Fault, Raw},
     value::Failure,
@@ -25,7 +26,7 @@ fn absolute(url: &str) -> bool {
     url.starts_with("http://") || url.starts_with("https://")
 }
 
-pub(super) fn create(input: &Fields) -> Result<(), Failure> {
+fn metadata_tags(input: &Fields) -> Result<(), Failure> {
     if let Some(Raw::Object(tags)) = input.get("Tags")
         && tags.keys().any(|k| {
             k.get(..4)
@@ -36,6 +37,11 @@ pub(super) fn create(input: &Fields) -> Result<(), Failure> {
             "Tag keys that start with aws: are reserved for AWS use.",
         ));
     }
+    Ok(())
+}
+
+pub(super) fn create(input: &Fields) -> Result<(), Failure> {
+    metadata_tags(input)?;
     source_location(input)
 }
 
@@ -77,4 +83,108 @@ pub(super) fn source_location(input: &Fields) -> Result<(), Failure> {
         }
     }
     Ok(())
+}
+
+// These sites store only source and stopped-channel configuration. The
+// common executor still performs its ordinary authorization, reference
+// checks and atomic persistence. No playback endpoint is supplied here.
+pub(crate) const HOOKS: &[Attachment] = &[
+    (
+        "mediatailor.CreateVodSource.check",
+        Hook::Check(|fields| metadata_tags(fields)),
+    ),
+    (
+        "mediatailor.CreateLiveSource.check",
+        Hook::Check(|fields| metadata_tags(fields)),
+    ),
+    (
+        "mediatailor.CreateChannel.check",
+        Hook::Check(|fields| {
+            metadata_tags(fields)?;
+            channel(fields)
+        }),
+    ),
+    (
+        "mediatailor.UpdateChannel.check",
+        Hook::Check(|fields| channel(fields)),
+    ),
+    (
+        "mediatailor.UpdateChannel.merged",
+        Hook::Merged(|document, _| slate(document)),
+    ),
+];
+
+fn number(value: Option<&Raw>) -> Option<f64> {
+    match value {
+        Some(Raw::Number(number)) => number.parse::<f64>().ok(),
+        _ => None,
+    }
+}
+
+fn range(fields: &Fields, member: &str, min: i32, max: i32) -> Result<(), Failure> {
+    if number(fields.get(member))
+        .is_some_and(|value| value < f64::from(min) || value > f64::from(max))
+    {
+        return Err(invalid(&format!(
+            "{member} must be between {min} and {max} seconds."
+        )));
+    }
+    Ok(())
+}
+
+fn channel(input: &Fields) -> Result<(), Failure> {
+    if let Some(Raw::Array(outputs)) = input.get("Outputs") {
+        for output in outputs {
+            let Raw::Object(output) = output else {
+                continue;
+            };
+            for settings in ["DashPlaylistSettings", "HlsPlaylistSettings"] {
+                let Some(Raw::Object(playlist)) = output.get(settings) else {
+                    continue;
+                };
+                range(playlist, "ManifestWindowSeconds", 30, 3600)?;
+                range(playlist, "MinBufferTimeSeconds", 2, 60)?;
+                range(playlist, "MinUpdatePeriodSeconds", 2, 60)?;
+                range(playlist, "SuggestedPresentationDelaySeconds", 2, 60)?;
+            }
+        }
+    }
+    if let Some(Raw::Object(shift)) = input.get("TimeShiftConfiguration") {
+        range(shift, "MaxTimeDelaySeconds", 0, 21600)?;
+    }
+    if input.contains_key("PlaybackMode") {
+        slate(input)?;
+    }
+    Ok(())
+}
+
+fn slate(input: &Fields) -> Result<(), Failure> {
+    let has_slate = !matches!(input.get("FillerSlate"), None | Some(Raw::Null));
+    match input.get("PlaybackMode") {
+        Some(Raw::String(mode)) if mode == "LINEAR" && !has_slate => {
+            Err(invalid("A LINEAR channel requires FillerSlate."))
+        }
+        Some(Raw::String(mode)) if mode == "LOOP" && has_slate => {
+            Err(invalid("A LOOP channel does not support FillerSlate."))
+        }
+        _ => Ok(()),
+    }
+}
+
+#[cfg(all(test, any(feature = "all-services", feature = "service-mediatailor")))]
+#[test]
+fn source_and_stopped_channel_sites_are_registered_together() {
+    let service = crate::load("mediatailor").unwrap().with_service_checks();
+    for name in [
+        "CreateVodSource",
+        "CreateLiveSource",
+        "CreateChannel",
+        "UpdateChannel",
+    ] {
+        assert!(crate::table::supported(&service, name), "{name}");
+    }
+    assert!(!crate::table::supported(
+        &service,
+        "PutPlaybackConfiguration"
+    ));
 }

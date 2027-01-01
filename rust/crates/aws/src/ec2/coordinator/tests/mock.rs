@@ -48,7 +48,10 @@ impl Resource for Memory {
     async fn read(&self, _: &mut [u8]) -> probe::Result<usize> {
         unreachable!()
     }
-    async fn write(&self, _: &[u8]) -> probe::Result<usize> {
+    async fn writable(&self) -> probe::Result<()> {
+        unreachable!()
+    }
+    fn deliver(&self, _: &[u8]) -> probe::Result<bool> {
         unreachable!()
     }
     async fn close(&self) -> probe::Result<()> {

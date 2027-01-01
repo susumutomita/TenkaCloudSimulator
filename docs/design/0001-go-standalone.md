@@ -12,11 +12,14 @@ EC2 の起動スクリプトをオフラインで取り出すには、`rust/` �
 
 運営者の PATH に Git がある場合、`--code-connection demo=https://example.invalid` を指定すると、作成時または再起動時に GitHub 接続 `demo` が AVAILABLE になります。この処理ではリポジトリを取得しません。
 
-Rust 版のネイティブ CLI は、設定済みの所有者に Google Cloud と Azure の6つの部分も提供します。それぞれ Cargo の feature で選びます。Google Cloud のサービスを外したビルドは、その要求に 501 を返します。
+Rust 版のネイティブ CLI は、設定済みの所有者（`--cloud-storage-owner`）とプロジェクト（`--gcp-project`、`--gcp-project-number`）に、Google Cloud と Azure の次の部分も提供します。それぞれ Cargo の feature で選びます。Google Cloud のサービスを外したビルドは、その要求に 501 を返します。
 
 - `gcp-storage`: `/_simulator/providers/gcp/storage/v1` でバケットとオブジェクトの11操作に対応します。アップロードは `media`、`multipart`、`resumable` で、1オブジェクト 1 MiB までです。バッチ要求、Google の認証情報、IAM には対応しません。
 - `gcp-pubsub`: トピック、サブスクリプション、スナップショットの18操作（publish、pull、acknowledge、seek を含む）に対応します。ラベルは拒否します。Go 版と違い、トピックとスナップショットの変更、サブスクリプションの切り離し、トピックごとのサブスクリプションとスナップショットの一覧には対応しません。
 - `gcp-catalog`: [Google Cloud サービスカタログ](../gcp-catalog.md)の43 API、確認済みの790操作のすべてに対応します。AlloyDB、BigLake、Dataplex、Cloud Logging、Secure Web Proxy などです。応答、上限、権限は Go 版と同じです。API が持つ範囲で `etag`、`requestId`、`validateOnly`、`updateMask`、ページ、オペレーションを使えます。保存するのは設定だけで、データベース、ジョブ、ネットワークは動きません。
+- `gcp-trace`、`gcp-errorreporting`、`gcp-dns`、`gcp-profiler`: [Cloud Trace](../gcp-trace.md) v1、[Error Reporting](../gcp-error-reporting.md)（元のログを含む）、Cloud DNS v1、[Cloud Profiler](../gcp-profiler.md) のうち、Go 版が提供する操作のすべてに対応します。
+- `gcp-licensemanager`: `--enable-license-manager` で一度起動すると、[License Manager](../gcp-license-manager.md) の8操作に対応します。製品は `office-2021` と、`--license-manager-product` で指定したものです。
+- `gcp-firebasestorage`: `--enable-firebase-storage` で一度起動すると、[Firebase Storage](../gcp-firebase-storage.md) の4操作に対応します。
 - `azure-resource-groups`: リソースグループの一覧、取得、作成、タグ付け、削除に対応します。削除できるのは空のグループだけです。リソースが残るグループには Rust 版は 501 を返します。Go 版は中のリソースも削除します。
 - `azure-queue`: `/_simulator/providers/azure-queue/tenkacloudlocal` で Queue Storage の8操作に対応します。キューの作成と削除、メッセージの登録、取得、確認、更新、削除、全消去です。キューのメタデータと一覧には対応しません。
 - `azure-table`: `/_simulator/providers/azure-table/tenkacloudlocal` で Table Storage の10操作に対応します。テーブルの作成、一覧、削除と、エンティティの登録、取得、検索、更新、結合、削除を扱います。絞り込み、ページ、ETag、100件までの変更セットも使えます。Azure の2つのサービスはシミュレーターのトークンで使います。共有キーと SAS には対応しません。
@@ -106,9 +109,16 @@ AWS を有効にしたネイティブ Rust 版の DynamoDB は AWS JSON 1.0 の 
 
 Rust の AWS カタログは Deadline Cloud のレンダリング設定を SQLite に保存する。ファーム、キュー、フリート、ストレージプロファイル、上限、予算の作成・取得・一覧・更新・削除と、ファーム、キュー、フリートの TagResource、UntagResource、ListTagsForResource の計33操作を扱う。キューとフリートでロールを指定する場合は既存の iam:PassRole 判定を使う。フリートの更新時は保存済みの値と合わせてワーカー数の範囲を検査する。予算や上限による実行制御は行わない。
 
-このほか CreateJob、GetJob、ListJobs、UpdateJob とステップ・タスクの取得、一覧、更新の計10操作は、独立した1ステップ・1タスクのメタデータに限る。最大64 KiB の JSON 形式の jobtemplate-2023-09 を受け付ける。必須の onRun コマンドは存在を検査し、保存も実行もしない。ジョブ単位で既存の認可判定を使い、優先度と READY・SUSPENDED の状態を SQLite に保存する。保持期間は120日で、キュー削除時には連動して削除する。ジョブ一覧は最大100件の1ページのみ。YAML、パラメーター、依存関係、添付、既存ジョブの複製、アーカイブ、ワーカー確保、レンダリングには対応しない。
+Rust 版はこのほか、`CreateJob`、`GetJob`、`ListJobs`、`UpdateJob` とステップ・タスクの取得、一覧、更新の計10操作を扱う。ジョブ単位の既存の認可判定を使い、ジョブ、ステップ、タスクのメタデータを SQLite の `aws_deadline_metadata` にジョブごとに保存する。旧形式の独立した1ステップ・1タスクの記録も読み取れる。保持期間は120日で、キュー削除時には連動して削除する。
+
+- テンプレートは最大64 KiB の JSON 形式の `jobtemplate-2023-09` に限る。ジョブパラメーターは最大50個の `STRING` に対応する。指定値または既定値は Unicode スカラー値で1〜1,024文字とし、NUL と波括弧を含めない。ジョブ名の `{{Param.Shot}}` はパラメーター `Shot` の値に置換し、置換後の名前にも下記の制限を適用する。
+- ステップ数は1〜200。依存先は先に宣言したステップに限る。各ステップは既定で1タスクを持つ。タスクパラメーターには、非負整数の両端を含む昇順の `INT` 範囲を1つ指定できる。`1-3` なら3タスクを生成する。1ジョブの上限は合計10,000タスク。
+- 優先度とタスクの状態を更新できる。独立タスクの初期状態は `READY` で、`UpdateTask` で明示した `PENDING` は保持する。依存タスクは `PENDING` で始まり、依存先がすべて成功すると `READY` になる。一時停止、取消、再投入、失敗・成功の指定に対応する。ジョブが `FAILED`、`CANCELED`、`SUCCEEDED`、`SUSPENDED`、`NOT_COMPATIBLE` のいずれかならアーカイブできる。未完了の `READY` ジョブのアーカイブやアーカイブ後の更新は `ConflictException`（HTTP 409、`STATUS_CONFLICT`）で拒否する。
+- ジョブ・ステップ・タスクの一覧は1ページのみ。件数が `maxResults` または100件を超える要求には対応しない。Go 版で使える YAML、後から宣言するステップへの依存、ページ分割は Rust 版では使えない。ほかのテンプレート版、添付、既存ジョブの複製も対象外。Rust 版は必須の `onRun.command` が空白だけでないことを検査し、コマンドを保存も実行もしない。両版ともワーカーの確保やレンダリングは行わない。
 
 Deadline の静的なジョブ名は1〜128文字、ステップ名は1〜64文字で、Unicode スカラー値を数える。ASCII の英数字・空白・ピリオド・アンダースコア・ハイフン、漢字・ひらがな・カタカナの文字、長音符「ー」と記号 `・、。（）「」『』【】［］` を許可する。例としてジョブ「月次・集計」のステップ「集計（東京）」を保存できる。制御文字やその他の記号には対応しない。
+
+Rust 版の CodeCommit は、リポジトリの作成・取得・一覧・削除、説明の変更、タグの追加・一覧・削除を扱う。`CreateRepository` は名前の末尾が小文字の `.git` なら `InvalidRepositoryNameException` で拒否する。Go 版のファイル、コミット、ブランチ操作はこの Rust 版の対応範囲に含まれない。
 
 AWS を有効にしたネイティブ Rust 版の SimpleDB は `us-east-1` で Query/XML 2009-04-15 を使います。認証後の機能一覧の `services.simpledb` にドメインの作成、一覧、削除、メタデータ取得、属性の取得、書き込み、削除と Select の 8 操作を掲載します。
 

@@ -33,7 +33,18 @@ impl Early {
     }
 }
 
-pub fn owners(unauthenticated: bool, rosa: Option<&str>, vmware: Option<&str>) -> Check {
+pub fn owners(
+    unauthenticated: bool,
+    cloud: &str,
+    rosa: Option<&str>,
+    vmware: Option<&str>,
+) -> Check {
+    if !scope::owner(cloud) {
+        return Err(
+            "--cloud-storage-owner must contain 1–64 ASCII letters, digits, underscores or hyphens"
+                .into(),
+        );
+    }
     let invalid = |name: &str| unauthenticated || !scope::owner(name);
     if rosa.is_some_and(invalid) {
         return Err("--rosa-owner requires authentication and 1–64 ASCII letters, digits, underscores or hyphens".into());

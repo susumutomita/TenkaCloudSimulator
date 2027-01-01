@@ -8,7 +8,6 @@ pub mod table;
 use alloc::string::String;
 pub const ENV: &str = "local";
 pub const ACCOUNT: &str = "tenkacloudlocal";
-pub const OWNER: &str = "simulator-admin";
 pub const SUBSCRIPTION: &str = "00000000-0000-4000-8000-000000000001";
 pub const TENANT: &str = "00000000-0000-4000-8000-000000000000";
 pub const CURSOR_BYTES: usize = 32;
@@ -27,10 +26,10 @@ pub fn parents(dangling: bool) -> Check {
     Ok(())
 }
 
-pub fn account(saved: Option<(&str, i64)>) -> Check<Binding> {
+pub fn account(saved: Option<(&str, i64)>, owner: &str) -> Check<Binding> {
     match saved {
         None => Ok(Binding::Create),
-        Some((OWNER, size)) if size == CURSOR_BYTES as i64 => Ok(Binding::Keep),
+        Some((saved, size)) if saved == owner && size == CURSOR_BYTES as i64 => Ok(Binding::Keep),
         Some(_) => {
             Err("Azure account ownership or cursor secret drift; preserved for explicit repair")
         }
@@ -51,15 +50,15 @@ pub struct StorageScope {
 }
 
 impl StorageScope {
-    fn matches(&self) -> bool {
-        self.account == ACCOUNT && self.environment == ENV && self.owner == OWNER
+    fn matches(&self, owner: &str) -> bool {
+        self.account == ACCOUNT && self.environment == ENV && self.owner == owner
     }
 }
 
-pub fn queue(saved: Option<&StorageScope>) -> Check<Binding> {
+pub fn queue(saved: Option<&StorageScope>, owner: &str) -> Check<Binding> {
     match saved {
         None => Ok(Binding::Create),
-        Some(scope) if scope.matches() => Ok(Binding::Keep),
+        Some(scope) if scope.matches(owner) => Ok(Binding::Keep),
         _ => Err("Queue account/environment/owner drift"),
     }
 }
@@ -71,15 +70,15 @@ pub fn empty_queue_scope(occupied: bool) -> Check {
     Ok(())
 }
 
-pub fn queue_written(saved: Option<&StorageScope>) -> Check {
-    if !saved.is_some_and(StorageScope::matches) {
+pub fn queue_written(saved: Option<&StorageScope>, owner: &str) -> Check {
+    if !saved.is_some_and(|scope| scope.matches(owner)) {
         return Err("Queue scope insert postcondition failed");
     }
     Ok(())
 }
 
-pub fn arm(subscription: &str, tenant: &str, owner: &str) -> Check {
-    if subscription != SUBSCRIPTION || tenant != TENANT || owner != OWNER {
+pub fn arm(subscription: &str, tenant: &str, saved: &str, owner: &str) -> Check {
+    if subscription != SUBSCRIPTION || tenant != TENANT || saved != owner {
         return Err(
             "azure ARM subscription, tenant or owner drift; the persisted binding is preserved for explicit repair",
         );
@@ -87,8 +86,8 @@ pub fn arm(subscription: &str, tenant: &str, owner: &str) -> Check {
     Ok(())
 }
 
-pub fn table(scope: &StorageScope) -> Check {
-    if !scope.matches() {
+pub fn table(scope: &StorageScope, owner: &str) -> Check {
+    if !scope.matches(owner) {
         return Err(
             "the tables in the state file belong to another account, environment or owner of Azure Table Storage",
         );
@@ -101,18 +100,18 @@ mod tests {
     use super::*;
     #[test]
     fn missing_scopes_and_owner_changes_are_distinct() {
-        assert_eq!(queue(None), Ok(Binding::Create));
-        assert!(queue_written(None).is_err());
+        assert_eq!(queue(None, "me"), Ok(Binding::Create));
+        assert!(queue_written(None, "me").is_err());
         assert!(empty_queue_scope(true).is_err());
         let scope = StorageScope {
             account: ACCOUNT.into(),
             environment: ENV.into(),
             owner: "other".into(),
         };
-        assert!(queue(Some(&scope)).is_err());
-        assert!(table(&scope).is_err());
-        assert_eq!(account(Some((OWNER, 32))), Ok(Binding::Keep));
-        assert!(account(Some((OWNER, 31))).is_err());
+        assert!(queue(Some(&scope), "me").is_err());
+        assert!(table(&scope, "me").is_err());
+        assert_eq!(account(Some(("me", 32)), "me"), Ok(Binding::Keep));
+        assert!(account(Some(("me", 31)), "me").is_err());
         assert!(capacity(1000).is_err());
     }
 }
