@@ -377,7 +377,8 @@ pub fn supported(service: &Service, name: &str) -> bool {
                 .get("Preflight")
                 .is_some_and(|site| service.is_callback(site)))
             && !media)
-        || d.attributes.contains_key("Ports")
+        // The records of a keyspace do not depend on its CQL port.
+        || (d.attributes.contains_key("Ports") && d.model != "keyspaces")
     {
         return false;
     }
