@@ -168,6 +168,8 @@ fn serve(db: &mut Connection, host: &dyn Host, actor: &str, r: &Input) -> Result
     let text = match operation {
         Put => body::text(r.body(), false)?,
         Update(_) => body::text(r.body(), true)?,
+        // Without a declared size, the limit counts for an unread body too.
+        _ if r.body().len() > MAX_REQUEST => return Err(refuse(413, "RequestBodyTooLarge")),
         _ => None,
     };
     let tx = db.transaction()?;
@@ -380,5 +382,22 @@ mod tests {
         );
         let receipt = updated.headers()["x-ms-popreceipt"].to_str().unwrap();
         send("DELETE", &format!("{base}{receipt}"), "", None, 204);
+    }
+
+    #[test]
+    fn a_body_over_the_limit_changes_nothing() {
+        let mut send = fixture(VERSION, "application/xml", handle);
+        let long = "x".repeat(MAX_REQUEST + 1);
+        send("PUT", "jobs", &long, None, 413);
+        send("GET", "jobs/messages", "", None, 404);
+        send("PUT", "jobs", &long[1..], None, 201);
+        for (method, path) in [
+            ("GET", "jobs/messages"),
+            ("DELETE", "jobs/messages"),
+            ("DELETE", "jobs"),
+        ] {
+            send(method, path, &long, None, 413);
+        }
+        send("GET", "jobs/messages", "", None, 200);
     }
 }
