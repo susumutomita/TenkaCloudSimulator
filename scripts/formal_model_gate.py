@@ -26116,6 +26116,8 @@ for _owners, _files in (
         (
             'rust/crates/azure/src/dataplane.rs',
             'rust/crates/gcp/src/bigquery/mod.rs',
+            'rust/crates/gcp/src/bigquery/datasets.rs',
+            'rust/crates/gcp/tests/bigquery_datasets.rs',
             'rust/crates/gcp/src/cloudfunctions/mod.rs',
             'rust/crates/gcp/src/cloudscheduler/mod.rs',
             'rust/crates/gcp/src/cloudtasks/mod.rs',
