@@ -982,7 +982,7 @@ CFNの[native IAM role/profile構成](../cloudformation-iam-profiles.md)はactiv
 
 Rust 版の AWS カタログでは、`DeleteRepository` の認可後、削除と同じトランザクション内で対象の ARN に属するイメージを確認します。イメージが残っていて `force` が未指定または `false` の場合は `RepositoryNotEmptyException` を返し、リポジトリを保持します。`force: true` の場合は既存の外部キーとトリガーで関連レコードを削除します。
 
-Rust 版は、`GetAuthorizationToken`、`ListImages`、`DescribeImages`、`BatchGetImage`、`BatchDeleteImage` と、`docker push` と `docker pull` が使うレジストリのプロトコル（`/v2/`）を Go 版と同じ答えと同じ保存形式で提供します。パスワードは署名した要求にだけ発行し、発行したリージョンで 12 時間有効です。要求のたびに、ロールがその時点で持つ権限を確認します。レジストリは `Host` が `<account>.dkr.ecr.<region>.amazonaws.com` の要求に応答します。公開リスナーが応答するのは `--unsafe-no-auth` のときだけです。仮想マシン向けのリスナーは Rust 版にまだないため、仮想マシンの中からは使えません。1 つの要求に複数のバイト範囲がある場合、Rust 版はレイヤー全体を返します。コンソールのタグの上書き設定（`/_simulator/v1/ecr/tag-mutability`）は、Go 版と同じく、ログインを使うループバックのリスナーだけが提供します。
+Rust 版は、`GetAuthorizationToken`、`ListImages`、`DescribeImages`、`BatchGetImage`、`BatchDeleteImage` と、`docker push` と `docker pull` が使うレジストリのプロトコル（`/v2/`）を Go 版と同じ答えと同じ保存形式で提供します。パスワードは署名した要求にだけ発行し、発行したリージョンで 12 時間有効です。要求のたびに、ロールがその時点で持つ権限を確認します。レジストリは `Host` が `<account>.dkr.ecr.<region>.amazonaws.com` の要求に応答します。公開リスナーが応答するのは `--unsafe-no-auth` のときだけです。Rust 版の仮想マシン向けのリスナーは、レジストリへの要求をまだ扱いません。そのため、仮想マシンの中からは使えません。1 つの要求に複数のバイト範囲がある場合、Rust 版はレイヤー全体を返します。コンソールのタグの上書き設定（`/_simulator/v1/ecr/tag-mutability`）は、Go 版と同じく、ログインを使うループバックのリスナーだけが提供します。
 
 CloudFormation の `AWS::ECR::Repository` と ECR API は同じリポジトリを使う。`Ref` は名前を返し、`Fn::GetAtt` で `Arn` と `RepositoryUri` を取得できる。`RepositoryName` を省くとスタックが名前を付ける。ほかに `Tags`、`ImageTagMutability`、`ImageScanningConfiguration.ScanOnPush`（設定の保存のみ）、`EmptyOnDelete` を受け付ける。イメージが残っている場合、スタックの削除には `EmptyOnDelete` が `true` であること、API の `DeleteRepository` には `force` が `true` であることが必要になる。
 
