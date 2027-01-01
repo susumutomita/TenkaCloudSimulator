@@ -52,7 +52,13 @@ impl<H: Host> Simulator<H> {
                 waiting.finish(&*lock()?, &process, &evaluated)
             });
             match ran {
-                Ok(Outcome::Ran(_)) | Ok(Outcome::Replaced) => return Ok(true),
+                Ok(Outcome::Ran(ran)) => {
+                    for message in &ran.published {
+                        self.catalog.mqtt.deliver(&ran.region, message);
+                    }
+                    return Ok(true);
+                }
+                Ok(Outcome::Replaced) => return Ok(true),
                 Err(Broken) => {}
             }
         }

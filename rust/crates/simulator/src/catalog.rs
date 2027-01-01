@@ -1,13 +1,13 @@
 //! Route only after admission. Use the selected identity for both IAM and history.
 #[cfg(feature = "aws")]
 mod deliver;
-mod job_role;
 #[cfg(all(
     feature = "containers",
     feature = "python",
     not(target_family = "wasm")
 ))]
 pub mod program;
+mod role;
 #[cfg(all(feature = "containers", not(target_family = "wasm")))]
 pub mod worker;
 use crate::{
@@ -169,6 +169,25 @@ pub struct Runtime {
     pub given: catalog::attach::Operator,
     operator: OnceLock<catalog::attach::Operator>,
     pub ports: Option<catalog::ports::Directory>,
+    #[cfg(feature = "aws")]
+    pub mqtt: std::sync::Arc<tenka_sim_catalog_network::mqtt::Broker>,
+}
+
+/// Refuse a request that opens a connection in the way of an operation.
+#[cfg(feature = "aws")]
+pub fn refuse(
+    host: &dyn Host,
+    model: &str,
+    operation: &str,
+    failure: Failure,
+) -> Option<Response<Vec<u8>>> {
+    let service = index()
+        .services()
+        .iter()
+        .find(|service| service.definition().model == model)?;
+    let uuid = Generator::parse("uuid").ok()?;
+    let id = uuid.issue("", &mut |b: &mut [u8]| host.random(b)).ok()?;
+    Some(catalog::dispatch::refuse(service, operation, failure, &id))
 }
 
 pub fn handle(
@@ -181,6 +200,8 @@ pub fn handle(
     if let Some(directory) = &runtime.ports {
         request.extensions_mut().insert(directory.clone());
     }
+    #[cfg(feature = "aws")]
+    request.extensions_mut().insert(runtime.mqtt.clone());
     request.headers_mut().remove("x-simulator-principal");
     let address = request
         .extensions()
@@ -285,6 +306,64 @@ pub fn handle(
         },
     };
     Some(router.serve(request, &id, &mut tables))
+}
+
+/// Run one operation for the client of a local port. The checks and the
+/// authorization are those of the same request to the API.
+#[cfg(feature = "aws")]
+pub fn operate_for(
+    (principal, policy): (&str, Snapshot),
+    (service, region, name): (&str, &str, &str),
+    input: catalog::dispatch::Fields,
+    db: &Connection,
+    host: &dyn Host,
+    runtime: &Runtime,
+) -> Result<(), Failure> {
+    use catalog::dispatch::{Context, Executor};
+    let service = index()
+        .services()
+        .iter()
+        .find(|known| known.definition().model == service)
+        .ok_or_else(internal)?;
+    let catalog::Route::Declared { spec, .. } = service.route(name) else {
+        return Err(internal());
+    };
+    let input = catalog::validate::input(service, name, &catalog::raw::Raw::Object(input))?;
+    let now =
+        OffsetDateTime::from_unix_timestamp_nanos(host.unix_nanos()).map_err(|_| internal())?;
+    Tables {
+        rds: catalog::rds::Runtime {
+            validate_topology: runtime.validate_topology,
+            operator: runtime.operator.get(),
+            platform: Some(&Neighbors(host)),
+            owns: None,
+        },
+        quota: runtime.quotas.get(),
+        objects: Some(&Objects(host)),
+        db,
+        account: ACCOUNT,
+        now,
+        entropy: &mut |bytes: &mut [u8]| host.random(bytes),
+        policy: &mut Iam(Some(policy)),
+        audit: &mut |_, _| {},
+    }
+    .execute(
+        &Context {
+            service,
+            name,
+            spec,
+            request: &Request::default(),
+            principal,
+            endpoint: region,
+            region: region.into(),
+            caller_region: region.into(),
+            request_id: "",
+        },
+        input,
+        &mut None,
+    )
+    .ok_or_else(internal)?
+    .map(|_| ())
 }
 
 /// The controls of the operator, by path.
@@ -409,7 +488,15 @@ impl catalog::attach::Platform for Neighbors<'_> {
         region: &str,
         bucket: &str,
     ) -> Result<catalog::attach::Allows, Failure> {
-        job_role::access(tx, service, role, region, bucket)
+        role::access(tx, service, "role", role, region, bucket)
+    }
+
+    fn role_objects(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        read: &catalog::attach::RoleRead<'_>,
+    ) -> Result<Vec<(String, Vec<u8>)>, Failure> {
+        role::objects(tx, read)
     }
 
     fn object(

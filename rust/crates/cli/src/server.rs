@@ -14,7 +14,7 @@ use std::{
     sync::Arc,
     time::Duration,
 };
-use tenka_simulator::{NativeHost, Simulator, keys::operator_token, schema};
+use tenka_simulator::{NativeHost, Simulator, keys::operator_token, mqtt::Opened, schema};
 use tenkacloud_simulator::Options;
 use tokio::{net::TcpListener, task::JoinSet};
 
@@ -547,16 +547,23 @@ pub async fn run(opts: Options) -> Result<()> {
                     server.timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(5)).max_buf_size(32<<10);
                     let active = closing.clone();
                     let service = service_fn(move |req: Request<Incoming>| {
-                        let sim = sim.clone();
+                        let (sim, engine) = (sim.clone(), sim.clone());
                         let address = address.as_ref().ok().copied();
-                        dispatch(secure, peer, active.clone(), req, move |mut request| {
+                        let reply = dispatch(secure, peer, active.clone(), req, move |mut request| {
                             if let Some(address) = address {
                                 request
                                     .extensions_mut()
                                     .insert(tenka_sim_rules::sdk::Arrived { address, secure });
                             }
                             sim.handle(request)
-                        })
+                        });
+                        async move {
+                            let mut reply = reply.await?;
+                            if let Some(opened) = reply.extensions_mut().remove::<Opened>() {
+                                tokio::spawn(crate::mqtt::serve(engine, opened));
+                            }
+                            Ok::<_, std::convert::Infallible>(reply)
+                        }
                     });
                     let connection=server.serve_connection(TokioIo::new(socket),service).with_upgrades();
                     tokio::pin!(connection);
@@ -570,6 +577,7 @@ pub async fn run(opts: Options) -> Result<()> {
     };
     drop(listener);
     close.send_replace(true);
+    sim.close_connections().await;
     let drained = tokio::time::timeout(Duration::from_secs(8), async {
         while workers.join_next().await.is_some() {}
     })

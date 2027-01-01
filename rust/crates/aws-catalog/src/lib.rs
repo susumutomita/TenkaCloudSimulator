@@ -51,6 +51,7 @@ mod frauddetector;
 pub mod generate;
 pub mod handover;
 pub mod history;
+pub mod inference;
 mod ivs_realtime;
 mod kinesisvideo;
 pub mod list;

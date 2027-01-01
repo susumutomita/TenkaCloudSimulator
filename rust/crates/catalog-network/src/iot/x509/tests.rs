@@ -122,3 +122,33 @@ fn an_issued_certificate_registers_and_keeps_its_key() {
     let public = pem::encode("PUBLIC KEY", &public.public_key_to_der().unwrap());
     assert_eq!(public, issued.public);
 }
+
+#[test]
+fn names_of_hosts_and_mailboxes() {
+    use names::{domain, mailbox, uri};
+    for sound in [
+        "http://a.b:80/c%20d",
+        "x://a:b:80",
+        "http://[fe80::1%25en0]:1",
+        "http://u@v@h",
+        "urn:x:y%zz",
+        "//h/p",
+        "http://h%25x",
+    ] {
+        assert!(uri(sound), "{sound}");
+    }
+    for bad in [
+        "http://a:b:80",
+        "http://a..b",
+        "http://h%41",
+        "http://[1.2.3.4]",
+        "http://[fe80::1%25]",
+        "1a:b",
+        "http://h#%zz",
+    ] {
+        assert!(!uri(bad), "{bad}");
+    }
+    assert!(domain(b".a", true) && !domain(b".a", false) && !domain(b"a.", true));
+    assert!(mailbox(br#""a b"@c"#) && mailbox(br"a\@b@c") && mailbox(b"a@"));
+    assert!(!mailbox(b"a..b@c") && !mailbox(b"a b@c") && !mailbox(b"a@.b"));
+}

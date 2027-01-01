@@ -268,6 +268,12 @@ impl Turn {
     pub fn begin(&mut self) {
         self.begin_at(Instant::now());
     }
+    /// Begin with what an earlier turn left of the time of a transaction.
+    pub fn begin_for(&mut self, left: Duration) {
+        let now = Instant::now();
+        self.begin_at(now);
+        lock(&self.client.0.state).until = Some(now + left);
+    }
     fn begin_at(&mut self, now: Instant) {
         self.began = Some(now);
         lock(&self.client.0.state).until = Some(now + TRANSACTION);
