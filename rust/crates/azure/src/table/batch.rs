@@ -232,7 +232,7 @@ pub(super) fn run(
     if entries.is_empty() {
         return Err(input("The change set is empty."));
     }
-    let id = tenka_sim_core::id::random_hex::<16>(host).map_err(|_| INTERNAL)?;
+    let id = uuid(host)?;
     let batch = format!("batchresponse_{id}");
     let inner = format!("changesetresponse_{id}");
     let boundary = if is_set { &inner } else { &batch };
