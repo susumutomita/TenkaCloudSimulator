@@ -68,8 +68,6 @@ pub use tenka_sim_core::{clock, id, policy, store};
 mod access;
 #[cfg(has_catalog)]
 mod catalog;
-#[cfg(has_catalog)]
-pub use catalog::body_limit as catalog_body_limit;
 #[cfg(all(
     feature = "aws",
     feature = "containers",
@@ -79,6 +77,8 @@ pub use catalog::body_limit as catalog_body_limit;
 pub use catalog::program as container_program;
 #[cfg(all(feature = "aws", feature = "containers", not(target_family = "wasm")))]
 pub use catalog::worker as container_worker;
+#[cfg(has_catalog)]
+pub use catalog::{body_limit as catalog_body_limit, control_limit};
 #[cfg(feature = "aws")]
 pub use ingress::ports::docdb;
 #[cfg(feature = "aws")]

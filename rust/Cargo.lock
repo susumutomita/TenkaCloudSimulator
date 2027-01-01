@@ -1782,6 +1782,7 @@ name = "tenka-sim-catalog-business"
 version = "0.1.0"
 dependencies = [
  "http",
+ "regex",
  "rusqlite",
  "serde_json",
  "tenka-sim-aws-catalog",
@@ -1872,7 +1873,12 @@ dependencies = [
 name = "tenka-sim-catalog-network"
 version = "0.1.0"
 dependencies = [
+ "base64",
+ "openssl",
+ "rusqlite",
+ "serde_json",
  "tenka-sim-aws-catalog",
+ "time",
 ]
 
 [[package]]

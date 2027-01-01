@@ -49,6 +49,8 @@ pub enum Hook {
     Replacement(fn(&Fields, &Fields) -> Checked),
     /// The stored row and the one that replaces it, in the transaction.
     Update(fn(&mut Lookup<'_, '_, '_, '_>, &Transaction<'_>, &Row, &Row) -> Result<()>),
+    /// The same, for a check that also completes the new row.
+    Amend(fn(&mut Lookup<'_, '_, '_, '_>, &Transaction<'_>, &Row, &mut Row) -> Result<()>),
     /// The row in the transaction that inserts, changes or removes it.
     Stored(fn(&mut Lookup<'_, '_, '_, '_>, &Transaction<'_>, &mut Row) -> Result<()>),
     /// The row that refers and the one it refers to.
@@ -118,7 +120,7 @@ fn fits(hook: Hook, key: &str) -> bool {
         Hook::Patch(_) => key == "patch",
         Hook::Merged(_) => key == "merged",
         Hook::Replacement(_) => key == "checkReplacement",
-        Hook::Update(_) => key == "checkUpdate",
+        Hook::Update(_) | Hook::Amend(_) => key == "checkUpdate",
         Hook::Stored(_) => matches!(key, "checkCreate" | "checkDelete" | "checkInUse" | "record"),
         Hook::Reference(_) => key == "checkRef",
         Hook::Keep(_) => key == "keep",
@@ -287,6 +289,20 @@ pub trait Platform {
         _limit: i64,
     ) -> std::result::Result<Option<Vec<u8>>, Failure> {
         Ok(None)
+    }
+
+    /// Store an object in a local bucket of the Region. A refusal that is not
+    /// internal says what its owner can correct.
+    fn store(
+        &self,
+        _: &Transaction<'_>,
+        _region: &str,
+        _bucket: &str,
+        _key: &str,
+        _content_type: &str,
+        _data: &[u8],
+    ) -> std::result::Result<(), Failure> {
+        Err(Fault::invalid("This provider has no local object store.").into())
     }
 
     /// Why the local CloudFormation engine refuses a template.
@@ -515,6 +531,20 @@ pub fn reply(q: &Lookup<'_, '_, '_, '_>, value: &Value) -> Result<Fields> {
         Some(Raw::Object(fields)) => Ok(fields),
         _ => Err(internal().into()),
     }
+}
+
+/// The declared work of the operation, for a function that only adds to it.
+pub fn generic(
+    q: &mut Lookup<'_, '_, '_, '_>,
+    input: &Input,
+    out: &mut Projection<'_, '_>,
+) -> Result<Fields> {
+    crate::table::generic(q, input, out)
+}
+
+/// The refusal that the caller sees for an error.
+pub fn refusal(error: Error) -> Failure {
+    crate::table::failure(error)
 }
 
 /// Refuse the members that neither the declaration nor the function reads.
