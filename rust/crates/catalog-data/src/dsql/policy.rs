@@ -49,18 +49,11 @@ impl Caller<'_> {
                 let named = rest.strip_prefix(":role/").or(rest.strip_prefix(":user/"));
                 rest == ":root" || named == Some(name)
             })
-            || principal.starts_with(&format!(
-                "arn:aws:sts::{account}:assumed-role/{name}/"
-            ))
+            || principal.starts_with(&format!("arn:aws:sts::{account}:assumed-role/{name}/"))
     }
 }
 
-pub(super) fn check(
-    q: &Call<'_, '_, '_, '_>,
-    text: &str,
-    arn: &str,
-    bypass: bool,
-) -> Checked<()> {
+pub(super) fn check(q: &Call<'_, '_, '_, '_>, text: &str, arn: &str, bypass: bool) -> Checked<()> {
     let caller = Caller {
         account: q.env.account,
         name: q.call.principal,
@@ -69,7 +62,9 @@ pub(super) fn check(
     if bypass || !locks(denied, arn) {
         return Ok(());
     }
-    Err(invalid("The policy denies the caller both dsql:PutClusterPolicy and dsql:DeleteClusterPolicy on this cluster; set bypassPolicyLockoutSafetyCheck to accept that."))
+    Err(invalid(
+        "The policy denies the caller both dsql:PutClusterPolicy and dsql:DeleteClusterPolicy on this cluster; set bypassPolicyLockoutSafetyCheck to accept that.",
+    ))
 }
 
 /// Whether statements keep the caller from changing and from deleting the
@@ -152,10 +147,7 @@ fn denial(
             "Statement {number} needs Action and Resource as plain strings without policy variables."
         )));
     };
-    if !matches!(
-        statement.get("Condition"),
-        None | Some(Raw::Object(_))
-    ) {
+    if !matches!(statement.get("Condition"), None | Some(Raw::Object(_))) {
         return Err(invalid(format!(
             "Statement {number} has a Condition that is not an object."
         )));

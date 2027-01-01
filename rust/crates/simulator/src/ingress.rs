@@ -12,6 +12,8 @@ use http::{
 use std::sync::Mutex;
 use tenka_sim_rules::access::{self, Admission, Origin, Rejection};
 
+#[cfg(all(feature = "aws", not(target_family = "wasm")))]
+mod iot;
 #[cfg(feature = "aws")]
 pub mod ports;
 #[cfg(has_services)]

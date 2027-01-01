@@ -295,6 +295,16 @@ pub trait Platform {
         Ok(None)
     }
 
+    /// Whether the Region has a local bucket of this name.
+    fn bucket(
+        &self,
+        _: &Transaction<'_>,
+        _region: &str,
+        _bucket: &str,
+    ) -> std::result::Result<bool, Failure> {
+        Ok(false)
+    }
+
     /// Store an object in a local bucket of the Region. A refusal that is not
     /// internal says what its owner can correct.
     fn store(
@@ -323,6 +333,11 @@ pub trait Platform {
     /// Why the local CloudFormation engine refuses a template.
     fn template(&self, _body: &str) -> std::result::Result<(), String> {
         Err("This provider has no local CloudFormation engine to validate templates.".into())
+    }
+
+    /// The services that take a message from another one.
+    fn deliveries(&self) -> &dyn crate::deliver::Deliveries {
+        &Alone
     }
 
     /// The current text of the secret with this full ARN in the Region. The

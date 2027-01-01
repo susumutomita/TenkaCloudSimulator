@@ -175,29 +175,29 @@ impl Batch<'_> {
     }
 }
 
-fn ident(v: Option<&Raw>) -> Result<&str> {
-    text(v)
-        .filter(|s| {
-            !s.is_empty()
-                && s.len() <= 256
-                && s.bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
-        })
-        .ok_or_else(|| {
-            Failure::from(Fault::invalid(
-                "Use a local Timestream database and table name.",
-            ))
-            .into()
-        })
+/// The ARN of a table, from the names that a request or a statement has.
+pub fn table_arn(q: &Lookup<'_, '_, '_, '_>, db: &str, table: &str) -> Result<String> {
+    let named = |name: &str| {
+        (1..=256).contains(&name.len())
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
+    };
+    if !named(db) || !named(table) {
+        return Err(Failure::from(Fault::invalid(
+            "Use a local Timestream database and table name.",
+        ))
+        .into());
+    }
+    Ok(format!(
+        "arn:aws:timestream:{}:{}:database/{db}/table/{table}",
+        q.call.region, q.env.account
+    ))
 }
 
 pub(in crate::table) fn write(q: &mut Lookup<'_, '_, '_, '_>) -> Result<Fields> {
-    let db = ident(q.input.get("DatabaseName"))?;
-    let name = ident(q.input.get("TableName"))?;
-    let arn = format!(
-        "arn:aws:timestream:{}:{}:database/{db}/table/{name}",
-        q.call.region, q.env.account
-    );
+    let name = |member: &str| text(q.input.get(member)).unwrap_or_default();
+    let arn = table_arn(q, name("DatabaseName"), name("TableName"))?;
     q.auth.authorize(&arn)?;
     let tx = mutation::begin(q.call.request, q.db)?;
     let table = store::read::find_arn(&tx, "timestream-write", &arn).map_err(|err| match err {

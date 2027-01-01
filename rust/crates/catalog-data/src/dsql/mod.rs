@@ -44,11 +44,7 @@ pub(crate) const HOOKS: &[Attachment] = &[
 const TOKEN_LIFETIME: i64 = 24 * 3600;
 const TOKENS: i64 = 10_000;
 
-fn serve(
-    q: &mut Call<'_, '_, '_, '_>,
-    input: &Input,
-    out: &mut Answers<'_, '_>,
-) -> Result<Fields> {
+fn serve(q: &mut Call<'_, '_, '_, '_>, input: &Input, out: &mut Answers<'_, '_>) -> Result<Fields> {
     lifecycle::settle(q)?;
     let result = match q.call.name {
         "CreateCluster" => cluster::create(q, input, out),

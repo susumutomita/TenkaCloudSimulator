@@ -1,4 +1,6 @@
 //! Route only after admission. Use the selected identity for both IAM and history.
+#[cfg(feature = "aws")]
+mod deliver;
 #[cfg(all(
     feature = "containers",
     feature = "python",
@@ -331,7 +333,7 @@ fn desk(
 }
 
 /// The native services of this process that catalog services look up.
-struct Neighbors<'a>(&'a dyn Host);
+pub(crate) struct Neighbors<'a>(pub &'a dyn Host);
 impl catalog::attach::Platform for Neighbors<'_> {
     fn budget_targets(
         &self,
@@ -382,6 +384,19 @@ impl catalog::attach::Platform for Neighbors<'_> {
         }
     }
 
+    fn bucket(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        region: &str,
+        bucket: &str,
+    ) -> Result<bool, Failure> {
+        match buckets::check_bucket(tx, region, bucket) {
+            Ok(()) => Ok(true),
+            Err(buckets::ObjectError::Refused(_)) => Ok(false),
+            Err(buckets::ObjectError::Internal) => Err(internal()),
+        }
+    }
+
     fn store(
         &self,
         tx: &rusqlite::Transaction<'_>,
@@ -405,6 +420,11 @@ impl catalog::attach::Platform for Neighbors<'_> {
 
     fn template(&self, body: &str) -> Result<(), String> {
         tenka_sim_aws::cloudformation::check_declarations(body)
+    }
+
+    #[cfg(feature = "aws")]
+    fn deliveries(&self) -> &dyn catalog::deliver::Deliveries {
+        self
     }
 
     fn secret(
