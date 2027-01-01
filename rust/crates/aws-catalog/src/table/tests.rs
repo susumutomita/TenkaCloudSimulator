@@ -647,20 +647,40 @@ fn inventory_dispatch(
     service: Service,
     target: &'static str,
 ) -> impl FnMut(&str, Value, u16) -> Value {
+    let mut send = inventory_http(db, service);
+    move |op, body, status| {
+        let req = Request::post("/")
+            .header("x-amz-target", format!("{target}.{op}"))
+            .header("content-type", "application/x-amz-json-1.1")
+            .body(body.to_string().into_bytes())
+            .unwrap();
+        send(req, status)
+    }
+}
+
+#[cfg(feature = "all-services")]
+mod inventory;
+
+#[cfg(feature = "all-services")]
+fn inventory_http(db: &Connection, service: Service) -> impl FnMut(Request<Vec<u8>>, u16) -> Value {
+    let mut send = inventory_bytes(db, service);
+    move |req, status| serde_json::from_slice(&send(req, status)).unwrap()
+}
+
+#[cfg(feature = "all-services")]
+fn inventory_bytes(
+    db: &Connection,
+    service: Service,
+) -> impl FnMut(Request<Vec<u8>>, u16) -> Vec<u8> {
     let index = Index::new(vec![service]).unwrap();
     let mut rng = Random(0);
-    move |op: &str, body: Value, status: u16| {
+    move |req: Request<Vec<u8>>, status: u16| {
         let d = Dispatcher {
             index: &index,
             regions: &["us-east-1".into()],
             default_principal: "user",
         };
 
-        let req = Request::post("/")
-            .header("x-amz-target", format!("{target}.{op}"))
-            .header("content-type", "application/x-amz-json-1.1")
-            .body(body.to_string().into_bytes())
-            .unwrap();
         let rep = d.serve(
             &req,
             "rid",
@@ -679,10 +699,11 @@ fn inventory_dispatch(
         assert_eq!(
             rep.status(),
             status,
-            "{op}: {}",
+            "{}: {}",
+            req.uri(),
             String::from_utf8_lossy(rep.body())
         );
-        serde_json::from_slice::<Value>(rep.body()).unwrap()
+        rep.into_body()
     }
 }
 

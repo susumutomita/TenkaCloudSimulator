@@ -57,6 +57,7 @@ pub mod guest;
 pub mod handover;
 pub mod history;
 pub mod inference;
+mod inventory;
 mod ivs_realtime;
 mod kinesisanalyticsv2;
 mod kinesisvideo;
