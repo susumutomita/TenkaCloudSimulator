@@ -378,7 +378,11 @@ pub async fn run(opts: Options) -> Result<()> {
         tenka_simulator::write_default_delegation(std::io::stdout().lock(), browser)?;
         return Ok(());
     }
-    let startup = tenkacloud_simulator::startup::schema_options(&opts)?;
+    let mut startup = tenkacloud_simulator::startup::schema_options(&opts)?;
+    let ledger_key =
+        tenkacloud_simulator::startup::ledger_key(opts.get("universal-ledger-operator-key-file"))
+            .map_err(anyhow::Error::msg)?;
+    startup.universal_ledger_key = ledger_key.as_deref();
     let address = opts.get("listen").unwrap();
     let remote = opts.get("allow-remote") == Some("true");
     let development = opts.get("unsafe-no-auth") == Some("true");

@@ -44,4 +44,5 @@ pub mod storage;
 pub mod telcoautomation;
 pub mod text;
 pub mod trace;
+pub mod universalledger;
 pub mod workflows;

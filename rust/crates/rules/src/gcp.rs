@@ -24,7 +24,6 @@ pub mod scheduler_locations;
 pub mod storage;
 pub mod telcoautomation;
 pub mod trace;
-pub mod universalledger;
 pub mod workflows;
 pub const ENVIRONMENT: &str = "local";
 pub const DNS_KEY_BYTES: usize = 32;

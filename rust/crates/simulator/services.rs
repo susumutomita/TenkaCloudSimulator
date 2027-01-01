@@ -198,6 +198,9 @@ pub fn selected() -> Vec<Registration> {
         cfg!(feature = "gcp-earthengine")
     );
     add!("gcp", "gcp", "mediacdn", cfg!(feature = "gcp-mediacdn"));
+        "universalledger",
+        cfg!(feature = "gcp-universalledger")
+    );
     add!("gcp", "gcp", "catalog", cfg!(feature = "gcp-catalog"));
     add!("gcp", "gcp", "storage", cfg!(feature = "gcp-storage"));
     add!("gcp", "gcp", "pubsub", cfg!(feature = "gcp-pubsub"));
