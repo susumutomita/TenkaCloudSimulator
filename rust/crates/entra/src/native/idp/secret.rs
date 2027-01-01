@@ -23,7 +23,7 @@ pub fn random<const N: usize>(host: &Host) -> Result<[u8; N], String> {
 /// 256 random bits in 43 characters that need no escape in an address, a
 /// cookie or a page.
 pub fn opaque(host: &Host) -> Result<String, String> {
-    Ok(URL_SAFE_NO_PAD.encode(random::<32>(host)?))
+    Ok(base64_url(&random::<32>(host)?))
 }
 
 pub fn is_opaque(text: &[u8]) -> bool {
@@ -67,6 +67,18 @@ pub fn same(one: &[u8], other: &[u8]) -> bool {
 
 pub fn base64(bytes: &[u8]) -> String {
     STANDARD.encode(bytes)
+}
+
+pub fn base64_url(bytes: &[u8]) -> String {
+    URL_SAFE_NO_PAD.encode(bytes)
+}
+
+/// A name without the case of its letters. The long s and the sign of kelvin
+/// are letters of ASCII in another case, too.
+pub fn folded(name: &str) -> String {
+    name.replace('\u{17f}', "S")
+        .replace('\u{212a}', "K")
+        .to_ascii_uppercase()
 }
 
 /// Reads padded base64. Line breaks are skipped, and the bits after the last

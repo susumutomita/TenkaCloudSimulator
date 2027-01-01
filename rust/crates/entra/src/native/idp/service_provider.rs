@@ -1,5 +1,5 @@
 //! The registration of a service provider.
-use super::secret::from_base64;
+use super::secret::{folded, from_base64};
 use serde::de::{Deserialize, Deserializer, Error, MapAccess, Visitor};
 use serde_json::Value;
 use std::fmt;
@@ -21,7 +21,12 @@ impl ServiceProvider {
     /// `LogoutACS`. The case of a name does not matter, and another name makes
     /// the registration wrong. `enroll` checks the values.
     pub fn from_json(text: &[u8]) -> Option<Self> {
-        let Registration(provider) = serde_json::from_slice(text).ok()?;
+        let mut readable = String::with_capacity(text.len());
+        for part in text.utf8_chunks() {
+            readable += part.valid();
+            readable.extend(part.invalid().iter().map(|_| char::REPLACEMENT_CHARACTER));
+        }
+        let Registration(provider) = serde_json::from_str(&readable).ok()?;
         Some(provider)
     }
 
@@ -43,13 +48,6 @@ impl ServiceProvider {
         }
         Some(())
     }
-}
-
-/// The long s and the sign of kelvin are letters in another case, too.
-fn folded(name: &str) -> String {
-    name.replace('\u{17f}', "S")
-        .replace('\u{212a}', "K")
-        .to_ascii_uppercase()
 }
 
 fn bytes(value: Value) -> Option<Vec<u8>> {
