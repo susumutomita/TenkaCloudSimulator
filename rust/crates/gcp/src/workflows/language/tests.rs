@@ -30,7 +30,7 @@ impl Driver for Fake {
         self.asked += 1;
         self.ends.and_then(|(at, why)| (at == self.asked).then(why))
     }
-    fn wait(&mut self, until: i128, entries: &mut [Entry]) -> Result<i128, Stop> {
+    fn wait(&mut self, until: i128, entries: &mut [Entry], _: (&str, &str)) -> Result<i128, Stop> {
         assert!(entries.iter().any(|entry| entry.changed));
         entries.iter_mut().for_each(|entry| entry.changed = false);
         self.waits.push(until - BEGAN);
