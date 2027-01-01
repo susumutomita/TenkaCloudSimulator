@@ -2,6 +2,7 @@
 //! The session keeps a keyed MAC state and a digest of the random token.
 use super::{Authority, Hmac256, Verified};
 use crate::roles::Role;
+pub mod registry;
 #[cfg(test)]
 mod tests;
 use hmac::KeyInit;

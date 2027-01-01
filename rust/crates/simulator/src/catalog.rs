@@ -14,13 +14,16 @@ mod role;
 pub mod worker;
 use crate::{
     Host,
-    policy::{Identities, Snapshot},
+    policy::{Decision, Identities, Snapshot},
 };
 use http::{Request, Response};
 use rusqlite::Connection;
-use std::sync::{
-    Arc, OnceLock,
-    atomic::{AtomicBool, Ordering},
+use std::{
+    collections::BTreeMap,
+    sync::{
+        Arc, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 use tenka_sim_aws_catalog::{
     self as catalog,
@@ -113,7 +116,10 @@ pub fn list_ports(
     ca: bool,
 ) -> Option<Response<Vec<u8>>> {
     let open = directory.endpoints.read().ok()?.clone();
-    let mut iam = Iam(Identities::snapshot_in(db, principal).ok());
+    let mut iam = Iam {
+        policy: Identities::snapshot_in(db, principal).ok(),
+        user: None,
+    };
     let ports = catalog::ports::open_ports(&open, principal, &mut iam).ok()?;
     let (mime, body) = if ca {
         ("application/x-pem-file", directory.authority.to_vec())
@@ -132,16 +138,26 @@ pub fn list_ports(
         .ok()
 }
 
-struct Iam(Option<Snapshot>);
+struct Iam {
+    policy: Option<Snapshot>,
+    /// The user ID of a role session.
+    user: Option<String>,
+}
 impl Policy for Iam {
     fn decide(&mut self, _: &str, action: &str, resource: &str) -> Result<String, Failure> {
-        Ok(self
-            .0
-            .as_ref()
-            .ok_or_else(internal)?
-            .decision(action, resource)
-            .as_str()
-            .to_owned())
+        let policy = self.policy.as_ref().ok_or_else(internal)?;
+        Ok(policy.decision(action, resource).as_str().to_owned())
+    }
+    fn tagged(
+        &mut self,
+        _: &str,
+        action: &str,
+        resource: &str,
+        tags: &BTreeMap<String, String>,
+    ) -> Result<String, Failure> {
+        let policy = self.policy.as_ref().ok_or_else(internal)?;
+        let decision = tagged(policy, action, resource, tags, self.user.as_deref());
+        Ok(decision.as_str().to_owned())
     }
     fn snapshot_actions(
         &mut self,
@@ -164,6 +180,19 @@ impl Policy for Iam {
             .map(|resource| self.decide(principal, action, resource))
             .collect()
     }
+}
+
+/// The decision on an action on a resource whose tags are known.
+pub(crate) fn tagged(
+    policy: &Snapshot,
+    action: &str,
+    resource: &str,
+    tags: &BTreeMap<String, String>,
+    user: Option<&str>,
+) -> Decision {
+    let (values, absent) = tenka_sim_rules::policy::tagged(action, tags, user);
+    let absent = absent.each_ref().map(String::as_str);
+    policy.decision_known(action, resource, &values, &absent)
 }
 
 /// What one running Simulator keeps for the catalog outside the database.
@@ -257,6 +286,10 @@ pub fn handle(
         Some(_) => None,
         None => Identities::snapshot_in(db, principal).ok(),
     };
+    let user = request
+        .extensions()
+        .get::<tenka_sim_aws::sdk::Session>()
+        .map(|session| session.user_id().to_owned());
     if let Some(traffic) = traffic(request) {
         return Some((traffic.serve)(&mut catalog::traffic::Visit {
             request,
@@ -268,7 +301,7 @@ pub fn handle(
             principal,
             now,
             entropy: &mut |bytes: &mut [u8]| host.random(bytes),
-            policy: &mut Iam(policy),
+            policy: &mut Iam { policy, user },
             platform: &Neighbors(host),
         }));
     }
@@ -300,7 +333,7 @@ pub fn handle(
         account: ACCOUNT,
         now,
         entropy: &mut |b: &mut [u8]| host.random(b),
-        policy: &mut Iam(policy),
+        policy: &mut Iam { policy, user },
         audit: &mut |call, reply| {
             if reply.status().is_server_error() {
                 return;
@@ -371,7 +404,10 @@ pub fn operate_for(
         account: ACCOUNT,
         now,
         entropy: &mut |bytes: &mut [u8]| host.random(bytes),
-        policy: &mut Iam(Some(policy)),
+        policy: &mut Iam {
+            policy: Some(policy),
+            user: None,
+        },
         audit: &mut |_, _| {},
     }
     .execute(
@@ -473,6 +509,23 @@ fn desk(
 /// The native services of this process that catalog services look up.
 pub(crate) struct Neighbors<'a>(pub &'a dyn Host);
 impl catalog::attach::Platform for Neighbors<'_> {
+    fn registry_password(
+        &self,
+        request: &Request<Vec<u8>>,
+        region: &str,
+    ) -> Result<(String, i64), Failure> {
+        use tenka_sim_aws::sdk::{Passwords, Verified};
+        let extensions = request.extensions();
+        let caller = extensions.get::<Verified>();
+        caller
+            .zip(extensions.get::<Passwords>())
+            .and_then(|(caller, passwords)| passwords.issue(caller, region, self.0))
+            .ok_or_else(|| {
+                let message = "The registry needs a request that is signed with local credentials.";
+                catalog::attach::fault("unsupported", "", message)
+            })
+    }
+
     fn budget_targets(
         &self,
         tx: &rusqlite::Transaction<'_>,

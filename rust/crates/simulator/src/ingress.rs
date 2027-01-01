@@ -14,6 +14,8 @@ use tenka_sim_rules::access::{self, Admission, Origin, Rejection};
 
 #[cfg(has_machines)]
 pub(crate) mod guest;
+#[cfg(feature = "aws")]
+pub mod images;
 #[cfg(all(feature = "aws", not(target_family = "wasm")))]
 mod iot;
 #[cfg(feature = "aws")]
@@ -88,6 +90,8 @@ pub struct Simulator<H> {
     gateway_key: std::sync::OnceLock<[u8; 32]>,
     #[cfg(feature = "aws")]
     route_key: std::sync::OnceLock<[u8; 32]>,
+    #[cfg(feature = "aws")]
+    tag_setting: Option<images::setting::Form>,
     #[cfg(has_catalog)]
     catalog: super::catalog::Runtime,
     #[cfg(feature = "aws")]
@@ -136,7 +140,7 @@ fn error(status: StatusCode, message: &str) -> Reply {
     reply
 }
 
-fn request_host(request: &Request<Vec<u8>>) -> &str {
+fn request_host<T>(request: &Request<T>) -> &str {
     request
         .headers()
         .get(header::HOST)
@@ -164,7 +168,7 @@ fn parse_origin(value: &HeaderValue) -> Option<http::Uri> {
     url.parse().ok()
 }
 
-fn validate_development(request: &Request<Vec<u8>>) -> Result<(), &'static str> {
+fn validate_development<T>(request: &Request<T>) -> Result<(), &'static str> {
     let headers = request.headers();
     let raw = headers
         .get(header::ORIGIN)
@@ -297,6 +301,8 @@ impl<H: Host> Simulator<H> {
             gateway_key: Default::default(),
             #[cfg(feature = "aws")]
             route_key: Default::default(),
+            #[cfg(feature = "aws")]
+            tag_setting: None,
             #[cfg(has_catalog)]
             catalog: Default::default(),
             #[cfg(feature = "aws")]
@@ -366,6 +372,8 @@ impl<H: Host> Simulator<H> {
             gateway_key: Default::default(),
             #[cfg(feature = "aws")]
             route_key: Default::default(),
+            #[cfg(feature = "aws")]
+            tag_setting: None,
             #[cfg(has_catalog)]
             catalog: Default::default(),
             #[cfg(feature = "aws")]
@@ -800,7 +808,7 @@ impl<H: Host> Simulator<H> {
         reply
     }
 
-    fn response_headers(mut reply: Reply, auth_header: bool) -> Reply {
+    fn response_headers<T>(mut reply: Response<T>, auth_header: bool) -> Response<T> {
         let cache = !matches!(reply.status().as_u16(), 404 | 416);
         let headers = reply.headers_mut();
         if cache && !Self::signed_object(headers) {
@@ -883,20 +891,11 @@ impl<H: Host> Simulator<H> {
                 Some(access) => access.admit(&self.host, &mut request, &self._state),
                 #[cfg(not(has_aws))]
                 Some(access) => access.handle(&self.host, &request),
-                None => {
-                    let admin = tenka_sim_rules::policy::ADMINISTRATOR;
-                    let requested = request
-                        .headers()
-                        .get("x-simulator-principal")
-                        .map(|v| v.as_bytes())
-                        .unwrap_or_default();
-                    Ok(super::Principal {
-                        authenticated: admin.into(),
-                        selected: access::select(admin, requested, false)
-                            .expect("operator selection"),
-                        console_scope: None,
-                    })
-                }
+                None => Ok(super::Principal {
+                    authenticated: tenka_sim_rules::policy::ADMINISTRATOR.into(),
+                    selected: Self::development_principal(request.headers()),
+                    console_scope: None,
+                }),
             };
             match actor {
                 Ok(principal) => {
@@ -920,6 +919,13 @@ impl<H: Host> Simulator<H> {
                     }
                     if let Some(redirect) = super::management::redirect(&request) {
                         return Self::service_headers(redirect);
+                    }
+                    #[cfg(feature = "aws")]
+                    if request.uri().path() == images::setting::PATH
+                        && let Some(form) = &self.tag_setting
+                    {
+                        let reply = self.tag_setting(form, &principal, &request);
+                        return Self::service_headers(reply);
                     }
                     #[cfg(feature = "aws")]
                     if matches!(
@@ -1075,6 +1081,15 @@ impl<H: Host> Simulator<H> {
                                 .extensions()
                                 .get::<std::net::SocketAddr>()
                                 .is_some_and(|peer| peer.ip().to_canonical().is_loopback());
+                        #[cfg(feature = "aws")]
+                        if self
+                            .tag_setting
+                            .as_ref()
+                            .is_some_and(|form| form.admits(&principal, &request))
+                        {
+                            capabilities["services"]["catalog"]["ecrTagMutabilityProfile"] =
+                                images::setting::PROFILE.into();
+                        }
                         if let Some(scope) = principal.console_scope {
                             capabilities["consoleScope"] = serde_json::json!(scope);
                         }
@@ -1178,6 +1193,16 @@ impl<H: Host> Simulator<H> {
         })
     }
 
+    /// Who a request without a login acts as.
+    fn development_principal(headers: &http::HeaderMap) -> String {
+        let requested = headers
+            .get("x-simulator-principal")
+            .map(|v| v.as_bytes())
+            .unwrap_or_default();
+        access::select(tenka_sim_rules::policy::ADMINISTRATOR, requested, false)
+            .expect("operator selection")
+    }
+
     fn signed_object(headers: &http::HeaderMap) -> bool {
         headers.contains_key("x-amz-request-id")
             && headers.get(header::VARY).is_some_and(|v| {
@@ -1185,7 +1210,7 @@ impl<H: Host> Simulator<H> {
             })
     }
 
-    fn service_headers(mut reply: Reply) -> Reply {
+    fn service_headers<T>(mut reply: Response<T>) -> Response<T> {
         let headers = reply.headers_mut();
         if !Self::signed_object(headers) {
             headers

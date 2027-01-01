@@ -25,7 +25,7 @@ impl Host for Fixture {
 }
 
 const PARAM: &str = "arn:aws:ssm:ap-northeast-1:000000000000:parameter/team/hello";
-fn stack() -> Connection {
+pub(super) fn stack() -> Connection {
     let db = crate::schema::test_db().unwrap();
     let record = json!({"ID":"stack1","Resources":[{"LogicalID":"Viewer","PhysicalID":"TeamViewer","Type":"AWS::IAM::Role","Properties":{
     "MaxSessionDuration":3600,
