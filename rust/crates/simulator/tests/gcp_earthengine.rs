@@ -249,3 +249,42 @@ fn what_the_service_does_not_do_is_refused_and_changes_nothing() {
         assert_eq!(found, status, "{graph}: {reply}");
     }
 }
+
+/// A test has the same stack of 2 MiB as a thread that serves a request.
+#[test]
+fn a_value_may_have_more_levels_than_its_graph() {
+    let team = Team::new();
+    let compute = |values: usize| {
+        let mut graph = serde_json::Map::new();
+        for at in 1..=values {
+            let inner = match at {
+                1 => json!({"constantValue":"<é"}),
+                at => json!({"valueReference":(at - 1).to_string()}),
+            };
+            let nested = (0..120).fold(inner, |of, _| json!({"arrayValue":{"values":[of]}}));
+            graph.insert(at.to_string(), nested);
+        }
+        let all: Vec<_> = (1..=values)
+            .map(|at| json!({"valueReference":at.to_string()}))
+            .collect();
+        graph.insert("all".into(), json!({"arrayValue":{"values":all}}));
+        let body = json!({"expression":{"result":"all","values":graph}});
+        let path = format!("{ROOT}/value:compute");
+        let (status, reply) = team.send("POST", &path, body.to_string().into_bytes(), "");
+        (status, String::from_utf8(reply).unwrap())
+    };
+    let (status, reply) = compute(2);
+    let list = |levels: usize| format!(r#"{}"\u003cé"{}"#, "[".repeat(levels), "]".repeat(levels));
+    assert_eq!(
+        (status, reply),
+        (
+            200,
+            format!(r#"{{"result":[{},{}]}}"#, list(120), list(240))
+        )
+    );
+    let (status, reply) = compute(40);
+    assert_eq!((status, reply.matches('[').count()), (200, 1 + 120 * 820));
+    let (status, reply) = compute(76);
+    assert_eq!(status, 400, "{reply}");
+    assert!(reply.contains("Computed value too large."), "{reply}");
+}

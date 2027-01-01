@@ -3,10 +3,17 @@ use super::{
     algorithms::Region,
     image::{Band, Reducer},
 };
-use crate::front::{Result, wrong};
+use crate::{
+    front::{Result, wrong},
+    rest::go_json,
+};
 use serde::de::{DeserializeSeed, Deserializer, Error, MapAccess, SeqAccess, Visitor};
-use serde_json::{Map, Value as Json};
-use std::{collections::BTreeMap, fmt, rc::Rc};
+use std::{
+    collections::{BTreeMap, btree_map},
+    fmt,
+    rc::Rc,
+    slice,
+};
 
 /// The levels of a graph. Its JSON may have twice as many.
 pub const MOST_LEVELS: usize = 200;
@@ -95,50 +102,86 @@ impl<'de> Visitor<'de> for Level {
 
 impl Value {
     /// The value as the JSON of a reply. Values share parts, so the reply can
-    /// be far larger than the graph.
-    pub fn reply(&self) -> Result<Json> {
-        self.json(&mut MOST_RESULT.clone())
-    }
-
-    fn json(&self, left: &mut i64) -> Result<Json> {
-        *left -= 8;
+    /// be far larger than the graph. A value can also have more levels than the
+    /// graph, more than the stack of a thread can hold, so this is a loop.
+    pub fn reply(&self) -> Result<String> {
+        enum Open<'a> {
+            List(slice::Iter<'a, Value>),
+            Map(btree_map::Iter<'a, String, Value>),
+        }
+        fn fits(left: i64) -> Result<()> {
+            if left < 0 {
+                return Err(wrong(format!(
+                    "Computed value too large. The simulator returns at most {MOST_RESULT} bytes."
+                )));
+            }
+            Ok(())
+        }
         // An escaped byte takes up to six.
         let text = |text: &str| 6 * text.len() as i64;
-        let out = match self {
-            Self::Null => Json::Null,
-            Self::Flag(flag) => (*flag).into(),
-            Self::Number(number) => {
-                *left -= 24;
-                (*number).into()
-            }
-            Self::Text(value) => {
-                *left -= text(value);
-                value.as_ref().into()
-            }
-            Self::List(list) => list
-                .iter()
-                .map(|value| value.json(left))
-                .collect::<Result<_>>()?,
-            Self::Map(map) => {
-                let mut out = Map::new();
-                for (key, value) in map.iter() {
-                    *left -= text(key);
-                    out.insert(key.clone(), value.json(left)?);
+        let (mut out, mut left) = (String::new(), MOST_RESULT);
+        let (mut open, mut next) = (vec![], Some(self));
+        loop {
+            if let Some(value) = next.take() {
+                left -= 8;
+                match value {
+                    Self::List(list) => {
+                        out.push('[');
+                        open.push(Open::List(list.iter()));
+                    }
+                    Self::Map(map) => {
+                        out.push('{');
+                        open.push(Open::Map(map.iter()));
+                    }
+                    Self::Null => out.push_str("null"),
+                    Self::Flag(flag) => out.push_str(if *flag { "true" } else { "false" }),
+                    Self::Number(number) => {
+                        left -= 24;
+                        out.push_str(&go_json(number)?);
+                    }
+                    Self::Text(value) => {
+                        left -= text(value);
+                        fits(left)?;
+                        out.push_str(&go_json(&value.as_ref())?);
+                    }
+                    _ => {
+                        return Err(wrong(
+                            "The result of value:compute must be a number, text, list or dictionary. Use image:computePixels for an image.",
+                        ));
+                    }
                 }
-                out.into()
+                if !matches!(value, Self::List(_) | Self::Map(_)) {
+                    fits(left)?;
+                }
             }
-            _ => {
-                return Err(wrong(
-                    "The result of value:compute must be a number, text, list or dictionary. Use image:computePixels for an image.",
-                ));
+            let end = match open.last_mut() {
+                None => return Ok(out),
+                Some(Open::List(list)) => {
+                    next = list.next();
+                    if next.is_some() && !out.ends_with('[') {
+                        out.push(',');
+                    }
+                    ']'
+                }
+                Some(Open::Map(map)) => {
+                    if let Some((key, value)) = map.next() {
+                        left -= text(key);
+                        if !out.ends_with('{') {
+                            out.push(',');
+                        }
+                        out.push_str(&go_json(key)?);
+                        out.push(':');
+                        next = Some(value);
+                    }
+                    '}'
+                }
+            };
+            if next.is_none() {
+                fits(left)?;
+                out.push(end);
+                open.pop();
             }
-        };
-        if *left < 0 {
-            return Err(wrong(format!(
-                "Computed value too large. The simulator returns at most {MOST_RESULT} bytes."
-            )));
         }
-        Ok(out)
     }
 
     pub fn number(&self) -> Option<f64> {

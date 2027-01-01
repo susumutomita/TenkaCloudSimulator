@@ -49,6 +49,8 @@ pub fn capabilities() -> Json {
 
 enum Answer {
     Json(Json),
+    /// JSON that is already text.
+    Written(String),
     /// An array in the NPY format.
     Array(Vec<u8>),
 }
@@ -289,6 +291,7 @@ fn reply(answer: Result<Answer>) -> Result<Response<Vec<u8>>> {
     let mut response = rest::reply(200, &Json::Null);
     *response.body_mut() = match answer? {
         Answer::Json(value) => rest::go_json(&value)?.into_bytes(),
+        Answer::Written(text) => text.into_bytes(),
         Answer::Array(bytes) => {
             for (name, value) in [
                 ("content-type", "application/octet-stream"),

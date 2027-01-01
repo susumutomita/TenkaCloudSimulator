@@ -2,6 +2,7 @@
 //! regexp/syntax. A name has only ASCII letters, digits, hyphens and
 //! underscores, so a class is kept as the ASCII characters in it.
 use regex::Regex;
+use std::{collections::BTreeMap, sync::Mutex};
 
 /// The most bytes of an expression, and the most instructions of its program.
 /// A repetition multiplies those, and a match can run all of them for every
@@ -68,11 +69,23 @@ fn is_word(c: &u8) -> bool {
     c.is_ascii_alphanumeric() || *c == b'_'
 }
 
+/// The classes that were asked for. There are only as many as names of
+/// categories and scripts, and making one takes long.
+static PROPERTIES: Mutex<BTreeMap<(String, bool), Class>> = Mutex::new(BTreeMap::new());
+
 /// A Unicode category or script by its name, without regard to case, hyphens,
 /// underscores and spaces.
 fn property(name: &str, fold: bool) -> Option<Class> {
     let mut name = name.replace(['_', '-', ' '], "");
     name.make_ascii_lowercase();
+    let key = (name, fold);
+    let mut known = PROPERTIES
+        .lock()
+        .unwrap_or_else(|broken| broken.into_inner());
+    if let Some(class) = known.get(&key) {
+        return Some(*class);
+    }
+    let name = &key.0;
     // The regex crate knows more names: a prefix, and the codes of scripts,
     // which have four letters.
     let four = [
@@ -88,7 +101,9 @@ fn property(name: &str, fold: bool) -> Option<Class> {
         .iter()
         .find_map(|kind| Regex::new(&format!(r"\p{{{kind}={name}}}")).ok())?;
     let fits = |c| char::from_u32(c).is_some_and(|c| table.is_match(c.encode_utf8(&mut [0; 4])));
-    Some(class(fits, fold))
+    let class = class(fits, fold);
+    known.insert(key, class);
+    Some(class)
 }
 
 fn posix(name: &str, fold: bool) -> Option<Class> {

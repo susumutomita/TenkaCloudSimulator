@@ -9,7 +9,6 @@ use super::{
     value::Value,
 };
 use crate::front::{Result, fault, wrong};
-use serde_json::json;
 use std::{
     sync::{
         Arc, Mutex, TryLockError,
@@ -70,7 +69,7 @@ fn compute<T>(
 pub fn value(call: &Call<'_>) -> Result<Answer> {
     let graph = read_value(call.body)?;
     let value = compute(call, &graph, |c| c.result()?.reply())?;
-    Ok(Answer::Json(json!({"result": value})))
+    Ok(Answer::Written(format!("{{\"result\":{value}}}")))
 }
 
 pub fn computed_pixels(call: &Call<'_>) -> Result<Answer> {
