@@ -7,9 +7,16 @@ pub use tenka_sim_rules::startup::standalone::Sakura;
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct Options<'a> {
+    /// Owner of the Google Cloud project and of the Azure account.
+    pub cloud_owner: Option<&'a str>,
+    /// ID and number of the Google Cloud project.
+    pub gcp_project: Option<(&'a str, &'a str)>,
     pub sakura: Option<Sakura<'a>>,
     pub cost_explorer: bool,
     pub license_manager: bool,
+    /// Product IDs enrolled besides the standard one.
+    pub license_products: &'a [String],
+    pub firebase_storage: bool,
     pub telco_automation: bool,
     pub rosa: Option<&'a str>,
     pub vmware_cloud: Option<&'a str>,
@@ -40,6 +47,19 @@ fn setup(
     options: &Options<'_>,
     host: Option<&dyn crate::Host>,
 ) -> Result<()> {
+    #[cfg(has_gcp)]
+    if let Some((id, number)) = options.gcp_project {
+        tenka_sim_gcp::PROJECT.choose(id)?;
+        tenka_sim_gcp::NUMBER.choose(number)?;
+    }
+    if let Some(owner) = options.cloud_owner {
+        #[cfg(has_gcp)]
+        tenka_sim_gcp::OWNER.choose(owner)?;
+        #[cfg(feature = "azure")]
+        tenka_sim_azure::OWNER.choose(owner)?;
+        #[cfg(not(any(has_gcp, feature = "azure")))]
+        let _ = owner;
+    }
     // Inspect existing namespaces before IF NOT EXISTS can create a
     // missing half of a pair. Never adopt even an empty unbound pair.
     #[cfg(feature = "sakura")]
@@ -101,24 +121,32 @@ fn setup(
         tenka_sim_aws::schema::bind_kms(tx, host)?;
         #[cfg(any(has_catalog, feature = "aws-lambda"))]
         tenka_sim_aws::iam::bind(tx, host)?;
-        #[cfg(all(feature = "gcp-catalog", not(feature = "gcp")))]
-        tenka_sim_gcp::schema::bind_catalog(tx)?;
-        #[cfg(all(feature = "gcp-storage", not(feature = "gcp")))]
-        tenka_sim_gcp::schema::bind_storage(tx)?;
-        #[cfg(feature = "gcp")]
+        #[cfg(has_gcp)]
         tenka_sim_gcp::schema::bind(tx, host)?;
+        #[cfg(all(feature = "gcp-kms", not(target_family = "wasm")))]
+        tenka_sim_gcp::kms::bind(tx, host)?;
+        #[cfg(all(feature = "gcp-privateca", not(target_family = "wasm")))]
+        tenka_sim_gcp::privateca::bind(tx, host)?;
+        #[cfg(feature = "gcp-secretmanager")]
+        tenka_sim_gcp::secretmanager::bind(tx, host)?;
+        #[cfg(feature = "gcp-licensemanager")]
+        tenka_sim_gcp::licensemanager::bind(
+            tx,
+            host,
+            options.license_manager,
+            options.license_products,
+        )?;
+        #[cfg(feature = "gcp-firebasestorage")]
+        if options.firebase_storage {
+            tenka_sim_gcp::firebasestorage::bind(tx)?;
+        }
         #[cfg(feature = "gcp-telcoautomation")]
         if options.telco_automation {
             tenka_sim_gcp::telcoautomation::bind(tx)?;
         }
         #[cfg(feature = "azure")]
         tenka_sim_azure::schema::bind(tx, host)?;
-        #[cfg(not(any(
-            feature = "azure",
-            feature = "gcp",
-            feature = "aws",
-            feature = "aws-lambda"
-        )))]
+        #[cfg(not(any(feature = "azure", has_gcp, feature = "aws", feature = "aws-lambda")))]
         let _ = host;
     }
     Ok(())

@@ -340,12 +340,14 @@ impl Action<'_> {
         }
     }
 
-    pub fn authorize(self, project: &str, selected: &str) -> Result<(), Error> {
+    /// The configured project and its owner decide.
+    pub fn authorize(
+        self,
+        (project, selected): (&str, &str),
+        (own, owner): (&str, &str),
+    ) -> Result<(), Error> {
         let permission = self.permission();
-        if selected.is_empty()
-            || project != super::PROJECT
-            || (!permission.is_empty() && selected != super::OWNER)
-        {
+        if selected.is_empty() || project != own || (!permission.is_empty() && selected != owner) {
             let need = if permission.is_empty() {
                 "access"
             } else {

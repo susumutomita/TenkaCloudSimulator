@@ -20,6 +20,8 @@ struct Service<H> {
     listed: Option<&'static str>,
     /// Who gets the console page of a service that serves the team console only.
     console: Option<fn(&Principal) -> bool>,
+    /// What the capabilities tell only some actors.
+    describe: Option<fn(&Principal, &mut Value)>,
     capabilities: fn(&Simulator<H>, &mut Value),
     before: Option<Probe<H>>,
     handle: Handler<H>,
@@ -47,18 +49,56 @@ impl<'a> Connection<'a> {
 
 macro_rules! service {
     (name: $name:literal, requires: $requires:expr, owns: $owns:expr,
-     $(catalog: $factory:path,)? $(configure: $configure:expr,)? $(visible: $visible:expr,)? $(listed: $listed:literal,)? $(console: $console:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
+     $(catalog: $factory:path,)? $(configure: $configure:expr,)? $(visible: $visible:expr,)? $(listed: $listed:literal,)? $(console: $console:expr,)? $(describe: $describe:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
         Service::<H> {
             name: $name,
             configure: [ $($configure as fn(&Simulator<H>, &mut http::Extensions))? ].first().copied(),
             visible: [ $($visible as fn(&Principal)->bool)? ].first().copied(),
             listed: [ $($listed)? ].first().copied(),
             console: [ $($console as fn(&Principal)->bool)? ].first().copied(),
+            describe: [ $($describe as fn(&Principal, &mut Value))? ].first().copied(),
             capabilities: $cap,
             before: $early,
             handle: $handler,
         }
     };
+}
+
+/// A Google Cloud service: its module says which paths it owns and answers them
+/// for every identity but that of a console page with another scope.
+#[cfg(has_gcp)]
+#[allow(unused_macros)] // A build may have only services with another form.
+macro_rules! google {
+    (module: $module:ident, name: $name:literal, tables: $($tables:literal)|+, capability: $about:literal $(, state: $state:ident)? $(,)?) => {
+        service! {
+            name: $name,
+            requires: &[],
+            owns: |name: &str| [$($tables),+].iter().any(|t| name.starts_with(t)),
+            visible: |actor: &Principal| actor.console_scope.is_none()
+                && actor.selected == tenka_sim_gcp::OWNER,
+            capabilities: |sim, out| {
+                let about = sim._state.lock().ok().map(|db| tenka_sim_gcp::$module::capabilities(&db));
+                if let Some(Ok(Some(about))) = about {
+                    out[$about] = about;
+                }
+            },
+            before: None,
+            handle: |sim, actor, request, db| {
+                use tenka_sim_gcp::$module;
+                if !$module::owns(request.uri().path()) {
+                    return Ok(None);
+                }
+                if actor.console_scope.is_some() {
+                    return Ok(Some(error(StatusCode::FORBIDDEN, "Forbidden")));
+                }
+                let state = google!(@state db $($state)?);
+                Ok(Some($module::handle(state, &sim.host, &actor.selected, request)))
+            },
+        }
+    };
+    (@state $db:ident) => { $db.get()? };
+    // The service locks the state itself, because it works on between its looks.
+    (@state $db:ident shared) => { $db.release() };
 }
 
 fn services<H: Host>() -> impl Iterator<Item = (&'static str, Service<H>)> {
@@ -84,6 +124,9 @@ impl<H: Host> Simulator<H> {
         for (_, service) in services() {
             if service.visible.is_none_or(|visible| visible(actor)) {
                 (service.capabilities)(self, output);
+                if let Some(describe) = service.describe {
+                    describe(actor, output);
+                }
                 if let Some(console) = service.console {
                     let name = service.listed.unwrap_or(service.name);
                     output["services"][name]["console"] = (team && console(actor)).into();
@@ -185,6 +228,7 @@ fn configured_connection_survives_both_catalog_orders_and_restarts() {
                         visible: None,
                         listed: None,
                         console: None,
+                        describe: None,
                         capabilities: |_, _| {},
                         before: None,
                         handle: |sim, actor, request, db| {

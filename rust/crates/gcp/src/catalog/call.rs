@@ -5,12 +5,13 @@ use super::{
     spec::{Binding, Collection, Kind, Service, Template},
     value::{self, Decoder},
 };
+use crate::{OWNER, PROJECT};
 use http::Request;
 use rusqlite::Transaction;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use tenka_sim_core::{Host, id::random_hex};
-use tenka_sim_rules::gcp::{NUMBER, OWNER, PROJECT, catalog as rules};
+use tenka_sim_rules::gcp::catalog as rules;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 pub(super) struct Call<'a> {
@@ -274,7 +275,7 @@ pub(super) fn prepare<'a>(
     if bound.hooks.check.is_some() {
         hooks::check(service.name(), call.id, &mut call.body)?;
     }
-    call.path = rules::normalize(&call.path);
+    call.path = crate::catalog::normalize(&call.path);
     Ok(call)
 }
 
@@ -320,7 +321,7 @@ impl Call<'_> {
 
     /// A caller who is refused does not learn whether the resource exists.
     fn authorize(&self, subject: &str) -> Result<()> {
-        if !matches!(self.project.as_str(), PROJECT | NUMBER) || subject != OWNER {
+        if !crate::is_ours(&self.project) || subject != OWNER {
             return Err(failure(
                 "PERMISSION_DENIED",
                 format!(

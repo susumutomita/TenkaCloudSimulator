@@ -11,7 +11,7 @@ workspace = true
 
 [features]
 default = ["full"]
-full = ["aws", "gcp", "azure-resource-groups", "azure-workspaces", "azure-appconfig", "azure-blob", "azure-queue", "azure-table", "entra", "sakura", "vmware-cloud", "console", "python", "containers", "vm", "official-aws"]
+full = ["aws", "gcp", "azure-resource-groups", "azure-workspaces", "azure-appconfig", "azure-blob", "azure-keyvault", "azure-queue", "azure-table", "entra", "sakura", "vmware-cloud", "console", "python", "containers", "vm", "official-aws"]
 aws-cloudformation = ["aws-lambda", "tenka-sim-aws/browser-stack"]
 aws-lambda = ["aws-ssm", "tenka-sim-aws/python"]
 aws-route53 = ["dep:tenka-sim-aws"]
@@ -55,17 +55,36 @@ gcp-appengine = ["dep:tenka-sim-gcp"]
 gcp-catalog = ["dep:tenka-sim-gcp"]
 gcp-cloudscheduler = ["dep:tenka-sim-gcp"]
 gcp-cloudsql = ["dep:tenka-sim-gcp"]
+gcp-dns = ["dep:tenka-sim-gcp"]
+gcp-errorreporting = ["dep:tenka-sim-gcp"]
+# Its tables refer to those of Cloud Storage.
+gcp-firebasestorage = ["gcp-storage"]
+gcp-kms = ["dep:tenka-sim-gcp"]
+gcp-licensemanager = ["dep:tenka-sim-gcp"]
+gcp-privateca = ["dep:tenka-sim-gcp"]
+gcp-profiler = ["dep:tenka-sim-gcp"]
 gcp-pubsub = ["dep:tenka-sim-gcp"]
+gcp-secretmanager = ["dep:tenka-sim-gcp"]
 gcp-storage = ["dep:tenka-sim-gcp"]
 gcp-telcoautomation = ["dep:tenka-sim-gcp"]
+gcp-trace = ["dep:tenka-sim-gcp"]
 gcp = [
     "gcp-appengine",
     "gcp-catalog",
     "gcp-cloudscheduler",
     "gcp-cloudsql",
+    "gcp-dns",
+    "gcp-errorreporting",
+    "gcp-firebasestorage",
+    "gcp-kms",
+    "gcp-licensemanager",
+    "gcp-privateca",
+    "gcp-profiler",
     "gcp-pubsub",
+    "gcp-secretmanager",
     "gcp-storage",
     "gcp-telcoautomation",
+    "gcp-trace",
     "tenka-sim-web?/gcp",
 ]
 azure = ["dep:tenka-sim-azure", "tenka-sim-web?/azure"]
@@ -73,6 +92,7 @@ azure-appconfig = ["azure", "tenka-sim-azure/appconfig"]
 azure-resource-groups = ["azure", "tenka-sim-azure/resource-groups"]
 azure-workspaces = ["azure", "tenka-sim-azure/workspaces"]
 azure-blob = ["azure", "tenka-sim-azure/blob"]
+azure-keyvault = ["azure", "tenka-sim-azure/keyvault"]
 azure-queue = ["azure", "tenka-sim-azure/queue"]
 azure-table = ["azure", "tenka-sim-azure/table"]
 entra = ["dep:tenka-sim-entra", "tenka-sim-web?/entra"]

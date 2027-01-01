@@ -14819,6 +14819,8 @@ REQUIRED_MUTANTS['DeviceFarmDevicePools'] = {
     'KeepCapOfDeletedPool',
 }
 REQUIRED_SOURCE_SCOPES['DeviceFarmDevicePools'] = {
+    'rust/crates/catalog-network/src/devicefarm/mod.rs',
+    'test/e2e/devicefarm_projects.py',
     'internal/aws/catalog/devicefarm_pool.go',
     'internal/aws/catalog/devicefarm_pool_test.go',
     'internal/aws/catalog/devicefarm_runs.go',
@@ -15187,6 +15189,8 @@ REQUIRED_SOURCE_SCOPES['TNBPackageOnboarding'] = {
     'internal/aws/catalog/tnb.go',
     'internal/aws/catalog/tnb_test.go',
     'internal/server/web/app.js',
+    'rust/crates/aws-catalog/src/table.rs',
+    'rust/crates/aws-catalog/src/table/tests.rs',
     'test/e2e/aws_catalog_fixtures.py',
     'test/e2e/catalog_fixtures/tnb.json',
     'test/e2e/tnb_packages.py',
@@ -22579,6 +22583,10 @@ for _owner, _files in {
         'rust/crates/guest/src/probe/operation/tests.rs',
         'rust/crates/guest/src/probe/scope.rs',
         'rust/crates/guest/src/probe/scope/tests.rs',
+        'rust/crates/guest/src/probe/nic.rs',
+        'rust/crates/guest/src/probe/nic/exchange.rs',
+        'rust/crates/guest/src/probe/nic/stream.rs',
+        'rust/crates/guest/src/probe/nic/tests.rs',
         'rust/crates/guest/src/probe/wire.rs',
         'rust/crates/guest/src/probe/wire/tests.rs',
     },
@@ -22611,6 +22619,7 @@ for _owner, _files in {
         'rust/crates/guest/src/lib.rs',
         'rust/crates/guest/src/net.rs',
         'rust/crates/guest/src/net/tcp.rs',
+        'rust/crates/guest/src/net/tcp/connection.rs',
         'rust/crates/guest/src/net/tcp/link.rs',
         'rust/crates/guest/src/net/tcp/tests.rs',
     },
@@ -25356,6 +25365,10 @@ for _owners, _files in (
             'rust/crates/guest/src/probe/operation/tests.rs',
             'rust/crates/guest/src/probe/scope.rs',
             'rust/crates/guest/src/probe/scope/tests.rs',
+            'rust/crates/guest/src/probe/nic.rs',
+            'rust/crates/guest/src/probe/nic/exchange.rs',
+            'rust/crates/guest/src/probe/nic/stream.rs',
+            'rust/crates/guest/src/probe/nic/tests.rs',
             'rust/crates/guest/src/probe/wire.rs',
             'rust/crates/guest/src/probe/wire/tests.rs',
         ),
@@ -26232,6 +26245,365 @@ for _owners, _files in (
             'rust/crates/gcp/src/catalog/value.rs',
             'rust/crates/rules/src/gcp/catalog/lustre.rs',
             'rust/crates/rules/src/gcp/catalog/psc.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Six Google Cloud services of the Rust build (#1271)
+for _owners, _files in (
+    (
+        (
+            'CloudDNSAtomicChange',
+        ),
+        (
+            'rust/crates/gcp/src/dns/service.rs',
+        ),
+    ),
+    (
+        (
+            'CloudDNSAtomicChange',
+            'CloudDNSChildToken',
+        ),
+        (
+            'rust/crates/gcp/src/dns/mod.rs',
+        ),
+    ),
+    (
+        (
+            'CloudDNSAtomicChange',
+            'CloudDNSChildToken',
+            'CloudTraceObservations',
+            'GCPErrorReporting',
+            'RegionalLicenseManager',
+        ),
+        (
+            'rust/crates/simulator/tests/gcp_services.rs',
+        ),
+    ),
+    (
+        (
+            'CloudDNSAtomicChange',
+            'CloudTraceObservations',
+            'GCPErrorReporting',
+            'RegionalLicenseManager',
+        ),
+        (
+            'rust/crates/gcp/src/front.rs',
+        ),
+    ),
+    (
+        (
+            'CloudTraceObservations',
+        ),
+        (
+            'rust/crates/gcp/src/trace/mod.rs',
+            'rust/crates/gcp/src/trace/service.rs',
+        ),
+    ),
+    (
+        (
+            'CloudTraceObservations',
+            'GCPErrorReporting',
+            'RegionalLicenseManager',
+        ),
+        (
+            'rust/crates/gcp/src/moment.rs',
+        ),
+    ),
+    (
+        (
+            'GCPErrorReporting',
+        ),
+        (
+            'rust/crates/gcp/src/errorreporting/mod.rs',
+            'rust/crates/gcp/src/errorreporting/service.rs',
+        ),
+    ),
+    (
+        (
+            'GCPErrorReporting',
+            'RegionalLicenseManager',
+        ),
+        (
+            'rust/crates/gcp/src/message.rs',
+        ),
+    ),
+    (
+        (
+            'RegionalLicenseManager',
+        ),
+        (
+            'rust/crates/gcp/src/licensemanager/mod.rs',
+            'rust/crates/gcp/src/licensemanager/service.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Azure data services and the synthetic Entra directory in Rust.
+for _owners, _files in (
+    (
+        (
+            'AzureConditionalCRCRead',
+        ),
+        (
+            'rust/crates/azure/src/blob/request.rs',
+            'rust/crates/azure/src/blob/store.rs',
+            'rust/crates/rules/src/azure/blob/read.rs',
+        ),
+    ),
+    (
+        (
+            'AzureConditionalCRCRead',
+            'AzureStructuredReadAdmission',
+        ),
+        (
+            'rust/crates/azure/src/blob/structured.rs',
+        ),
+    ),
+    (
+        (
+            'AzureQueueLifecycle',
+        ),
+        (
+            'rust/crates/azure/src/queue/accounts.rs',
+            'rust/crates/azure/src/queue/store.rs',
+        ),
+    ),
+    (
+        (
+            'AzureQueueLifecycle',
+            'AzureQueueOwnerAccess',
+        ),
+        (
+            'rust/crates/azure/src/queue/body.rs',
+            'rust/crates/azure/src/storage/admit.rs',
+            'rust/crates/azure/src/storage/date.rs',
+            'rust/crates/azure/src/storage/date/parse.rs',
+            'rust/crates/azure/src/storage/scoped.rs',
+            'rust/crates/azure/src/storage/wire.rs',
+        ),
+    ),
+    (
+        (
+            'CloudFrontViewerRouting',
+            'EntraApplicationGrant',
+            'EntraDirectorySAML',
+            'LocalBrowserAdmission',
+            'LocalSAMLManagedSetup',
+            'LocalSAMLSignout',
+            'LocalSSOSyntheticLifecycle',
+            'SSMSecureString',
+        ),
+        (
+            'rust/crates/cli/src/identity.rs',
+        ),
+    ),
+    (
+        (
+            'EntraApplicationGrant',
+        ),
+        (
+            'rust/crates/entra/src/native/graph/consent.rs',
+            'rust/crates/entra/src/native/graph/filter.rs',
+            'rust/crates/entra/src/native/graph/query.rs',
+            'rust/crates/entra/src/native/graph/tenant.rs',
+            'rust/crates/entra/src/native/graph/token.rs',
+            'rust/crates/entra/src/native/graph/users.rs',
+        ),
+    ),
+    (
+        (
+            'EntraApplicationGrant',
+            'EntraDirectorySAML',
+        ),
+        (
+            'rust/crates/cli/src/entra/client.rs',
+            'rust/crates/cli/src/entra/register.rs',
+            'rust/crates/entra/src/native/claims.rs',
+            'rust/crates/entra/src/native/graph/answer.rs',
+            'rust/crates/entra/src/native/graph/applications.rs',
+            'rust/crates/entra/src/native/graph/json.rs',
+            'rust/crates/entra/src/native/graph/principals.rs',
+            'rust/crates/entra/src/native/graph/wire.rs',
+            'rust/crates/rules/src/entra/permissions.rs',
+        ),
+    ),
+    (
+        (
+            'EntraApplicationGrant',
+            'EntraDirectorySAML',
+            'EntraTenantSignIn',
+        ),
+        (
+            'rust/crates/cli/src/entra/graph.rs',
+            'rust/crates/entra/src/native/graph/mod.rs',
+            'rust/crates/entra/src/native/graph/operations.rs',
+            'rust/crates/entra/src/native/graph/store.rs',
+            'rust/crates/entra/src/native/graph/templates.rs',
+            'rust/crates/entra/src/native/graph/tests.rs',
+            'rust/crates/rules/src/entra.rs',
+            'rust/crates/rules/src/entra/directory.rs',
+        ),
+    ),
+    (
+        (
+            'EntraApplicationGrant',
+            'EntraDirectorySAML',
+            'EntraTenantSignIn',
+            'LocalBrowserAdmission',
+            'LocalSAMLSignout',
+            'LocalSSOSyntheticLifecycle',
+        ),
+        (
+            'rust/crates/entra/src/native/mod.rs',
+        ),
+    ),
+    (
+        (
+            'EntraApplicationGrant',
+            'EntraDirectorySAML',
+            'EntraTenantSignIn',
+            'LocalBrowserAdmission',
+            'LocalSSOSyntheticLifecycle',
+        ),
+        (
+            'rust/crates/cli/src/entra.rs',
+        ),
+    ),
+    (
+        (
+            'EntraApplicationGrant',
+            'EntraDirectorySAML',
+            'LocalBrowserAdmission',
+            'LocalSAMLManagedSetup',
+            'LocalSAMLSignout',
+            'LocalSSOSyntheticLifecycle',
+        ),
+        (
+            'rust/crates/cli/src/entra/files.rs',
+            'rust/crates/cli/src/entra/listener.rs',
+            'rust/crates/cli/src/entra/pace.rs',
+            'rust/crates/cli/src/entra/private.rs',
+        ),
+    ),
+    (
+        (
+            'EntraApplicationGrant',
+            'EntraTenantSignIn',
+        ),
+        (
+            'rust/crates/rules/src/entra/address.rs',
+        ),
+    ),
+    (
+        (
+            'EntraDirectorySAML',
+        ),
+        (
+            'rust/crates/cli/src/entra/operations.rs',
+            'rust/crates/entra/src/native/graph/certificates.rs',
+            'rust/crates/entra/src/native/graph/policies.rs',
+            'rust/crates/entra/src/native/signing.rs',
+        ),
+    ),
+    (
+        (
+            'EntraDirectorySAML',
+            'EntraTenantSignIn',
+        ),
+        (
+            'rust/crates/entra/src/native/graph/saml.rs',
+            'rust/crates/entra/src/native/graph/settings.rs',
+        ),
+    ),
+    (
+        (
+            'EntraDirectorySAML',
+            'EntraTenantSignIn',
+            'LocalBrowserAdmission',
+            'LocalSAMLSignout',
+            'LocalSSOSyntheticLifecycle',
+        ),
+        (
+            'rust/crates/entra/src/native/idp/address.rs',
+            'rust/crates/entra/src/native/idp/answer.rs',
+            'rust/crates/entra/src/native/idp/certificate.rs',
+            'rust/crates/entra/src/native/idp/document.rs',
+            'rust/crates/entra/src/native/idp/fixture.rs',
+            'rust/crates/entra/src/native/idp/forms.rs',
+            'rust/crates/entra/src/native/idp/mod.rs',
+            'rust/crates/entra/src/native/idp/moment.rs',
+            'rust/crates/entra/src/native/idp/redirect.rs',
+            'rust/crates/entra/src/native/idp/request.rs',
+            'rust/crates/entra/src/native/idp/secret.rs',
+            'rust/crates/entra/src/native/idp/service_provider.rs',
+            'rust/crates/entra/src/native/idp/sign_in.rs',
+            'rust/crates/entra/src/native/idp/tests.rs',
+            'rust/crates/entra/src/native/idp/web.rs',
+            'rust/crates/entra/src/native/idp/xml/mod.rs',
+            'rust/crates/entra/src/native/idp/xml/names.rs',
+            'rust/crates/entra/src/native/idp/xml/stable.rs',
+            'rust/crates/entra/src/native/idp/xml/tests.rs',
+            'rust/crates/entra/src/native/idp/xml/tokens.rs',
+        ),
+    ),
+    (
+        (
+            'EntraDirectorySAML',
+            'LocalBrowserAdmission',
+            'LocalSSOSyntheticLifecycle',
+        ),
+        (
+            'rust/crates/cli/src/entra/enrollment.rs',
+            'rust/crates/cli/src/entra/saml.rs',
+        ),
+    ),
+    (
+        (
+            'EntraTenantSignIn',
+        ),
+        (
+            'rust/crates/entra/src/native/idp/member.rs',
+            'rust/crates/entra/src/native/idp/message.rs',
+            'rust/crates/entra/src/native/idp/tenant.rs',
+        ),
+    ),
+    (
+        (
+            'EntraTenantSignIn',
+            'LocalSAMLManagedSetup',
+        ),
+        (
+            'rust/crates/entra/src/native/idp/page/address.html',
+            'rust/crates/entra/src/native/idp/page/code.html',
+            'rust/crates/entra/src/native/idp/page/frame.html',
+            'rust/crates/entra/src/native/idp/page/mod.rs',
+            'rust/crates/entra/src/native/idp/page/settings.html',
+            'rust/crates/entra/src/native/idp/page/step.html',
+            'rust/crates/entra/src/native/idp/page/style.css',
+        ),
+    ),
+    (
+        (
+            'EntraVerificationFixture',
+        ),
+        (
+            'rust/crates/cli/src/entra/fixture.rs',
+            'rust/crates/entra/src/native/verification.rs',
+        ),
+    ),
+    (
+        (
+            'LocalSAMLSignout',
+        ),
+        (
+            'rust/crates/entra/src/native/idp/sign_out.rs',
         ),
     ),
 ):

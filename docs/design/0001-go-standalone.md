@@ -12,14 +12,27 @@ EC2 の起動スクリプトをオフラインで取り出すには、`rust/` �
 
 運営者の PATH に Git がある場合、`--code-connection demo=https://example.invalid` を指定すると、作成時または再起動時に GitHub 接続 `demo` が AVAILABLE になります。この処理ではリポジトリを取得しません。
 
-Rust 版のネイティブ CLI は、設定済みの所有者に Google Cloud と Azure の6つの部分も提供します。それぞれ Cargo の feature で選びます。Google Cloud のサービスを外したビルドは、その要求に 501 を返します。
+Rust 版のネイティブ CLI は、設定済みの所有者（`--cloud-storage-owner`）とプロジェクト（`--gcp-project`、`--gcp-project-number`）に、Google Cloud と Azure の次の部分も提供します。それぞれ Cargo の feature で選びます。Google Cloud のサービスを外したビルドは、その要求に 501 を返します。
 
 - `gcp-storage`: `/_simulator/providers/gcp/storage/v1` でバケットとオブジェクトの11操作に対応します。アップロードは `media`、`multipart`、`resumable` で、1オブジェクト 1 MiB までです。バッチ要求、Google の認証情報、IAM には対応しません。
 - `gcp-pubsub`: トピック、サブスクリプション、スナップショットの18操作（publish、pull、acknowledge、seek を含む）に対応します。ラベルは拒否します。Go 版と違い、トピックとスナップショットの変更、サブスクリプションの切り離し、トピックごとのサブスクリプションとスナップショットの一覧には対応しません。
 - `gcp-catalog`: [Google Cloud サービスカタログ](../gcp-catalog.md)の43 API、確認済みの790操作のすべてに対応します。AlloyDB、BigLake、Dataplex、Cloud Logging、Secure Web Proxy などです。応答、上限、権限は Go 版と同じです。API が持つ範囲で `etag`、`requestId`、`validateOnly`、`updateMask`、ページ、オペレーションを使えます。保存するのは設定だけで、データベース、ジョブ、ネットワークは動きません。
+- `gcp-trace`、`gcp-errorreporting`、`gcp-dns`、`gcp-profiler`: [Cloud Trace](../gcp-trace.md) v1、[Error Reporting](../gcp-error-reporting.md)（元のログを含む）、Cloud DNS v1、[Cloud Profiler](../gcp-profiler.md) のうち、Go 版が提供する操作のすべてに対応します。
+- `gcp-licensemanager`: `--enable-license-manager` で一度起動すると、[License Manager](../gcp-license-manager.md) の8操作に対応します。製品は `office-2021` と、`--license-manager-product` で指定したものです。
+- `gcp-firebasestorage`: `--enable-firebase-storage` で一度起動すると、[Firebase Storage](../gcp-firebase-storage.md) の4操作に対応します。
+- `gcp-kms`: Go 版が提供する [Cloud KMS](../gcp-kms.md) の24操作のすべてに対応します。計算には Go の標準ライブラリの代わりに OpenSSL を使います。鍵と暗号文は、どちらの版で作ったものも、もう一方で使えます。
+- `gcp-secretmanager`: [Secret Manager と Parameter Manager](../gcp-secret-manager.md) の24操作と11操作に対応します。鍵の材料と秘密の値は、Go 版と同じように、状態ファイルに暗号化せずに置きます。
+- `gcp-privateca`: Go 版が提供する [Certificate Authority Service](../gcp-certificate-authority-service.md) の30操作のすべてに対応します。計算には Go の標準ライブラリの代わりに OpenSSL を使います。どちらの版で作った認証局も、もう一方で署名を続けられます。DER として正しくない署名要求を断る文だけは、Go 版と違います。
 - `azure-resource-groups`: リソースグループの一覧、取得、作成、タグ付け、削除に対応します。削除できるのは空のグループだけです。リソースが残るグループには Rust 版は 501 を返します。Go 版は中のリソースも削除します。
 - `azure-queue`: `/_simulator/providers/azure-queue/tenkacloudlocal` で Queue Storage の8操作に対応します。キューの作成と削除、メッセージの登録、取得、確認、更新、削除、全消去です。キューのメタデータと一覧には対応しません。
-- `azure-table`: `/_simulator/providers/azure-table/tenkacloudlocal` で Table Storage の10操作に対応します。テーブルの作成、一覧、削除と、エンティティの登録、取得、検索、更新、結合、削除を扱います。絞り込み、ページ、ETag、100件までの変更セットも使えます。Azure の2つのサービスはシミュレーターのトークンで使います。共有キーと SAS には対応しません。
+- `azure-table`: `/_simulator/providers/azure-table/tenkacloudlocal` で Table Storage の10操作に対応します。テーブルの作成、一覧、削除と、エンティティの登録、取得、検索、更新、結合、削除を扱います。絞り込み、ページ、ETag、100件までの変更セットも使えます。
+- `azure-blob`: `/_simulator/providers/azure/tenkacloudlocal` で [Azure Blob Storage](../azure-blob.md) のコンテナーと Blob の9操作に対応します。条件付き要求、範囲指定、MD5 と CRC64、接頭辞と続きの印による一覧、削除を扱います。
+- `azure-appconfig`: [Azure App Configuration](../azure-app-configuration.md) の14操作すべてに対応します。キーと値、ラベル、ロック、変更履歴、スナップショットを扱います。
+- `azure-keyvault`: [Azure Key Vault](../azure-key-vault.md) のシークレットとソフトウェア鍵の28操作に対応します。値は暗号化せずに保存するので、ダミーの値だけを使ってください。
+
+Azure のこれらのサービスはシミュレーターのトークンで使います。共有キーと SAS には対応しません。構成ストア、キー コンテナー、追加のストレージアカウントは、Rust 版ではまだ作れません。Go 版の状態ファイルに既にあるものは使えます。
+
+Linux と macOS の Rust 版は、合成 Microsoft Entra のコマンド [`entra-graph`](../azure-entra-graph.md)、[`entra-saml`](../azure-entra-local-saml.md#run-with-an-existing-service-provider)、[`entra-verification-fixture`](../azure-entra-verification-fixture.md) も動かします。`local-sso` と `local-saml-setup` には Go 版が要ります。
 
 Rust 版のネイティブ CLI は、Cargo の feature `vmware-cloud` と `--vmware-cloud-owner` により、[VMware Cloud on AWS](../vmware-cloud-on-aws.md) の17操作とトークンの交換を Go 版と同じように提供します。SDDC、クラスター、ホストは設定として保存するだけで、ESXi も vSphere も動きません。
 
@@ -73,15 +86,6 @@ Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件
 
 標準のネイティブ Rust CLI の `sakura` は、`--enable-sakura-disks` と環境・プロジェクト・ゾーン・所有者の設定がそろった場合に設備とプランを読み取ります。コンソール外の認証済み所有者に限り、[公開のローカル目印](../sakura.md)も必要です。`/_simulator/providers/sakura/cloud/zone/{zone}/api/cloud/1.1` 配下の `region`、`zone`、`product/disk`、`product/server` は GET で一覧、末尾に `/{id}` を付けて詳細を取得できます。`sakuraDirectory` に掲載する8操作です。検索はパーセント符号化した JSON でページ、フィールド条件、ID・Name 順（ゾーンでは Region.ID 順も可）、Include・Exclude を指定でき、上限は100項目・8192バイトです。継続接続での生 JSON、比較演算子、ディスクやサーバーの実体、VM 実行は未対応です。
 
-標準のネイティブ Rust CLI は `azure-blob` を有効にします。`/_simulator/providers/azure/tenkacloudlocal`（版 `2023-11-03`）では、コンソール外のローカル所有者に限りコンテナーの作成・一覧・プロパティ取得と Blob の保存・取得・一覧・プロパティ取得ができます。メタデータは作成・保存時に指定し、一覧に含められます。削除、メタデータ単独の更新、ブロックの分割登録、SharedKey、SAS は未対応です。
-
-標準のネイティブ Rust CLI は `tenka-simulator` の `azure-appconfig` を有効にします。ローカルの Azure Resource Manager（ARM）に既にある構成ストアが対象です。コンソールのセッション外で、選択した主体が設定済みのローカル Azure 所有者の場合に限り、機能一覧の `azureData.services.azure-appconfig` に次の2操作を表示します。ストアの存在を調べる前に所有者とセッションの条件を確認し、条件を満たさない要求には 403 を返します。ストアの公開ネットワーク設定でアクセスが禁止されている場合も 403 を返します。
-
-- `GetKeys` は `GET /_simulator/providers/azure-appconfig/{store}/keys?api-version=2026-04-01` でキー名を一覧します。
-- `GetLabels` は `GET /_simulator/providers/azure-appconfig/{store}/labels?api-version=2026-04-01` でラベル名を一覧します。
-
-どちらも1ページに最大100件の名前を返し、ラベルなしは名前を null で表します。`HEAD` はヘッダーだけを返します。Rust 版ではストアの作成、設定値の取得、書き込み、ロック、一覧の絞り込み、変更履歴の取得、スナップショットには対応していません。後述の Azure App Configuration の広い操作範囲は Go 版のものです。
-
 Rust 版のネイティブ CLI で `gcp-appengine` を有効にすると、設定済みプロジェクトの所有者は App Engine Admin v1 の2操作を利用できます。`GET /_simulator/providers/gcp/appengine/v1/apps/{project}/locations` は地域一覧（`apps.locations.list`）を返し、末尾に `/{locationId}` を付けると個別の地域（`apps.locations.get`）を取得できます。対象は `asia-northeast1`、`europe-west`、`us-central`、`us-east1` です。アプリの管理、バージョンのデプロイ、トラフィックの配信には対応していません。
 
 AWS を有効にしたネイティブ Rust 版は、認証後の `GET /_simulator/v1/capabilities` の `services.iam` に IAM の 35 操作と組み込み管理ポリシーを表示する。アクセスキーはメタデータのみで、認証には使えない。
@@ -106,9 +110,20 @@ AWS を有効にしたネイティブ Rust 版の DynamoDB は AWS JSON 1.0 の 
 
 Rust の AWS カタログは Deadline Cloud のレンダリング設定を SQLite に保存する。ファーム、キュー、フリート、ストレージプロファイル、上限、予算の作成・取得・一覧・更新・削除と、ファーム、キュー、フリートの TagResource、UntagResource、ListTagsForResource の計33操作を扱う。キューとフリートでロールを指定する場合は既存の iam:PassRole 判定を使う。フリートの更新時は保存済みの値と合わせてワーカー数の範囲を検査する。予算や上限による実行制御は行わない。
 
-このほか CreateJob、GetJob、ListJobs、UpdateJob とステップ・タスクの取得、一覧、更新の計10操作は、独立した1ステップ・1タスクのメタデータに限る。最大64 KiB の JSON 形式の jobtemplate-2023-09 を受け付ける。必須の onRun コマンドは存在を検査し、保存も実行もしない。ジョブ単位で既存の認可判定を使い、優先度と READY・SUSPENDED の状態を SQLite に保存する。保持期間は120日で、キュー削除時には連動して削除する。ジョブ一覧は最大100件の1ページのみ。YAML、パラメーター、依存関係、添付、既存ジョブの複製、アーカイブ、ワーカー確保、レンダリングには対応しない。
+Rust 版はこのほか、`CreateJob`、`GetJob`、`ListJobs`、`UpdateJob` とステップ・タスクの取得、一覧、更新の計10操作を扱う。ジョブ単位の既存の認可判定を使い、ジョブ、ステップ、タスクのメタデータを SQLite の `aws_deadline_metadata` にジョブごとに保存する。旧形式の独立した1ステップ・1タスクの記録も読み取れる。保持期間は120日で、キュー削除時には連動して削除する。
+
+- テンプレートは最大64 KiB の JSON 形式の `jobtemplate-2023-09` に限る。ジョブパラメーターは最大50個の `STRING` に対応する。指定値または既定値は Unicode スカラー値で1〜1,024文字とし、NUL と波括弧を含めない。ジョブ名の `{{Param.Shot}}` はパラメーター `Shot` の値に置換し、置換後の名前にも下記の制限を適用する。
+- ステップ数は1〜200。依存先は先に宣言したステップに限る。各ステップは既定で1タスクを持つ。タスクパラメーターには、非負整数の両端を含む昇順の `INT` 範囲を1つ指定できる。`1-3` なら3タスクを生成する。1ジョブの上限は合計10,000タスク。
+- 優先度とタスクの状態を更新できる。独立タスクの初期状態は `READY` で、`UpdateTask` で明示した `PENDING` は保持する。依存タスクは `PENDING` で始まり、依存先がすべて成功すると `READY` になる。一時停止、取消、再投入、失敗・成功の指定に対応する。ジョブが `FAILED`、`CANCELED`、`SUCCEEDED`、`SUSPENDED`、`NOT_COMPATIBLE` のいずれかならアーカイブできる。未完了の `READY` ジョブのアーカイブやアーカイブ後の更新は `ConflictException`（HTTP 409、`STATUS_CONFLICT`）で拒否する。
+- ジョブ・ステップ・タスクの一覧は1ページのみ。件数が `maxResults` または100件を超える要求には対応しない。Go 版で使える YAML、後から宣言するステップへの依存、ページ分割は Rust 版では使えない。ほかのテンプレート版、添付、既存ジョブの複製も対象外。Rust 版は必須の `onRun.command` が空白だけでないことを検査し、コマンドを保存も実行もしない。両版ともワーカーの確保やレンダリングは行わない。
 
 Deadline の静的なジョブ名は1〜128文字、ステップ名は1〜64文字で、Unicode スカラー値を数える。ASCII の英数字・空白・ピリオド・アンダースコア・ハイフン、漢字・ひらがな・カタカナの文字、長音符「ー」と記号 `・、。（）「」『』【】［］` を許可する。例としてジョブ「月次・集計」のステップ「集計（東京）」を保存できる。制御文字やその他の記号には対応しない。
+
+Rust 版の WorkSpaces Secure Browser（`workspaces-web`）はローカルのポータル情報の作成・取得・一覧・更新に対応する。取得・更新には完全なポータル ARN が必要。ブラウザーセッションは開始しない。認証設定、カスタマー管理キーによる暗号化、ポータル削除は対象外。
+
+Rust 版の AWS Telco Network Builder（`tnb`）は空の関数パッケージとネットワークパッケージの作成・取得・一覧に対応する。作成時にはメタデータを保存し、オンボーディング状態は `CREATED` になる。内容のアップロードやネットワークインスタンスの起動は行わない。
+
+Rust 版の CodeCommit は、リポジトリの作成・取得・一覧・削除、説明の変更、タグの追加・一覧・削除を扱う。`CreateRepository` は名前の末尾が小文字の `.git` なら `InvalidRepositoryNameException` で拒否する。Go 版のファイル、コミット、ブランチ操作はこの Rust 版の対応範囲に含まれない。
 
 AWS を有効にしたネイティブ Rust 版の SimpleDB は `us-east-1` で Query/XML 2009-04-15 を使います。認証後の機能一覧の `services.simpledb` にドメインの作成、一覧、削除、メタデータ取得、属性の取得、書き込み、削除と Select の 8 操作を掲載します。
 
@@ -373,7 +388,7 @@ AWS IoT TwinMaker は、ワークスペースとシーンに加えて、コン�
 Amazon WorkSpaces Secure Browser は、ポータル・ユーザー設定・ネットワーク設定・ブラウザー設定・IP アクセス設定を制御プレーンのメタデータとしてチームごとの SQLite に保存する。ブラウザーセッション・ストリーミングインスタンス・VPC 内のネットワークインターフェイス・IAM Identity Center アプリケーションは作らず、ポータルは常に Incomplete のままで、セッション系操作は HTTP 501 を返す。AssociateUserSettings・AssociateNetworkSettings はポータルと設定の双方に関連を 1 トランザクションで記録し、1 つの設定を複数ポータルで共有できる。ポータルが別の設定を持つ状態での関連付け、関連中の設定の削除は ConflictException で拒否し、設定のないポータルの解除は ResourceNotFoundException を返す（AWS の挙動は API リファレンスに記載がなく未確認）。DeletePortal は同じトランザクションで設定側の関連を解除する。認可はサービス認可リファレンスどおり、関連付けではポータルと設定の両 ARN、解除ではポータル ARN だけを読み取り前に評価し、タグ付き作成では TagResource も評価する。ネットワーク設定は書き込みトランザクション内でネイティブ EC2 の VPC・サブネット（2 つ以上のアベイラビリティーゾーン）・セキュリティグループと照合するが、その後の EC2 側の削除は追跡しない。カスタマー管理キーは暗号化しないため拒否し、ユーザー設定・ネットワーク設定の更新トークンは作成トークンと同じ 24 時間で照合と削除を行う。有限モデル SecureBrowserAssociations は拒否時の無変更・双方向の関連の一致・使用中の設定の削除拒否・ポータル削除時の解放・リージョン分離を検査するが、実装の証明ではない。詳細は [docs/aws-workspaces-web.md](../aws-workspaces-web.md)。
 
 
-Amazon Quick Sight は、既存の汎用フォルダー・名前空間に加えて、データソース・データセット・SPICE インジェスト・グループ・分析・ダッシュボード（バージョンと公開バージョン）・ダッシュボード権限をチームごとの SQLite の専用テーブルでネイティブに扱う。データソースは Type S3 のマニフェスト位置だけを受け付け、データセットは STRING 列の S3Source 表 1 つを SPICE に取り込む。インジェストはリクエスト内で同じ Region のネイティブ S3 からマニフェストと CSV/TSV ファイルを読み、呼び出し元の s3:GetObject を評価したうえで、列数が合う行を数えて COMPLETED または FAILED（公式の ErrorInfo 種別）を記録する。行の値は保持せず、可視化やクエリは実行しない。分析とダッシュボードは Definition を公式シェイプで検証し、宣言したデータセットの存在、quicksight:PassDataSet、DataSetIdentifier と ColumnName の参照を確認して保存する。UpdateDashboard は新しいバージョンを公開せずに追加し、UpdateDashboardPublishedVersion で公開する。ダッシュボードは default 名前空間のグループにだけ共有でき、SearchDashboards は保存された付与から結果を返す。手動更新の 24 時間 32 回、名前空間あたり 10,000 グループ、列数・列名・フィールド長は公式記載の上限、その他の上限（1 リージョン 100 件、16 ファイル・1 MiB など）はシミュレーター独自の選択で、確認できなかった公式規則（閲覧者・所有者のアクション一覧など）は docs/aws-quicksight.md に列挙している。有限モデル QuickSightSharing は拒否時の無変更・既存グループへの付与・検索と付与の一致・公開バージョンの存在・失敗インジェストの行数保持・読み取り後に変わったソースの取り込み拒否を検査するが、実装の証明ではない。
+Amazon Quick Sight は、既存の汎用フォルダー・名前空間に加えて、データソース・データセット・SPICE インジェスト・グループ・分析・ダッシュボード（バージョンと公開バージョン）・ダッシュボード権限をチームごとの SQLite の専用テーブルでネイティブに扱う。データソースは Type S3 のマニフェスト位置だけを受け付け、データセットは STRING 列の S3Source 表 1 つを SPICE に取り込む。インジェストはリクエスト内で同じ Region のネイティブ S3 からマニフェストと CSV/TSV ファイルを読み、呼び出し元の s3:GetObject を評価したうえで、列数が合う行を数えて COMPLETED または FAILED（公式の ErrorInfo 種別）を記録する。行の値は保持せず、可視化やクエリは実行しない。分析とダッシュボードは Definition を公式シェイプで検証し、宣言したデータセットの存在、quicksight:PassDataSet、DataSetIdentifier と ColumnName の参照を確認して保存する。UpdateDashboard は新しいバージョンを公開せずに追加し、UpdateDashboardPublishedVersion で公開する。ダッシュボードは default 名前空間のグループにだけ共有でき、SearchDashboards は保存された付与から結果を返す。手動更新の 24 時間 32 回、名前空間あたり 10,000 グループ、列数・列名・フィールド長は公式記載の上限、その他の上限（1 リージョン 100 件、16 ファイル・1 MiB など）はシミュレーター独自の選択で、確認できなかった公式規則（閲覧者・所有者のアクション一覧など）は docs/aws-quicksight.md に列挙している。Rust 版も既存の47操作を登録し、ローカルS3の読み取りと保存を1つのトランザクションで行うため、更新が競合で失われる経路は発生しない。有限モデル QuickSightSharing は拒否時の無変更・既存グループへの付与・検索と付与の一致・公開バージョンの存在・失敗インジェストの行数保持・読み取り後に変わったソースの取り込み拒否を検査するが、実装の証明ではない。
 
 AWS Data Pipeline は、Default・S3DataNode 二つ・CopyActivity 一つだけの定義を検証し、有効化するとローカル S3 の一つのテキストオブジェクトを同じ Region の別キーへコピーする。パイプライン、定義、実行履歴はチームごとの SQLite に保存し、プロセスの外へは何も送らない。コピーは有効化の 2 秒後に、そのパイプラインを読む最初の操作がエンジンの時計で評価して SQLite の同一トランザクションで実行し、バックグラウンドの処理は持たない。実行はパイプラインのロール（datapipeline.amazonaws.com を信頼するネイティブ IAM ロール）自身の s3:GetObject と s3:PutObject の許可で行い、権限・ロール・入力・Region・容量のどれかが満たされない実行は出力を変えずに FAILED となる。定義の保存と有効化では、呼び出し主体が定義の role に対して iam:PassRole を持つことを書き込みの前に確認する（Developer Guide に基づくこのシミュレーターの解釈）。コピーが拒否された実行は SQLite のセーブポイントを巻き戻し、出力オブジェクトを一切変えない。タスクランナー、EC2/EMR、スケジュール、パラメーター、タグは InvalidRequestException または検証エラーで拒否し、公式のその他の操作は HTTP 501 UnknownOperationException で拒否する。
 
@@ -516,6 +531,8 @@ AWS IoT Device Management は、iot モデルのモノと静的モノグルー�
 
 Amazon Connect は、インスタンスと配下のレコードに加えて、Flow language のフローとタスクコンタクトを扱う。フローは共有カタログ行に保存し、PUBLISHED（Status 省略時を含む）と UpdateContactFlowContent では内容を検証してから公開する。実行できるアクションは UpdateContactAttributes、Compare、UpdateContactTargetQueue、TransferContactToQueue、DisconnectParticipant に限り、遷移が戻るフローは拒否する。StartTaskContact はフロー ARN と新しいコンタクト ARN の認可後、1 つの書込トランザクション内でフローを 1 回だけ実行し、キューの MaxContacts に空きがあればタスクをキューに入れ、それ以外は CONTACT_FLOW_DISCONNECT で終了させる。コンタクトは専用テーブルにインスタンス ARN への外部キー付きで保存し、StopContact は API、7 日後の読み取り時には EXPIRED として終了を評価する（バックグラウンド処理はない）。24 か月を過ぎたコンタクトは見えなくなり、次の開始時に削除する。電話、チャット、エージェント、ルーティングは持たない。[仕様](../aws-connect.md)
 
+Rust 版の AWS カタログは us-west-2 の DeleteProject に対応します。進行中の run があれば削除を拒否し、端末待ちの run は作成から5分で終了と判定します。プロジェクト削除時に配下のプール、アップロード、run も削除します。端末上での実行は行いません。
+
 [AWS Device Farm](../aws-devicefarm.md) は、AWS と同じく us-west-2 で署名された要求だけを受け付け（他リージョンは ArgumentException で拒否する）、プロジェクトとデバイスプールをチームの SQLite にカタログ行として保存する。デバイスプールは自身の ARN だけで参照し、ルールは属性ごとに公式モデルが記載する演算子だけを受け付ける。CreateUpload はシミュレーター自身の URL を返し、トークンと権限のある PUT で受け取ったファイルを保存して、アーカイブ内の名前とテスト仕様の骨組みだけを検査し、SUCCEEDED か FAILED にする。デバイスフリートを持たないため、プールのルールは評価せず、実行は PENDING_DEVICE で待った後に COMPLETED／ERRORED で終わり（StopRun なら STOPPED）、テストの成功は決して報告しない。DeleteProject は有効な実行があれば拒否し、なければプール、アップロードとそのファイル、実行をタグとともに同じトランザクションで削除する。
 
 Amazon Augmented AI は、SageMaker のカスタムタスク型フロー定義から開始したヒューマンループの Start、Describe、List、Stop、Delete だけを専用テーブル aws_a2i_human_loops にリージョン別に保存する。ワーカーポータル、ワークチーム、人間のレビュー担当者は持たない。ループは InProgress のまま残り、チームのオペレーターだけが呼べる制御 POST /_simulator/v1/a2i/human-loops で、フロー定義の TaskCount と同数の合成回答を与えたときに Completed になる。この制御は AWS の API ではない。完了時には、フロー定義の RoleArn（sagemaker.amazonaws.com を信頼するローカル IAM ロール）のポリシーで s3:PutObject を評価し、出力データのガイドが定めるキーに output.json をローカル S3 へ書き込む。書き込みと状態の変更は 1 トランザクションで行い、拒否されたときは何も書かない。Start は flow-definition の ARN に対して sagemaker:StartHumanLoop を評価し、同じ名前、フロー定義、入力でまだ InProgress の再送には同じ ARN を返す。それ以外の名前の再利用は ConflictException とし、フロー定義ごとの実行中ループ数は文書の上限（5,000、Mechanical Turk のワークチームは 1,000）までとする。Textract や Rekognition の組み込みタスク型、KMS で暗号化した出力、タスクの期限切れ、Failed 状態は扱わない。CreateFlowDefinition は RoleArn への iam:PassRole を評価する。SageMaker のガイドは A2I を新規顧客に提供しないと記しているが、Simulator はこの制約を再現しない。有限モデル `formal/A2IHumanLoops.tla` は実装の証明ではない。[仕様](../aws-a2i.md)
@@ -579,7 +596,7 @@ Coreは問題ID/採点を知らない。SSM・stack/ownershipのschemaはAWS lay
 
 Lambda定義/ZIP/region/role/environment/revisionはAWS layerのprovider-owned SQLite tableに保存する。native APIのIAM・PassRoleを評価した後、provider-neutralなinternal/workload/pythonへコード/event/contextと明示したbounded capability・固定module FSを渡す。固定CPython/WASI・選択stdlib・原文rightsを埋め込み、よく使うstdlibはprocessごとに1回、同じinterpreterでbytecodeにして読み取り専用で渡す。host filesystem/environment/process/socketは渡さない。guest memory/時間/出力量/同時実行を制限する。限定inline Lambda CFNを同じ保存処理へ接続する。関数内SDKは保存role/regionに固定したnative SSM/S3 subsetのみ。問題固有のhandlerや任意HTTP proxyはない。[制限](../lambda.md)。
 
-`internal/inference`はprovider中立の有界テキスト生成を持つ。cloud protocol、IAM、問題ID、採点を知らない。AWS layerのBedrock Runtimeが`bedrock:InvokeModel`を評価し、Anthropic Messages/Converseの本文を厳密に検証してから、operatorが対応付けたbackend model名だけを渡す。Ollama adapterは設定されたnumeric loopback `host:port`だけへproxy・redirect・名前解決なしで接続し、同時実行・期限・入出力サイズを制限する。無効・未対応付け・停止中のbackendは明示エラーで、別backendや合成応答へ切り替えない。promptと応答はSQLite・logへ保存しない。Apple Foundation Modelsは任意の別ビルドSwift helper（Apple silicon/macOS 27+）をoperatorが絶対pathで指定した場合だけ使用する。標準Go buildはhelper/Swiftに依存しない。availability失敗やtoken上限で終了を確認できない応答は明示エラーとする。[範囲](../bedrock-runtime.md)。Bedrock の ListFoundationModels は認可後に設定済みの `local.<name>` の ID とリクエストリージョンの ARN を返す。GetFoundationModel は個別の ARN に対して認可する。モデルの一覧と詳細は SDK、Console、Scalar で共有し、モデルの存在確認や推論のためにバックエンドへ接続しない。Claude Platform on AWS の `POST /v1/messages` は Bedrock Runtime とは別の推論の入口で、`aws-external-anthropic:CreateInference` を評価し、operator が `--claude-platform-model` で対応付けた Claude のモデル ID だけを、Bedrock Runtime と同じ backend・同時実行数・期限で処理する。`bedrock:InvokeModel` の Deny はこの入口に効かない。起動時の表示、モデルの `display_name`、応答ヘッダー `X-Simulator-Inference` が、手元のモデルが答えたことを示す。
+`internal/inference`はprovider中立の有界テキスト生成を持つ。cloud protocol、IAM、問題ID、採点を知らない。AWS layerのBedrock Runtimeが`bedrock:InvokeModel`を評価し、Anthropic Messages/Converseの本文を厳密に検証してから、operatorが対応付けたbackend model名だけを渡す。Ollama adapterは設定されたnumeric loopback `host:port`だけへproxy・redirect・名前解決なしで接続し、同時実行・期限・入出力サイズを制限する。無効・未対応付け・停止中のbackendは明示エラーで、別backendや合成応答へ切り替えない。promptと応答はSQLite・logへ保存しない。Apple Foundation Modelsは任意の別ビルドSwift helper（Apple silicon/macOS 27+）をoperatorが絶対pathで指定した場合だけ使用する。標準Go buildはhelper/Swiftに依存しない。availability失敗やtoken上限で終了を確認できない応答は明示エラーとする。[範囲](../bedrock-runtime.md)。Bedrock の ListFoundationModels は認可後に設定済みの `local.<name>` の ID とリクエストリージョンの ARN を返す。GetFoundationModel は個別の ARN に対して認可する。モデルの一覧と詳細は SDK、Console、Scalar で共有し、モデルの存在確認や推論のためにバックエンドへ接続しない。Claude Platform on AWS の `POST /v1/messages` は Bedrock Runtime とは別の推論の入口で、`aws-external-anthropic:CreateInference` を評価し、operator が `--claude-platform-model` で対応付けた Claude のモデル ID だけを、Bedrock Runtime と同じ backend・同時実行数・期限で処理する。`bedrock:InvokeModel` の Deny はこの入口に効かない。起動時の表示、モデルの `display_name`、応答ヘッダー `X-Simulator-Inference` が、手元のモデルが答えたことを示す。 Rust版では `aws-bedrock-runtime` と `aws-claude-platform` の別サービスで既存の明示的なローカルモデル設定を共用し、既定無効・クラウドへのフォールバックなしを維持する。
 
 Consoleは公式Cloudscape/Reactを開発時にbundleし、fonts/assets/licensesを埋め込む。独自模倣CSSではない。UI/SDK/Scalarはいずれも実HTTPを通り同一SQLite状態を使う。AWSのREST形式の参照は、署名のない要求の宛先を決める`X-Simulator-Service`と、同じパスの操作を分ける固定の問い合わせ値を、必須の既定値として埋める。AWS、Google Cloud、Azureの各カタログのOpenAPI文書は生成ファイルとして持たず、動作中のエンジンから最初の読み取り時に作る。実行時Node/npm、CDN、クラウドproxy不要。UIは実AWS全機能と同一ではない。[比較](../console.md)。
 

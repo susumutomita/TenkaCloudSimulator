@@ -6,9 +6,9 @@ use super::{
     spec::{Collection, Kind},
     store::{self, Row},
 };
+use crate::PROJECT;
 use rusqlite::Transaction;
 use serde_json::Value;
-use tenka_sim_rules::gcp::{PROJECT, catalog as rules};
 
 /// The field whose stored value forbids a deletion.
 fn protected<'c>(c: &'c Collection, document: &Map) -> Option<&'c str> {
@@ -83,7 +83,7 @@ impl Call<'_> {
             "$etag" => self.hex::<8>()?.into(),
             "$fingerprint" => self.fingerprint()?.into(),
             "$id" => id.into(),
-            "$project" => PROJECT.into(),
+            "$project" => PROJECT.get().into(),
             "$location" => self.location.as_str().into(),
             "$parent" => parent.into(),
             _ => Value::Null,
@@ -118,7 +118,7 @@ impl Call<'_> {
                 }
                 if c.full_name {
                     let prefix = format!("{parent}/{}/", self.segment());
-                    id = rules::normalize(&id)
+                    id = crate::catalog::normalize(&id)
                         .strip_prefix(&prefix)
                         .ok_or_else(|| {
                             invalid(format!(
@@ -315,9 +315,9 @@ impl Call<'_> {
         }
         let replace = self.bound.kind == Kind::Replace;
         let same = |given: Option<&Value>, row: &Row| {
-            given
-                .and_then(Value::as_str)
-                .map(|id| row.document.get(&c.id_field) == Some(&rules::normalize(id).into()))
+            given.and_then(Value::as_str).map(|id| {
+                row.document.get(&c.id_field) == Some(&crate::catalog::normalize(id).into())
+            })
         };
         let fields: Vec<String> = if replace {
             // A replacement keeps the ID and the output fields, and clears

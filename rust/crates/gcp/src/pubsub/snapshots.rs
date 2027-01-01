@@ -13,7 +13,7 @@ struct Snapshot {
 fn load(tx: &Transaction<'_>, id: &str) -> Result<Snapshot> {
     let (seq,topic,after,expires,labels)=tx.query_row(
         "SELECT seq,topic,after,expires,labels FROM gcp_pubsub_snapshots WHERE project=? AND id=?",
-        [PROJECT,id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get::<_,String>(4)?))
+        [PROJECT.get(),id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get::<_,String>(4)?))
     ).optional()?.ok_or(MISSING)?;
     let labels = serde_json::from_str(&labels).map_err(|_| INTERNAL)?;
     Ok(Snapshot {
@@ -55,7 +55,7 @@ pub(super) fn create(tx: &Transaction<'_>, q: &Checked<'_>, id: &str, now: i64) 
     )?;
     let (exists, count): (bool, i64) = tx.query_row(
         "SELECT coalesce(max(id=?),0),count(*) FROM gcp_pubsub_snapshots WHERE project=?",
-        [id, PROJECT],
+        [id, PROJECT.get()],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
     if exists {

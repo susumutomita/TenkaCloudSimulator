@@ -1,4 +1,5 @@
 //! Read the configured owner's persisted Log Analytics workspace metadata only.
+use crate::OWNER;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use http::{Request, Response};
 use regex::Regex;
@@ -8,7 +9,7 @@ use serde_json::{Value, json};
 use std::sync::LazyLock;
 use tenka_sim_core::Host;
 use tenka_sim_rules::{
-    azure::{self, ENV, OWNER, SUBSCRIPTION},
+    azure::{self, ENV, SUBSCRIPTION},
     policy::lower,
 };
 
@@ -280,7 +281,7 @@ impl Route<'_> {
             [ENV],
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )?;
-        azure::arm(&sub, &tenant, &owner).map_err(|_| internal())?;
+        azure::arm(&sub, &tenant, &owner, &OWNER).map_err(|_| internal())?;
         let cursor = token.as_deref().unwrap_or_default();
         let Some(group) = self.group else {
             return list(&tx, req, None, cursor);
