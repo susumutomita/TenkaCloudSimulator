@@ -150,7 +150,8 @@ fn list(
             }
             query.append_pair("api-version", VERSION);
             result["nextLink"] = json!(format!(
-                "http://{authority}{PREFIX}/{}?{}",
+                "{}://{authority}{PREFIX}/{}?{}",
+                tenka_sim_wire::scheme(r),
                 r.uri().path().trim_matches('/'),
                 query.finish()
             ));
