@@ -10,7 +10,7 @@ mod parse;
 mod tests;
 
 pub(super) use eval::{Eval, Source};
-pub(super) use json::{Json, Node};
+pub(super) use json::{Id, Json, Node, Value};
 use parse::Parser;
 pub(super) use parse::Statement;
 
