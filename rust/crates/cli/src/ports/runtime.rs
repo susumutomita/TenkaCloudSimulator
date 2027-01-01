@@ -56,6 +56,7 @@ impl LocalPorts {
                     services.push(super::redis::targets(&engine,"elasticache",&watches));
                     services.push(super::redis::targets(&engine,"memorydb",&watches));
                     services.push(documentdb.targets(&engine));
+                    services.push(super::keyspaces::targets(&engine));
                     self.reconcile(&*engine,services).await;
                 }
             }

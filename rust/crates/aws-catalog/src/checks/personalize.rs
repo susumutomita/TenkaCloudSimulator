@@ -1,6 +1,7 @@
 //! Personalize configuration only. Import and training have separate handlers.
 use super::{Check, Fault, Fields};
 use crate::raw::{self, Raw};
+use tenka_sim_rules::policy::lower;
 pub(super) const SOLUTION: Check = Check {
     sites: &["personalize.CreateSolution.check"],
     code: Some("InvalidInputException"),
@@ -52,7 +53,7 @@ pub(super) const DATASET: Check = Check {
     run: |fields| {
         if let Some(Raw::String(kind)) = fields.get("datasetType")
             && matches!(
-                kind.to_lowercase().as_str(),
+                lower(kind).as_str(),
                 "interactions" | "items" | "users" | "actions" | "action_interactions"
             )
         {
@@ -69,7 +70,7 @@ const RECORD: &str =
 const FIELD: &str = "Every schema field needs a name and a type.";
 
 // Go decodes the embedded JSON into a struct with case-insensitive field names.
-fn member<'a>(fields: &'a Fields, name: &str) -> Option<&'a Raw> {
+pub fn member<'a>(fields: &'a Fields, name: &str) -> Option<&'a Raw> {
     fields.get(name).or_else(|| {
         fields
             .iter()

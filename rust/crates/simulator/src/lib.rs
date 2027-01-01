@@ -68,6 +68,8 @@ pub use tenka_sim_core::{clock, id, policy, store};
 mod access;
 #[cfg(has_catalog)]
 mod catalog;
+#[cfg(feature = "aws")]
+pub mod inference;
 #[cfg(all(
     feature = "aws",
     feature = "containers",
@@ -82,9 +84,17 @@ pub use catalog::{body_limit as catalog_body_limit, control_limit};
 #[cfg(feature = "aws")]
 pub use ingress::ports::docdb;
 #[cfg(feature = "aws")]
+pub use ingress::ports::keyspaces;
+#[cfg(feature = "aws")]
 pub use ingress::ports::redis;
 #[cfg(feature = "aws")]
 pub use ingress::ports::{PortIdentity, Signature as PortSignature};
+/// The MQTT connections of AWS IoT, whose bytes the server moves.
+#[cfg(feature = "aws")]
+pub mod mqtt {
+    pub use crate::ingress::mqtt::{Line, Opened};
+    pub use tenka_sim_catalog_network::mqtt::*;
+}
 #[cfg(feature = "aws")]
 pub use tenka_sim_aws_catalog::docdb as catalog_docdb;
 #[cfg(feature = "aws")]

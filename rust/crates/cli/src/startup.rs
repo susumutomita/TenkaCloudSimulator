@@ -88,9 +88,23 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
                 | "repostspace-member"
                 | "enable-license-manager"
                 | "enable-telco-automation"
+                | "bedrock-runtime-backend"
+                | "bedrock-ollama-url"
+                | "bedrock-runtime-timeout"
+                | "bedrock-runtime-concurrency"
+                | "bedrock-model"
         ) {
             bail!("unsupported startup option: --{name}");
         }
+    }
+    // Amazon Bedrock Runtime itself has no connection to the backend here. An
+    // operator must not take its refusals for a model that is not mapped.
+    if let Some(mapping) = opts
+        .values("bedrock-model")
+        .iter()
+        .find(|mapping| !tenka_simulator::inference::serves(mapping))
+    {
+        bail!("unsupported startup option: --bedrock-model {mapping}");
     }
     Ok(schema::Options {
         sakura,
@@ -116,6 +130,25 @@ mod tests {
             panic!("expected an invocation");
         };
         schema_options(&opts).unwrap_err().to_string()
+    }
+
+    #[test]
+    fn a_model_is_mapped_only_to_a_service_that_uses_it() {
+        let flags = "--bedrock-runtime-backend=ollama --bedrock-model=local.amazon-q-business=a:1";
+        let args = flags.split(' ').map(String::from).collect::<Vec<_>>();
+        let crate::Invocation::Run(opts) = crate::parse(&args).unwrap() else {
+            panic!("expected an invocation");
+        };
+        schema_options(&opts).unwrap();
+        for other in [
+            "--bedrock-model=amazon.nova-micro-v1:0=a:1",
+            "--claude-platform-model=claude-a=a:1",
+        ] {
+            assert!(
+                diagnostic(&format!("{flags} {other}"))
+                    .starts_with("unsupported startup option: --")
+            );
+        }
     }
 
     #[test]

@@ -13,17 +13,17 @@ const BASIC_INGEST: &str = "$aws/rules/";
 
 /// A message on its way through the simulator.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Message {
-    pub topic: String,
-    pub payload: Vec<u8>,
-    pub qos: u8,
-    pub retain: bool,
+pub struct Message {
+    pub(crate) topic: String,
+    pub(crate) payload: Vec<u8>,
+    pub(crate) qos: u8,
+    pub(crate) retain: bool,
     /// The client identifier of the MQTT connection that sent it.
-    pub client: String,
+    pub(crate) client: String,
     /// The one rule that gets it, past the message broker.
-    pub rule: String,
+    pub(crate) rule: String,
     /// The republish actions that it went through.
-    pub hops: i64,
+    pub(crate) hops: i64,
 }
 
 impl Message {

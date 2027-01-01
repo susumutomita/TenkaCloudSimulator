@@ -13,7 +13,7 @@ use tenka_sim_aws_catalog::{
 };
 
 /// The keyspaces that every account has. The API does not list them.
-const SYSTEM: [&str; 4] = [
+pub(super) const SYSTEM: [&str; 4] = [
     "system",
     "system_schema",
     "system_schema_mcs",

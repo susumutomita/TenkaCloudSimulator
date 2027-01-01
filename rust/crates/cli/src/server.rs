@@ -14,7 +14,9 @@ use std::{
     sync::Arc,
     time::Duration,
 };
-use tenka_simulator::{NativeHost, Simulator, keys::operator_token, schema};
+use tenka_simulator::{
+    NativeHost, Simulator, inference::Backend, keys::operator_token, mqtt::Opened, schema,
+};
 use tenkacloud_simulator::Options;
 use tokio::{net::TcpListener, task::JoinSet};
 
@@ -479,6 +481,11 @@ pub async fn run(opts: Options) -> Result<()> {
         .and_then(|sim| sim.with_codecatalyst_fixture(codecatalyst.as_deref()))
         .and_then(|sim| sim.with_health_events(health_events))
         .map(|sim| sim.with_cost_explorer(price))
+        .map(|sim| {
+            let backend = tenkacloud_simulator::ollama::backend(&opts);
+            let backend = backend.map(|backend| Arc::new(backend) as Arc<dyn Backend>);
+            sim.with_local_models(backend, opts.values("bedrock-model"))
+        })
         .map_err(anyhow::Error::msg)
         .and_then(|sim| {
             sim.with_continuum_packages(packages)
@@ -534,7 +541,7 @@ pub async fn run(opts: Options) -> Result<()> {
             _=workers.join_next(),if !workers.is_empty()=>{}
             socket=listener.accept(),if workers.len()<1024=>{
                 let (socket,peer)=match socket { Ok(pair)=>pair, Err(e)=>break Err(e.into()) };
-                let arrived=socket.local_addr().map(tenka_sim_rules::sdk::Arrived);
+                let address=socket.local_addr();
                 let sim=sim.clone();
                 let sakura_zone = startup.sakura.map(|s| s.zone.to_owned());
                 let tls=profile.as_ref().map(|p|p.acceptor.clone());
@@ -547,14 +554,23 @@ pub async fn run(opts: Options) -> Result<()> {
                     server.timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(5)).max_buf_size(32<<10);
                     let active = closing.clone();
                     let service = service_fn(move |req: Request<Incoming>| {
-                        let sim = sim.clone();
-                        let arrived = arrived.as_ref().ok().copied();
-                        dispatch(secure, peer, active.clone(), req, move |mut request| {
-                            if let Some(arrived) = arrived {
-                                request.extensions_mut().insert(arrived);
+                        let (sim, engine) = (sim.clone(), sim.clone());
+                        let address = address.as_ref().ok().copied();
+                        let reply = dispatch(secure, peer, active.clone(), req, move |mut request| {
+                            if let Some(address) = address {
+                                request
+                                    .extensions_mut()
+                                    .insert(tenka_sim_rules::sdk::Arrived { address, secure });
                             }
                             sim.handle(request)
-                        })
+                        });
+                        async move {
+                            let mut reply = reply.await?;
+                            if let Some(opened) = reply.extensions_mut().remove::<Opened>() {
+                                tokio::spawn(crate::mqtt::serve(engine, opened));
+                            }
+                            Ok::<_, std::convert::Infallible>(reply)
+                        }
                     });
                     let connection=server.serve_connection(TokioIo::new(socket),service).with_upgrades();
                     tokio::pin!(connection);
@@ -568,6 +584,7 @@ pub async fn run(opts: Options) -> Result<()> {
     };
     drop(listener);
     close.send_replace(true);
+    sim.close_connections().await;
     let drained = tokio::time::timeout(Duration::from_secs(8), async {
         while workers.join_next().await.is_some() {}
     })

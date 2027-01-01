@@ -10,6 +10,7 @@ mod tests;
 /// Services whose refusals name the modeled members themselves.
 const PASSED: &[&str] = &[
     "auditmanager",
+    "bedrock-agentcore",
     "connect",
     "continuum",
     "dataexchange",
@@ -206,7 +207,13 @@ pub fn error(
             }
         }
     }
-    response::error_fields(Some(model), code, status, message, &fields, id)
+    let mut reply = response::error_fields(Some(model), code, status, message, &fields, id);
+    // The member may quote the code of a user, which no event keeps.
+    if service == "bedrock-agentcore" && fields.contains_key("message") {
+        let message = crate::history::Recorded(message.to_owned());
+        reply.extensions_mut().insert(message);
+    }
+    reply
 }
 
 fn zonal_reason(message: &str) -> Option<&'static str> {

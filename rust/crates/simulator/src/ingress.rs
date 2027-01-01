@@ -15,6 +15,8 @@ use tenka_sim_rules::access::{self, Admission, Origin, Rejection};
 #[cfg(all(feature = "aws", not(target_family = "wasm")))]
 mod iot;
 #[cfg(feature = "aws")]
+pub mod mqtt;
+#[cfg(feature = "aws")]
 pub mod ports;
 #[cfg(has_services)]
 mod services;
@@ -455,6 +457,16 @@ impl<H: Host> Simulator<H> {
     #[cfg(feature = "aws")]
     pub fn with_cost_explorer(mut self, price: i64) -> Self {
         self.catalog.given.byte_day_price = price;
+        self
+    }
+    /// The local models that the operator mapped, and the backend that runs them.
+    #[cfg(feature = "aws")]
+    pub fn with_local_models(
+        mut self,
+        backend: Option<std::sync::Arc<dyn crate::inference::Backend>>,
+        mappings: &[String],
+    ) -> Self {
+        self.catalog.given.chat = crate::inference::chat(backend, mappings);
         self
     }
     #[cfg(feature = "aws-ssm")]
@@ -965,6 +977,10 @@ impl<H: Host> Simulator<H> {
                     else {
                         return error(StatusCode::UNAUTHORIZED, "Unauthorized");
                     };
+                    #[cfg(feature = "aws")]
+                    if *provider == "aws" && mqtt::opens(&request) {
+                        return self.open_mqtt(&actor, &mut request);
+                    }
                     match self.dispatch_services(provider, &actor, &mut request) {
                         Ok(response) => response,
                         Err(_) => {
