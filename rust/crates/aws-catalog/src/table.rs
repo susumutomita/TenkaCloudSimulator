@@ -597,11 +597,22 @@ pub fn supported(service: &Service, name: &str) -> bool {
     {
         return false;
     }
+    // Only these Migration Hub reads use ordinary catalog rows without
+    // DryRun or the separate history and discovery tables.
+    if model == "mgh"
+        && !matches!(
+            (name, action, resource),
+            ("ListProgressUpdateStreams", "list", "progressUpdateStream")
+                | ("DescribeMigrationTask", "read", "migrationTask")
+        )
+    {
+        return false;
+    }
     // Go executeKind and the enclosing service workflows also contain
     // overrides that are not represented as generated callback fields.
     if matches!(
         model,
-        "service-quotas" | "rds" | "lexv2-models" | "dsql" | "auditmanager" | "mgh"
+        "service-quotas" | "rds" | "lexv2-models" | "dsql" | "auditmanager"
     ) || matches!(
         (model, resource),
         ("bedrock", "foundationModel") | ("sesv2", "domainIdentity") | ("batch", "jobDefinition")

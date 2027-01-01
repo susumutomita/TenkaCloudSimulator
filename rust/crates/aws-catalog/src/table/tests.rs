@@ -556,3 +556,122 @@ fn project_auto_update_requires_an_explicit_moderation_feature() {
     fields.insert("Feature".into(), Raw::String("CONTENT_MODERATION".into()));
     assert!(project_updates(&fields).is_ok());
 }
+
+#[cfg(feature = "all-services")]
+#[test]
+fn migration_hub_reads_saved_streams_and_scopes_tasks_to_their_parent() {
+    use crate::raw::Raw;
+    let service = crate::load("mgh").unwrap();
+    for name in service.model().operations.keys() {
+        assert_eq!(
+            supported(&service, name),
+            matches!(
+                name.as_str(),
+                "ListProgressUpdateStreams" | "DescribeMigrationTask"
+            ),
+            "{name}"
+        );
+    }
+    let index = Index::new(vec![service]).unwrap();
+    let d = Dispatcher {
+        index: &index,
+        regions: &["us-east-1".into()],
+        default_principal: "user",
+    };
+    let db = store::testing::db();
+    let mut rng = Random(0);
+    let mut send = |op: &str, body: Value, status: u16| {
+        let req = Request::post("/")
+            .header("x-amz-target", format!("AWSMigrationHub.{op}"))
+            .header("content-type", "application/x-amz-json-1.1")
+            .body(body.to_string().into_bytes())
+            .unwrap();
+        let rep = d.serve(
+            &req,
+            "rid",
+            &mut Tables {
+                rds: Default::default(),
+                quota: None,
+                objects: None,
+                db: &db,
+                account: "000000000000",
+                now: OffsetDateTime::UNIX_EPOCH,
+                entropy: &mut rng,
+                policy: &mut Caller(true),
+                audit: &mut |_, _| {},
+            },
+        );
+        assert_eq!(
+            rep.status(),
+            status,
+            "{op}: {}",
+            String::from_utf8_lossy(rep.body())
+        );
+        serde_json::from_slice::<Value>(rep.body()).unwrap()
+    };
+    let list = "ListProgressUpdateStreams";
+    let get = "DescribeMigrationTask";
+    let tx = db.unchecked_transaction().unwrap();
+    for stream in ["tool-a", "tool-b"] {
+        let mut row = Row {
+            service: "mgh".into(),
+            region: "us-east-1".into(),
+            kind: "progressUpdateStream".into(),
+            id: stream.into(),
+            name: stream.into(),
+            arn: format!("arn:aws:mgh:us-east-1:000000000000:progressUpdateStream/{stream}"),
+            document: [(
+                "ProgressUpdateStreamName".into(),
+                Raw::String(stream.into()),
+            )]
+            .into(),
+            generation: 1,
+            seq: write::next_seq(&tx).unwrap(),
+            ..Row::default()
+        };
+        write::insert_row(&tx, &row).unwrap();
+        if stream == "tool-a" {
+            row.kind = "migrationTask".into();
+            row.parent = stream.into();
+            row.name = "web-1".into();
+            row.id = row.name.clone();
+            row.arn.push_str("/migrationTask/web-1");
+            row.seq = write::next_seq(&tx).unwrap();
+            row.document = [
+                ("ProgressUpdateStream".into(), Raw::String(stream.into())),
+                ("MigrationTaskName".into(), Raw::String(row.name.clone())),
+                (
+                    "UpdateDateTime".into(),
+                    Canonical::Timestamp(OffsetDateTime::UNIX_EPOCH)
+                        .stored()
+                        .unwrap(),
+                ),
+            ]
+            .into();
+            write::insert_row(&tx, &row).unwrap();
+        }
+    }
+    tx.commit().unwrap();
+    let first = send(list, json!({"MaxResults":1}), 200);
+    let next = send(list, json!({"NextToken":first["NextToken"]}), 200);
+    assert_eq!(
+        first["ProgressUpdateStreamSummaryList"],
+        json!([{"ProgressUpdateStreamName":"tool-a"}])
+    );
+    assert_eq!(
+        next["ProgressUpdateStreamSummaryList"],
+        json!([{"ProgressUpdateStreamName":"tool-b"}])
+    );
+    let task = |stream| json!({"ProgressUpdateStream":stream,"MigrationTaskName":"web-1"});
+    let found = send(get, task("tool-a"), 200);
+    assert_eq!(found["MigrationTask"]["ProgressUpdateStream"], "tool-a");
+    assert_eq!(found["MigrationTask"]["MigrationTaskName"], "web-1");
+    assert!(found["MigrationTask"]["UpdateDateTime"].is_number());
+    assert!(found["MigrationTask"].get("Task").is_none());
+    assert_eq!(
+        send(get, task("tool-b"), 400)["__type"],
+        "ResourceNotFoundException"
+    );
+    send(get, task("bad/name"), 400);
+    send(list, json!({"MaxResults":0}), 400);
+}
