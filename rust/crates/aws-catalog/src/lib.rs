@@ -62,6 +62,7 @@ mod ivs_realtime;
 mod kinesisvideo;
 pub mod list;
 pub mod lookup;
+mod managedblockchain;
 mod mediapackage_vod;
 mod mediapackagev2;
 pub mod members;

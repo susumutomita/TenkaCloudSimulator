@@ -643,3 +643,228 @@ fn published_baselines_are_regional_and_page_in_catalog_order() {
     send("/list-baselines", json!({"maxResults":101}), 400);
     send("/list-baselines", json!({"nextToken":"unknown"}), 400);
 }
+
+fn metadata(db: &Connection, service: &str, operation: &str, body: Value, status: u16) -> Value {
+    let model = crate::load(service).unwrap().with_service_checks();
+    let index = Index::new(vec![model]).unwrap();
+    let dispatcher = Dispatcher {
+        index: &index,
+        regions: &["us-east-1".into()],
+        default_principal: "user",
+    };
+    let request = if operation.starts_with('/') {
+        Request::get(operation)
+            .header("x-simulator-service", service)
+            .body(vec![])
+            .unwrap()
+    } else {
+        Request::post("/")
+            .header("x-amz-target", operation)
+            .header("content-type", "application/x-amz-json-1.1")
+            .body(body.to_string().into_bytes())
+            .unwrap()
+    };
+    let reply = dispatcher.serve(
+        &request,
+        "rid",
+        &mut Tables {
+            rds: Default::default(),
+            quota: None,
+            objects: None,
+            db,
+            account: "000000000000",
+            now: OffsetDateTime::UNIX_EPOCH,
+            entropy: &mut Random(0),
+            policy: &mut Caller(true),
+            audit: &mut |_, _| {},
+        },
+    );
+    assert_eq!(
+        reply.status(),
+        status,
+        "{operation}: {}",
+        String::from_utf8_lossy(reply.body())
+    );
+    serde_json::from_slice(reply.body()).unwrap()
+}
+
+#[test]
+fn stored_directory_and_transfer_metadata_only() {
+    let mut db = store::testing::db();
+    let tx = db.transaction().unwrap();
+    let arn = "arn:aws:transfer:us-east-1:000000000000:profile/p-12345678901234567";
+    for (seq, service, kind, id, resource) in [
+        (1, "transfer", "profile", "p-12345678901234567", arn),
+        (
+            4,
+            "transfer",
+            "workflow",
+            "w-12345678901234567",
+            "arn:aws:transfer:us-east-1:000000000000:workflow/w-12345678901234567",
+        ),
+        (
+            2,
+            "ds",
+            "directory",
+            "d-0123456789",
+            "arn:aws:ds:us-east-1:000000000000:directory/d-0123456789",
+        ),
+        (
+            3,
+            "ds",
+            "directory",
+            "d-1234567890",
+            "arn:aws:ds:us-east-1:000000000000:directory/d-1234567890",
+        ),
+    ] {
+        let document = if service == "ds" {
+            crate::attach::document(&json!({"DirectoryId":id,"Name":"demo.example","Stage":"Active","DataAccessStatus":"Disabled"})).unwrap()
+        } else if kind == "profile" {
+            crate::attach::document(
+                &json!({"Arn":resource,"ProfileId":id,"ProfileType":"LOCAL","As2Id":"demo"}),
+            )
+            .unwrap()
+        } else {
+            crate::attach::document(&json!({"Arn":resource,"WorkflowId":id,"Description":"sample"}))
+                .unwrap()
+        };
+        write::insert_row(
+            &tx,
+            &Row {
+                service: service.into(),
+                region: "us-east-1".into(),
+                kind: kind.into(),
+                id: id.into(),
+                name: id.into(),
+                arn: resource.into(),
+                seq,
+                document,
+                tags: [("team".into(), "blue".into())].into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    }
+    tx.commit().unwrap();
+    for (name, excluded) in [
+        (
+            "transfer",
+            &["ListServers", "DescribeWorkflow", "CreateProfile"][..],
+        ),
+        (
+            "ds",
+            &["CreateMicrosoftAD", "DescribeTrusts", "DeleteDirectory"][..],
+        ),
+        (
+            "managedblockchain",
+            &["CreateNetwork", "ListMembers", "GetNode"][..],
+        ),
+    ] {
+        let service = crate::load(name).unwrap().with_service_checks();
+        for op in excluded {
+            assert!(!supported(&service, op), "{name}.{op}");
+        }
+    }
+    let profiles = |kind: &str| {
+        metadata(
+            &db,
+            "transfer",
+            "TransferService.ListProfiles",
+            json!({"ProfileType":kind}),
+            200,
+        )
+    };
+    assert_eq!(profiles("LOCAL")["Profiles"][0]["Arn"], arn);
+    assert_eq!(profiles("PARTNER")["Profiles"], json!([]));
+    let detail = metadata(
+        &db,
+        "transfer",
+        "TransferService.DescribeProfile",
+        json!({"ProfileId":"p-12345678901234567"}),
+        200,
+    );
+    assert_eq!(detail["Profile"]["As2Id"], "demo");
+    let workflows = metadata(
+        &db,
+        "transfer",
+        "TransferService.ListWorkflows",
+        json!({}),
+        200,
+    );
+    assert_eq!(workflows["Workflows"][0]["Description"], "sample");
+    let tags = |arn: &str, status| {
+        metadata(
+            &db,
+            "transfer",
+            "TransferService.ListTagsForResource",
+            json!({"Arn":arn}),
+            status,
+        )
+    };
+    assert_eq!(
+        tags(arn, 200)["Tags"],
+        json!([{"Key":"team","Value":"blue"}])
+    );
+    tags("arn:aws:transfer:us-east-1:000000000000:access/demo", 400);
+    let dirs = |input, status| {
+        metadata(
+            &db,
+            "ds",
+            "DirectoryService_20150416.DescribeDirectories",
+            input,
+            status,
+        )
+    };
+    let first = dirs(json!({"Limit":1}), 200);
+    assert_eq!(first["DirectoryDescriptions"].as_array().unwrap().len(), 1);
+    let last = dirs(json!({"NextToken":first["NextToken"],"Limit":0}), 200);
+    assert_eq!(
+        last["DirectoryDescriptions"][0]["DirectoryId"],
+        "d-1234567890"
+    );
+    let named = dirs(json!({"DirectoryIds":["d-0123456789"]}), 200);
+    assert_eq!(
+        named["DirectoryDescriptions"],
+        json!([{"DirectoryId":"d-0123456789","Name":"demo.example","Stage":"Active"}])
+    );
+    dirs(json!({"DirectoryIds":[]}), 400);
+    dirs(json!({"DirectoryIds":["d-9999999999"]}), 400);
+}
+
+#[test]
+fn regional_network_metadata_pages_and_projects_details() {
+    let db = store::testing::db();
+    for (seq, id, name, region) in [
+        (1, "n-demo", "first", "us-east-1"),
+        (2, "n-other", "remote", "us-west-2"),
+        (3, "n-test", "second", "us-east-1"),
+    ] {
+        db.execute("INSERT INTO aws_mb_networks(region,id,seq,name,framework_version,edition,voting,tags,created_ms) VALUES(?,?,?,?,'2.2','STARTER','{}','{\"team\":\"blue\"}',1234)",rusqlite::params![region,id,seq,name]).unwrap();
+    }
+    let get = |path: &str, status| metadata(&db, "managedblockchain", path, Value::Null, status);
+    let page = get("/networks?maxResults=1", 200);
+    assert_eq!(page["Networks"][0]["Name"], "first", "{page}");
+    let token = page["NextToken"].as_str().unwrap();
+    let last = get(&format!("/networks?nextToken={token}"), 200);
+    assert_eq!(last["Networks"].as_array().unwrap().len(), 1);
+    assert_eq!(last["Networks"][0]["Name"], "second");
+    assert!(last["Networks"][0].get("Tags").is_none());
+    assert_eq!(
+        get("/networks?name=first", 200)["Networks"],
+        page["Networks"]
+    );
+    get(&format!("/networks?name=first&nextToken={token}"), 400);
+    let detail = get("/networks/n-demo", 200);
+    assert_eq!(detail["Network"]["Tags"]["team"], "blue");
+    assert_eq!(
+        detail["Network"]["Arn"],
+        "arn:aws:managedblockchain:us-east-1::networks/n-demo"
+    );
+    assert_eq!(
+        detail["Network"]["CreationDate"],
+        "1970-01-01T00:00:01.234Z"
+    );
+    assert_eq!(get("/networks?status=DELETING", 200)["Networks"], json!([]));
+    get("/networks?maxResults=11", 400);
+    get("/networks/n-other", 404);
+}

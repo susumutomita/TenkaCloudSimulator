@@ -239,6 +239,47 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "codeartifact" => hooks.extend_from_slice(crate::codeartifact::HOOKS),
         "connect" => hooks.extend_from_slice(crate::connect::HOOKS),
         "controltower" => hooks.extend_from_slice(crate::controltower::HOOKS),
+        "ds" => hooks.push((
+            "ds.DescribeDirectories",
+            Hook::Handle(|q, input, out| {
+                if matches!(q.input.get("DirectoryIds"), Some(Raw::Array(ids)) if ids.is_empty()) {
+                    return Err(Failure::from(Fault::invalid(
+                        "DirectoryIds must not be an empty list.",
+                    ))
+                    .into());
+                }
+                // Directory Service treats zero as an omitted page size.
+                if input.get("Limit") == Some(&Canonical::Integer(0)) {
+                    let mut normalized = input.clone();
+                    normalized.remove("Limit");
+                    return generic(q, &normalized, out);
+                }
+                generic(q, input, out)
+            }),
+        )),
+        "managedblockchain" => hooks.extend_from_slice(crate::managedblockchain::HOOKS),
+        // Only stored metadata. No reads of servers, live ports or workflow steps.
+        "transfer" => hooks.extend([
+            ("transfer.ListProfiles", Hook::Handle(generic)),
+            ("transfer.DescribeProfile", Hook::Handle(generic)),
+            ("transfer.ListWorkflows", Hook::Handle(generic)),
+            (
+                "transfer.ListTagsForResource",
+                Hook::Handle(|q, input, out| {
+                    if text(q.input, "Arn")
+                        .split(':')
+                        .nth(5)
+                        .is_some_and(|s| s.starts_with("access/"))
+                    {
+                        return Err(Failure::from(Fault::invalid(
+                            "Accesses have no ARN and cannot be tagged.",
+                        ))
+                        .into());
+                    }
+                    generic(q, input, out)
+                }),
+            ),
+        ]),
         "forecast" => hooks.extend_from_slice(crate::forecast::HOOKS),
         "mediatailor" => hooks.extend_from_slice(crate::table::mediatailor::HOOKS),
         "personalize" => hooks.extend_from_slice(crate::personalize::HOOKS),

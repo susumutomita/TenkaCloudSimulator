@@ -10213,6 +10213,7 @@ REQUIRED_MUTANTS['ManagedBlockchainFabric'] = {
 }
 REQUIRED_SOURCE_SCOPES['ManagedBlockchainFabric'] = {
     'internal/aws/catalog/managedblockchain.go',
+    'rust/crates/aws-catalog/src/managedblockchain.rs',
     'internal/aws/catalog/managedblockchain_node.go',
     'internal/aws/catalog/managedblockchain_test.go',
     'internal/aws/catalog/models/managedblockchain.json',

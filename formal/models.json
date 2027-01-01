@@ -70201,6 +70201,7 @@
       "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists.",
       "source_scope": [
         "internal/aws/catalog/managedblockchain.go",
+        "rust/crates/aws-catalog/src/managedblockchain.rs",
         "internal/aws/catalog/managedblockchain_node.go",
         "internal/aws/catalog/managedblockchain_test.go",
         "internal/aws/catalog/models/managedblockchain.json",
