@@ -26143,3 +26143,18 @@ for _owners, _files in (
     for _owner in _owners:
         if _owner in REQUIRED_SOURCE_SCOPES:
             REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Pages of Google Cloud lists
+for _owners, _files in (
+    (
+        (
+            'GCPServiceOperations',
+        ),
+        (
+            'rust/crates/gcp/src/page.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)

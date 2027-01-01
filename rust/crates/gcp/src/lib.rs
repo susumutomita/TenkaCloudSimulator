@@ -9,6 +9,7 @@ pub mod cloudsql;
 pub mod cloudtasks;
 pub mod dataflow;
 pub mod material;
+mod page;
 pub mod protowire;
 pub mod pubsub;
 pub mod rest;

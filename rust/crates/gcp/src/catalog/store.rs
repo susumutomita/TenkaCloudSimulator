@@ -1,7 +1,6 @@
 use super::*;
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use crate::page::Page;
 use rusqlite::{OptionalExtension, Transaction, params};
-use serde::{Deserialize, Serialize};
 use spec::{Input, Operation};
 
 fn document(value: &Value) -> Result<String> {
@@ -46,13 +45,6 @@ fn budget(tx: &Transaction<'_>) -> Result<()> {
     Ok(())
 }
 
-#[derive(Serialize, Deserialize)]
-struct Cursor {
-    p: String,
-    k: String,
-    a: i64,
-}
-
 fn list(
     tx: &Transaction<'_>,
     op: &Operation<'_>,
@@ -61,60 +53,30 @@ fn list(
     kind: &str,
 ) -> Result<Value> {
     let history = op.api == "dataplex" && kind == "operations";
-    let size = match input
-        .query
-        .get("pageSize")
-        .map(|s| s.parse::<i32>())
-        .transpose()
-    {
-        // The pinned AIP operations list is unpaged unless a page option is supplied.
-        Ok(None) if history && !input.query.contains_key("pageToken") => dataplex::history::LIMIT,
-        Ok(None | Some(0)) => 50,
-        Ok(Some(n)) if n > 0 => n.min(1000),
-        _ => return Err(invalid("Invalid page size.")),
-    };
-    let mut after = 0;
-    if let Some(token) = input.query.get("pageToken").filter(|t| !t.is_empty()) {
-        let cursor: Cursor = URL_SAFE_NO_PAD
-            .decode(token)
-            .ok()
-            .and_then(|v| serde_json::from_slice(&v).ok())
-            .ok_or_else(|| invalid("Invalid page token."))?;
-        if cursor.p != parent || cursor.k != kind || cursor.a < 0 {
-            return Err(invalid("Invalid page token."));
-        }
-        after = cursor.a;
+    let option = |name: &str| input.query.get(name).map(|value| value.as_ref());
+    let (size, token) = (option("pageSize"), option("pageToken"));
+    // The pinned AIP operations list is unpaged unless a page option is supplied.
+    let whole = history && size.is_none() && token.is_none();
+    let mut page = Page::new(parent, kind, size, token).map_err(invalid)?;
+    if whole {
+        page.size = dataplex::history::LIMIT.into();
     }
     let sql = if history {
-        "SELECT seq,document FROM gcp_catalog_operations WHERE api=? AND scope=? AND seq>? ORDER BY seq LIMIT ?"
+        "SELECT seq,document FROM gcp_catalog_operations WHERE api=? AND scope=? AND 'operations'=? AND seq>? ORDER BY seq LIMIT ?"
     } else {
         "SELECT seq,document FROM gcp_catalog_resources WHERE api=? AND parent=? AND collection=? AND seq>? ORDER BY seq LIMIT ?"
     };
     let mut stmt = tx.prepare(sql)?;
-    let mut rows = if history {
-        stmt.query(params![op.api, parent, after, size + 1])?
-    } else {
-        stmt.query(params![op.api, parent, kind, after, size + 1])?
-    };
-    let mut items = Vec::new();
-    let mut out = json!({});
-    while let Some(row) = rows.next()? {
-        if items.len() == size as usize {
-            let cursor = Cursor {
-                p: parent.into(),
-                k: kind.into(),
-                a: after,
-            };
-            out["nextPageToken"] = URL_SAFE_NO_PAD
-                .encode(serde_json::to_vec(&cursor).map_err(|_| internal())?)
-                .into();
-            break;
-        }
-        after = row.get(0)?;
-        let data: String = row.get(1)?;
-        items.push(serde_json::from_str(&data).map_err(|_| internal())?);
+    let bindings = params![op.api, parent, kind, page.after, page.size + 1];
+    let rows = stmt.query_map(bindings, |row| Ok((row.get(0)?, row.get::<_, String>(1)?)))?;
+    let (items, next) = page.take(rows.map(|row| -> Result<_> {
+        let (seq, data) = row?;
+        Ok((seq, serde_json::from_str(&data).map_err(|_| internal())?))
+    }))?;
+    let mut out = json!({(op.list_key()?): items});
+    if let Some(token) = next {
+        out["nextPageToken"] = token.into();
     }
-    out[op.list_key()?] = Value::Array(items);
     Ok(out)
 }
 

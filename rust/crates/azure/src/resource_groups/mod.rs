@@ -439,6 +439,47 @@ mod tests {
     }
 
     #[test]
+    fn a_deleted_group_takes_its_history_with_it() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch(include_str!("../../../../generated/schema/default.sql"))
+            .unwrap();
+        let tx = db.transaction().unwrap();
+        let parent = format!("/subscriptions/{SUBSCRIPTION}");
+        let group = |name| format!("{parent}/resourcegroups/{name}");
+        let (key, other) = (group("web"), group("web_2"));
+        for key in [&key, &other] {
+            tx.execute(
+                "INSERT INTO azure_arm_resources VALUES(?1,?1,?2,?3,?4,'{}',length(?1),1)",
+                params![key, SUBSCRIPTION, parent, KIND],
+            )
+            .unwrap();
+            // Go records the deployments of a group and of what it holds.
+            for (kind, scope) in [("a", key.clone()), ("b", format!("{key}/providers/x"))] {
+                tx.execute(
+                    "INSERT INTO azure_arm_records VALUES(?1,?2,?2,'{}',1,'h')",
+                    params![kind, scope],
+                )
+                .unwrap();
+            }
+        }
+        let web = write::Group {
+            name: "web",
+            key: &key,
+            parent: &parent,
+            stored: Some(json!({})),
+        };
+        web.delete(&tx).unwrap();
+        let left: Vec<String> = tx
+            .prepare("SELECT scope FROM azure_arm_records ORDER BY kind")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(left, [other.clone(), format!("{other}/providers/x")]);
+    }
+
+    #[test]
     fn pages_follow_stored_sequence_and_preserve_names() {
         let db = Connection::open_in_memory().unwrap();
         db.execute(
