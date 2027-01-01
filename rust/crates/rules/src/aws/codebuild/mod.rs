@@ -25,6 +25,10 @@ pub const MAX_COMMANDS: usize = 100;
 /// known by it.
 #[derive(Clone, Debug)]
 pub struct RoleSession(pub String);
+/// The Region whose pipeline works without a request. The host puts it into the
+/// extensions, and a request never has it.
+#[derive(Clone, Debug)]
+pub struct PipelineRegion(pub String);
 
 /// Why a build without its worker failed.
 pub const WORKER_FAILURE: &str = "Isolated CodeBuild worker unavailable or timed out";

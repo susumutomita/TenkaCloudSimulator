@@ -429,7 +429,19 @@ pub async fn run(opts: Options) -> Result<()> {
     }
     let plan = beside::plan(&opts)?;
     let chosen = companion::open(&opts, plan.as_ref()).await?;
-    let containers = containers::setup(&opts, &chosen).await?;
+    let sdk = opts.get("aws-sdk-dir").filter(|dir| !dir.is_empty());
+    let identity = sdk
+        .map(|_| crate::profile::Identity::create())
+        .transpose()?;
+    let beside = match &plan {
+        Some(plan) => {
+            let tls = identity.as_ref().map(|one| one.beside.clone());
+            Some(beside::Beside::open(&opts, plan, &chosen, tls).await?)
+        }
+        None => None,
+    };
+    let roads = beside.as_ref().and_then(|beside| beside.routes.clone());
+    let containers = containers::setup(&opts, &chosen, roads).await?;
     let listener = match numeric {
         Ok(ip) => TcpListener::bind(std::net::SocketAddr::new(ip, port)).await?,
         Err(_) if name.is_empty() => {
@@ -482,17 +494,6 @@ pub async fn run(opts: Options) -> Result<()> {
     } else {
         Some(operator_token(Path::new(path), &host)?)
     };
-    let sdk = opts.get("aws-sdk-dir").filter(|dir| !dir.is_empty());
-    let identity = sdk
-        .map(|_| crate::profile::Identity::create())
-        .transpose()?;
-    let beside = match &plan {
-        Some(plan) => {
-            let tls = identity.as_ref().map(|one| one.beside.clone());
-            Some(beside::Beside::open(&opts, plan, chosen, tls).await?)
-        }
-        None => None,
-    };
     let routes = plan
         .as_ref()
         .map_or(opts.values("aws-route"), |plan| &plan.routes);
@@ -514,10 +515,15 @@ pub async fn run(opts: Options) -> Result<()> {
         .map(|sim| sim.with_local_ports(local_ports.as_ref().map(|p| p.directory())))
         .and_then(|sim| sim.with_ssm_key(key))
         .and_then(|sim| sim.with_code_connections(connections))
-        .and_then(|sim| sim.with_pipelines(repositories.map(|git| git as _), None))
+        .and_then(|sim| {
+            let events = beside.as_ref().map(|beside| beside.events(&sim));
+            let events = events.transpose()?.flatten();
+            sim.with_pipelines(repositories.map(|git| git as _), events)
+        })
         .and_then(|sim| sim.with_local_routes(routes))
         .and_then(|sim| sim.with_emulator(forwarding.cloned().zip(token.as_deref())))
         .map(|sim| sim.with_builds(builds))
+        .map(|sim| sim.with_delegation(beside.as_ref().map(beside::Beside::delegation)))
         .and_then(|sim| sim.with_codecatalyst_fixture(codecatalyst.as_deref()))
         .and_then(|sim| sim.with_health_events(health_events))
         .map(|sim| sim.with_container_builds(containers.clone(), clones))
@@ -632,10 +638,10 @@ pub async fn run(opts: Options) -> Result<()> {
     // Dropping a connection does not interrupt a running synchronous call.
     // Drain those calls as well before removing SDK files and closing state.
     close.closed().await;
+    sim.close_builds().await;
     if let Some(beside) = &beside {
         beside.closed().await?;
     }
-    sim.close_builds().await;
     if let Some(profile) = profile {
         profile.close()?;
     }
