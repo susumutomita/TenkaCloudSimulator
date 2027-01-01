@@ -119,16 +119,19 @@ impl State {
    FROM entra_saml WHERE tenant=? LIMIT ?",
             params![names.tenant, MAX_APPLICATIONS as i64 + 1],
             |row| {
-                let assignment: String = row.get(7)?;
+                let optional = |column| -> rusqlite::Result<Option<String>> {
+                    let text: String = row.get(column)?;
+                    Ok((!text.is_empty()).then_some(text))
+                };
                 let app = App {
                     id: row.get(0)?,
                     client: row.get(1)?,
                     name: row.get(2)?,
-                    principal: Some(row.get(3)?),
+                    principal: optional(3)?,
                     role: Some(row.get(4)?),
                     saml: row.get::<_, String>(5)? == "saml",
                     required: row.get(6)?,
-                    assignment: (!assignment.is_empty()).then_some(assignment),
+                    assignment: optional(7)?,
                     ..App::default()
                 };
                 Ok((app, row.get::<_, String>(8)?))
@@ -266,7 +269,7 @@ impl Store {
                 app.id,
                 app.client,
                 app.name,
-                app.principal,
+                app.principal.as_deref().unwrap_or_default(),
                 app.role,
                 if app.saml { "saml" } else { "" },
                 app.required,

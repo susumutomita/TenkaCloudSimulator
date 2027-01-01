@@ -5,8 +5,8 @@ mod body;
 mod store;
 
 use crate::storage::{
-    Error, HEADER, INTERNAL, Input, MISSING, QUERY, Reply, Result, UNSUPPORTED, bound, empty,
-    escape, options, plain, refuse,
+    Error, HEADER, INTERNAL, Input, MISSING, QUERY, Reply, Result, UNSUPPORTED, because, bound,
+    empty, escape, options, plain, refuse,
 };
 use accounts::NAME;
 use http::{HeaderValue, Response};
@@ -28,6 +28,8 @@ const OPERATIONS: [&str; 8] = [
     "DeleteMessage",
     "ClearMessages",
 ];
+/// The rows belong to another account or owner than the configured ones.
+const DRIFT: Error = because(500, "InternalError", "InternalError");
 const REQUIRED: Error = refuse(400, "MissingRequiredQueryParameter");
 
 pub fn capabilities() -> Value {
@@ -53,7 +55,7 @@ pub fn console() -> Value {
 pub fn handle(db: &mut Connection, host: &dyn Host, actor: &str, r: &Input) -> Reply {
     let mut out = serve(db, host, actor, r).unwrap_or_else(|error| {
         let text = match error.status {
-            500 => "Local storage operation failed",
+            500 if error.text.is_empty() => "Local storage operation failed",
             _ => error.message(),
         };
         xml(
@@ -169,7 +171,7 @@ fn serve(db: &mut Connection, host: &dyn Host, actor: &str, r: &Input) -> Result
     };
     let tx = db.transaction()?;
     if !bound(&tx, "azure_queue_scope")? {
-        return Err(INTERNAL);
+        return Err(DRIFT);
     }
     let queue = if account == ACCOUNT {
         name.to_owned()

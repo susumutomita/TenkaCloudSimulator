@@ -137,6 +137,13 @@ pub fn selected() -> Vec<Registration> {
         "appconfig",
         cfg!(feature = "azure-appconfig")
     );
+    // Its keys need a library that has no WebAssembly build.
+    add!(
+        "azure-keyvault",
+        "azure",
+        "keyvault",
+        cfg!(feature = "azure-keyvault") && !wasm
+    );
     add!("aws", "aws", "ssm", cfg!(feature = "aws-ssm"));
     add!(
         "gcp",
