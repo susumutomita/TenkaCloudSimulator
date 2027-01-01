@@ -513,8 +513,8 @@ pub fn supported(service: &Service, name: &str) -> bool {
             });
     }
     if !(matches!(action, "read" | "create" | "list" | "update" | "delete")
-        || crate::frauddetector::put_spec(model, spec)
-        || (name == "PutAlternateContact" && account::handles(service, spec)))
+        // The reference declares a message as a put of its sender's identity.
+        || (action == "put" && (model, name) != ("sesv2", "SendEmail")))
         || matches!(model, "acm" | "pcs" | "servicediscovery")
         || (change::requires_workflow(model, action, resource, name)
             && !timestream::table_update(model, spec)

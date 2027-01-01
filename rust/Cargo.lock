@@ -1793,7 +1793,16 @@ dependencies = [
 name = "tenka-sim-catalog-data"
 version = "0.1.0"
 dependencies = [
+ "constant_time_eq 0.4.2",
+ "hmac",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
  "tenka-sim-aws-catalog",
+ "tenka-sim-rules",
+ "time",
 ]
 
 [[package]]
@@ -1811,6 +1820,7 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "hmac",
+ "md-5",
  "regex",
  "rusqlite",
  "serde",

@@ -2,15 +2,16 @@
 //! Request text is data and never passed to a database as a command.
 use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
 use tenka_sim_aws_catalog::{
+    attach::{Attachment, Hook, Input, operator, reply},
     authorize::internal,
     dispatch::Fields,
     lookup::Lookup,
+    project::Projection,
     raw::{Fault, Raw},
     references::{Error, Result},
     store,
-    value::{Canonical, Failure},
+    value::Failure,
 };
 use tenka_sim_rules::aws::redshift_data as rules;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
@@ -21,20 +22,36 @@ mod read;
 mod tests;
 mod write;
 
-pub const CHECKS: &[&str] = &[
-    "redshift-data.ExecuteStatement.check",
-    "redshift-data.ListStatements.check",
-];
-pub const HANDLERS: &[&str] = &[
-    "redshift-data.ExecuteStatement.handle",
-    "redshift-data.ListStatements.handle",
-    "redshift-data.DescribeStatement.handle",
-    "redshift-data.GetStatementResult.handle",
-    "redshift-data.CancelStatement.handle",
+pub(crate) const HOOKS: &[Attachment] = &[
+    (
+        "redshift-data.ExecuteStatement.check",
+        Hook::Check(|v| input::execute(v)),
+    ),
+    (
+        "redshift-data.ListStatements.check",
+        Hook::Check(|v| {
+            rules::check_list(
+                v.contains_key("ClusterIdentifier"),
+                v.contains_key("WorkgroupName"),
+                v.get("RoleLevel") == Some(&Raw::Bool(false)),
+            )
+            .map_err(invalid)
+        }),
+    ),
+    ("redshift-data.ExecuteStatement.handle", Hook::Handle(serve)),
+    ("redshift-data.ListStatements.handle", Hook::Handle(serve)),
+    (
+        "redshift-data.DescribeStatement.handle",
+        Hook::Handle(serve),
+    ),
+    (
+        "redshift-data.GetStatementResult.handle",
+        Hook::Handle(serve),
+    ),
+    ("redshift-data.CancelStatement.handle", Hook::Handle(serve)),
 ];
 #[cfg(test)]
 const HOUR: i64 = 3_600_000;
-type Input = BTreeMap<String, Canonical>;
 fn field<'a>(v: &'a Fields, key: &str) -> &'a str {
     get(v, key).unwrap_or_default()
 }
@@ -72,19 +89,8 @@ fn target(out: &mut Value, cluster: &str, user: &str, workgroup: &str) {
         out["WorkgroupName"] = json!(workgroup);
     }
 }
-pub fn check(id: &str, v: &Fields) -> std::result::Result<(), Failure> {
-    match id {
-        "redshift-data.ExecuteStatement.check" => input::execute(v),
-        "redshift-data.ListStatements.check" => rules::check_list(
-            v.contains_key("ClusterIdentifier"),
-            v.contains_key("WorkgroupName"),
-            v.get("RoleLevel") == Some(&Raw::Bool(false)),
-        )
-        .map_err(invalid),
-        _ => Err(internal()),
-    }
-}
-pub fn serve(q: &mut Lookup, input: &Input, key: &[u8; 32]) -> Result<Fields> {
+fn serve(q: &mut Lookup, input: &Input, _: &mut Projection) -> Result<Fields> {
+    let key = &operator(q).key;
     let now = q.env.now.unix_timestamp_nanos().div_euclid(1_000_000) as i64;
     q.auth.pass_roles()?;
     let result = if q.call.name == "ExecuteStatement" {
@@ -97,17 +103,5 @@ pub fn serve(q: &mut Lookup, input: &Input, key: &[u8; 32]) -> Result<Fields> {
             read::single(q, now)?
         }
     };
-    let model = q.call.service.model();
-    let shape = model.operations[q.call.name]
-        .output
-        .as_deref()
-        .ok_or_else(internal)?;
-    let v = tenka_sim_aws_catalog::raw::json_object(
-        &serde_json::to_vec(&result).map_err(|_| internal())?,
-    )
-    .map_err(|_| internal())?;
-    match tenka_sim_aws_catalog::value::project(model, shape, &Raw::Object(v), 0) {
-        Some(Raw::Object(fields)) => Ok(fields),
-        _ => Err(internal().into()),
-    }
+    reply(q, &result)
 }

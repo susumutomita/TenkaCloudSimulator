@@ -104,8 +104,7 @@ fn item(r: &Row<'_>, ctx: &Context<'_>, full: bool) -> Result<(i64, Value)> {
         let tags: String = r.get(8)?;
         let parsed: BTreeMap<String, String> = serde_json::from_str(&tags)?;
         out["tags"] = json!(parsed);
-        out["configurationItemMD5Hash"] =
-            json!(format!("{:x}", Md5::digest(format!("{config}\0{tags}"))));
+        out["configurationItemMD5Hash"] = json!(hex(&Md5::digest(format!("{config}\0{tags}"))));
     }
     Ok((state, out))
 }

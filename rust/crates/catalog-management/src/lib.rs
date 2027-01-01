@@ -3,6 +3,7 @@ pub use tenka_sim_aws_catalog::sector::MANAGEMENT as SECTOR;
 
 pub mod budgets;
 pub mod ce;
+pub mod config;
 pub mod health;
 pub mod wellarchitected;
 
@@ -13,6 +14,7 @@ pub fn hooks(model: &str) -> &'static [Attachment] {
     match model {
         "budgets" => budgets::serve::HOOKS,
         "ce" => ce::serve::HOOKS,
+        "config" => config::serve::HOOKS,
         "health" => health::serve::HOOKS,
         "wellarchitected" => wellarchitected::serve::HOOKS,
         _ => &[],

@@ -1,9 +1,8 @@
 //! Direct compilation of the service hooks pending shared registration.
-#[path = "../../catalog-management/src/config/mod.rs"]
-mod config_recording;
 use config_recording::{Context, Fault, Result, queries::execute};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
+use tenka_sim_catalog_management::config as config_recording;
 const REGION: &str = "us-east-1";
 const TYPE: &str = "AWS::Athena::WorkGroup";
 const LIST: &str = "ListDiscoveredResources";

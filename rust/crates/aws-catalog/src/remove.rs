@@ -110,10 +110,11 @@ pub fn run(
     let tx = crate::mutation::begin(q.call.request, q.db)?;
     if (call.service.attached(spec, "CheckDelete").is_some()
         || call.service.attached(spec, "CheckInUse").is_some())
-        && let Some(mut current) = crate::table::unchanged(&tx, res, q, &row)? {
-            crate::table::stored(q, &tx, spec, "CheckDelete", &mut current)?;
-            crate::table::stored(q, &tx, spec, "CheckInUse", &mut current)?;
-        }
+        && let Some(mut current) = crate::table::unchanged(&tx, res, q, &row)?
+    {
+        crate::table::stored(q, &tx, spec, "CheckDelete", &mut current)?;
+        crate::table::stored(q, &tx, spec, "CheckInUse", &mut current)?;
+    }
     if call.service.definition().model == "events" && crate::table::events::delete_rule(spec) {
         crate::table::events::check_delete(&tx, &row.arn)?;
     }

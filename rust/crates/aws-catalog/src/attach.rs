@@ -275,6 +275,11 @@ pub fn plainly<E>(
     }
 }
 
+/// What the operator of this process gave.
+pub fn operator<'a>(q: &Lookup<'a, '_, '_, '_>) -> &'a Operator {
+    q.rds.operator.unwrap_or_else(|| Operator::none())
+}
+
 /// A new identifier of a declared format such as `hex:32`.
 pub fn issue(q: &mut Lookup<'_, '_, '_, '_>, format: &str) -> Result<String> {
     crate::generate::Generator::parse(format)
@@ -371,9 +376,19 @@ pub fn text<'a>(fields: &'a Fields, key: &str) -> &'a str {
 }
 
 pub fn refuse(code: &str, message: impl Into<String>) -> Failure {
+    fault("invalid", code, message)
+}
+
+/// A refusal of a kind that the protocols map to a status: `notfound`,
+/// `conflict`, `limit`, `unsupported`, `token`. An empty code stands for the
+/// one that the service gives this kind.
+pub fn fault(kind: &str, code: &str, message: impl Into<String>) -> Failure {
     Failure {
-        fault: Fault::invalid(message),
-        code: Some(code.into()),
+        fault: Fault {
+            kind: kind.into(),
+            message: message.into(),
+        },
+        code: (!code.is_empty()).then(|| code.into()),
         fields: Fields::new(),
     }
 }

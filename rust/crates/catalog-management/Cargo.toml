@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 base64 = "0.23"
 hmac = "0.13"
+md-5 = "0.10.6"
 regex = { version = "1", default-features = false, features = ["unicode"] }
 rusqlite.workspace = true
 serde.workspace = true

@@ -4,12 +4,11 @@ use rusqlite::{OptionalExtension, Transaction, params};
 use serde_json::{Value, value::RawValue};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
-#[path = "../../../rules/src/aws/config/mod.rs"]
-mod policy;
-use policy::{ALL, EXCLUDE, INCLUDE, TYPES};
+use tenka_sim_rules::aws::config::{self as policy, ALL, EXCLUDE, INCLUDE, TYPES};
 pub mod management;
 pub mod queries;
 pub mod rules;
+pub(crate) mod serve;
 
 #[derive(Debug, PartialEq)]
 pub enum Fault {
