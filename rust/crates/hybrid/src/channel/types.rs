@@ -47,7 +47,7 @@ macro_rules! unported {
         }
     )* } };
 }
-// Lane "stacks", which has pool_mfa and distribution_domain already.
+// Lane "stacks", which also has pool_mfa and distribution_domain.
 unported!(bucket_deployment);
 
 impl Channel {

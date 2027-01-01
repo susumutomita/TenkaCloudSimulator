@@ -60,6 +60,9 @@ pub mod keys {
 pub mod repositories {
     pub use tenka_sim_catalog_integration::repositories::git::{Git, Provider};
 }
+/// The tags that CloudFormation itself gives to a pipeline, as a part of its request.
+#[cfg(all(feature = "aws", not(target_family = "wasm")))]
+pub use tenka_sim_catalog_integration::codepipeline::StackTags;
 pub use tenka_sim_core::{clock, id, policy, store};
 
 mod access;

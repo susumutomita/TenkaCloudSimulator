@@ -4,12 +4,13 @@ use anyhow::{Error, Result};
 use hyper::StatusCode;
 use std::{net::SocketAddr, path::Path, sync::Arc};
 use tenka_simulator::{
-    NativeHost, Simulator,
+    NativeHost, Simulator, StackTags,
     hybrid::{
+        Input,
         channel::{self, Channel, Times},
         failure::plain,
         forward::Forwarding,
-        ports::{Ports, Stacks},
+        ports::{self, Ports, Stacks},
         prepare::{self, Preparation},
         roles::{RoleCalls, RolePolicies},
         routes::{Assignments, Plan},
@@ -88,8 +89,13 @@ impl Beside {
     /// Serves what the parts ask of this simulator.
     pub fn connect(&self, sim: &Arc<Simulator<NativeHost>>, address: SocketAddr, token: &str) {
         let sim = Arc::downgrade(sim);
-        let handler = move |request| match sim.upgrade() {
-            Some(sim) => sim.handle(request),
+        let handler = move |mut request: Input| match sim.upgrade() {
+            Some(sim) => {
+                if let Some(ports::StackTags(tags)) = request.extensions_mut().remove() {
+                    request.extensions_mut().insert(StackTags(tags));
+                }
+                sim.handle(request)
+            }
             None => plain(StatusCode::SERVICE_UNAVAILABLE, "The simulator has ended."),
         };
         self.start.own.connect(address.to_string(), token, handler);
