@@ -14,8 +14,6 @@ fn is_ours(project: &str) -> bool {
 /// Its callers need the same condition. The simulator turns it on for them.
 #[cfg(all(feature = "python", not(target_family = "wasm")))]
 pub mod appengine;
-#[path = "appengine/locations.rs"]
-pub mod appengine_locations;
 pub mod bigquery;
 pub mod catalog;
 pub mod cloudfunctions;

@@ -22339,10 +22339,8 @@ if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
 
 if 'AppEngineTraffic' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['AppEngineTraffic'].update({
-        'rust/crates/gcp/src/appengine/locations.rs',
         'rust/crates/gcp/src/appengine/service.rs',
         'rust/crates/rules/src/gcp/appengine/locations.rs',
-        'rust/crates/simulator/tests/gcp_appengine_locations.rs',
     })
 
 if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
@@ -26325,6 +26323,38 @@ for _owners, _files in (
         (
             'rust/crates/gcp/src/licensemanager/mod.rs',
             'rust/crates/gcp/src/licensemanager/service.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# App Engine: the whole service
+for _owners, _files in (
+    (
+        (
+            'AppEngineTraffic',
+        ),
+        (
+            'rust/crates/gcp/src/appengine/admin.rs',
+            'rust/crates/gcp/src/appengine/apps.rs',
+            'rust/crates/gcp/src/appengine/appspot.rs',
+            'rust/crates/gcp/src/appengine/deploy.rs',
+            'rust/crates/gcp/src/appengine/firewall.rs',
+            'rust/crates/gcp/src/appengine/internal.rs',
+            'rust/crates/gcp/src/appengine/model.rs',
+            'rust/crates/gcp/src/appengine/serve.rs',
+            'rust/crates/gcp/src/appengine/services.rs',
+            'rust/crates/gcp/src/appengine/store.rs',
+            'rust/crates/gcp/src/appengine/target.rs',
+            'rust/crates/gcp/src/appengine/versions.rs',
+            'rust/crates/gcp/src/dataplane.rs',
+            'rust/crates/gcp/src/text.rs',
+            'rust/crates/rules/src/gcp/appengine/firewall.rs',
+            'rust/crates/rules/src/gcp/appengine/source.rs',
+            'rust/crates/rules/src/gcp/appengine/traffic.rs',
+            'rust/crates/simulator/tests/gcp_appengine.rs',
         ),
     ),
 ):

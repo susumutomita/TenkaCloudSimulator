@@ -4,7 +4,6 @@ pub use super::target::{Outcome, ROUTING, Routing, Status, TARGET, Target};
 use super::{
     serve::{self, Call, Cancelled},
     store,
-    target::unescape,
 };
 use crate::PROJECT;
 use crate::front::{Fault, Result};
@@ -13,7 +12,7 @@ use rusqlite::Connection;
 use std::sync::Mutex;
 use tenka_sim_core::Host;
 use tenka_sim_python::Native;
-use tenka_sim_rules::gcp::appengine::{firewall, location, traffic};
+use tenka_sim_rules::gcp::appengine::{firewall, location, source::unescape, traffic};
 
 /// Where a routing leads.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -141,7 +140,7 @@ pub fn send<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write;
+    use tenka_sim_python::package;
 
     struct Host;
     impl tenka_sim_core::Host for Host {
@@ -203,19 +202,13 @@ mod tests {
             (None, "")
         );
 
-        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-        zip.start_file("main.py", zip::write::SimpleFileOptions::default())
-            .unwrap();
-        zip.write_all(
-            br#"
+        let source = br#"
 def app(environ, start_response):
     start_response("500 No", [])
     names = ["PATH_INFO", "QUERY_STRING", "HTTP_X_APPENGINE_TASKNAME", "REMOTE_ADDR", "SERVER_NAME"]
     return [" ".join([environ[n] for n in names]).encode(), environ["wsgi.input"].read()]
-"#,
-        )
-        .unwrap();
-        let code = zip.finish().unwrap().into_inner();
+"#;
+        let code = package::pack(&[("main.py".to_owned(), source.to_vec())].into()).unwrap();
         sql(
             "INSERT INTO gcp_appengine_applications VALUES('tenkacloud-local','us-central','SERVING','','');
              INSERT INTO gcp_appengine_services VALUES('tenkacloud-local','worker','COOKIE','');

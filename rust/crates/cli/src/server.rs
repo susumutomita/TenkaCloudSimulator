@@ -262,8 +262,9 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
             // Lambda waits for a native interpreter and can make synchronous
             // SDK calls. Keep the HTTP reactor available even with one worker.
             let mut request = Request::from_parts(parts, bytes);
-            // A running blocking job cannot be aborted. Notify pending SQS receives
-            // and SimpleDB or catalog transactions before they poll or commit.
+            // A running blocking job cannot be aborted. Notify pending SQS receives,
+            // runs of App Engine applications, and SimpleDB or catalog transactions
+            // before they poll or commit.
             struct CancelOnDisconnect(Arc<std::sync::atomic::AtomicBool>);
             impl Drop for CancelOnDisconnect {
                 fn drop(&mut self) {
@@ -272,6 +273,10 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
             }
             let _cancel = (simpledb
                 || catalog
+                || request
+                    .uri()
+                    .path()
+                    .starts_with("/_simulator/providers/gcp/appspot/")
                 || request
                     .headers()
                     .get("x-amz-target")

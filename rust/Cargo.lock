@@ -1923,13 +1923,13 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "sha1",
  "sha2 0.11.3",
  "tenka-sim-core",
  "tenka-sim-python",
  "tenka-sim-rules",
  "tenka-sim-wire",
  "time",
- "zip",
 ]
 
 [[package]]

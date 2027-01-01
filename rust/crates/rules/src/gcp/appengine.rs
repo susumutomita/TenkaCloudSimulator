@@ -1,10 +1,12 @@
 //! App Engine: what the IDs, the variables and the traffic of an application
 //! may be.
 pub mod firewall;
+pub mod locations;
+pub mod source;
 pub mod traffic;
 use alloc::{collections::BTreeMap, format, string::String};
 
-pub use super::appengine_locations::{LOCATIONS, Location};
+use locations::{LOCATIONS, Location};
 
 pub fn location(id: &str) -> Option<&'static Location> {
     LOCATIONS.iter().find(|l| l.id == id)

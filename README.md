@@ -899,7 +899,7 @@ The default native Rust CLI includes the `tenka-simulator` feature `azure-appcon
 
 Each page contains up to 100 names. An unlabelled entry has a null name. Both routes accept `HEAD` for headers only. The Rust API does not return configuration values or support store creation, writes, locks, filtered listings, revision history or snapshots. The [fuller App Configuration API](docs/azure-app-configuration.md) describes the Go implementation.
 
-With `gcp-appengine` enabled, the native Rust CLI supports only two App Engine Admin v1 operations for the configured project owner. Use `GET /_simulator/providers/gcp/appengine/v1/apps/{project}/locations` to list the four local locations (`apps.locations.list`) or append `/{locationId}` to get one (`apps.locations.get`). The location IDs are `asia-northeast1`, `europe-west`, `us-central` and `us-east1`. The Rust CLI does not support managing applications, deploying versions or serving traffic.
+With `gcp-appengine` enabled, the native Rust CLI serves the same 22 App Engine Admin v1 methods as the Go CLI and runs the deployed Python 3.12 versions behind the traffic split and the firewall: see [App Engine](docs/gcp-appengine.md). The feature turns on `gcp-storage`, from which a deployment copies its sources. All services that run Python share the interpreters of the process, while the Go CLI has separate ones for App Engine.
 
 In the native Rust build with AWS enabled, authenticated clients can read the 35 supported IAM operations and built-in managed policies under `services.iam` in `GET /_simulator/v1/capabilities`. Access keys are metadata only and cannot authenticate requests.
 

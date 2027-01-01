@@ -6,7 +6,7 @@ use crate::message::{Fields, Kind};
 use crate::text::quote;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-use tenka_sim_rules::gcp::appengine::valid_id;
+use tenka_sim_rules::gcp::appengine::{source::unescape, valid_id};
 
 /// An AppEngineHttpRequest of Cloud Tasks and an AppEngineHttpTarget of Cloud
 /// Scheduler, which have the same members. Its JSON is that of the two APIs.
@@ -142,21 +142,6 @@ impl Target {
         let uri = self.relative_uri.split('#').next().unwrap_or_default();
         uri.split_once('?').unwrap_or((uri, ""))
     }
-}
-
-/// The bytes of an escaped path, None when an escape is not correct.
-pub(super) fn unescape(raw: &str) -> Option<Vec<u8>> {
-    let mut bytes = raw.bytes();
-    let mut out = Vec::with_capacity(raw.len());
-    while let Some(byte) = bytes.next() {
-        out.push(if byte == b'%' {
-            let mut digit = || char::from(bytes.next()?).to_digit(16);
-            (digit()? * 16 + digit()?) as u8
-        } else {
-            byte
-        });
-    }
-    Some(out)
 }
 
 impl Routing {

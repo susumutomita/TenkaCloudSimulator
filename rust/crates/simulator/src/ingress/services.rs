@@ -227,6 +227,7 @@ fn configured_connection_survives_both_catalog_orders_and_restarts() {
                         console: None,
                         capabilities: |_, _| {},
                         before: None,
+                        worker: None,
                         handle: |sim, actor, request, db| {
                             Ok(crate::catalog::handle(
                                 db.get()?,

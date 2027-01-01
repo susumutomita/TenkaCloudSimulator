@@ -1,7 +1,5 @@
 //! Startup decisions for the standalone synthetic GCP project.
 pub mod appengine;
-#[path = "gcp/appengine/locations.rs"]
-pub mod appengine_locations;
 pub mod bigquery;
 pub mod bigtable;
 pub mod catalog;

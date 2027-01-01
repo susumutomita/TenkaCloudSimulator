@@ -25,7 +25,7 @@ pub const LIMIT: Duration = Duration::from_secs(10);
 pub const ADAPTER: &str = "_tcsim_appengine";
 const ADAPTER_SOURCE: &[u8] = include_bytes!("../../../../../internal/gcp/appengine/wsgi.py");
 
-type Reply = Response<Vec<u8>>;
+pub type Reply = Response<Vec<u8>>;
 
 pub fn plain(code: u16, message: &str) -> Reply {
     Response::builder()
@@ -304,6 +304,9 @@ fn respond(
             "content-type",
             HeaderValue::from_static("text/html; charset=utf-8"),
         );
+    }
+    if code == 304 {
+        reply.headers_mut().remove("content-type");
     }
     let shown = format!("{}/{}", version.service, version.id);
     reply.headers_mut().insert(

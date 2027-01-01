@@ -49,7 +49,7 @@ aws = [
     "dep:tenka-sim-catalog-security",
     "tenka-sim-web?/aws",
 ]
-gcp-appengine = ["dep:tenka-sim-gcp", "python"]
+gcp-appengine = ["gcp-storage", "python"]
 gcp-catalog = ["dep:tenka-sim-gcp"]
 gcp-cloudscheduler = ["dep:tenka-sim-gcp"]
 gcp-cloudsql = ["dep:tenka-sim-gcp"]

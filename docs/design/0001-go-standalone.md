@@ -85,7 +85,7 @@ Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件
 
 どちらも1ページに最大100件の名前を返し、ラベルなしは名前を null で表します。`HEAD` はヘッダーだけを返します。Rust 版ではストアの作成、設定値の取得、書き込み、ロック、一覧の絞り込み、変更履歴の取得、スナップショットには対応していません。後述の Azure App Configuration の広い操作範囲は Go 版のものです。
 
-Rust 版のネイティブ CLI で `gcp-appengine` を有効にすると、設定済みプロジェクトの所有者は App Engine Admin v1 の2操作を利用できます。`GET /_simulator/providers/gcp/appengine/v1/apps/{project}/locations` は地域一覧（`apps.locations.list`）を返し、末尾に `/{locationId}` を付けると個別の地域（`apps.locations.get`）を取得できます。対象は `asia-northeast1`、`europe-west`、`us-central`、`us-east1` です。アプリの管理、バージョンのデプロイ、トラフィックの配信には対応していません。
+Rust 版のネイティブ CLI で `gcp-appengine` を有効にすると、[App Engine](../gcp-appengine.md) Admin v1 の Go 版と同じ22操作に対応し、デプロイした Python 3.12 のバージョンを、トラフィックの配分とファイアウォールを通して実行します。デプロイ元を読むため `gcp-storage` も有効になります。Go 版は App Engine 専用の Python 実行環境を持ちますが、Rust 版は Python を使うすべてのサービスで実行環境を共有します。
 
 AWS を有効にしたネイティブ Rust 版は、認証後の `GET /_simulator/v1/capabilities` の `services.iam` に IAM の 35 操作と組み込み管理ポリシーを表示する。アクセスキーはメタデータのみで、認証には使えない。
 
