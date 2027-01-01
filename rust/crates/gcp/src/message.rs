@@ -6,6 +6,7 @@ use base64::{Engine, engine::general_purpose::STANDARD_NO_PAD};
 use serde::de::{Deserialize, Deserializer, MapAccess, Visitor};
 use serde_json::{Map, Value, value::RawValue};
 use std::fmt;
+pub use tenka_sim_rules::gcp::rest::quoted;
 use tenka_sim_rules::gcp::rest::{Refusal, invalid};
 
 /// What a member holds.
@@ -38,10 +39,28 @@ pub enum Kind {
     Named(&'static [(&'static str, u32)], &'static str),
     Object(Fields),
     List(&'static Kind),
+    /// Read by the service from its JSON text, also when that is null. An error
+    /// is the refusal, a result of null is left out.
+    Own(fn(&str) -> Result<Value, String>),
+    /// An element of a list that stays null when it is null.
+    Nullable(&'static Kind),
 }
 pub type Fields = &'static [(&'static str, Kind)];
 
 const MOST_ELEMENTS: usize = 10_000;
+
+impl Kind {
+    /// Whether a list of it is bounded and read before any value. The reading
+    /// of its value checks every other kind.
+    fn has_shape(self) -> bool {
+        match self {
+            Self::Object(_) | Self::Int32 | Self::Int | Self::Int64 | Self::Decimal => true,
+            Self::List(child) | Self::Nullable(child) => child.has_shape(),
+            _ => false,
+        }
+    }
+}
+
 const MOST_TEXTS: usize = 1000;
 const MOST_LABELS: usize = 64;
 
@@ -137,12 +156,14 @@ impl Reader<'_> {
     /// Refuses what the message does not have, before any value is read.
     fn check(&self, raw: &RawValue, kind: Kind, at: Place<'_>) -> Result<(), String> {
         let text = raw.get();
+        if !kind.has_shape() {
+            return Ok(());
+        }
         let (number, integer) = match kind {
-            Kind::Object(_) | Kind::List(_) => (false, false),
+            Kind::Nullable(child) => return self.check(raw, *child, at),
             Kind::Int32 | Kind::Int | Kind::Int64 => (true, true),
             Kind::Decimal => (true, false),
-            // The reading of the value checks the rest.
-            _ => return Ok(()),
+            _ => (false, false),
         };
         if text.starts_with('[') {
             if matches!(at, Place::Element(..)) {
@@ -226,12 +247,13 @@ fn zero(kind: Kind) -> Value {
         Kind::Duration => "0s".into(),
         Kind::Flag => false.into(),
         Kind::Int32 | Kind::Int | Kind::Int64 | Kind::Decimal => 0.into(),
-        Kind::Any | Kind::Time | Kind::Named(..) => Value::Null,
+        Kind::Any | Kind::Time | Kind::Named(..) | Kind::Own(_) | Kind::Nullable(_) => Value::Null,
     }
 }
 
 /// The checked value, None for null. The first member of another type is kept
-/// in wrong, because a refusal of a later value goes before it.
+/// in wrong, because a refusal of a later value goes before it. Messages nest,
+/// so this function holds little on the stack.
 fn value(
     raw: &RawValue,
     kind: Kind,
@@ -239,13 +261,58 @@ fn value(
     wrong: &mut Option<String>,
 ) -> Result<Option<Value>, String> {
     let text = raw.get();
-    if text == "null" {
-        return Ok(None);
+    match kind {
+        Kind::Own(read) => Ok(Some(read(text)?).filter(|v| !v.is_null())),
+        Kind::Nullable(child) => value(raw, *child, at, wrong),
+        _ if text == "null" => Ok(None),
+        Kind::Object(fields) if text.starts_with('{') => object(text, fields, at, wrong).map(Some),
+        Kind::List(child) if text.starts_with('[') => list(text, *child, at, wrong).map(Some),
+        _ => {
+            let found = scalar(text, kind)?;
+            if found.is_none() {
+                wrong.get_or_insert_with(|| at.fields());
+            }
+            Ok(found)
+        }
     }
-    let mut mismatch = || {
-        wrong.get_or_insert_with(|| at.fields());
-        Ok(None)
-    };
+}
+
+fn object(
+    text: &str,
+    fields: Fields,
+    at: Place<'_>,
+    wrong: &mut Option<String>,
+) -> Result<Value, String> {
+    let Members(pairs) = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    let mut out = Map::new();
+    for (key, item) in &pairs {
+        let Some((name, child)) = fields.iter().find(|(name, _)| name == key) else {
+            continue;
+        };
+        if let Some(v) = value(item, *child, Place::Member(&at, name), wrong)? {
+            out.insert((*name).into(), v);
+        }
+    }
+    Ok(Value::Object(out))
+}
+
+fn list(
+    text: &str,
+    child: Kind,
+    at: Place<'_>,
+    wrong: &mut Option<String>,
+) -> Result<Value, String> {
+    let items: Vec<&RawValue> = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    let mut out = Vec::with_capacity(items.len());
+    for (index, item) in items.into_iter().enumerate() {
+        let found = value(item, child, Place::Element(&at, index), wrong)?;
+        out.push(found.unwrap_or_else(|| zero(child)));
+    }
+    Ok(Value::Array(out))
+}
+
+/// A value without members of its own, None if the text has another type.
+fn scalar(text: &str, kind: Kind) -> Result<Option<Value>, String> {
     let is_text = text.starts_with('"');
     let string = || serde_json::from_str::<String>(text).unwrap_or_default();
     Ok(Some(match kind {
@@ -257,15 +324,9 @@ fn value(
         }
         Kind::Int32 | Kind::Int | Kind::Int64 | Kind::Decimal => {
             let found = plain(text, !matches!(kind, Kind::Decimal));
-            match found {
-                Some(n)
-                    if !matches!(kind, Kind::Int32)
-                        || n.as_i64().is_some_and(|n| i32::try_from(n).is_ok()) =>
-                {
-                    n
-                }
-                _ => return mismatch(),
-            }
+            return Ok(found.filter(|n| {
+                !matches!(kind, Kind::Int32) || n.as_i64().is_some_and(|n| i32::try_from(n).is_ok())
+            }));
         }
         Kind::Duration => duration(text)?.into(),
         Kind::Time => {
@@ -308,29 +369,7 @@ fn value(
                 None => return Err((*refusal).into()),
             }
         }
-        Kind::Object(fields) if text.starts_with('{') => {
-            let Members(pairs) = serde_json::from_str(text).map_err(|e| e.to_string())?;
-            let mut out = Map::new();
-            for (key, item) in &pairs {
-                let Some((name, child)) = fields.iter().find(|(name, _)| name == key) else {
-                    continue;
-                };
-                if let Some(v) = value(item, *child, Place::Member(&at, name), wrong)? {
-                    out.insert((*name).into(), v);
-                }
-            }
-            Value::Object(out)
-        }
-        Kind::List(child) if text.starts_with('[') => {
-            let items: Vec<&RawValue> = serde_json::from_str(text).map_err(|e| e.to_string())?;
-            let mut out = Vec::with_capacity(items.len());
-            for (index, item) in items.into_iter().enumerate() {
-                let found = value(item, *child, Place::Element(&at, index), wrong)?;
-                out.push(found.unwrap_or_else(|| zero(*child)));
-            }
-            Value::Array(out)
-        }
-        _ => return mismatch(),
+        _ => return Ok(None),
     }))
 }
 
@@ -454,24 +493,6 @@ fn counts(raw: &str) -> Result<Map<String, Value>, String> {
     Ok(out)
 }
 
-/// The first characters of a text as Go's %q writes them.
-pub fn quoted(text: &str, most: usize) -> String {
-    let mut out = String::from("\"");
-    for c in text.chars().take(most) {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if c.is_ascii_control() => out.push_str(&format!("\\x{:02x}", u32::from(c))),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
-}
-
 fn labels(raw: &str) -> Result<Map<String, Value>, String> {
     let given = texts(raw)?;
     if given.len() > MOST_LABELS {
@@ -517,6 +538,24 @@ pub fn enumeration(
         let named: Vec<&str> = names.iter().copied().filter(|n| !n.is_empty()).collect();
         invalid(format!("{member} must be one of {}.", named.join(", ")))
     })
+}
+
+/// The message without its empty and unspecified members, which Go's types of
+/// the Google APIs leave out.
+pub fn trimmed(mut message: Map<String, Value>, fields: Fields) -> Map<String, Value> {
+    message.retain(|name, v| match v {
+        Value::String(text) => {
+            let unspecified = fields.iter().any(|(field, kind)| {
+                field == name && matches!(kind, Kind::Enum(_, names) if names[0] == text)
+            });
+            !text.is_empty() && !unspecified
+        }
+        Value::Object(members) => !members.is_empty(),
+        Value::Array(items) => !items.is_empty(),
+        Value::Bool(flag) => *flag,
+        other => !other.is_null(),
+    });
+    message
 }
 
 const MOST_PATHS: usize = 32;

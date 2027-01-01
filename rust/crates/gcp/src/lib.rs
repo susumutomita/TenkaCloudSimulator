@@ -15,6 +15,7 @@ pub mod appengine;
 #[path = "appengine/locations.rs"]
 pub mod appengine_locations;
 pub mod bigquery;
+pub mod bigtable;
 pub mod catalog;
 pub mod cloudfunctions;
 pub mod cloudscheduler;
@@ -25,6 +26,7 @@ pub mod dns;
 pub mod errorreporting;
 pub mod firebasestorage;
 pub mod front;
+pub mod jobs;
 #[cfg(not(target_family = "wasm"))]
 pub mod kms;
 pub mod licensemanager;

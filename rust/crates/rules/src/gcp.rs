@@ -17,6 +17,7 @@ pub mod eventarc;
 pub mod licensemanager;
 pub mod profiler;
 pub mod pubsub;
+pub mod re2;
 pub mod rest;
 pub mod retry;
 #[path = "gcp/cloudscheduler/locations.rs"]
@@ -25,7 +26,6 @@ pub mod storage;
 pub mod telcoautomation;
 pub mod trace;
 pub mod universalledger;
-pub mod workflows;
 pub const ENVIRONMENT: &str = "local";
 pub const DNS_KEY_BYTES: usize = 32;
 
