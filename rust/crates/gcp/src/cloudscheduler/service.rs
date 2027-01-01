@@ -3,7 +3,7 @@ service! {
     requires: &[],
     owns: |_: &str| false,
     visible: |actor: &Principal| actor.console_scope.is_none()
-        && actor.selected == tenka_sim_rules::gcp::OWNER,
+        && actor.selected == tenka_sim_gcp::OWNER,
     capabilities: |_, out| {
         out["gcpCloudScheduler"] = tenka_sim_gcp::scheduler_locations::capabilities();
     },

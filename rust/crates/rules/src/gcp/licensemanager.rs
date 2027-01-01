@@ -7,7 +7,7 @@ pub const PER_USER: &str = "LICENSE_TYPE_PER_MONTH_PER_USER";
 type Labels = BTreeMap<String, String>;
 type InvalidArgument = &'static str;
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Input {
     pub name: Option<String>,
     pub display_name: Option<String>,

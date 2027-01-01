@@ -4,6 +4,7 @@
 //! Only the control plane exists: a connection is decided and stored, and no
 //! packet is forwarded.
 use super::{compute::one_health_check, list, number, objects, refuse, text, yes};
+use crate::PROJECT;
 use crate::catalog::{
     Map, Result,
     call::Call,
@@ -16,10 +17,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     net::Ipv4Addr,
 };
-use tenka_sim_rules::gcp::{
-    NUMBER, PROJECT,
-    catalog::{self as rules, network::Range, psc},
-};
+use tenka_sim_rules::gcp::catalog::{self as rules, network::Range, psc};
 
 /// The regional backend service of an internal passthrough Network Load
 /// Balancer is the only regional kind here.
@@ -343,16 +341,16 @@ fn consumer(call: &Call<'_>, value: &str) -> Result<(&'static str, String)> {
     let name = call.resolve(value);
     let project = match &name {
         Some(name) => name.split('/').nth(1).unwrap_or_default(),
-        None if value.contains('/') => PROJECT,
+        None if value.contains('/') => &PROJECT,
         None => value,
     };
-    if !matches!(project, PROJECT | NUMBER) {
+    if !crate::is_ours(project) {
         return Err(missing(format!(
             "The resource 'projects/{project}' was not found."
         )));
     }
     if !value.contains('/') {
-        return Ok((KINDS[0], PROJECT.into()));
+        return Ok((KINDS[0], PROJECT.to_string()));
     }
     let name = name.unwrap_or_default();
     let below = |parent: String| name.strip_prefix(&parent).unwrap_or_default();
@@ -521,7 +519,7 @@ pub(super) fn settle(call: &Call<'_>, tx: &Transaction<'_>, name: &str) -> Resul
             id: text(&endpoint.document, "selfLinkWithId"),
         })
         .collect();
-    let decided: Vec<Option<String>> = psc::decide(PROJECT, attachment.as_ref(), &states)
+    let decided: Vec<Option<String>> = psc::decide(&PROJECT, attachment.as_ref(), &states)
         .into_iter()
         .zip(&states)
         .map(|(next, state)| (next != state.status).then(|| next.to_owned()))

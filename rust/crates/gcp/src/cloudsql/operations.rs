@@ -55,7 +55,7 @@ impl Operation {
 pub(super) fn get(tx: &Transaction<'_>, id: &str) -> Result<Value, Error> {
     tx.query_row(
         "SELECT seq,id,type,target,created,ended,failure FROM gcp_sql_operations WHERE project=? AND id=?",
-        [PROJECT,id],Operation::read,
+        [PROJECT.get(),id],Operation::read,
     ).optional().map_err(internal)?.map(Operation::show).ok_or_else(||Error{
         code:404,reason:"operationDoesNotExist",message:"The Cloud SQL instance operation does not exist.".into()
     })
@@ -64,7 +64,7 @@ pub(super) fn get(tx: &Transaction<'_>, id: &str) -> Result<Value, Error> {
 pub(super) fn list(tx: &Transaction<'_>, query: &super::Query) -> Result<Value, Error> {
     let name = query.get("instance");
     let size = cloudsql::page_size(query.get("maxResults"))?;
-    let scope = json!(["sql#operationsList", [PROJECT, name, name]]).to_string();
+    let scope = json!(["sql#operationsList", [PROJECT.get(), name, name]]).to_string();
     let before = match query.get("pageToken") {
         "" => 1_i64 << 62,
         token => URL_SAFE_NO_PAD

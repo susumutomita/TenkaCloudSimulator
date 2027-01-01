@@ -1,7 +1,7 @@
 use super::*;
+use crate::OWNER;
 use std::time::Duration;
 use tenka_sim_core::{Host, Task};
-use tenka_sim_rules::gcp::OWNER;
 
 struct Clock;
 impl Host for Clock {
@@ -71,7 +71,7 @@ fn replay_go_lifecycle() {
     for step in steps {
         let req = request(&step);
         assert!(handles(&req));
-        let res = handle(&mut db, &Clock, OWNER, false, &req).unwrap();
+        let res = handle(&mut db, &Clock, OWNER.get(), false, &req).unwrap();
         let body: Value = serde_json::from_slice(res.body()).unwrap();
         assert_eq!(
             res.status().as_u16() as u64,
@@ -100,13 +100,13 @@ fn repeated_create_preserves_metadata() {
     let mut db = setup();
     let req = request(&steps()[0]);
     assert_eq!(
-        handle(&mut db, &Clock, OWNER, false, &req)
+        handle(&mut db, &Clock, OWNER.get(), false, &req)
             .unwrap()
             .status(),
         200
     );
     let before = snapshot(&db);
-    let reply = handle(&mut db, &Clock, OWNER, false, &req).unwrap();
+    let reply = handle(&mut db, &Clock, OWNER.get(), false, &req).unwrap();
     assert_eq!(reply.status(), 409);
     let error: Value = serde_json::from_slice(reply.body()).unwrap();
     assert_eq!(error["error"]["status"], "ALREADY_EXISTS");
@@ -123,7 +123,7 @@ fn repeated_create_preserves_metadata() {
 fn failed_insert_rolls_back_sequence() {
     let mut db = setup();
     db.execute_batch("CREATE TEMP TRIGGER unavailable BEFORE INSERT ON gcp_catalog_resources BEGIN SELECT RAISE(ABORT,'storage unavailable'); END;").unwrap();
-    let reply = handle(&mut db, &Clock, OWNER, false, &request(&steps()[0])).unwrap();
+    let reply = handle(&mut db, &Clock, OWNER.get(), false, &request(&steps()[0])).unwrap();
     assert_eq!(reply.status(), 500);
     assert_eq!(snapshot(&db), json!([]));
     assert_eq!(
@@ -144,7 +144,7 @@ fn methods_outside_of_the_review_have_no_effect() {
     ] {
         let request = Request::post(path).body(b"{}".to_vec()).unwrap();
         assert!(handles(&request));
-        let reply = handle(&mut db, &Clock, OWNER, false, &request).unwrap();
+        let reply = handle(&mut db, &Clock, OWNER.get(), false, &request).unwrap();
         assert_eq!(reply.status(), 501);
         let value: Value = serde_json::from_slice(reply.body()).unwrap();
         assert_eq!(value["error"]["status"], "UNIMPLEMENTED");
@@ -154,7 +154,7 @@ fn methods_outside_of_the_review_have_no_effect() {
         .body(vec![])
         .unwrap();
     assert!(!handles(&other));
-    assert!(handle(&mut db, &Clock, OWNER, false, &other).is_none());
+    assert!(handle(&mut db, &Clock, OWNER.get(), false, &other).is_none());
 }
 
 #[test]
@@ -162,7 +162,7 @@ fn standard_google_parameters_keep_list_response() {
     let mut db = setup();
     for version in ["1", "2"] {
         let req=Request::get(format!("/logging/v2/projects/tenkacloud-local/exclusions?prettyPrint=false&%24.xgafv={version}&alt=json")).body(vec![]).unwrap();
-        let res = handle(&mut db, &Clock, OWNER, false, &req).unwrap();
+        let res = handle(&mut db, &Clock, OWNER.get(), false, &req).unwrap();
         assert_eq!(res.status(), 200);
         assert_eq!(
             serde_json::from_slice::<Value>(res.body()).unwrap(),
@@ -177,7 +177,7 @@ fn encoded_resource_and_system_options_reuse_the_saved_exclusion() {
     let steps = steps();
     let create = request(&steps[0]);
     assert_eq!(
-        handle(&mut db, &Clock, OWNER, false, &create)
+        handle(&mut db, &Clock, OWNER.get(), false, &create)
             .unwrap()
             .status(),
         200
@@ -185,7 +185,7 @@ fn encoded_resource_and_system_options_reuse_the_saved_exclusion() {
     let get = Request::get("/logging/v2/projects/tenkacloud%2Dlocal/exclusions/%73ample?quotaUser=sample&key=placeholder&prettyPrint=false&alt=json&$.xgafv=2")
         .body(vec![]).unwrap();
     assert!(handles(&get));
-    let reply = handle(&mut db, &Clock, OWNER, false, &get).unwrap();
+    let reply = handle(&mut db, &Clock, OWNER.get(), false, &get).unwrap();
     assert_eq!(reply.status(), 200);
     assert_eq!(
         serde_json::from_slice::<Value>(reply.body()).unwrap(),

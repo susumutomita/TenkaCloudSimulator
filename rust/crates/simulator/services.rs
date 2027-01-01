@@ -27,6 +27,16 @@ macro_rules! service {
     };
 }
 
+/// A Google Cloud service whose module answers all of its paths.
+macro_rules! google {
+    (module: $module:ident, name: $name:literal, tables: $tables:literal, capability: $about:literal $(,)?) => {
+        service! {
+            name: $name, requires: &[], owns: |name: &str| name.starts_with($tables),
+            capabilities: (), before: (), handle: (),
+        }
+    };
+}
+
 pub fn selected() -> Vec<Registration> {
     let wasm = env::var("CARGO_CFG_TARGET_FAMILY")
         .unwrap()
@@ -159,6 +169,28 @@ pub fn selected() -> Vec<Registration> {
     );
     add!("gcp", "gcp", "appengine", cfg!(feature = "gcp-appengine"));
     add!("gcp", "gcp", "cloudsql", cfg!(feature = "gcp-cloudsql"));
+    // The catalog has the rest of the paths that one of these serves in part.
+    add!("gcp", "gcp", "dns", cfg!(feature = "gcp-dns"));
+    add!(
+        "gcp",
+        "gcp",
+        "errorreporting",
+        cfg!(feature = "gcp-errorreporting")
+    );
+    add!("gcp", "gcp", "profiler", cfg!(feature = "gcp-profiler"));
+    add!("gcp", "gcp", "trace", cfg!(feature = "gcp-trace"));
+    add!(
+        "gcp",
+        "gcp",
+        "firebasestorage",
+        cfg!(feature = "gcp-firebasestorage")
+    );
+    add!(
+        "gcp",
+        "gcp",
+        "licensemanager",
+        cfg!(feature = "gcp-licensemanager")
+    );
     add!("gcp", "gcp", "catalog", cfg!(feature = "gcp-catalog"));
     add!("gcp", "gcp", "storage", cfg!(feature = "gcp-storage"));
     add!("gcp", "gcp", "pubsub", cfg!(feature = "gcp-pubsub"));

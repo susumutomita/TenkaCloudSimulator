@@ -826,11 +826,14 @@ Read the [security boundaries](SECURITY.md) before hosting participants.
 
 ## Development
 
-The native Rust CLI also serves six parts of Google Cloud and Azure for the configured owner. Each part is a Cargo feature. Without its feature, a Google Cloud service answers 501.
+The native Rust CLI also serves these parts of Google Cloud and Azure for the configured owner (`--cloud-storage-owner`) and the configured project (`--gcp-project`, `--gcp-project-number`). Each part is a Cargo feature. Without its feature, a Google Cloud service answers 501.
 
 - `gcp-storage`: 11 Cloud Storage operations on buckets and objects below `/_simulator/providers/gcp/storage/v1`. Uploads can be `media`, `multipart` or `resumable`, up to 1 MiB for each object. Batch requests, Google credentials and IAM are not supported.
 - `gcp-pubsub`: 18 Pub/Sub operations on topics, subscriptions and snapshots, with publish, pull, acknowledge and seek. Labels are refused. Unlike the Go CLI, it cannot change a topic or a snapshot, detach a subscription, or list the subscriptions or snapshots of a topic.
 - `gcp-catalog`: the 43 APIs of the [Google Cloud service catalog](docs/gcp-catalog.md) with all 790 reviewed methods, such as AlloyDB, BigLake, Dataplex, Cloud Logging and Secure Web Proxy. The answers, limits and permissions are those of the Go CLI. `etag`, `requestId`, `validateOnly`, `updateMask`, pages and operations work where the API has them. Only configuration is saved. No database, job or network runs.
+- `gcp-trace`, `gcp-errorreporting`, `gcp-dns`, `gcp-profiler`: all operations that the Go CLI serves of [Cloud Trace](docs/gcp-trace.md) v1, [Error Reporting](docs/gcp-error-reporting.md) with its source log, Cloud DNS v1 and [Cloud Profiler](docs/gcp-profiler.md).
+- `gcp-licensemanager`: the 8 operations of [License Manager](docs/gcp-license-manager.md) after a start with `--enable-license-manager`, for `office-2021` and each `--license-manager-product`.
+- `gcp-firebasestorage`: the 4 operations of [Firebase Storage](docs/gcp-firebase-storage.md) after a start with `--enable-firebase-storage`.
 - `azure-resource-groups`: list, get, create, tag and delete resource groups. Only an empty group can be deleted. The Rust CLI answers 501 for a group that still holds resources, while the Go CLI deletes them too.
 - `azure-queue`: 8 Queue Storage operations below `/_simulator/providers/azure-queue/tenkacloudlocal`. Create and delete queues, and put, get, peek, update, delete and clear messages. Queue metadata and the list of queues are not supported.
 - `azure-table`: 10 Table Storage operations below `/_simulator/providers/azure-table/tenkacloudlocal`. Create, list and delete tables. Insert, read, query, update, merge and delete entities with filters, pages and entity tags, or change up to 100 of them in one change set. Both Azure services take the access token of the simulator. Shared keys and shared access signatures are not supported.
