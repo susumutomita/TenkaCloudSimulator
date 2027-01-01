@@ -167,7 +167,10 @@ impl Setup {
     /// Name the endpoint that the containers use: the simulator's own HTTPS
     /// listener and the CA that certifies it.
     pub fn attach(&self, address: &str, ca: &str) -> Result<(), String> {
-        let front = Front::new(address, ca)?;
+        self.serve(Front::new(address, ca)?)
+    }
+
+    pub(crate) fn serve(&self, front: Front) -> Result<(), String> {
         self.front
             .set(front)
             .map_err(|_| "the containers already have an endpoint".into())

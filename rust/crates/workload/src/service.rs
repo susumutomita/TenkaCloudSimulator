@@ -90,8 +90,8 @@ impl Target {
 
 const HEADER: Duration = Duration::from_secs(30);
 
-async fn serve(
-    stream: tokio::io::DuplexStream,
+pub(crate) async fn serve(
+    stream: impl Stream + 'static,
     handler: Arc<dyn Handler>,
     tls: Option<SslAcceptor>,
 ) -> Option<()> {

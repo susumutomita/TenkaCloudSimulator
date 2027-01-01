@@ -121,3 +121,59 @@ pub fn sign(
     };
     (target, headers)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The signatures come from botocore 1.41.6 for the same requests.
+    #[test]
+    fn signatures_are_those_of_an_aws_sdk() {
+        let session = Session {
+            key: "ASIATIDE".into(),
+            secret: "synthetic-key".into(),
+            token: "session-1".into(),
+            expires: OffsetDateTime::UNIX_EPOCH,
+        };
+        let now = time::macros::datetime!(2026-03-04 05:06:07 UTC);
+        let headers = |list: &[(&str, &str)]| {
+            let list = list.iter();
+            list.map(|(name, value)| (name.to_string(), value.to_string()))
+                .collect()
+        };
+        let object = Request {
+            region: "us-east-1",
+            service: "s3",
+            method: "PUT",
+            path: "/tides/a b/\u{fc}~+.txt",
+            query: &[("uploadId", "x/y"), ("partNumber", "2")],
+            headers: headers(&[("x-amz-meta-codebuild-buildarn", "arn:a  b")]),
+            body: b"high water",
+        };
+        let (target, signed) = sign(&session, "127.0.0.1:20443", now, object);
+        assert_eq!(
+            target,
+            "/tides/a%20b/%C3%BC~%2B.txt?partNumber=2&uploadId=x%2Fy"
+        );
+        assert!(signed["authorization"].ends_with(
+            "Signature=404f5636fb749daa6fee502802fcdf75ff4702ec223248a8d21f144fad781a26"
+        ));
+        let call = Request {
+            region: "us-east-1",
+            service: "logs",
+            method: "POST",
+            path: "/",
+            query: &[],
+            headers: headers(&[
+                ("content-type", "application/x-amz-json-1.1"),
+                ("x-amz-target", "Logs_20140328.PutLogEvents"),
+            ]),
+            body: b"{}",
+        };
+        let (_, signed) = sign(&session, "127.0.0.1:20443", now, call);
+        assert!(signed["authorization"].ends_with(
+            "Signature=a3af81b5394a99233b92e2705c14a908ac1361994262a09aed0dd42a98e5c761"
+        ));
+        assert!(dot_segment("/tides/../other") && !dot_segment("/tides/..a"));
+    }
+}

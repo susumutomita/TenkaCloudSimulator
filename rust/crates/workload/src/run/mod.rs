@@ -4,8 +4,6 @@ mod artifacts;
 mod prepare;
 mod script;
 mod source;
-#[cfg(test)]
-mod tests;
 
 use crate::{
     agent::{File, frame::Environment},

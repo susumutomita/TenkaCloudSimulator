@@ -177,3 +177,37 @@ pub fn trust(ca: &str) -> Result<Vec<u8>> {
     }
     Ok(db.serialize("main").map_err(|e| failed(&e))?.to_vec())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_authorities_are_trusted() {
+        let now = 1_800_000_000_000_000_000;
+        let (authority, _) = crate::certificate::create(&["tides.test".into()], now).unwrap();
+        let mut db = Connection::open_in_memory().unwrap();
+        let data = trust(&authority).unwrap();
+        db.deserialize_read_exact("main", &*data, data.len(), true)
+            .unwrap();
+        let der = X509::from_pem(authority.as_bytes())
+            .unwrap()
+            .to_der()
+            .unwrap();
+        let rows: Vec<(Vec<u8>, Vec<u8>)> = db
+            .prepare("SELECT a0, coalesce(a11, ace5363b4) FROM nssPublic ORDER BY id")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(
+            rows,
+            [
+                (CERTIFICATE.to_be_bytes().into(), der.clone()),
+                (TRUST.to_be_bytes().into(), Sha1::digest(&der).to_vec()),
+            ]
+        );
+        assert!(trust("-----BEGIN CERTIFICATE-----\nMAA=\n-----END CERTIFICATE-----\n").is_err());
+    }
+}

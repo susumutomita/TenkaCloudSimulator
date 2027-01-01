@@ -20,3 +20,10 @@ pub mod routes;
 pub mod run;
 pub mod service;
 pub mod sign;
+#[cfg(all(test, unix))]
+#[expect(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "files, processes and the clock of the tests"
+)]
+mod tests;
