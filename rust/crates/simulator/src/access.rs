@@ -1,6 +1,8 @@
 //! Per-team access authority. The caller checks transport, host, origin and
 //! public assets first. Only the returned actor can authorize provider calls.
 pub(crate) mod handoff;
+#[cfg(feature = "vmware-cloud")]
+pub(crate) mod vmware;
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -10,6 +12,7 @@ use http::{Method, Request, Response, header};
 use serde::de::{self, MapAccess, Visitor};
 use sha2::{Digest, Sha256};
 use tenka_sim_core::Host;
+use tenka_sim_wire::local::form_media_type;
 use time::{OffsetDateTime, format_description};
 
 #[cfg(test)]
@@ -50,6 +53,8 @@ struct Sessions {
     browsers: BTreeMap<Key, Browser>,
     pending: BTreeMap<Key, handoff::Binding>,
     bound: BTreeMap<Key, handoff::Binding>,
+    #[cfg(feature = "vmware-cloud")]
+    vmware: vmware::Tokens,
 }
 
 impl Sessions {
@@ -88,6 +93,9 @@ pub struct Access {
     #[cfg(has_aws)]
     pub(crate) authority: tenka_sim_aws::sdk::Authority,
     cookie: String,
+    /// VMware Cloud has an owner, so its token service exists.
+    #[cfg(feature = "vmware-cloud")]
+    pub(crate) vmware_cloud: bool,
     sessions: Mutex<Sessions>,
 }
 
@@ -134,6 +142,10 @@ fn unauthorized(request: &Input) -> Reply {
             .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
             .body(b"<a href=\"/_simulator/login\">See Other</a>.\n\n".to_vec())
             .unwrap();
+    }
+    #[cfg(feature = "vmware-cloud")]
+    if let Some(reply) = vmware::unauthorized(request) {
+        return reply;
     }
     let message = if path.starts_with("/_simulator/providers/gcp/") {
         r#"{"error":{"code":401,"message":"A valid simulator access token is required","status":"UNAUTHENTICATED"}}"#
@@ -210,7 +222,7 @@ fn login_token(request: &Input) -> Result<Login, (u16, &'static str)> {
         .get(header::CONTENT_TYPE)
         .map(|v| v.as_bytes())
         .unwrap_or_default();
-    if !tenka_sim_wire::local::form_media_type(content_type).ok_or(INVALID)? {
+    if !form_media_type(content_type).ok_or(INVALID)? {
         return Ok(Login::Token(String::new()));
     }
     if request.body().len() > MAX_BODY || !valid_form(request.body()) {
@@ -251,6 +263,8 @@ impl Access {
             #[cfg(has_aws)]
             authority: tenka_sim_aws::sdk::Authority::new(operator_token),
             cookie: format!("tcsim_{}", hex(&operator[..6])),
+            #[cfg(feature = "vmware-cloud")]
+            vmware_cloud: false,
             sessions: Mutex::default(),
         })
     }
@@ -492,11 +506,25 @@ impl Access {
             "/_simulator/logout" => return Err(self.logout(request)),
             _ => {}
         }
+        #[cfg(feature = "vmware-cloud")]
+        if let Some(reply) = self.vmware_exchange(host, request) {
+            return Err(reply);
+        }
         let now = host.unix_millis();
         let signed = self.signed_handoff(request)?;
-        let bound = self.bound_browser(request, now)?;
+        #[cfg(feature = "vmware-cloud")]
+        let native = self.vmware_identity(request, now).transpose()?;
+        #[cfg(not(feature = "vmware-cloud"))]
+        let native = None;
+        let bound = if native.is_some() {
+            None
+        } else {
+            self.bound_browser(request, now)?
+        };
         let (authenticated, console_scope) = if let Some(identity) = signed {
             (identity.name.clone(), None)
+        } else if let Some(name) = native {
+            (name, None)
         } else if let Some(binding) = bound {
             (binding.name, Some(binding.scope))
         } else {
@@ -674,8 +702,8 @@ mod tests {
     use tenka_sim_core::Task;
 
     #[derive(Default)]
-    struct TestHost {
-        now: Cell<i64>,
+    pub(super) struct TestHost {
+        pub(super) now: Cell<i64>,
         next: Cell<u64>,
     }
 

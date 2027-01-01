@@ -84,7 +84,7 @@ fn main() {
             "true".to_owned()
         } else if option == "repostspace" {
             "!options.repostspace.is_empty()".to_owned()
-        } else if matches!(option.as_str(), "sakura" | "rosa") {
+        } else if matches!(option.as_str(), "sakura" | "rosa" | "vmware_cloud") {
             format!("options.{option}.is_some()")
         } else {
             format!("options.{option}")

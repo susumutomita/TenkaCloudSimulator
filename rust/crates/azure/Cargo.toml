@@ -28,9 +28,12 @@ time = { workspace = true, optional = true }
 percent-encoding = { version = "2", optional = true }
 form_urlencoded = { version = "1", optional = true }
 sha2 = { workspace = true, optional = true }
+roxmltree = { version = "0.20", optional = true }
 
 [features]
 appconfig = ["dep:base64", "dep:http", "dep:serde_json", "dep:sha2"]
 resource-groups = ["dep:tenka-sim-wire", "dep:time", "dep:base64", "dep:serde", "dep:serde_json", "dep:regex", "dep:http", "dep:percent-encoding", "dep:form_urlencoded"]
 workspaces = ["dep:base64", "dep:serde", "dep:serde_json", "dep:regex", "dep:http", "dep:percent-encoding", "dep:form_urlencoded"]
 blob = ["dep:tenka-sim-wire", "dep:base64", "dep:constant_time_eq", "dep:form_urlencoded", "dep:hmac", "dep:http", "dep:httpdate", "dep:md-5", "dep:percent-encoding", "dep:serde_json", "dep:sha2-blob"]
+queue = ["dep:form_urlencoded", "dep:http", "dep:httpdate", "dep:percent-encoding", "dep:roxmltree", "dep:serde_json"]
+table = ["dep:tenka-sim-wire", "dep:base64", "dep:form_urlencoded", "dep:http", "dep:percent-encoding", "dep:regex", "dep:serde", "dep:serde_json", "dep:time"]

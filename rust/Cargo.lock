@@ -1757,6 +1757,7 @@ dependencies = [
  "md-5",
  "percent-encoding",
  "regex",
+ "roxmltree",
  "rusqlite",
  "serde",
  "serde_json",
@@ -1961,9 +1962,15 @@ dependencies = [
 name = "tenka-sim-partners"
 version = "0.1.0"
 dependencies = [
+ "form_urlencoded",
+ "http",
+ "percent-encoding",
  "rusqlite",
+ "serde",
+ "serde_json",
  "tenka-sim-core",
  "tenka-sim-rules",
+ "time",
 ]
 
 [[package]]
@@ -2002,6 +2009,7 @@ dependencies = [
  "serde_json",
  "tenka-sim-core",
  "tenka-sim-rules",
+ "time",
 ]
 
 [[package]]
@@ -2088,6 +2096,7 @@ dependencies = [
  "openssl",
  "rusqlite",
  "rustix",
+ "serde_json",
  "sha2 0.10.9",
  "tempfile",
  "tenka-sim-guest",

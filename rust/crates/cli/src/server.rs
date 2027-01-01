@@ -457,6 +457,7 @@ pub async fn run(opts: Options) -> Result<()> {
             None => Simulator::development(host, addr, state),
         }
         .and_then(|sim| sim.with_sakura(startup.sakura))
+        .and_then(|sim| sim.with_vmware_cloud(startup.vmware_cloud))
         .and_then(|sim| {
             sim.with_rds_private_postgres_topology(
                 opts.get("rds-private-postgres-topology") == Some("true"),

@@ -12,12 +12,16 @@ EC2 の起動スクリプトをオフラインで取り出すには、`rust/` �
 
 運営者の PATH に Git がある場合、`--code-connection demo=https://example.invalid` を指定すると、作成時または再起動時に GitHub 接続 `demo` が AVAILABLE になります。この処理ではリポジトリを取得しません。
 
-Rust 版のネイティブ CLI は、設定済みの所有者に Google Cloud と Azure の4つの部分も提供します。それぞれ Cargo の feature で選びます。Google Cloud のサービスを外したビルドは、その要求に 501 を返します。
+Rust 版のネイティブ CLI は、設定済みの所有者に Google Cloud と Azure の6つの部分も提供します。それぞれ Cargo の feature で選びます。Google Cloud のサービスを外したビルドは、その要求に 501 を返します。
 
 - `gcp-storage`: `/_simulator/providers/gcp/storage/v1` でバケットとオブジェクトの11操作に対応します。アップロードは `media`、`multipart`、`resumable` で、1オブジェクト 1 MiB までです。バッチ要求、Google の認証情報、IAM には対応しません。
 - `gcp-pubsub`: トピック、サブスクリプション、スナップショットの18操作（publish、pull、acknowledge、seek を含む）に対応します。ラベルは拒否します。Go 版と違い、トピックとスナップショットの変更、サブスクリプションの切り離し、トピックごとのサブスクリプションとスナップショットの一覧には対応しません。
 - `gcp-alloydb`: AlloyDB のクラスター、インスタンス、ユーザー、オペレーションをメタデータとして扱います。データベースは動きません。一覧はページに分けられ、`force=true` でクラスターをインスタンスとユーザーごと削除できます。Go 版と違い、1回の変更で変えられるのは `updateMask` に書いた1項目だけで、`etag`、`requestId`、`validateOnly`、`view` は拒否します。
 - `azure-resource-groups`: リソースグループの一覧、取得、作成、タグ付け、削除に対応します。削除できるのは空のグループだけです。リソースが残るグループには Rust 版は 501 を返します。Go 版は中のリソースも削除します。
+- `azure-queue`: `/_simulator/providers/azure-queue/tenkacloudlocal` で Queue Storage の8操作に対応します。キューの作成と削除、メッセージの登録、取得、確認、更新、削除、全消去です。キューのメタデータと一覧には対応しません。
+- `azure-table`: `/_simulator/providers/azure-table/tenkacloudlocal` で Table Storage の10操作に対応します。テーブルの作成、一覧、削除と、エンティティの登録、取得、検索、更新、結合、削除を扱います。絞り込み、ページ、ETag、100件までの変更セットも使えます。Azure の2つのサービスはシミュレーターのトークンで使います。共有キーと SAS には対応しません。
+
+Rust 版のネイティブ CLI は、Cargo の feature `vmware-cloud` と `--vmware-cloud-owner` により、[VMware Cloud on AWS](../vmware-cloud-on-aws.md) の17操作とトークンの交換を Go 版と同じように提供します。SDDC、クラスター、ホストは設定として保存するだけで、ESXi も vSphere も動きません。
 
 Rust 版のネイティブ CLI で `gcp-cloudscheduler` を有効にすると、設定済みプロジェクトの所有者が Cloud Scheduler v1 の地域一覧（`projects.locations.list`）と個別取得（`projects.locations.get`）を利用できます。`GET /_simulator/providers/gcp/cloudscheduler/v1/projects/{project}/locations` で一覧を取得し、末尾に `/{locationId}` を付けると1地域を取得できます。対象は `asia-northeast1`、`europe-west1`、`us-central1`、`us-east1`、`us-west1` です。一覧は ID 順で、`pageSize`（上限500件）と `pageToken` に対応します。ジョブの管理・実行とコンソールからの利用は未対応です。
 
@@ -83,6 +87,8 @@ Rust 版のネイティブ CLI の `gcp-catalog` は Dataplex v1（Knowledge Cat
 - `GetLabels` は `GET /_simulator/providers/azure-appconfig/{store}/labels?api-version=2026-04-01` でラベル名を一覧します。
 
 どちらも1ページに最大100件の名前を返し、ラベルなしは名前を null で表します。`HEAD` はヘッダーだけを返します。Rust 版ではストアの作成、設定値の取得、書き込み、ロック、一覧の絞り込み、変更履歴の取得、スナップショットには対応していません。後述の Azure App Configuration の広い操作範囲は Go 版のものです。
+
+Rust 版のネイティブ CLI で `gcp-appengine` を有効にすると、設定済みプロジェクトの所有者は App Engine Admin v1 の2操作を利用できます。`GET /_simulator/providers/gcp/appengine/v1/apps/{project}/locations` は地域一覧（`apps.locations.list`）を返し、末尾に `/{locationId}` を付けると個別の地域（`apps.locations.get`）を取得できます。対象は `asia-northeast1`、`europe-west`、`us-central`、`us-east1` です。アプリの管理、バージョンのデプロイ、トラフィックの配信には対応していません。
 
 AWS を有効にしたネイティブ Rust 版は、認証後の `GET /_simulator/v1/capabilities` の `services.iam` に IAM の 35 操作と組み込み管理ポリシーを表示する。アクセスキーはメタデータのみで、認証には使えない。
 

@@ -21,6 +21,8 @@ pub mod gcp;
 pub mod handoff;
 pub mod keys;
 pub mod local;
+#[cfg(feature = "partners")]
+pub mod partners;
 pub mod policy;
 #[cfg(feature = "sakura")]
 pub mod sakura {

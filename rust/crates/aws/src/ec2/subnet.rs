@@ -11,9 +11,10 @@ use super::{
     store::{self, NATIVE, Network, ownership::Declarations},
     xml::escape,
 };
+pub use read::LocalSubnet;
 pub(super) use read::readback;
 use read::zone;
-pub(super) use read::{Subnet, describe, list};
+pub(super) use read::{Subnet, describe, list, local};
 use rusqlite::{OptionalExtension, Transaction, params};
 use std::{collections::BTreeMap, net::Ipv4Addr};
 use tenka_sim_core::{

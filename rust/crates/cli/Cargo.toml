@@ -12,6 +12,11 @@ workspace = true
 [target.'cfg(unix)'.dependencies]
 rustix = {workspace=true, features=["fs"]}
 
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { workspace = true, features = ["fs", "process"] }
+serde_json.workspace = true
+tempfile.workspace = true
+
 [dependencies]
 tokio-openssl = "0.6.5"
 tenka-sim-rules = { version = "0.1.0", path = "../rules" }

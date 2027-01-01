@@ -925,7 +925,10 @@ REQUIRED_SOURCE_SCOPES = {'BedrockRuntimeAdmission': {'native/apple/main.swift',
                          'internal/sakura/iaas/resource_http.go',
                          'internal/sakura/iaas/disk_http.go',
                          'internal/sakura/iaas/gate.go'},
- 'SakuraDiskMetadata': {'internal/sakura/iaas/disk_store.go', 'rust/crates/core/src/schema.rs'},
+ 'SakuraDiskMetadata': {'internal/sakura/iaas/disk_store.go', 'rust/crates/core/src/schema.rs',
+                        'rust/crates/rules/src/scope/sakura_disk.rs',
+                        'rust/crates/sakura/src/disk.rs',
+                        'rust/crates/sakura/src/disk/list.rs'},
  'SakuraDisksViewEpoch': {'internal/server/web/app.js',
                           'tools/console/src/main.jsx',
                           'tools/console/src/sakura-disks.jsx'},
@@ -22334,11 +22337,20 @@ if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/rules/src/aws/codeconnections.rs',
     })
 
+if 'AppEngineTraffic' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AppEngineTraffic'].update({
+        'rust/crates/gcp/src/appengine/locations.rs',
+        'rust/crates/gcp/src/appengine/service.rs',
+        'rust/crates/rules/src/gcp/appengine/locations.rs',
+        'rust/crates/simulator/tests/gcp_appengine_locations.rs',
+    })
+
 if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
         'rust/crates/aws/src/cloudfront/service.rs',
         'rust/crates/gcp/src/cloudscheduler/service.rs',
         'rust/crates/catalog-integration/src/codeconnections/service.rs',
+        'rust/crates/gcp/src/appengine/service.rs',
         'rust/crates/gcp/src/catalog/service.rs',
         'rust/crates/gcp/src/telcoautomation/service.rs',
         'rust/crates/gcp/src/cloudsql/service.rs',
@@ -26152,6 +26164,50 @@ for _owners, _files in (
         ),
         (
             'rust/crates/gcp/src/page.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Azure Queue, Table and expressions, VMware Cloud and the official emulator's process
+for _owners, _files in (
+    (
+        (
+            'AWSServiceRouting',
+        ),
+        (
+            'rust/crates/cli/src/official.rs',
+            'rust/crates/cli/src/official/tests.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'SupportCaseLifecycle',
+        ),
+        (
+            'rust/crates/cli/src/official/settings.rs',
+        ),
+    ),
+    (
+        (
+            'AzureQueueLifecycle',
+        ),
+        (
+            'rust/crates/rules/src/azure/queue.rs',
+        ),
+    ),
+    (
+        (
+            'AzureQueueLifecycle',
+            'AzureQueueOwnerAccess',
+        ),
+        (
+            'rust/crates/azure/src/queue/mod.rs',
+            'rust/crates/azure/src/queue/service.rs',
+            'rust/crates/azure/src/storage.rs',
         ),
     ),
 ):

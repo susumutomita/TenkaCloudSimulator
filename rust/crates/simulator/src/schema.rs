@@ -12,7 +12,7 @@ pub struct Options<'a> {
     pub license_manager: bool,
     pub telco_automation: bool,
     pub rosa: Option<&'a str>,
-    pub vmware_cloud: bool,
+    pub vmware_cloud: Option<&'a str>,
     /// Enabled principal=accessor bindings in command-line order. A binding
     /// omitted at restart stays reserved in the database but is inactive.
     pub repostspace: &'a [String],
@@ -81,6 +81,10 @@ fn setup(
         tenka_sim_aws::schema::bind_repost_members(tx, options.repostspace)?;
     }
     if let Some(host) = host {
+        #[cfg(feature = "vmware-cloud")]
+        if options.vmware_cloud.is_some() {
+            tenka_sim_partners::vmware_cloud::initialize(tx, host)?;
+        }
         #[cfg(has_catalog)]
         {
             if new_catalog {

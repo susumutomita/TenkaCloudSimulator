@@ -118,6 +118,18 @@ pub fn selected() -> Vec<Registration> {
         cfg!(feature = "aws-cloudformation")
     );
     add!("azure", "azure", "blob", cfg!(feature = "azure-blob"));
+    add!(
+        "azure-queue",
+        "azure",
+        "queue",
+        cfg!(feature = "azure-queue")
+    );
+    add!(
+        "azure-table",
+        "azure",
+        "table",
+        cfg!(feature = "azure-table")
+    );
     add!("aws", "aws", "sqs", aws);
     add!(
         "azure-appconfig",
@@ -139,6 +151,13 @@ pub fn selected() -> Vec<Registration> {
         cfg!(feature = "gcp-telcoautomation")
     );
     add!("sakura", "sakura", "directory", cfg!(feature = "sakura"));
+    add!(
+        "vmware-cloud",
+        "partners",
+        "vmware_cloud",
+        cfg!(feature = "vmware-cloud")
+    );
+    add!("gcp", "gcp", "appengine", cfg!(feature = "gcp-appengine"));
     add!("gcp", "gcp", "cloudsql", cfg!(feature = "gcp-cloudsql"));
     add!("gcp", "gcp", "catalog", cfg!(feature = "gcp-catalog"));
     add!("gcp", "gcp", "storage", cfg!(feature = "gcp-storage"));

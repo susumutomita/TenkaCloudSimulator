@@ -26,11 +26,51 @@ enum Provider {
     External(Box<dyn Fn(Request<Vec<u8>>) -> Reply + Send + Sync>),
 }
 
+#[cfg(feature = "vmware-cloud")]
+struct VmwareCloud {
+    owner: String,
+    organization: String,
+}
+
+/// The subnets that the EC2 API of this simulator made. They are those of the
+/// AWS account that the organization is connected to.
+#[cfg(feature = "vmware-cloud")]
+fn vmware_subnets(
+    tx: &rusqlite::Transaction<'_>,
+    region: &str,
+) -> tenka_sim_partners::vmware_cloud::Result<Vec<tenka_sim_partners::vmware_cloud::Subnet>> {
+    #[cfg(not(feature = "aws"))]
+    {
+        let _ = (tx, region);
+        Ok(Vec::new())
+    }
+    #[cfg(feature = "aws")]
+    {
+        use tenka_sim_partners::vmware_cloud::{Failure, Subnet};
+        let found =
+            tenka_sim_aws::ec2::local_subnets(tx, region).map_err(|_| Failure::internal())?;
+        Ok(found
+            .into_iter()
+            .map(|s| Subnet {
+                id: s.id,
+                name: s.name,
+                cidr: s.cidr,
+                zone: s.zone,
+                zone_id: s.zone_id,
+                vpc: s.vpc,
+                vpc_cidr: s.vpc_cidr,
+            })
+            .collect())
+    }
+}
+
 pub struct Simulator<H> {
     #[cfg(all(feature = "aws-lambda", target_family = "wasm"))]
     calls: std::cell::RefCell<worker::Calls>,
     #[cfg(feature = "sakura")]
     sakura: Option<tenka_sim_sakura::directory::Scope>,
+    #[cfg(feature = "vmware-cloud")]
+    vmware_cloud: Option<VmwareCloud>,
     providers: Registry<Provider>,
     host: H,
     #[cfg(any(feature = "aws", all(feature = "aws-lambda", target_family = "wasm")))]
@@ -200,12 +240,40 @@ impl<H: Host> Simulator<H> {
         Ok(self)
     }
 
+    /// The exercise identity that owns the local VMware Cloud organization.
+    /// Without one the provider is left out. Its records need the startup
+    /// option of the same name.
+    #[cfg(feature = "vmware-cloud")]
+    pub fn with_vmware_cloud(mut self, owner: Option<&str>) -> Result<Self, &'static str> {
+        let Some(owner) = owner else { return Ok(self) };
+        let Some(access) = &mut self.access else {
+            return Err("VMware Cloud requires authenticated access");
+        };
+        access.vmware_cloud = true;
+        let organization = self
+            ._state
+            .lock()
+            .ok()
+            .and_then(|mut db| tenka_sim_partners::vmware_cloud::organization(&mut db).ok())
+            .ok_or("VMware Cloud has no organization in this database")?;
+        self.providers
+            .register("vmware-cloud", Provider::Builtin("vmware-cloud"))
+            .map_err(|_| "VMware Cloud already registered")?;
+        self.vmware_cloud = Some(VmwareCloud {
+            owner: owner.into(),
+            organization,
+        });
+        Ok(self)
+    }
+
     pub fn new(host: H, operator: &str, state: schema::Database) -> Result<Self, &'static str> {
         Ok(Self {
             #[cfg(all(feature = "aws-lambda", target_family = "wasm"))]
             calls: Default::default(),
             #[cfg(feature = "sakura")]
             sakura: None,
+            #[cfg(feature = "vmware-cloud")]
+            vmware_cloud: None,
             providers: Self::providers(),
             #[cfg(any(feature = "aws", all(feature = "aws-lambda", target_family = "wasm")))]
             sequence: Default::default(),
@@ -267,6 +335,8 @@ impl<H: Host> Simulator<H> {
             calls: Default::default(),
             #[cfg(feature = "sakura")]
             sakura: None,
+            #[cfg(feature = "vmware-cloud")]
+            vmware_cloud: None,
             providers: Self::providers(),
             #[cfg(any(feature = "aws", all(feature = "aws-lambda", target_family = "wasm")))]
             sequence: Default::default(),

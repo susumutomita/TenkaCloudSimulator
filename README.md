@@ -823,12 +823,16 @@ Read the [security boundaries](SECURITY.md) before hosting participants.
 
 ## Development
 
-The native Rust CLI also serves four parts of Google Cloud and Azure for the configured owner. Each part is a Cargo feature. Without its feature, a Google Cloud service answers 501.
+The native Rust CLI also serves six parts of Google Cloud and Azure for the configured owner. Each part is a Cargo feature. Without its feature, a Google Cloud service answers 501.
 
 - `gcp-storage`: 11 Cloud Storage operations on buckets and objects below `/_simulator/providers/gcp/storage/v1`. Uploads can be `media`, `multipart` or `resumable`, up to 1 MiB for each object. Batch requests, Google credentials and IAM are not supported.
 - `gcp-pubsub`: 18 Pub/Sub operations on topics, subscriptions and snapshots, with publish, pull, acknowledge and seek. Labels are refused. Unlike the Go CLI, it cannot change a topic or a snapshot, detach a subscription, or list the subscriptions or snapshots of a topic.
 - `gcp-alloydb`: AlloyDB clusters, instances, users and operations as metadata. No database runs. Lists have pages, and `force=true` deletes a cluster with its instances and users. Unlike the Go CLI, an update changes one field named by `updateMask`, and `etag`, `requestId`, `validateOnly` and `view` are refused.
 - `azure-resource-groups`: list, get, create, tag and delete resource groups. Only an empty group can be deleted. The Rust CLI answers 501 for a group that still holds resources, while the Go CLI deletes them too.
+- `azure-queue`: 8 Queue Storage operations below `/_simulator/providers/azure-queue/tenkacloudlocal`. Create and delete queues, and put, get, peek, update, delete and clear messages. Queue metadata and the list of queues are not supported.
+- `azure-table`: 10 Table Storage operations below `/_simulator/providers/azure-table/tenkacloudlocal`. Create, list and delete tables. Insert, read, query, update, merge and delete entities with filters, pages and entity tags, or change up to 100 of them in one change set. Both Azure services take the access token of the simulator. Shared keys and shared access signatures are not supported.
+
+With the Cargo feature `vmware-cloud` and `--vmware-cloud-owner`, the native Rust CLI serves the same 17 operations of [VMware Cloud on AWS](docs/vmware-cloud-on-aws.md) as the Go CLI, with its token service. SDDCs, clusters and hosts are saved configuration. No ESXi host and no vSphere runs.
 
 With `gcp-cloudscheduler` enabled, the native Rust CLI supports only `projects.locations.list` and `projects.locations.get` for the configured project owner. Send `GET` to `/_simulator/providers/gcp/cloudscheduler/v1/projects/{project}/locations` to list locations or append `/{locationId}` to fetch one. The five IDs are `asia-northeast1`, `europe-west1`, `us-central1`, `us-east1` and `us-west1`. Lists are ordered by ID and accept `pageSize` (maximum 500) and `pageToken`. Job management, job execution and console access are unsupported.
 
@@ -894,6 +898,8 @@ The default native Rust CLI includes the `tenka-simulator` feature `azure-appcon
 - `GetLabels` lists label names with `GET /_simulator/providers/azure-appconfig/{store}/labels?api-version=2026-04-01`.
 
 Each page contains up to 100 names. An unlabelled entry has a null name. Both routes accept `HEAD` for headers only. The Rust API does not return configuration values or support store creation, writes, locks, filtered listings, revision history or snapshots. The [fuller App Configuration API](docs/azure-app-configuration.md) describes the Go implementation.
+
+With `gcp-appengine` enabled, the native Rust CLI supports only two App Engine Admin v1 operations for the configured project owner. Use `GET /_simulator/providers/gcp/appengine/v1/apps/{project}/locations` to list the four local locations (`apps.locations.list`) or append `/{locationId}` to get one (`apps.locations.get`). The location IDs are `asia-northeast1`, `europe-west`, `us-central` and `us-east1`. The Rust CLI does not support managing applications, deploying versions or serving traffic.
 
 In the native Rust build with AWS enabled, authenticated clients can read the 35 supported IAM operations and built-in managed policies under `services.iam` in `GET /_simulator/v1/capabilities`. Access keys are metadata only and cannot authenticate requests.
 

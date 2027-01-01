@@ -64,8 +64,8 @@ fn services<H: Host>() -> impl Iterator<Item = (&'static str, Service<H>)> {
 
 pub(super) fn register<H: Host>(mut registry: Registry<Provider>) -> Registry<Provider> {
     for (name, _) in services::<H>() {
-        // Sakura also requires the explicit, database-bound startup scope.
-        if name != "sakura" && !registry.names().contains(&name) {
+        // These also require an explicit owner at startup.
+        if !matches!(name, "sakura" | "vmware-cloud") && !registry.names().contains(&name) {
             registry
                 .register(name, Provider::Builtin(name))
                 .expect("unique provider");

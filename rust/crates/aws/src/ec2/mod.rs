@@ -32,6 +32,13 @@ pub(crate) mod store;
 #[cfg(not(target_family = "wasm"))]
 pub use store::repair;
 mod subnet;
+pub use subnet::LocalSubnet;
+pub fn local_subnets(
+    tx: &rusqlite::Transaction<'_>,
+    region: &str,
+) -> std::result::Result<Vec<LocalSubnet>, String> {
+    subnet::local(tx, region).map_err(|e| e.message)
+}
 pub(crate) mod tags;
 mod xml;
 use http::{Request, Response};
