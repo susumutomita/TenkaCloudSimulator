@@ -14819,6 +14819,8 @@ REQUIRED_MUTANTS['DeviceFarmDevicePools'] = {
     'KeepCapOfDeletedPool',
 }
 REQUIRED_SOURCE_SCOPES['DeviceFarmDevicePools'] = {
+    'rust/crates/catalog-network/src/devicefarm/mod.rs',
+    'test/e2e/devicefarm_projects.py',
     'internal/aws/catalog/devicefarm_pool.go',
     'internal/aws/catalog/devicefarm_pool_test.go',
     'internal/aws/catalog/devicefarm_runs.go',

@@ -89095,6 +89095,7 @@
       "limits": "The finite model checks that every pool belongs to a live project (DeleteProject removes its pools), the per-project pool limit, that denied requests, requests for another Region and updates naming both maxDevices and clearMaxDevices change nothing, and that a removed pool keeps no cap. It abstracts the HTTP wire, SQLite, rule validation, pagination, tags and the console, which the Go tests and the SDK script exercise.",
       "source_scope": [
         "rust/crates/aws-catalog/src/table/networkmanager.rs",
+        "rust/crates/catalog-network/src/devicefarm/mod.rs",
         "internal/aws/catalog/devicefarm_pool.go",
         "internal/aws/catalog/devicefarm_pool_test.go",
         "internal/aws/catalog/devicefarm_runs.go",
@@ -89107,6 +89108,7 @@
         "internal/aws/catalog/engine.go",
         "test/e2e/catalog_fixtures/devicefarm.json",
         "test/e2e/devicefarm_pools.py",
+        "test/e2e/devicefarm_projects.py",
         "test/e2e/aws_catalog.py",
         "rust/crates/aws-catalog/build.rs",
         "rust/crates/aws-catalog/src/detail.rs",
