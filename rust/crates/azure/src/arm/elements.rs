@@ -17,7 +17,7 @@ use std::{collections::BTreeMap, sync::LazyLock};
 use tenka_sim_rules::policy::lower;
 
 /// The most elements in one array.
-const ELEMENTS: usize = 50;
+pub(super) const ELEMENTS: usize = 50;
 
 impl Call<'_> {
     /// Serve an operation on an element of the parent.
