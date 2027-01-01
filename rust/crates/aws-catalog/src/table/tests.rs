@@ -540,3 +540,19 @@ fn appstream_checks_tag_suffix_and_nested_text_before_storage() {
     )]))]);
     assert!(appstream::tags(&Fields::from([("nested".into(), nested)])).is_err());
 }
+
+#[test]
+fn project_auto_update_requires_an_explicit_moderation_feature() {
+    use crate::raw::Raw;
+    let mut fields = Fields::new();
+    assert!(project_updates(&fields).is_ok());
+    fields.insert("AutoUpdate".into(), Raw::String("DISABLED".into()));
+    assert_eq!(
+        project_updates(&fields).unwrap_err().code.as_deref(),
+        Some("InvalidParameterException")
+    );
+    fields.insert("Feature".into(), Raw::String("CUSTOM_LABELS".into()));
+    assert!(project_updates(&fields).is_err());
+    fields.insert("Feature".into(), Raw::String("CONTENT_MODERATION".into()));
+    assert!(project_updates(&fields).is_ok());
+}
