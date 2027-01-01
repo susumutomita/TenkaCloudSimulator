@@ -683,7 +683,7 @@ fn begin_upload(
     if tx.execute("INSERT INTO gcp_storage_uploads(environment,id,bucket,subject,request,data,result,created)
                    SELECT ?,?,?,?,?,X'','',? WHERE (SELECT count(*) FROM gcp_storage_uploads WHERE environment=?)<?",
        params![ENV,id,b,OWNER,saved,now,ENV,MAX_UPLOADS])?!=1{return Err(QUOTA);}
-    // Only the native loopback HTTP mount is supported. Never follow a forwarded origin.
+    // Only the native loopback mount is supported. Never follow a forwarded origin.
     let authority = header(req, "host")?
         .parse::<http::uri::Authority>()
         .map_err(|_| INVALID)?;
@@ -705,7 +705,8 @@ fn begin_upload(
         .header(
             "location",
             format!(
-                "http://{authority}/_simulator/providers/gcp/upload/storage/v1/b/{b}/o?{}",
+                "{}://{authority}/_simulator/providers/gcp/upload/storage/v1/b/{b}/o?{}",
+                tenka_sim_wire::scheme(req),
                 link.finish()
             ),
         )
@@ -1652,6 +1653,19 @@ mod tests {
         assert_eq!(handle(&mut db, &Clock, OWNER, &create).status(), 200);
         let start=Request::post("/upload/storage/v1/b/upload-bucket/o?uploadType=resumable&name=file&ifGenerationMatch=0")
             .header("host","127.0.0.1:4566").body(vec![]).unwrap();
+        // Over TLS the client has to send the parts over TLS too.
+        let mut secure = start.clone();
+        *secure.uri_mut() = format!("https://127.0.0.1:4566{}", start.uri())
+            .parse()
+            .unwrap();
+        let reply = handle(&mut db, &Clock, OWNER, &secure);
+        assert!(
+            reply.headers()["location"]
+                .to_str()
+                .unwrap()
+                .starts_with("https://127.0.0.1:4566/_simulator/providers/gcp/upload/")
+        );
+        db.execute("DELETE FROM gcp_storage_uploads", []).unwrap();
         let reply = handle(&mut db, &Clock, OWNER, &start);
         let path = reply.headers()["location"]
             .to_str()

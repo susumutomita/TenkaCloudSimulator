@@ -11,6 +11,16 @@ pub fn json(status: StatusCode, body: &'static [u8]) -> Response<Vec<u8>> {
     response
 }
 
+/// The scheme of the accepted connection, for a link to this simulator. The
+/// listener writes it into the address. A forwarded header never does.
+pub fn scheme<B>(request: &http::Request<B>) -> &'static str {
+    if request.uri().scheme_str() == Some("https") {
+        "https"
+    } else {
+        "http"
+    }
+}
+
 #[cfg(not(target_family = "wasm"))]
 pub mod websocket;
 
