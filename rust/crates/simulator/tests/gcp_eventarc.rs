@@ -1,4 +1,4 @@
-#![cfg(all(feature = "gcp-eventarc", not(target_family = "wasm")))]
+#![cfg(all(feature = "gcp", not(target_family = "wasm")))]
 //! A trigger over new starts of the same state, and its worker.
 use http::{Request, header};
 use serde_json::{Value, json};
