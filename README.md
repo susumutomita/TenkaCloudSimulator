@@ -829,7 +829,13 @@ Read the [security boundaries](SECURITY.md) before hosting participants.
 The native Rust CLI also serves these parts of Google Cloud and Azure for the configured owner (`--cloud-storage-owner`) and the configured project (`--gcp-project`, `--gcp-project-number`). Each part is a Cargo feature. Without its feature, a Google Cloud service answers 501.
 
 - `gcp-storage`: 11 Cloud Storage operations on buckets and objects below `/_simulator/providers/gcp/storage/v1`. Uploads can be `media`, `multipart` or `resumable`, up to 1 MiB for each object. Batch requests, Google credentials and IAM are not supported.
-- `gcp-pubsub`: 18 Pub/Sub operations on topics, subscriptions and snapshots, with publish, pull, acknowledge and seek. Labels are refused. Unlike the Go CLI, it cannot change a topic or a snapshot, detach a subscription, or list the subscriptions or snapshots of a topic.
+- `gcp-pubsub`: the 23 operations of [Pub/Sub](docs/gcp-pubsub.md) on topics, pull subscriptions, snapshots and messages.
+- `gcp-cloudtasks`, `gcp-cloudscheduler`: the 15 operations of [Cloud Tasks](docs/gcp-cloud-tasks.md) and the 10 of [Cloud Scheduler](docs/gcp-cloud-scheduler.md). Jobs publish to Pub/Sub topics on time. Requests to an App Engine application are saved but not sent, because the Rust CLI does not run App Engine yet.
+- `gcp-cloudfunctions`: the 9 operations of [Cloud Run functions](docs/gcp-functions.md) and calls to Python functions. It needs the feature `python`.
+- `gcp-eventarc`: the 11 operations of [Eventarc](docs/gcp-eventarc.md). Events of Cloud Storage reach functions. An event for a workflow is saved but does not start it yet.
+- `gcp-cloudsql`: the 21 operations of [Cloud SQL](docs/gcp-cloudsql.md). Only configuration is saved. No database server runs.
+- `gcp-datastudio`: the 8 operations of [Data Studio](docs/gcp-data-studio.md) after a start with `--data-studio-assets-file`.
+- `gcp-telcoautomation`: the 11 blueprint operations of [Telco Automation](docs/gcp-telco-automation.md) with `--enable-telco-automation` on each start.
 - `gcp-catalog`: the 43 APIs of the [Google Cloud service catalog](docs/gcp-catalog.md) with all 790 reviewed methods, such as AlloyDB, BigLake, Dataplex, Cloud Logging and Secure Web Proxy. The answers, limits and permissions are those of the Go CLI. `etag`, `requestId`, `validateOnly`, `updateMask`, pages and operations work where the API has them. Only configuration is saved. No database, job or network runs.
 - `gcp-trace`, `gcp-errorreporting`, `gcp-dns`, `gcp-profiler`: all operations that the Go CLI serves of [Cloud Trace](docs/gcp-trace.md) v1, [Error Reporting](docs/gcp-error-reporting.md) with its source log, Cloud DNS v1 and [Cloud Profiler](docs/gcp-profiler.md).
 - `gcp-licensemanager`: the 8 operations of [License Manager](docs/gcp-license-manager.md) after a start with `--enable-license-manager`, for `office-2021` and each `--license-manager-product`.
@@ -842,8 +848,6 @@ The native Rust CLI also serves these parts of Google Cloud and Azure for the co
 
 With the Cargo feature `vmware-cloud` and `--vmware-cloud-owner`, the native Rust CLI serves the same 17 operations of [VMware Cloud on AWS](docs/vmware-cloud-on-aws.md) as the Go CLI, with its token service. SDDCs, clusters and hosts are saved configuration. No ESXi host and no vSphere runs.
 
-With `gcp-cloudscheduler` enabled, the native Rust CLI supports only `projects.locations.list` and `projects.locations.get` for the configured project owner. Send `GET` to `/_simulator/providers/gcp/cloudscheduler/v1/projects/{project}/locations` to list locations or append `/{locationId}` to fetch one. The five IDs are `asia-northeast1`, `europe-west1`, `us-central1`, `us-east1` and `us-west1`. Lists are ordered by ID and accept `pageSize` (maximum 500) and `pageToken`. Job management, job execution and console access are unsupported.
-
 The Rust CLI lists catalog operations by service in `services.catalog.enabledOperations` and `services.catalog.unavailableOperations` at `/_simulator/v1/capabilities`. Requests that need unavailable service logic return HTTP 501. The SDK reference also documents operations that are unavailable locally.
 
 With AWS enabled, the native Rust CLI stores MediaTailor source locations. `CreateSourceLocation` and `UpdateSourceLocation` reject duplicate segment delivery names. Source and default delivery URLs must start with `http://` or `https://`. Individual segment delivery URLs may also start with `/`. Creation rejects tag keys beginning with `aws:`. Use `DescribeSourceLocation` or `ListSourceLocations` to read the settings. The CLI does not contact these URLs or serve playback sessions.
@@ -855,8 +859,6 @@ With AWS enabled, the native Rust CLI manages IVS Chat rooms, logging configurat
 The native Rust build with AWS enabled stores AWS App Mesh configuration locally. Use `CreateMesh`, `DescribeMesh`, `ListMeshes` and `DeleteMesh` for meshes, and `CreateVirtualService`, `DescribeVirtualService`, `ListVirtualServices`, `UpdateVirtualService` and `DeleteVirtualService` for their virtual services. Omit `spec.provider` on create and update. A non-null provider returns `BadRequestException`. The simulator does not resolve DNS names, configure Envoy or route traffic.
 
 With AWS enabled, the native Rust CLI supports MediaPackage v2 channel groups, channels and tags. `CreateChannel` defaults to HLS. Both `CreateChannel` and `UpdateChannel` require CMAF input if the resulting settings enable `MQCSInputSwitching` or `PublishMQCS`. The simulator stores settings only. It provides no ingest URLs, origin endpoints or media delivery.
-
-The native Rust CLI with `gcp-telcoautomation` exposes two read-only Telco Automation methods. Pass `--enable-telco-automation` on each start. Only the configured project owner can use them, outside a console session, in `us-central1` or `europe-west1`. Send `GET` to `/_simulator/providers/gcp/telcoautomation/v1/projects/{project}/locations/{location}/publicBlueprints` for `ListPublicBlueprints` or append `/local-example` for `GetPublicBlueprint`. The Rust CLI does not support blueprint editing, approval or revisions.
 
 The Rust AWS catalog supports 16 IVS RealTime metadata operations. CreateEncoderConfiguration, CreateStorageConfiguration, CreateStage and TagResource validate tags. CreateStage rejects participant token requests. Each resource supports get, list and delete. Stages also support UpdateStage. Use UntagResource and ListTagsForResource to remove and inspect tags. The simulator stores up to 20 records of each type per Region. It does not access S3, issue tokens, provide media endpoints, stream or record. Ingest configurations, public keys, participants, replication, sessions and compositions are unavailable.
 
@@ -884,7 +886,7 @@ The Rust CLI supports EventBridge custom bus metadata through CreateEventBus, De
 
 The Rust CLI stores Resilience Hub recovery objectives through CreateResiliencyPolicy, DescribeResiliencyPolicy, ListResiliencyPolicies and UpdateResiliencyPolicy. A supplied policy must cover Software, Hardware and AZ. Description-only updates preserve existing targets. Deletion, standalone tagging, application management and assessments are unavailable.
 
-The native Rust CLI runs 12 CodeConnections metadata operations and nine Cloud SQL Admin v1 methods under `/_simulator/providers/gcp/sqladmin/v1`. The repeatable `--code-connection name=https://example.invalid` option completes local GitHub handshakes for configured names. It does not contact a provider or accept token files.
+The native Rust CLI runs 12 CodeConnections metadata operations. The repeatable `--code-connection name=https://example.invalid` option completes local GitHub handshakes for configured names. It does not contact a provider or accept token files.
 
 The default native Rust CLI exposes saved Azure Log Analytics workspace metadata under `/_simulator/providers/azure-arm`. Only the authenticated local subscription owner can read it, outside a scoped console session. Use `GET` with `api-version=2025-07-01` to fetch one workspace (`Workspaces_Get`), list a resource group's workspaces (`Workspaces_ListByResourceGroup`) or list the subscription's workspaces (`Workspaces_List`). Follow `nextLink` for subsequent pages. Workspace creation, updates, deletion, log ingestion and log queries are unsupported.
 

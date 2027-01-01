@@ -22294,9 +22294,7 @@ for _scope in (
 
 if 'GCPServiceOperations' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['GCPServiceOperations'].update({
-        'rust/crates/gcp/src/cloudscheduler/locations.rs',
         'rust/crates/gcp/src/cloudscheduler/service.rs',
-        'rust/crates/rules/src/gcp/cloudscheduler/locations.rs',
         'rust/crates/simulator/tests/gcp_cloudscheduler.rs',
         'rust/crates/gcp/src/cloudsql/mod.rs',
         'rust/crates/gcp/src/cloudsql/operations.rs',
@@ -22365,7 +22363,6 @@ if 'GCPServiceOperations' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/gcp/src/catalog/tests.rs',
         'rust/crates/rules/src/gcp/catalog/mod.rs',
         'rust/crates/simulator/tests/gcp_catalog.rs',
-        'rust/crates/gcp/src/cloudsql/patch.rs',
     })
 
 if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
@@ -26117,23 +26114,18 @@ for _owners, _files in (
             'rust/crates/gcp/src/dataflow/mod.rs',
             'rust/crates/gcp/src/material.rs',
             'rust/crates/gcp/src/protowire.rs',
-            'rust/crates/gcp/src/pubsub/filter.rs',
             'rust/crates/gcp/src/pubsub/messages.rs',
             'rust/crates/gcp/src/pubsub/mod.rs',
-            'rust/crates/gcp/src/pubsub/ordering.rs',
-            'rust/crates/gcp/src/pubsub/policy.rs',
             'rust/crates/gcp/src/pubsub/snapshots.rs',
             'rust/crates/gcp/src/pubsub/waiting.rs',
             'rust/crates/gcp/src/rest.rs',
             'rust/crates/gcp/src/retention.rs',
             'rust/crates/gcp/src/workflows/mod.rs',
-            'rust/crates/gcp/tests/pubsub.rs',
             'rust/crates/rules/src/azure/dataplane.rs',
             'rust/crates/rules/src/gcp/bigquery.rs',
             'rust/crates/rules/src/gcp/bigtable.rs',
             'rust/crates/rules/src/gcp/cloudfunctions.rs',
             'rust/crates/rules/src/gcp/cloudscheduler/mod.rs',
-            'rust/crates/rules/src/gcp/cloudtasks/mod.rs',
             'rust/crates/rules/src/gcp/dataflow.rs',
             'rust/crates/rules/src/gcp/earthengine.rs',
             'rust/crates/rules/src/gcp/eventarc.rs',
@@ -26334,6 +26326,64 @@ for _owners, _files in (
         (
             'rust/crates/gcp/src/licensemanager/mod.rs',
             'rust/crates/gcp/src/licensemanager/service.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# The Google Cloud messaging, flow, SQL, storage and Data Studio files in Rust
+for _owners, _files in (
+    (
+        (
+            'GCPServiceOperations',
+        ),
+        (
+            'rust/crates/gcp/src/cloudfunctions/run.rs',
+            'rust/crates/gcp/src/cloudfunctions/serve.rs',
+            'rust/crates/gcp/src/cloudfunctions/service.rs',
+            'rust/crates/gcp/src/cloudfunctions/source.rs',
+            'rust/crates/gcp/src/cloudfunctions/store.rs',
+            'rust/crates/gcp/src/cloudfunctions/without.rs',
+            'rust/crates/gcp/src/cloudscheduler/jobs.rs',
+            'rust/crates/gcp/src/cloudscheduler/tests.rs',
+            'rust/crates/gcp/src/cloudscheduler/worker.rs',
+            'rust/crates/gcp/src/cloudsql/children.rs',
+            'rust/crates/gcp/src/cloudsql/fields.rs',
+            'rust/crates/gcp/src/cloudsql/instances.rs',
+            'rust/crates/gcp/src/cloudsql/reference.rs',
+            'rust/crates/gcp/src/cloudtasks/queues.rs',
+            'rust/crates/gcp/src/cloudtasks/service.rs',
+            'rust/crates/gcp/src/cloudtasks/tasks.rs',
+            'rust/crates/gcp/src/cloudtasks/tests.rs',
+            'rust/crates/gcp/src/cloudtasks/worker.rs',
+            'rust/crates/gcp/src/dataplane.rs',
+            'rust/crates/gcp/src/delivery.rs',
+            'rust/crates/gcp/src/delivery/testing.rs',
+            'rust/crates/gcp/src/eventarc/destinations.rs',
+            'rust/crates/gcp/src/eventarc/event.rs',
+            'rust/crates/gcp/src/eventarc/mod.rs',
+            'rust/crates/gcp/src/eventarc/service.rs',
+            'rust/crates/gcp/src/eventarc/tests.rs',
+            'rust/crates/gcp/src/eventarc/triggers.rs',
+            'rust/crates/gcp/src/eventarc/worker.rs',
+            'rust/crates/gcp/src/jobs.rs',
+            'rust/crates/gcp/src/pubsub/deliver.rs',
+            'rust/crates/gcp/src/pubsub/subscriptions.rs',
+            'rust/crates/gcp/src/pubsub/topics.rs',
+            'rust/crates/rules/src/gcp/cloudscheduler/cron.rs',
+            'rust/crates/rules/src/gcp/cloudscheduler/zone.rs',
+            'rust/crates/rules/src/gcp/cloudsql/children.rs',
+            'rust/crates/rules/src/gcp/cloudsql/instance.rs',
+            'rust/crates/rules/src/gcp/cloudsql/reference.rs',
+            'rust/crates/rules/src/gcp/cloudtasks.rs',
+            'rust/crates/rules/src/gcp/pubsub/filter.rs',
+            'rust/crates/simulator/tests/gcp_cloudfunctions.rs',
+            'rust/crates/simulator/tests/gcp_cloudsql.rs',
+            'rust/crates/simulator/tests/gcp_cloudtasks.rs',
+            'rust/crates/simulator/tests/gcp_eventarc.rs',
+            'rust/crates/simulator/tests/gcp_pubsub.rs',
         ),
     ),
 ):

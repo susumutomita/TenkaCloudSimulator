@@ -151,6 +151,7 @@ fn a_snapshot_brings_acknowledged_messages_back() {
     );
 }
 
+#[allow(clippy::disallowed_methods)] // A pull waits in a thread and in real time.
 #[test]
 fn a_pull_that_waits_gets_the_message_that_comes_meanwhile() {
     let state = State(tempfile::tempdir().unwrap());

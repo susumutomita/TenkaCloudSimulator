@@ -822,6 +822,7 @@ mod tests {
         assert!(list());
     }
 
+    #[allow(clippy::disallowed_methods)] // The handler waits in real time, as a pull does.
     #[tokio::test(flavor = "current_thread")]
     async fn a_pull_that_waits_ends_when_the_process_stops() {
         use std::sync::{
