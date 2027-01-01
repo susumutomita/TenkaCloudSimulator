@@ -8,6 +8,7 @@ pub mod apigateway;
 #[cfg(feature = "dynamodb")]
 #[path = "autoscaling-plans/mod.rs"]
 pub mod autoscaling_plans;
+pub mod bedrock_runtime;
 pub mod cloudformation;
 pub mod cloudfront;
 #[cfg(any(target_os = "linux", target_os = "macos"))]

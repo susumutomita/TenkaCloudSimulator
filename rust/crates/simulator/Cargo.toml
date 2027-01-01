@@ -21,8 +21,10 @@ aws-codecatalyst = ["aws-ssm"]
 aws-kms = ["aws-ssm"]
 aws-secretsmanager = ["aws-ssm"]
 aws-support = ["aws-ssm"]
+aws-bedrock-runtime = ["aws-ssm"]
 aws-codeconnections = ["dep:tenka-sim-aws", "dep:tenka-sim-aws-catalog", "tenka-sim-aws-catalog/service-codeconnections", "dep:tenka-sim-catalog-integration"]
 aws = [
+    "aws-bedrock-runtime",
     "aws-cloudfront",
     "aws-codecatalyst",
     "aws-codeconnections",
