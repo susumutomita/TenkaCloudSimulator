@@ -1,6 +1,7 @@
 //! Produce candidate catalog rows only. Input has passed through canonical
 //! storage conversion. The caller owns authorization, replay and persistence.
 use crate::{
+    attach::Hook,
     dispatch::Fields,
     generate::Generator,
     lookup::Lookup,
@@ -106,6 +107,8 @@ pub fn update(
         .map(Vec::as_slice)
         .unwrap_or_default();
     let input = members::flatten(spec, q.input);
+    let patch = call.service.attached(spec, "Patch");
+    let before = patch.is_some().then(|| row.document.clone());
     for (key, value) in &input {
         if members::passive(call.service, spec, key) {
             continue;
@@ -138,11 +141,15 @@ pub fn update(
             row.document.remove(target);
         }
     }
-    if !spec["Patch"].is_null() {
+    if let (Some(Hook::Patch(patch)), Some(before)) = (patch, &before) {
+        patch(before, &mut row.document)?;
+    } else if !spec["Patch"].is_null() {
         return Err(unavailable(q));
     }
     touch_set(q, &mut row, parent)?;
-    if spec["Merged"] == "rds.ModifyDBInstance.merged" {
+    if let Some(Hook::Merged(merged)) = call.service.attached(spec, "Merged") {
+        merged(&mut row.document, &input)?;
+    } else if spec["Merged"] == "rds.ModifyDBInstance.merged" {
         crate::rds::checks::merged(&mut row.document)?;
     } else if let Some(id) = spec["Merged"].as_str()
         && crate::checks::sites().contains(id)
@@ -182,8 +189,10 @@ pub fn update(
             ("pcs", _) | ("serverlessrepo", "policy") => Err(unavailable(q)),
             _ => Ok(()),
         },
-        |_| {
-            if res["CheckRef"].is_null() {
+        |target| {
+            if let Some(Hook::Reference(check)) = call.service.attached(res, "CheckRef") {
+                Ok(check(&row, target)?)
+            } else if res["CheckRef"].is_null() {
                 Ok(())
             } else {
                 Err(unavailable(q))

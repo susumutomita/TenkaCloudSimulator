@@ -180,7 +180,11 @@ impl Candidate<'_> {
         defaults(env, res, &mut row, parent, ecs_revision)?;
         assignments(spec, env, &mut row, parent)?;
         members::rotate_token(res, &mut row.document, env.entropy).map_err(generation)?;
-        if row.service == "kafka" && crate::table::msk::resource_hook(res, "InitDocument") {
+        if let Some(crate::attach::Hook::Document(init)) =
+            self.service.attached(res, "InitDocument")
+        {
+            init(&mut row.document);
+        } else if row.service == "kafka" && crate::table::msk::resource_hook(res, "InitDocument") {
             crate::table::msk::initialize(&mut row.document);
         } else if !res["InitDocument"].is_null() {
             return Err(unavailable_site(self.service, self.name));

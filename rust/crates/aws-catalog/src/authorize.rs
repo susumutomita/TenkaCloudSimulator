@@ -1,6 +1,7 @@
 //! Per-request catalog IAM checks. Callers resolve rows and execute service
 //! preflight before invoking the corresponding checks, in Go request order.
 use crate::{
+    attach::Hook,
     dispatch::{Context, Fields},
     raw::{Fault, Raw},
     references::ref_values,
@@ -210,6 +211,24 @@ impl<'a> Checks<'a> {
             && crate::table::rtb::handles(self.call.service, self.call.spec)
         {
             return self.action(&self.operation(), "*");
+        }
+        match self.call.service.attached(self.call.spec, "AuthorizeEach") {
+            Some(Hook::Targets(targets)) => {
+                for target in targets(self) {
+                    self.action(&self.operation(), &target)?;
+                }
+                return Ok(());
+            }
+            _ => {
+                if let Some(Hook::Target(target)) = self
+                    .call
+                    .service
+                    .attached(self.call.spec, "AuthorizeResource")
+                {
+                    let target = target(self, resource);
+                    return self.action(&self.operation(), &target);
+                }
+            }
         }
         // Operation-specific target resolvers must run before checking the action.
         // Never substitute the storage identity for the missing callback.

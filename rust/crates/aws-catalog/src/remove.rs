@@ -108,6 +108,14 @@ pub fn run(
     let kinds = children(call.service, res);
     authorize_children(q, &row, &kinds)?;
     let tx = crate::mutation::begin(q.call.request, q.db)?;
+    if call.service.attached(spec, "CheckDelete").is_some()
+        || call.service.attached(spec, "CheckInUse").is_some()
+    {
+        if let Some(mut current) = crate::table::unchanged(&tx, res, q, &row)? {
+            crate::table::stored(q, &tx, spec, "CheckDelete", &mut current)?;
+            crate::table::stored(q, &tx, spec, "CheckInUse", &mut current)?;
+        }
+    }
     if call.service.definition().model == "events" && crate::table::events::delete_rule(spec) {
         crate::table::events::check_delete(&tx, &row.arn)?;
     }
@@ -157,6 +165,7 @@ pub fn run(
     if row.service == "rds" {
         crate::rds::write::delete(q, &tx, &mut row)?;
     }
+    crate::table::stored(q, &tx, spec, "Record", &mut row)?;
     write::delete_row(&tx, &row)?;
 
     // Generation and projection can fail in Rust. Build the reply from the

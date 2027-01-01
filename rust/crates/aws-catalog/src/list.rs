@@ -2,6 +2,7 @@
 //! Input admission precedes IAM. Only an authorized caller may observe
 //! missing named rows, cursor failures, totals or projection errors.
 use crate::{
+    attach::Hook,
     dispatch::{Context, Fields},
     lookup::{Lookup, lookup_path},
     members::{reject_unconsumed, text},
@@ -204,7 +205,11 @@ pub fn run(
     // Pending operator records, clock-based views and service overrides
     // must never fall back to an unfiltered list.
     if service != "rds" && !res["At"].is_null() {
-        if crate::table::rtb::link_clock(service, res) {
+        if let Some(Hook::At(at)) = call.service.attached(res, "At") {
+            for row in &mut rows {
+                at(&mut row.document, q.env.now);
+            }
+        } else if crate::table::rtb::link_clock(service, res) {
             for row in &mut rows {
                 crate::table::rtb::at(row, q.env.now);
             }
@@ -214,7 +219,11 @@ pub fn run(
     }
     let schema_filter =
         crate::table::schemas::handles(call.service, spec) && !spec["Keep"].is_null();
-    if !res["Supplied"].is_null() || (!spec["Keep"].is_null() && !schema_filter) {
+    let kept = match call.service.attached(spec, "Keep") {
+        Some(Hook::Keep(keep)) => Some(keep),
+        _ => None,
+    };
+    if !res["Supplied"].is_null() || (!spec["Keep"].is_null() && !schema_filter && kept.is_none()) {
         return Err(unsupported(call));
     }
     if service == "rds" {
@@ -227,6 +236,7 @@ pub fn run(
         .filter(|r| {
             keep(call, q.input, r)
                 && (!schema_filter || crate::table::schemas::keep(call.name, q.input, r))
+                && kept.is_none_or(|keep| keep(q.input, &r.document))
         })
         .collect();
     let template = if spec["FailureItem"].is_object() {

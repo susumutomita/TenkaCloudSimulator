@@ -108,9 +108,15 @@ pub fn tagged(q: &mut Lookup<'_, '_, '_, '_>) -> Result<Row> {
     ) || spec
         .resources
         .iter()
-        .any(|res| res["Kind"] == row.kind && !res["Gone"].is_null())
+        .any(|res| res["Kind"] == row.kind && call.service.is_callback(&res["Gone"]))
     {
         return Err(unavailable(q));
+    }
+    if let Some(res) = spec.resources.iter().find(|res| res["Kind"] == row.kind)
+        && let Some(crate::attach::Hook::Gone(gone)) = call.service.attached(res, "Gone")
+        && gone(q, &row)?
+    {
+        return Err(missing().into());
     }
     Ok(row)
 }

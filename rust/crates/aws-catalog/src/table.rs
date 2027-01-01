@@ -3,6 +3,7 @@
 //! separately and must never fall through to a generic successful response.
 use crate::{
     OperationKind, Route, Service, admit,
+    attach::Hook,
     authorize::{Checks, Policy},
     dispatch::{Context, Executor, Fields},
     generate::{Entropy, Environment},
@@ -34,6 +35,7 @@ pub(crate) mod athena;
 #[path = "checks/b2bi.rs"]
 mod b2bi;
 mod change;
+pub(crate) use change::{stored, unchanged};
 #[path = "checks/events.rs"]
 pub(crate) mod events;
 #[path = "checks/events_pattern.rs"]
@@ -375,7 +377,8 @@ pub fn supported(service: &Service, name: &str) -> bool {
         return false;
     };
     let d = service.definition();
-    if complete(service) {
+    if complete(service) || (kind == OperationKind::Table && service.handler(name, spec).is_some())
+    {
         return true;
     }
     let schema_hook = schemas::handles(service, spec);
@@ -383,7 +386,9 @@ pub fn supported(service: &Service, name: &str) -> bool {
     let media = mediaconvert::metadata(service, name, spec);
     if !d.questions.is_empty()
         || ((d.resources.iter().any(|res| res.get("BuiltIn").is_some())
-            || d.attributes.contains_key("Preflight"))
+            || d.attributes
+                .get("Preflight")
+                .is_some_and(|site| service.is_callback(site)))
             && !media)
         || d.attributes.contains_key("Ports")
     {
@@ -633,6 +638,10 @@ impl Executor for Tables<'_> {
             {
                 crate::elasticache::checks::list_input(&mut input, &fields);
             }
+        } else if let Some(Hook::Check(check)) = call.service.attached(call.spec, "Check") {
+            if let Err(err) = check(&mut fields) {
+                return Some(Err(err));
+            }
         } else if crate::ivs_realtime::handles(call.service, call.name, call.spec) {
             // The tagging entry point runs the check for TagResource.
             if call.spec["Kind"] == "create"
@@ -726,6 +735,15 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
     if media {
         mediaconvert::provide_default(q)?;
     }
+    if let Some(Hook::Preflight(run)) = call
+        .service
+        .definition()
+        .attributes
+        .get("Preflight")
+        .and_then(|site| call.service.attached.get(site.as_str()?).copied())
+    {
+        run(q)?;
+    }
     q.auth.pass_roles()?;
     if call.spec["Resource"] == "account" && account::handles(call.service, call.spec) {
         return account::profile(q);
@@ -778,6 +796,9 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
             &mut empty
         },
     };
+    if let Some(Hook::Handle(run)) = call.service.handler(call.name, call.spec) {
+        return run(q, input, &mut out);
+    }
     if call.service.definition().model == "memorydb" && call.spec["Handle"].is_string() {
         return crate::memorydb::handle(q, &mut out);
     }

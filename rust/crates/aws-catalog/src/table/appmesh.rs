@@ -7,7 +7,9 @@ impl Service {
         if self.definition().model == "appmesh" {
             self.input_check = Some(resolve);
         }
-        self
+        let own = crate::attach::own(&self.definition().model);
+        self.attach(own)
+            .expect("the sites of this crate's functions")
     }
 }
 
