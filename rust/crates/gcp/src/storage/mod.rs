@@ -296,15 +296,8 @@ fn create(tx: &Transaction<'_>, host: &dyn Host, data: &[u8], q: &Query) -> Resu
 
 fn digests(bytes: &[u8]) -> (String, String) {
     use md5::{Digest, Md5};
-    let mut crc = !0u32;
-    for byte in bytes {
-        crc ^= u32::from(*byte);
-        for _ in 0..8 {
-            crc = (crc >> 1) ^ if crc & 1 == 1 { 0x82f63b78 } else { 0 };
-        }
-    }
     (
-        STANDARD.encode((!crc).to_be_bytes()),
+        STANDARD.encode(crate::message::crc32c(bytes).to_be_bytes()),
         STANDARD.encode(Md5::digest(bytes)),
     )
 }

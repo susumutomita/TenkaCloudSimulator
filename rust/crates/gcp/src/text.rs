@@ -95,7 +95,10 @@ mod tests {
     #[test]
     fn a_member_may_stand_once_at_every_level() {
         let names = |raw: &str| object(raw.as_bytes()).map(|o| o.into_keys().collect::<Vec<_>>());
-        assert_eq!(names(r#"{"b":1,"a":{}}"#), Some(vec!["a".into(), "b".into()]));
+        assert_eq!(
+            names(r#"{"b":1,"a":{}}"#),
+            Some(vec!["a".into(), "b".into()])
+        );
         for raw in [
             "",
             "[]",
@@ -106,6 +109,8 @@ mod tests {
         ] {
             assert_eq!(names(raw), None, "{raw}");
         }
-        assert!(object(format!("{{\"a\":{}1{}}}", "[".repeat(32), "]".repeat(32)).as_bytes()).is_none());
+        assert!(
+            object(format!("{{\"a\":{}1{}}}", "[".repeat(32), "]".repeat(32)).as_bytes()).is_none()
+        );
     }
 }
