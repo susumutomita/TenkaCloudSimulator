@@ -1,461 +1,273 @@
-//! Local Cloud SQL Admin v1 metadata. Only the ordinary instance shape is
-//! accepted. Existing specifications are retained verbatim on reads.
+//! The Cloud SQL Admin API v1 for the configuration of instances and of what
+//! they should hold. There is no database server. A password is checked and
+//! dropped while the request is decoded.
+use crate::front::{Values, parameters};
 use crate::{OWNER, PROJECT};
-use http::{Request, Response};
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
-use serde::Deserialize;
+use http::{HeaderValue, Request, Response};
+use percent_encoding::percent_decode_str;
+use rusqlite::{Connection, Transaction};
 use serde_json::{Value, json};
-use tenka_sim_core::{Host, id};
-use tenka_sim_rules::gcp::cloudsql::{self, Action, Change, Error, Instance, REGIONS};
-use time::{OffsetDateTime, format_description};
+use tenka_sim_core::Host;
+use tenka_sim_rules::gcp::cloudsql::{self as rules, Collection, Error, error, invalid};
 
+mod children;
+mod fields;
+mod instances;
 mod operations;
-mod patch;
+mod reference;
 
+const PREFIX: &str = "/sqladmin/v1/";
+/// The root of the links in the resources.
 const ROOT: &str = "https://sqladmin.googleapis.com/v1/projects/";
-pub const METHODS: &[&str] = &[
-    "flags.list",
-    "instances.delete",
-    "instances.get",
-    "instances.insert",
-    "instances.list",
-    "instances.patch",
-    "operations.get",
-    "operations.list",
-    "tiers.list",
+const REGIONS: [&str; 5] = [
+    "us-central1",
+    "us-east1",
+    "us-west1",
+    "europe-west1",
+    "asia-northeast1",
+];
+const MOST_BODY: usize = 64 << 10;
+
+/// A served method: its HTTP method and path with a star for every ID, its name
+/// in the discovery document, the IAM permissions that it requires, the query
+/// parameters that it reads, and whether it has a body.
+type Method = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static [&'static str],
+    bool,
+);
+const PAGING: &[&str] = &["maxResults", "pageToken"];
+#[rustfmt::skip]
+const METHODS: &[Method] = &[
+    ("GET flags", "flags.list", "", &["databaseVersion"], false),
+    ("GET projects/*/tiers", "tiers.list", "", &[], false),
+    ("POST projects/*/instances", "instances.insert", "cloudsql.instances.create", &[], true),
+    ("GET projects/*/instances", "instances.list", "cloudsql.instances.list", PAGING, false),
+    ("GET projects/*/instances/*", "instances.get", "cloudsql.instances.get", &[], false),
+    ("PATCH projects/*/instances/*", "instances.patch", "cloudsql.instances.get, cloudsql.instances.update", &[], true),
+    ("DELETE projects/*/instances/*", "instances.delete", "cloudsql.instances.delete", &[], false),
+    ("POST projects/*/instances/*/databases", "databases.insert", "cloudsql.databases.create", &[], true),
+    ("GET projects/*/instances/*/databases", "databases.list", "cloudsql.databases.list", &[], false),
+    ("GET projects/*/instances/*/databases/*", "databases.get", "cloudsql.databases.get", &[], false),
+    ("DELETE projects/*/instances/*/databases/*", "databases.delete", "cloudsql.databases.delete", &[], false),
+    ("POST projects/*/instances/*/users", "users.insert", "cloudsql.users.create", &[], true),
+    ("GET projects/*/instances/*/users", "users.list", "cloudsql.users.list", &[], false),
+    ("GET projects/*/instances/*/users/*", "users.get", "cloudsql.users.get", &["host"], false),
+    ("DELETE projects/*/instances/*/users", "users.delete", "cloudsql.users.delete", &["name", "host"], false),
+    ("POST projects/*/instances/*/backupRuns", "backupRuns.insert", "cloudsql.backupRuns.create", &[], true),
+    ("GET projects/*/instances/*/backupRuns", "backupRuns.list", "cloudsql.backupRuns.list", PAGING, false),
+    ("GET projects/*/instances/*/backupRuns/*", "backupRuns.get", "cloudsql.backupRuns.get", &[], false),
+    ("DELETE projects/*/instances/*/backupRuns/*", "backupRuns.delete", "cloudsql.backupRuns.delete", &[], false),
+    ("GET projects/*/operations", "operations.list", "cloudsql.instances.list", &["instance", "maxResults", "pageToken"], false),
+    ("GET projects/*/operations/*", "operations.get", "cloudsql.instances.get", &[], false),
 ];
 
-#[derive(Default, Deserialize)]
-#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
-struct Create {
-    name: String,
-    region: String,
-    database_version: String,
-    settings: Settings,
-}
+/// Why an operation has no answer.
+struct Fault(Error);
+type Result<T> = std::result::Result<T, Fault>;
 
-#[derive(Default, Deserialize)]
-#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
-struct Settings {
-    #[serde(deserialize_with = "integer")]
-    settings_version: i64,
-    #[serde(deserialize_with = "integer")]
-    data_disk_size_gb: i64,
-    #[serde(deserialize_with = "integer")]
-    storage_auto_resize_limit: i64,
-    tier: String,
-    edition: String,
-    activation_policy: String,
-    pricing_plan: String,
-    availability_type: String,
-    data_disk_type: String,
-    storage_auto_resize: Option<bool>,
-    deletion_protection_enabled: bool,
+fn broken() -> Fault {
+    Fault(error(
+        500,
+        "internalError",
+        "The local Cloud SQL operation did not complete.",
+    ))
 }
-
-fn internal<T>(_: T) -> Error {
-    Error {
-        code: 500,
-        reason: "internalError",
-        message: "The local Cloud SQL operation did not complete.".into(),
+impl From<Error> for Fault {
+    fn from(error: Error) -> Self {
+        Self(error)
+    }
+}
+impl From<rusqlite::Error> for Fault {
+    fn from(_: rusqlite::Error) -> Self {
+        broken()
+    }
+}
+impl From<serde_json::Error> for Fault {
+    fn from(_: serde_json::Error) -> Self {
+        broken()
     }
 }
 
-fn invalid(message: &str) -> Error {
-    Error {
-        code: 400,
-        reason: "invalid",
-        message: message.into(),
-    }
+pub fn owns(path: &str) -> bool {
+    path.starts_with("/sqladmin/")
 }
 
-fn integer<'de, D: serde::Deserializer<'de>>(d: D) -> Result<i64, D::Error> {
-    match Value::deserialize(d)? {
-        Value::String(s) => s.parse().map_err(serde::de::Error::custom),
-        Value::Number(n) => n
-            .as_i64()
-            .ok_or_else(|| serde::de::Error::custom("expected int64")),
-        _ => Err(serde::de::Error::custom("expected int64")),
-    }
+pub fn capabilities(_: &Connection) -> rusqlite::Result<Option<Value>> {
+    let mut methods: Vec<&str> = METHODS.iter().map(|m| m.1).collect();
+    methods.sort_unstable();
+    Ok(Some(json!({
+        "console": true, "project": PROJECT, "regions": REGIONS,
+        "endpoint": "/_simulator/providers/gcp/sqladmin/v1",
+        "reference": "/_simulator/docs/gcp-cloudsql.html", "methods": methods,
+    })))
 }
 
-fn candidate(input: Create) -> Instance {
-    let s = input.settings;
-    Instance {
-        name: input.name,
-        region: input.region,
-        database_version: input.database_version,
-        settings_version: s.settings_version,
-        disk_gb: s.data_disk_size_gb,
-        resize_limit: s.storage_auto_resize_limit,
-        tier: s.tier,
-        edition: s.edition,
-        activation_policy: s.activation_policy,
-        pricing_plan: s.pricing_plan,
-        availability_type: s.availability_type,
-        disk_type: s.data_disk_type,
-        auto_resize: s.storage_auto_resize,
-        deletion_protection: s.deletion_protection_enabled,
-        ..Default::default()
-    }
-}
-
-fn specification(i: &Instance) -> Value {
-    json!({"name":i.name,"region":i.region,"databaseVersion":i.database_version,"settings":{
-        "kind":"sql#settings","settingsVersion":i.settings_version.to_string(),"tier":i.tier,
-        "edition":i.edition,"activationPolicy":i.activation_policy,"availabilityType":i.availability_type,
-        "pricingPlan":i.pricing_plan,"dataDiskType":i.disk_type,"dataDiskSizeGb":i.disk_gb.to_string(),
-        "storageAutoResize":i.auto_resize,"storageAutoResizeLimit":i.resize_limit.to_string(),
-        "deletionProtectionEnabled":i.deletion_protection,
-        "backupConfiguration":{"kind":"sql#backupConfiguration","enabled":false},
-        "ipConfiguration":{"ipv4Enabled":true,"sslMode":"ALLOW_UNENCRYPTED_AND_ENCRYPTED"}
-    }})
-}
-
-struct Stored {
-    seq: i64,
-    instance: Instance,
-    spec: Value,
-    created: String,
-}
-impl Stored {
-    fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
-        let data: String = row.get(1)?;
-        let spec: Value = serde_json::from_str(&data).map_err(|e| {
-            rusqlite::Error::FromSqlConversionFailure(1, rusqlite::types::Type::Text, Box::new(e))
-        })?;
-        let instance = Instance {
-            name: spec["name"]
-                .as_str()
-                .ok_or(rusqlite::Error::InvalidQuery)?
-                .into(),
-            region: spec["region"]
-                .as_str()
-                .ok_or(rusqlite::Error::InvalidQuery)?
-                .into(),
-            deletion_protection: spec["settings"]["deletionProtectionEnabled"]
-                .as_bool()
-                .ok_or(rusqlite::Error::InvalidQuery)?,
-            ..Default::default()
-        };
-        Ok(Self {
-            seq: row.get(0)?,
-            instance,
-            spec,
-            created: row.get(2)?,
-        })
-    }
-    fn show(mut self) -> Value {
-        let v = self.instance.show(PROJECT.get(), &self.created);
-        self.spec["kind"] = json!(v.kind);
-        self.spec["state"] = json!(v.state);
-        self.spec["project"] = json!(v.project);
-        self.spec["instanceType"] = json!(v.instance_type);
-        self.spec["backendType"] = json!(v.backend_type);
-        self.spec["connectionName"] = json!(v.connection_name);
-        self.spec["createTime"] = json!(v.created);
-        self.spec["selfLink"] = json!(v.self_link);
-        self.spec
-    }
-}
-
-fn stamp(host: &dyn Host) -> Result<String, Error> {
-    let now = OffsetDateTime::from_unix_timestamp_nanos(i128::from(host.unix_millis()) * 1_000_000)
-        .map_err(internal)?;
-    let fmt = format_description::parse_borrowed::<2>(
-        "[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:3]Z",
-    )
-    .map_err(internal)?;
-    now.format(&fmt).map_err(internal)
-}
-
-fn record(
-    tx: &Transaction<'_>,
-    host: &dyn Host,
-    seq: i64,
-    name: &str,
-    now: &str,
-    change: Change,
-) -> Result<Value, Error> {
-    let id = id::random_text(host).map_err(internal)?;
-    let (kind, end) = change.record(now);
-    tx.execute(
-        "INSERT INTO gcp_sql_operations(project,id,type,target,instance,created,ended)
-         VALUES(?,?,?,?,?,?,?)",
-        params![PROJECT, id, kind, name, seq, now, end],
-    )
-    .map_err(internal)?;
-    tx.execute(
-        "DELETE FROM gcp_sql_operations WHERE project=?1 AND ended<>'' AND seq<=(
-         SELECT seq FROM gcp_sql_operations WHERE project=?1 ORDER BY seq DESC LIMIT 1 OFFSET 1000)",
-        [PROJECT.get()],
-    ).map_err(internal)?;
-    Ok(operations::Operation {
-        id,
-        kind: kind.into(),
-        target: name.into(),
-        created: now.into(),
-        ended: end.into(),
-        failure: String::new(),
-    }
-    .show())
-}
-
-#[derive(Default)]
-struct Query(std::collections::BTreeMap<String, String>);
-impl Query {
-    fn get(&self, key: &str) -> &str {
-        self.0.get(key).map(String::as_str).unwrap_or("")
-    }
-    fn parse(action: Action<'_>, input: &str) -> Result<Self, Error> {
-        let mut query = Self::default();
-        for (key, value) in form_urlencoded::parse(input.as_bytes()) {
-            let allowed = match key.as_ref() {
-                "prettyPrint" => true,
-                "alt" => value == "json",
-                "databaseVersion" => matches!(action, Action::Flags),
-                "instance" | "maxResults" | "pageToken" => matches!(action, Action::Operations),
-                _ => false,
-            };
-            if !allowed || query.0.contains_key(key.as_ref()) {
-                return Err(invalid(&format!(
-                    "Query parameter {key:?} is repeated or not supported by this method of the simulator."
-                )));
-            }
-            query.0.insert(key.into_owned(), value.into_owned());
-        }
-        Ok(query)
-    }
-}
-
-fn flags(version: &str) -> Result<Value, Error> {
-    use cloudsql::flags::Kind;
-    let items = cloudsql::flags::list(version)?
-        .map(|f| {
-            let mut value = json!({
-                "kind":"sql#flag","name":f.name,"type":f.kind.name(),"appliesTo":f.versions,
-                "requiresRestart":f.restart,"flagScope":"SQL_FLAG_SCOPE_DATABASE"
-            });
-            if let Kind::Integer(min, max) = f.kind {
-                value["minValue"] = json!(min.to_string());
-                value["maxValue"] = json!(max.to_string());
-            }
-            if let Kind::Text(values) | Kind::Repeated(values) = f.kind {
-                value["allowedStringValues"] = json!(values.split_whitespace().collect::<Vec<_>>());
-            }
-            value
-        })
-        .collect::<Vec<_>>();
-    Ok(json!({"kind":"sql#flagsList","items":items}))
-}
-
-fn patch(tx: &Transaction<'_>, host: &dyn Host, row: Stored, body: &[u8]) -> Result<Value, Error> {
-    // Remove only output fields and the two fixed defaults. Check that we
-    // can reconstruct the entire original before allowing replacement.
-    let mut document = row.spec.clone();
-    let settings = document["settings"]
-        .as_object_mut()
-        .ok_or_else(|| internal(()))?;
-    for key in ["kind", "ipConfiguration", "backupConfiguration"] {
-        settings.remove(key);
-    }
-    let unsupported = || invalid("Unsupported or invalid instance configuration.");
-    let before = candidate(serde_json::from_value(document.clone()).map_err(|_| unsupported())?);
-    if specification(&before) != row.spec {
-        return Err(unsupported());
-    }
-    let next = candidate(patch::apply(document, body)?).normalize(
-        PROJECT.get(),
-        REGIONS,
-        Some(&before),
-    )?;
-    tx.execute(
-        "UPDATE gcp_sql_instances SET spec=? WHERE seq=?",
-        params![specification(&next).to_string(), row.seq],
-    )
-    .map_err(internal)?;
-    record(tx, host, row.seq, &next.name, &stamp(host)?, Change::Update)
-}
-
-fn execute(
-    tx: &Transaction<'_>,
-    host: &dyn Host,
-    action: Action<'_>,
-    query: &Query,
-    body: &[u8],
-) -> Result<Value, Error> {
-    match action {
-        Action::Flags => flags(query.get("databaseVersion")),
-        Action::Operation(id) => operations::get(tx, id),
-        Action::Operations => operations::list(tx, query),
-        Action::Tiers => {
-            let items = cloudsql::TIERS
-                .iter()
-                .map(|(name, ram, gb)| {
-                    json!({
-                        "kind":"sql#tier","tier":name,"RAM":ram.to_string(),
-                        "DiskQuota":(gb<<30).to_string(),"region":REGIONS
-                    })
-                })
-                .collect::<Vec<_>>();
-            Ok(json!({"kind":"sql#tiersList","items":items}))
-        }
-        Action::Insert => {
-            let input = serde_json::from_slice(body)
-                .map_err(|_| invalid("Unsupported or invalid instance configuration."))?;
-            let next = candidate(input).normalize(PROJECT.get(), REGIONS, None)?;
-            let (count,taken)=tx.query_row(
-                "SELECT count(*),coalesce(sum(name=?),0) FROM gcp_sql_instances WHERE project=?",
-                params![next.name,PROJECT],
-                |r|Ok((r.get(0)?,r.get(1)?)),
-            ).map_err(internal)?;
-            cloudsql::check_insert(taken, count)?;
-            let now = stamp(host)?;
-            let seq=tx.query_row(
-                "INSERT INTO gcp_sql_instances(project,name,spec,created) VALUES(?,?,?,?) RETURNING seq",
-                params![PROJECT,next.name,specification(&next).to_string(),now],
-                |r|r.get(0),
-            ).map_err(internal)?;
-            record(tx, host, seq, &next.name, &now, Change::Create)
-        }
-        Action::List => {
-            // The instance quota (50) fits in one default page (100).
-            let mut query = tx.prepare(
-                "SELECT seq,spec,created FROM gcp_sql_instances WHERE project=? ORDER BY seq DESC",
-            ).map_err(internal)?;
-            let items = query
-                .query_map([PROJECT.get()], Stored::read)
-                .map_err(internal)?
-                .map(|v| v.map(Stored::show))
-                .collect::<rusqlite::Result<Vec<_>>>()
-                .map_err(internal)?;
-            Ok(json!({"kind":"sql#instancesList","items":items}))
-        }
-        Action::Get(name) | Action::Patch(name) | Action::Delete(name) => {
-            let row = tx
-                .query_row(
-                    "SELECT seq,spec,created FROM gcp_sql_instances WHERE project=? AND name=?",
-                    [PROJECT.get(), name],
-                    Stored::read,
-                )
-                .optional()
-                .map_err(internal)?
-                .ok_or_else(|| Error {
-                    code: 404,
-                    reason: "instanceDoesNotExist",
-                    message: "The Cloud SQL instance does not exist.".into(),
-                })?;
-            if matches!(action, Action::Get(_)) {
-                return Ok(row.show());
-            }
-            if matches!(action, Action::Patch(_)) {
-                return patch(tx, host, row, body);
-            }
-            row.instance.check_delete()?;
-            let now = stamp(host)?;
-            tx.execute("DELETE FROM gcp_sql_instances WHERE seq=?", [row.seq])
-                .map_err(internal)?;
-            tx.execute(
-                "UPDATE gcp_sql_operations SET ended=?,failure=? WHERE ended='' AND instance=?",
-                params![now, cloudsql::WITHDRAWN, row.seq],
-            )
-            .map_err(internal)?;
-            record(tx, host, row.seq, name, &now, Change::Delete)
-        }
-    }
-}
-
-/// Dispatch a provider-relative request after transport authentication and
-/// console-scope admission. The selected identity comes from the principal.
 pub fn handle(
     db: &mut Connection,
     host: &dyn Host,
     selected: &str,
     request: &Request<Vec<u8>>,
-) -> Option<Response<Vec<u8>>> {
-    let path = request.uri().path().strip_prefix("/sqladmin/v1/")?;
-    let (project, action) = if path == "flags" && request.method() == "GET" {
-        (PROJECT.get(), Action::Flags)
-    } else {
-        let (project, rest) = path.strip_prefix("projects/")?.split_once('/')?;
-        let action = match (request.method().as_str(), rest) {
-            ("GET", "operations") => Action::Operations,
-            ("GET", path) if path.starts_with("operations/") => {
-                let id = path.strip_prefix("operations/")?;
-                if id.is_empty() || id.contains('/') {
-                    return None;
-                }
-                Action::Operation(id)
-            }
-            ("GET", "tiers") => Action::Tiers,
-            ("GET", "instances") => Action::List,
-            ("POST", "instances") => Action::Insert,
-            (method, path) => {
-                let name = path.strip_prefix("instances/")?;
-                if name.is_empty() || name.contains('/') {
-                    return None;
-                }
-                match method {
-                    "GET" => Action::Get(name),
-                    "PATCH" => Action::Patch(name),
-                    "DELETE" => Action::Delete(name),
-                    _ => return None,
-                }
-            }
-        };
-        (project, action)
-    };
-    let result = (|| {
-        action.authorize((project, selected), (&PROJECT, &OWNER))?;
-        let query = Query::parse(action, request.uri().query().unwrap_or(""))?;
-        let body = request.body();
-        if body.len() > 65536 {
-            return Err(invalid(
-                "The request body is larger than 64 KiB or could not be read.",
-            ));
-        }
-        if !body.trim_ascii().is_empty() {
-            if !matches!(action, Action::Insert | Action::Patch(_)) {
-                return Err(invalid("The request body must be empty."));
-            }
-            if request
-                .headers()
-                .get("content-type")
-                .and_then(|v| v.to_str().ok())
-                .and_then(|s| s.split(';').next())
-                .is_none_or(|s| !s.trim().eq_ignore_ascii_case("application/json"))
-            {
-                return Err(invalid("The request body must be application/json."));
-            }
-        }
-        let tx = db.transaction().map_err(internal)?;
-        let value = execute(&tx, host, action, &query, body)?;
-        tx.commit().map_err(internal)?;
-        Ok(value)
-    })();
-    let (code, value) = match result {
-        Ok(value) => (200, value),
-        Err(e) => (
-            e.code,
-            json!({"error":{"code":e.code,"message":e.message,"errors":[{"domain":"global","reason":e.reason,"message":e.message}]}}),
+) -> Response<Vec<u8>> {
+    let mut permission = None;
+    let answer = admit(selected, request, &mut permission)
+        .map_err(Fault::from)
+        .and_then(|(method, ids, query, body)| {
+            let tx = db.transaction()?;
+            let call = Call {
+                tx: &tx,
+                host,
+                now: host.unix_nanos(),
+                ids,
+                query,
+                body,
+            };
+            let answer = call.answer(method)?;
+            tx.commit()?;
+            Ok(answer)
+        });
+    let (code, body) = match answer {
+        Ok(body) => (200, body),
+        Err(Fault(Error {
+            code,
+            reason,
+            message,
+        })) => (
+            code,
+            json!({"error": {"code": code, "message": message,
+                "errors": [{"domain": "global", "reason": reason, "message": message}]}}),
         ),
     };
-    Some(
-        Response::builder()
-            .status(code)
-            .header("content-type", "application/json; charset=utf-8")
-            .header("x-simulator-gcp-permission", action.permission())
-            .body(format!("{value}\n").into_bytes())
-            .expect("static Cloud SQL response headers"),
-    )
+    let mut response = Response::builder()
+        .status(code)
+        .header("content-type", "application/json; charset=utf-8")
+        .body(format!("{body}\n").into_bytes())
+        .expect("fixed headers");
+    if let Some(permission) = permission {
+        response.headers_mut().insert(
+            "x-simulator-gcp-permission",
+            HeaderValue::from_static(permission),
+        );
+    }
+    response
 }
 
-pub fn unsupported() -> Response<Vec<u8>> {
-    let message = "The simulator does not serve this Cloud SQL Admin API method.";
-    let value = json!({"error":{"code":501,"message":message,"errors":[{"domain":"global","reason":"notImplemented","message":message}]}});
-    Response::builder()
-        .status(501)
-        .header("content-type", "application/json; charset=utf-8")
-        .body(format!("{value}\n").into_bytes())
-        .expect("static Cloud SQL response headers")
+/// The name of the method, the IDs of the path after the project, the query and
+/// the body of an authorized request. permission is the one of a served method.
+type Admitted<'a> = (&'static str, Vec<String>, Values, &'a [u8]);
+
+fn admit<'a>(
+    selected: &str,
+    request: &'a Request<Vec<u8>>,
+    permission: &mut Option<&'static str>,
+) -> std::result::Result<Admitted<'a>, Error> {
+    let path = request.uri().path();
+    let mut key = format!("{} ", request.method());
+    let mut ids = Vec::new();
+    let parts = path.strip_prefix(PREFIX).unwrap_or(path).split('/');
+    for (at, part) in parts.enumerate() {
+        if at > 0 {
+            key.push('/');
+        }
+        if at % 2 == 0 {
+            key.push_str(part);
+        } else {
+            key.push('*');
+            ids.push(percent_decode_str(part).decode_utf8_lossy().into_owned());
+        }
+    }
+    let &(_, name, needed, known, has_body) =
+        METHODS.iter().find(|m| m.0 == key).ok_or_else(|| {
+            error(
+                501,
+                "notImplemented",
+                "The simulator does not serve this Cloud SQL Admin API method.",
+            )
+        })?;
+    *permission = Some(needed);
+    let is_project = ids.first().is_none_or(|id| id == PROJECT.get());
+    rules::authorize(needed, is_project, selected == OWNER.get())?;
+    if !ids.is_empty() {
+        ids.remove(0);
+    }
+    let query = query(request.uri().query().unwrap_or_default(), known)?;
+    let body = body(request, has_body)?;
+    Ok((name, ids, query, body))
+}
+
+fn query(raw: &str, known: &[&str]) -> std::result::Result<Values, Error> {
+    let values = parameters(raw).ok_or_else(|| invalid("Malformed query parameters."))?;
+    for (name, given) in &values {
+        let common = name == "prettyPrint" || name == "alt" && given[0] == "json";
+        if given.len() != 1 || !common && !known.contains(&name.as_str()) {
+            return Err(invalid(format!(
+                "Query parameter {} is repeated or not supported by this method of the simulator.",
+                rules::quoted(name, usize::MAX, fields::UNICODE)
+            )));
+        }
+    }
+    Ok(values)
+}
+
+fn body(request: &Request<Vec<u8>>, has_body: bool) -> std::result::Result<&[u8], Error> {
+    let raw = request.body().as_slice();
+    if raw.len() > MOST_BODY {
+        return Err(invalid(
+            "The request body is larger than 64 KiB or could not be read.",
+        ));
+    }
+    let body =
+        std::str::from_utf8(raw).map_or_else(|_| raw.trim_ascii(), |text| text.trim().as_bytes());
+    if body.is_empty() {
+        return Ok(body);
+    }
+    if !has_body {
+        return Err(invalid("The request body must be empty."));
+    }
+    let is_json = request
+        .headers()
+        .get("content-type")
+        .and_then(|value| value.to_str().ok())
+        .and_then(tenka_sim_wire::local::content_type)
+        .is_some_and(|(kind, _)| kind == "application/json");
+    if !is_json {
+        return Err(invalid("The request body must be application/json."));
+    }
+    Ok(body)
+}
+
+/// An admitted request in its transaction.
+struct Call<'a> {
+    tx: &'a Transaction<'a>,
+    host: &'a dyn Host,
+    now: i128,
+    ids: Vec<String>,
+    query: Values,
+    body: &'a [u8],
+}
+
+impl Call<'_> {
+    fn answer(&self, method: &str) -> Result<Value> {
+        let (collection, verb) = method.split_once('.').ok_or_else(broken)?;
+        match (Collection::named(collection), verb) {
+            (Some(of), "insert") => self.insert_child(of),
+            (Some(of), "list") => self.list_children(of),
+            (Some(of), "get") => self.get_child(of),
+            (Some(of), "delete") => self.delete_child(of),
+            _ => match method {
+                "flags.list" => self.flags(),
+                "tiers.list" => Ok(reference::tiers()),
+                "instances.insert" => self.insert_instance(),
+                "instances.list" => self.list_instances(),
+                "instances.get" => self.instance()?.show(),
+                "instances.patch" => self.patch_instance(),
+                "instances.delete" => self.delete_instance(),
+                "operations.list" => self.list_operations(),
+                "operations.get" => self.get_operation(),
+                _ => Err(broken()),
+            },
+        }
+    }
 }

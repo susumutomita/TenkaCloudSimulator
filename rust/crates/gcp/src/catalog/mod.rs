@@ -66,6 +66,23 @@ pub(crate) fn normalize(name: &str) -> String {
     rules::normalize(name, &crate::PROJECT, &crate::NUMBER)
 }
 
+/// Whether an API has a resource of this collection, for the services that refer to one.
+pub(crate) fn exists(
+    tx: &rusqlite::Transaction<'_>,
+    api: &str,
+    collection: &str,
+    name: &str,
+) -> rusqlite::Result<bool> {
+    if !crate::schema::has(tx, "gcp_catalog_resources")? {
+        return Ok(false);
+    }
+    tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM gcp_catalog_resources WHERE api=? AND collection=? AND name=?)",
+        [api, collection, name],
+        |r| r.get(0),
+    )
+}
+
 /// Whether the first segment of the path names a reviewed API.
 pub fn handles(req: &Request<Vec<u8>>) -> bool {
     spec::service(req.uri().path()).is_some()

@@ -51,10 +51,14 @@ aws = [
 ]
 gcp-appengine = ["dep:tenka-sim-gcp"]
 gcp-catalog = ["dep:tenka-sim-gcp"]
+gcp-cloudfunctions = ["dep:tenka-sim-gcp", "gcp-eventarc", "gcp-storage"]
 gcp-cloudscheduler = ["dep:tenka-sim-gcp"]
 gcp-cloudsql = ["dep:tenka-sim-gcp"]
+gcp-cloudtasks = ["dep:tenka-sim-gcp"]
+gcp-datastudio = ["dep:tenka-sim-gcp"]
 gcp-dns = ["dep:tenka-sim-gcp"]
 gcp-errorreporting = ["dep:tenka-sim-gcp"]
+gcp-eventarc = ["dep:tenka-sim-gcp", "gcp-cloudfunctions", "gcp-storage"]
 # Its tables refer to those of Cloud Storage.
 gcp-firebasestorage = ["gcp-storage"]
 gcp-kms = ["dep:tenka-sim-gcp"]
@@ -68,10 +72,14 @@ gcp-trace = ["dep:tenka-sim-gcp"]
 gcp = [
     "gcp-appengine",
     "gcp-catalog",
+    "gcp-cloudfunctions",
     "gcp-cloudscheduler",
     "gcp-cloudsql",
+    "gcp-cloudtasks",
+    "gcp-datastudio",
     "gcp-dns",
     "gcp-errorreporting",
+    "gcp-eventarc",
     "gcp-firebasestorage",
     "gcp-kms",
     "gcp-licensemanager",
@@ -95,7 +103,7 @@ sakura = ["dep:tenka-sim-sakura", "tenka-sim-web?/sakura"]
 partners = ["dep:tenka-sim-partners", "tenka-sim-web?/partners"]
 vmware-cloud = ["partners"]
 console = ["dep:tenka-sim-web"]
-python = ["dep:tenka-sim-python", "tenka-sim-aws?/python"]
+python = ["dep:tenka-sim-python", "tenka-sim-aws?/python", "tenka-sim-gcp?/python"]
 containers = ["dep:tenka-sim-workload"]
 vm = ["dep:tenka-sim-guest"]
 official-aws = ["dep:tenka-sim-hybrid"]

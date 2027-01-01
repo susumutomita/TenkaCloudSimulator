@@ -141,6 +141,16 @@ pub fn stamp(nanos: i128) -> String {
     }
 }
 
+/// The milliseconds since 1970 in which a time is.
+pub fn millis(nanos: i128) -> i64 {
+    nanos.div_euclid(1_000_000) as i64
+}
+
+/// stamp for a time in milliseconds.
+pub fn stamp_ms(millis: i64) -> String {
+    stamp(i128::from(millis) * 1_000_000)
+}
+
 /// All nine decimals, which sort like the times.
 pub fn sortable(nanos: i128) -> String {
     let (text, part) = whole(nanos);

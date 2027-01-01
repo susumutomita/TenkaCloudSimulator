@@ -1,12 +1,54 @@
-//! Opt-in, read-only Telco Automation public blueprint library.
-use crate::{NUMBER, OWNER, PROJECT};
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use http::{Request, Response};
-use rusqlite::{Connection, Transaction};
-use serde_json::{Value, json};
-use tenka_sim_rules::gcp::telcoautomation as rules;
+//! Blueprint drafts and approved revisions of Telco Automation v1 in the local
+//! workspace. There is no cluster and no deployment.
+use crate::front::{self, Method, Result, Service, one, parameter};
+use crate::message::{self, Kind};
+use crate::rest::{Checked, go_json};
+use crate::{NUMBER, OWNER, PROJECT, moment};
+use http::{Request, Response, Uri};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+use tenka_sim_core::{Host, schema::Result as Started};
+use tenka_sim_rules::gcp::telcoautomation::{self as rules, State};
 
-pub fn bind(tx: &Transaction<'_>) -> tenka_sim_core::schema::Result<()> {
+const PREFIX: &str = "/telcoautomation/v1/";
+const PROVIDER: &str = "TenkaCloud Simulator";
+const SAMPLE: &str =
+    "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: example\ndata:\n  site: training\n";
+const MAX_PAGE: usize = 100;
+const MAX_BODY: usize = 128 << 10;
+const MAX_ACTION: usize = 256;
+const PAGING: &[&str] = crate::regional::PAGING;
+
+const LIBRARY: &str = "GET locations/*/publicBlueprints";
+const SOURCE: &str = "GET locations/*/publicBlueprints/*";
+const LIST: &str = "GET locations/*/orchestrationClusters/*/blueprints";
+const CREATE: &str = "POST locations/*/orchestrationClusters/*/blueprints";
+const GET: &str = "GET locations/*/orchestrationClusters/*/blueprints/*";
+const UPDATE: &str = "PATCH locations/*/orchestrationClusters/*/blueprints/*";
+const DELETE: &str = "DELETE locations/*/orchestrationClusters/*/blueprints/*";
+const PROPOSE: &str = "POST locations/*/orchestrationClusters/*/blueprints/*:propose";
+const REJECT: &str = "POST locations/*/orchestrationClusters/*/blueprints/*:reject";
+const APPROVE: &str = "POST locations/*/orchestrationClusters/*/blueprints/*:approve";
+const HISTORY: &str = "GET locations/*/orchestrationClusters/*/blueprints/*:listRevisions";
+
+#[rustfmt::skip]
+const METHODS: &[Method] = &[
+    (LIBRARY, "ListPublicBlueprints", "telcoautomation.publicBlueprints.list", PAGING, 0),
+    (SOURCE, "GetPublicBlueprint", "telcoautomation.publicBlueprints.get", &[], 0),
+    (LIST, "ListBlueprints", "telcoautomation.blueprints.list", &["pageSize", "pageToken", "filter"], 0),
+    (CREATE, "CreateBlueprint", "telcoautomation.blueprints.create", &["blueprintId"], MAX_BODY),
+    (GET, "GetBlueprint", "telcoautomation.blueprints.get", &["view"], 0),
+    (UPDATE, "UpdateBlueprint", "telcoautomation.blueprints.update", &["updateMask"], MAX_BODY),
+    (DELETE, "DeleteBlueprint", "telcoautomation.blueprints.delete", &[], 0),
+    (PROPOSE, "ProposeBlueprint", "telcoautomation.blueprints.propose", &[], MAX_ACTION),
+    (REJECT, "RejectBlueprint", "telcoautomation.blueprints.approve", &[], MAX_ACTION),
+    (APPROVE, "ApproveBlueprint", "telcoautomation.blueprints.approve", &[], MAX_ACTION),
+    (HISTORY, "ListBlueprintRevisions", "telcoautomation.blueprints.list", PAGING, 0),
+];
+
+/// Binds the project and turns the service on for this start.
+pub fn bind(tx: &Transaction<'_>) -> Started<()> {
     tx.execute("INSERT INTO gcp_telco_projects(project,number,owner) VALUES(?,?,?) ON CONFLICT(project) DO NOTHING", [PROJECT.get(), NUMBER.get(), OWNER.get()])?;
     let matches: bool = tx.query_row(
         "SELECT number=? AND owner=? FROM gcp_telco_projects WHERE project=?",
@@ -24,171 +66,413 @@ pub fn bind(tx: &Transaction<'_>) -> tenka_sim_core::schema::Result<()> {
     Ok(())
 }
 
-pub fn enabled(db: &Connection) -> rusqlite::Result<bool> {
+fn enabled(db: &Connection) -> rusqlite::Result<bool> {
     db.query_row("SELECT EXISTS(SELECT 1 FROM temp.sqlite_schema WHERE type='view' AND name='gcp_telco_enabled')", [], |row| row.get(0))
 }
 
-pub fn capabilities() -> Value {
-    json!({"project":PROJECT,"regions":rules::REGIONS,"source":rules::SOURCE,
-        "endpoint":"/_simulator/providers/gcp/telcoautomation/v1",
-        "methods":["ListPublicBlueprints","GetPublicBlueprint"],"console":false})
+pub fn owns(path: &str) -> bool {
+    path.starts_with("/telcoautomation/")
 }
 
-fn item(row: rules::PublicBlueprint) -> Value {
-    json!({"name":row.name,"description":row.description,"displayName":row.display_name,"sourceProvider":row.source_provider})
-}
-
-fn reply(code: u16, value: Value) -> Response<Vec<u8>> {
-    Response::builder()
-        .status(code)
-        .header("Content-Type", "application/json; charset=UTF-8")
-        .body(format!("{value}\n").into_bytes())
-        .expect("fixed HTTP headers")
-}
-fn error(code: u16, status: &str, message: &str) -> Response<Vec<u8>> {
-    reply(
-        code,
-        json!({"error":{"code":code,"status":status,"message":message}}),
-    )
-}
-
-fn page(req: &Request<Vec<u8>>, list: bool, parent: &str) -> Result<(usize, Vec<u8>), String> {
-    let mut seen = std::collections::BTreeSet::new();
-    let mut size = String::new();
-    let mut token = String::new();
-    let raw = req.uri().query().unwrap_or_default().as_bytes();
-    if raw.contains(&b';')
-        || raw.iter().enumerate().any(|(i, b)| {
-            *b == b'%'
-                && !raw
-                    .get(i + 1..i + 3)
-                    .is_some_and(|s| s.iter().all(u8::is_ascii_hexdigit))
+pub fn capabilities(db: &Connection) -> rusqlite::Result<Option<Value>> {
+    Ok(enabled(db)?.then(|| {
+        json!({
+            "project": PROJECT, "endpoint": "/_simulator/providers/gcp/telcoautomation/v1",
+            "reference": "/_simulator/docs/gcp-telco-automation.html", "regions": rules::REGIONS,
+            "cluster": rules::CLUSTER, "source": rules::SOURCE,
         })
-    {
-        return Err("Malformed query parameters.".into());
-    }
-    for (key, value) in form_urlencoded::parse(raw) {
-        if !seen.insert(key.clone()) {
-            return Err(format!("Query parameter {key} must appear once."));
-        }
-        match key.as_ref() {
-            "prettyPrint" => {}
-            "alt" | "$alt" if matches!(value.as_ref(), "json" | "json;enum-encoding=int") => {}
-            "pageSize" if list => size = value.into_owned(),
-            "pageToken" if list => token = value.into_owned(),
-            _ => {
-                return Err(format!(
-                    "Query parameter {:?} is not supported by this method of the simulator.",
-                    key.chars().take(64).collect::<String>()
-                ));
-            }
-        }
-    }
-    if req.body().len() > 1 {
-        return Err("The request body is larger than the limit of this method, 0 bytes, or could not be read.".into());
-    }
-    if !req.body().trim_ascii().is_empty() {
-        return Err("The request body must be empty.".into());
-    }
-    let size = rules::page_size(&size)?;
-    let last = if token.is_empty() {
-        Vec::new()
-    } else {
-        let bad = "The page token is not one of this list.";
-        let raw = URL_SAFE_NO_PAD.decode(token).map_err(|_| bad)?;
-        raw.strip_prefix(format!("{parent}\n").as_bytes())
-            .ok_or(bad)?
-            .to_vec()
-    };
-    Ok((size, last))
+    }))
 }
 
-pub fn handle(enabled: bool, actor: &str, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
-    let path = req.uri().path();
-    let parts: Vec<_> = path.split('/').collect();
-    let route = match parts.as_slice() {
-        [
-            "",
-            "telcoautomation",
-            "v1",
-            "projects",
-            project,
-            "locations",
-            location,
+pub fn handle(
+    db: &mut Connection,
+    host: &dyn Host,
+    subject: &str,
+    request: &Request<Vec<u8>>,
+) -> Response<Vec<u8>> {
+    let mut service = Service {
+        name: "Telco Automation",
+        prefix: PREFIX,
+        locations: rules::REGIONS,
+        methods: METHODS,
+        unserved: &[],
+        valid_id: rules::is_path_id,
+    };
+    match enabled(db) {
+        Ok(true) => {}
+        Ok(false) => service.methods = &[],
+        Err(error) => return service.reply(Err(error.into())),
+    }
+    // A missing project, an empty ID and an empty verb must not look like
+    // another method.
+    let path = request.uri().path();
+    let mut bare = Request::default();
+    let request = if path
+        .strip_prefix(PREFIX)
+        .is_some_and(|rest| rest.starts_with("projects/"))
+        && !path.contains("//")
+        && !path.ends_with(':')
+    {
+        request
+    } else {
+        *bare.uri_mut() = Uri::from_static(PREFIX);
+        &bare
+    };
+    service.serve(subject, request, |call| {
+        let tx = db.transaction()?;
+        let reply = answer(&tx, call, host)?;
+        tx.commit()?;
+        Ok(reply)
+    })
+}
+
+fn answer(tx: &Transaction<'_>, call: &Checked<'_>, host: &dyn Host) -> Result<Value> {
+    let place = format!("projects/{PROJECT}/locations/{}", call.ids[0]);
+    if matches!(call.key(), LIBRARY | SOURCE) {
+        return library(call, &format!("{place}/publicBlueprints"));
+    }
+    if call.ids[1] != rules::CLUSTER {
+        return Err(front::missing(
+            "Only the local lab workspace is configured.",
+        ));
+    }
+    let parent = format!(
+        "{place}/orchestrationClusters/{}/blueprints",
+        rules::CLUSTER
+    );
+    let name = match call.ids.get(2) {
+        Some(id) if id.contains('@') && call.key() != GET => {
+            return Err(front::wrong("Only GetBlueprint accepts a revision ID."));
+        }
+        Some(id) => format!("{parent}/{id}"),
+        None => String::new(),
+    };
+    match call.key() {
+        LIST => {
+            let filter = parameter(&call.query, "filter");
+            let shown = rules::states(filter)?;
+            let mut all: Vec<Blueprint> = documents(
+                tx,
+                "SELECT doc FROM gcp_telco_blueprints WHERE parent=? ORDER BY name",
+                &parent,
+            )?;
+            all.retain(|b| State::of(&b.state).is_some_and(|state| shown.contains(&state)));
+            page(call, &format!("{parent}?{filter}"), all, |b| b.name.clone())
+        }
+        HISTORY => {
+            read(tx, &name)?;
+            let all = documents(
+                tx,
+                "SELECT doc FROM gcp_telco_revisions WHERE blueprint=? ORDER BY revision",
+                &name,
+            )?;
+            page(call, &format!("{name}?"), all, |b| {
+                format!("{:0>9}", b.revision)
+            })
+        }
+        GET => {
+            let view = view(parameter(&call.query, "view"))?;
+            let mut found = read(tx, &name)?;
+            if view != FULL {
+                found.files.clear();
+            }
+            Ok(serde_json::to_value(found)?)
+        }
+        _ => change(tx, call, &parent, &name, &moment::stamp(host.unix_nanos())),
+    }
+}
+
+const FULL: &str = "BLUEPRINT_VIEW_FULL";
+
+/// The view as its name or its number.
+fn view(text: &str) -> Result<&'static str> {
+    let given = match text.parse::<u64>() {
+        _ if text.is_empty() => None,
+        Ok(number) if !text.starts_with('+') => Some(number.into()),
+        _ => Some(text.into()),
+    };
+    let names = ["BLUEPRINT_VIEW_UNSPECIFIED", "BLUEPRINT_VIEW_BASIC", FULL];
+    Ok(message::enumeration(given.as_ref(), "view", &names)?)
+}
+
+/// A list of this API has 20 items when the caller does not say how many.
+fn paged<T>(
+    call: &Checked<'_>,
+    member: &str,
+    list: &str,
+    all: Vec<T>,
+    key: impl Fn(&T) -> String,
+    shown: impl Fn(T) -> Result<Value>,
+) -> Result<Value> {
+    let mut query = call.query.clone();
+    if matches!(parameter(&query, "pageSize"), "" | "0") {
+        query.insert("pageSize".into(), "20".into());
+    }
+    let (items, next) = front::page(&query, list, MAX_PAGE, all, key)?;
+    let items = items.into_iter().map(shown).collect::<Result<Vec<_>>>()?;
+    let mut reply = Map::from_iter([(member.to_owned(), items.into())]);
+    if let Some(next) = next {
+        reply.insert("nextPageToken".into(), next.into());
+    }
+    Ok(reply.into())
+}
+
+fn page(
+    call: &Checked<'_>,
+    list: &str,
+    all: Vec<Blueprint>,
+    key: impl Fn(&Blueprint) -> String,
+) -> Result<Value> {
+    paged(call, "blueprints", list, all, key, |mut b| {
+        b.files.clear();
+        Ok(serde_json::to_value(b)?)
+    })
+}
+
+fn library(call: &Checked<'_>, parent: &str) -> Result<Value> {
+    let name = format!("{parent}/{}", rules::SOURCE);
+    let item = json!({
+        "name": name, "displayName": "Local example", "sourceProvider": PROVIDER,
+        "description": "An editable ConfigMap for local review. No deployment target.",
+    });
+    match call.ids.get(1) {
+        None => paged(
+            call,
             "publicBlueprints",
-            tail @ ..,
-        ] if enabled
-            && req.method() == "GET"
-            && !project.is_empty()
-            && !location.is_empty()
-            && tail.len() <= 1
-            && tail.iter().all(|s| !s.is_empty() && !s.contains(':')) =>
-        {
-            Some((*project, *location, tail.first().copied()))
-        }
-        _ => None,
-    };
-    if actor != OWNER || route.is_some_and(|(project, _, _)| project != PROJECT) {
-        let reason = "The local project owner is required.";
-        if let Some((_, _, id)) = route {
-            let permission = if id.is_some() {
-                "telcoautomation.publicBlueprints.get"
-            } else {
-                "telcoautomation.publicBlueprints.list"
-            };
-            let mut res = error(
-                403,
-                "PERMISSION_DENIED",
-                &format!("Permission {permission} denied on the project: {reason}"),
-            );
-            res.headers_mut().insert(
-                "X-Simulator-GCP-Permission",
-                http::HeaderValue::from_static(permission),
-            );
-            return res;
-        }
-        return error(403, "PERMISSION_DENIED", reason);
+            parent,
+            vec![item],
+            |_| name.clone(),
+            Ok,
+        ),
+        Some(id) if id == rules::SOURCE => Ok(item),
+        Some(_) => Err(front::missing("Public blueprint not found.")),
     }
-    let Some((_, location, id)) = route else {
-        return error(
-            501,
-            "UNIMPLEMENTED",
-            "The simulator does not serve this Telco Automation method.",
-        );
-    };
-    let invalid = |message: &str| error(400, "INVALID_ARGUMENT", message);
-    let Ok(location) = percent_encoding::percent_decode_str(location).decode_utf8() else {
-        return invalid("Invalid path.");
-    };
-    if !rules::REGIONS.contains(&location.as_ref()) {
-        return invalid("The simulator serves Telco Automation only in us-central1, europe-west1.");
+}
+
+/// A Blueprint message, which is also what the database keeps.
+#[derive(Default, Deserialize, Serialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Blueprint {
+    name: String,
+    source_blueprint: String,
+    source_provider: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    display_name: String,
+    #[serde(skip_serializing_if = "Map::is_empty")]
+    labels: Map<String, Value>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    files: Vec<File>,
+    #[serde(rename = "approvalState")]
+    state: String,
+    #[serde(rename = "revisionId", skip_serializing_if = "String::is_empty")]
+    revision: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    revision_create_time: String,
+    create_time: String,
+    update_time: String,
+}
+
+#[derive(Deserialize, Serialize)]
+struct File {
+    path: String,
+    content: String,
+    editable: bool,
+}
+
+fn documents(tx: &Transaction<'_>, sql: &str, of: &str) -> Result<Vec<Blueprint>> {
+    let rows: Vec<Vec<u8>> = tx
+        .prepare(sql)?
+        .query_map([of], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    rows.iter()
+        .map(|raw| Ok(serde_json::from_slice(raw)?))
+        .collect()
+}
+
+/// The blueprint with this name, or its revision after an @.
+fn read(tx: &Transaction<'_>, name: &str) -> Result<Blueprint> {
+    let raw: Option<Vec<u8>> = match name.split_once('@') {
+        Some((id, revision)) => tx.query_row(
+            "SELECT doc FROM gcp_telco_revisions WHERE blueprint=? AND revision=?",
+            [id, revision],
+            |r| r.get(0),
+        ),
+        None => tx.query_row(
+            "SELECT doc FROM gcp_telco_blueprints WHERE name=?",
+            [name],
+            |r| r.get(0),
+        ),
     }
-    let parent = rules::public_blueprints_parent(PROJECT.get(), &location);
-    if let Some(id) = id {
-        let Ok(id) = percent_encoding::percent_decode_str(id).decode_utf8() else {
-            return invalid("Invalid path.");
+    .optional()?;
+    let raw = raw.ok_or_else(|| front::missing("Blueprint or revision not found."))?;
+    let found: Blueprint = serde_json::from_slice(&raw)?;
+    let is_whole = found.name == name
+        && matches!(found.files.as_slice(), [file] if file.path == rules::FILE && file.editable);
+    if !is_whole {
+        return Err("a stored blueprint is not consistent".into());
+    }
+    Ok(found)
+}
+
+const FIELDS: message::Fields = &[
+    ("name", Kind::Text),
+    ("displayName", Kind::Text),
+    ("sourceBlueprint", Kind::Text),
+    ("labels", Kind::Labels),
+    (
+        "files",
+        Kind::List(&Kind::Object(&[
+            ("path", Kind::Text),
+            ("content", Kind::Text),
+            ("editable", Kind::Flag),
+        ])),
+    ),
+];
+
+fn text<'a>(from: &'a Value, member: &str) -> Option<&'a str> {
+    from.get(member).and_then(Value::as_str)
+}
+
+impl Blueprint {
+    fn state(&self) -> Result<State> {
+        State::of(&self.state).ok_or_else(|| "a stored blueprint has no known state".into())
+    }
+
+    /// Takes what the body gives and makes a draft of it. mask is None for a
+    /// new blueprint.
+    fn edit(&mut self, body: &[u8], mask: Option<&str>) -> Result<()> {
+        let given: Value = message::decode(
+            body,
+            "Blueprint",
+            "is not an editable blueprint field.",
+            FIELDS,
+        )?
+        .into();
+        let file = |file| rules::File {
+            path: text(file, "path").unwrap_or_default(),
+            content: text(file, "content"),
+            is_editable: file["editable"].as_bool(),
         };
-        if !rules::valid_id(&id) {
-            return invalid("The ID of the publicBlueprint in the path is not valid.");
-        }
-        if let Err(message) = page(req, false, &parent) {
-            return invalid(&message);
-        }
-        return match rules::get_public_blueprint(&parent, &id) {
-            Ok(row) => reply(200, item(row)),
-            Err(message) => error(404, "NOT_FOUND", message),
+        let input = rules::Input {
+            name: text(&given, "name"),
+            source: text(&given, "sourceBlueprint"),
+            display_name: text(&given, "displayName"),
+            has_labels: given["labels"].is_object(),
+            files: given["files"]
+                .as_array()
+                .map(|files| files.iter().map(file).collect()),
         };
+        let content = match mask {
+            Some(mask) => input.update(&self.name, self.state()?, mask)?,
+            None => {
+                let content = input.create(&self.name)?;
+                self.source_blueprint = rules::SOURCE.into();
+                self.source_provider = PROVIDER.into();
+                Some(content.unwrap_or(SAMPLE))
+            }
+        };
+        if let Some(content) = content {
+            self.files = vec![File {
+                path: rules::FILE.into(),
+                content: content.into(),
+                editable: true,
+            }];
+        }
+        if let Some(name) = input.display_name {
+            self.display_name = name.into();
+        }
+        if let Some(labels) = given["labels"].as_object() {
+            self.labels = labels.clone();
+        }
+        self.state = State::Draft.name().into();
+        self.revision.clear();
+        self.revision_create_time.clear();
+        Ok(())
     }
-    let (size, last) = match page(req, true, &parent) {
-        Ok(page) => page,
-        Err(message) => return invalid(&message),
+}
+
+/// Reads, decides and stores the blueprint and its new revision as one change.
+fn change(
+    tx: &Transaction<'_>,
+    call: &Checked<'_>,
+    parent: &str,
+    name: &str,
+    now: &str,
+) -> Result<Value> {
+    if matches!(call.key(), PROPOSE | REJECT | APPROVE) {
+        if call.body.first().is_some_and(|b| *b != b'{') {
+            return Err(front::wrong(
+                "The action body must be an empty JSON object.",
+            ));
+        }
+        message::decode(
+            call.body,
+            "request",
+            "this action takes only the name in the URL.",
+            &[],
+        )?;
+    }
+    let mut blueprint = if call.key() == CREATE {
+        let id = parameter(&call.query, "blueprintId");
+        rules::new_id(id)?;
+        let mut new = Blueprint {
+            name: format!("{parent}/{id}"),
+            create_time: now.into(),
+            ..Default::default()
+        };
+        new.edit(call.body, None)?;
+        let (count, exists) = tx.query_row(
+            "SELECT COUNT(*), EXISTS(SELECT 1 FROM gcp_telco_blueprints WHERE name=?) FROM gcp_telco_blueprints WHERE parent=?",
+            [&new.name, parent],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        rules::admit(exists, count)?;
+        new
+    } else {
+        read(tx, name)?
     };
-    // The library contains one item, so a positive page never needs a next token.
-    let rows: Vec<_> = rules::list_public_blueprints(&parent)
-        .into_iter()
-        .filter(|row| row.name.as_bytes() > last.as_slice())
-        .take(size)
-        .map(item)
-        .collect();
-    reply(200, json!({"publicBlueprints":rows}))
+    match call.key() {
+        CREATE => {}
+        UPDATE => blueprint.edit(call.body, Some(parameter(&call.query, "updateMask")))?,
+        PROPOSE => blueprint.state = blueprint.state()?.propose()?.name().into(),
+        REJECT => blueprint.state = blueprint.state()?.reject()?.name().into(),
+        APPROVE => {
+            let count = tx.query_row(
+                "SELECT count(*) FROM gcp_telco_revisions WHERE blueprint=?",
+                [name],
+                |r| r.get(0),
+            )?;
+            let (state, revision) = blueprint.state()?.approve(count)?;
+            blueprint.state = state.name().into();
+            blueprint.revision = revision.to_string();
+            blueprint.revision_create_time = now.into();
+        }
+        DELETE => {
+            one(tx.execute("DELETE FROM gcp_telco_blueprints WHERE name=?", [name])?)?;
+            return Ok(front::empty());
+        }
+        key => return Err(format!("no change is known for {key}").into()),
+    }
+    blueprint.update_time = now.into();
+    let document = go_json(&blueprint)?.into_bytes();
+    one(if call.key() == CREATE {
+        tx.execute(
+            "INSERT INTO gcp_telco_blueprints(name,parent,doc) VALUES(?,?,?)",
+            params![blueprint.name, parent, document],
+        )?
+    } else {
+        tx.execute(
+            "UPDATE gcp_telco_blueprints SET doc=? WHERE name=?",
+            params![document, name],
+        )?
+    })?;
+    let reply = serde_json::to_value(&blueprint)?;
+    if call.key() == APPROVE {
+        blueprint.name = format!("{name}@{}", blueprint.revision);
+        one(tx.execute(
+            "INSERT INTO gcp_telco_revisions(blueprint,revision,doc) VALUES(?,?,?)",
+            params![name, blueprint.revision, go_json(&blueprint)?.into_bytes()],
+        )?)?;
+    }
+    Ok(reply)
 }

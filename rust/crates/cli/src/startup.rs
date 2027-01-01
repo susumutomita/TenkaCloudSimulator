@@ -8,7 +8,7 @@ mod connections;
 mod fixtures;
 mod validation;
 pub use connections::connections;
-pub use fixtures::{codecatalyst, operator_file};
+pub use fixtures::{codecatalyst, data_studio, operator_file};
 pub use validation::listen_host;
 
 use tenka_sim_rules::startup::standalone;
@@ -91,6 +91,7 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
                 | "gcp-project"
                 | "gcp-project-number"
                 | "enable-telco-automation"
+                | "data-studio-assets-file"
         ) {
             bail!("unsupported startup option: --{name}");
         }
@@ -107,6 +108,8 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
         rosa,
         vmware_cloud: vmware,
         repostspace: opts.values("repostspace-member"),
+        // The caller reads the file, before it opens the state.
+        data_studio: None,
     })
 }
 

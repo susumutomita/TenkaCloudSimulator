@@ -3,6 +3,8 @@
 use rusqlite::Connection;
 pub use tenka_sim_core::schema::Database;
 use tenka_sim_core::schema::{self, Result};
+#[cfg(feature = "gcp-datastudio")]
+pub use tenka_sim_gcp::datastudio::AssetsFile;
 pub use tenka_sim_rules::startup::standalone::Sakura;
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -23,6 +25,9 @@ pub struct Options<'a> {
     /// Enabled principal=accessor bindings in command-line order. A binding
     /// omitted at restart stays reserved in the database but is inactive.
     pub repostspace: &'a [String],
+    /// Without a file, Data Studio keeps the assets that the database has.
+    #[cfg(feature = "gcp-datastudio")]
+    pub data_studio: Option<&'a AssetsFile>,
 }
 
 pub fn memory(options: &Options<'_>, host: &dyn crate::Host) -> Result<Connection> {
@@ -76,6 +81,8 @@ fn setup(
     // origin of a new one in the same transaction as the catalog DDL.
     #[cfg(has_catalog)]
     let new_catalog = tenka_sim_aws::schema::is_fresh(tx)?;
+    #[cfg(feature = "gcp-eventarc")]
+    tenka_sim_gcp::eventarc::unwatch(tx)?;
     for (enabled, sql) in include!(concat!(env!("OUT_DIR"), "/startup.rs")) {
         if enabled {
             if sql.is_empty() {
@@ -142,6 +149,8 @@ fn setup(
         if options.telco_automation {
             tenka_sim_gcp::telcoautomation::bind(tx)?;
         }
+        #[cfg(feature = "gcp-datastudio")]
+        tenka_sim_gcp::datastudio::bind(tx, options.data_studio)?;
         #[cfg(feature = "azure")]
         tenka_sim_azure::schema::bind(tx, host)?;
         #[cfg(not(any(feature = "azure", has_gcp, feature = "aws", feature = "aws-lambda")))]

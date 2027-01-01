@@ -21,10 +21,15 @@ pub mod cloudscheduler;
 pub mod cloudsql;
 pub mod cloudtasks;
 pub mod dataflow;
+pub mod dataplane;
+pub mod datastudio;
+pub mod delivery;
 pub mod dns;
 pub mod errorreporting;
+pub mod eventarc;
 pub mod firebasestorage;
 pub mod front;
+pub mod jobs;
 #[cfg(not(target_family = "wasm"))]
 pub mod kms;
 pub mod licensemanager;
@@ -37,8 +42,6 @@ pub mod pubsub;
 pub mod regional;
 pub mod rest;
 pub mod retention;
-#[path = "cloudscheduler/locations.rs"]
-pub mod scheduler_locations;
 pub mod schema;
 pub mod sealed;
 pub mod secretmanager;

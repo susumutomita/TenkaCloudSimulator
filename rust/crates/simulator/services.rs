@@ -13,7 +13,7 @@ pub struct Registration {
 }
 
 macro_rules! service {
-    (name: $name:literal, requires: $requires:expr, owns: $owns:expr,
+    (name: $name:literal, requires: $requires:expr, owns: $owns:expr, $(worker: $worker:expr,)*
      $(catalog: $factory:path,)? $(configure: $configure:expr,)? $(visible: $visible:expr,)? $(console: $console:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
         Registration {
             name: $name,
@@ -29,7 +29,7 @@ macro_rules! service {
 
 /// A Google Cloud service whose module answers all of its paths.
 macro_rules! google {
-    (module: $module:ident, name: $name:literal, tables: $($tables:literal)|+, capability: $about:literal $(, state: $state:ident)? $(,)?) => {
+    (module: $module:ident, name: $name:literal, tables: $($tables:literal)|+, capability: $about:literal $(, worker: $worker:expr)* $(, state: $state:ident)? $(,)?) => {
         service! {
             name: $name, requires: &[], owns: |name: &str| [$($tables),+].iter().any(|t| name.starts_with(t)),
             capabilities: (), before: (), handle: (),
@@ -191,6 +191,15 @@ pub fn selected() -> Vec<Registration> {
         "licensemanager",
         cfg!(feature = "gcp-licensemanager")
     );
+    add!(
+        "gcp",
+        "gcp",
+        "cloudfunctions",
+        cfg!(feature = "gcp-cloudfunctions")
+    );
+    add!("gcp", "gcp", "eventarc", cfg!(feature = "gcp-eventarc"));
+    add!("gcp", "gcp", "cloudtasks", cfg!(feature = "gcp-cloudtasks"));
+    add!("gcp", "gcp", "datastudio", cfg!(feature = "gcp-datastudio"));
     add!(
         "gcp",
         "gcp",

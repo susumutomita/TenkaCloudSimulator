@@ -5,7 +5,7 @@ use crate::moment;
 use base64::{Engine, engine::general_purpose::STANDARD_NO_PAD};
 use serde::de::{Deserialize, Deserializer, MapAccess, Visitor};
 use serde_json::{Map, Value, value::RawValue};
-use std::fmt;
+use std::{collections::BTreeMap, fmt};
 use tenka_sim_rules::gcp::rest::{Refusal, invalid};
 
 /// What a member holds.
@@ -19,6 +19,8 @@ pub enum Kind {
     /// 64 bits too, but a list in its place is of the wrong type.
     Int,
     Int64,
+    /// An Int64 that refuses a list with its text and not with its path.
+    Long,
     Decimal,
     /// A google.protobuf.Duration that is not negative.
     Duration,
@@ -28,6 +30,10 @@ pub enum Kind {
     Bytes,
     Texts,
     Labels,
+    /// A map of texts that the service itself checks.
+    TextMap,
+    /// What the service reads of a value, or why it refuses it.
+    Check(fn(&Value) -> Result<Value, &'static str>),
     /// A map of 64-bit integers, which protobuf JSON writes as texts.
     Counts,
     /// A name of the list or its number: the member in a refusal and the list
@@ -109,12 +115,33 @@ pub fn decode(
     read(body, name, why, fields).map_err(invalid)
 }
 
-fn read(body: &[u8], name: &str, why: &str, fields: Fields) -> Result<Map<String, Value>, String> {
+/// The members of a message as they came, also those that are null. It is for a
+/// service that merges them with what it has and decodes the result.
+pub fn change(
+    body: &[u8],
+    name: &str,
+    why: &str,
+    fields: Fields,
+) -> Result<Map<String, Value>, Refusal<'static>> {
+    let mismatch = || invalid(format!("{name} has the wrong JSON type."));
+    let raw = whole(body, name).map_err(invalid)?;
+    Reader { why }
+        .check(raw, Kind::Object(fields), Place::Root(name))
+        .map_err(invalid)?;
+    let members: Option<_> = serde_json::from_str(raw.get()).map_err(|_| mismatch())?;
+    Ok(members.unwrap_or_default())
+}
+
+fn whole<'a>(body: &'a [u8], name: &str) -> Result<&'a RawValue, String> {
     if std::str::from_utf8(body).is_err() || !tenka_sim_wire::local::valid_unicode_escapes(body) {
         return Err(format!("The {name} must be valid UTF-8 JSON."));
     }
-    let broken = || format!("The request body must be one JSON object, the {name}.");
-    let raw = serde_json::from_slice::<&RawValue>(body).map_err(|_| broken())?;
+    serde_json::from_slice(body)
+        .map_err(|_| format!("The request body must be one JSON object, the {name}."))
+}
+
+fn read(body: &[u8], name: &str, why: &str, fields: Fields) -> Result<Map<String, Value>, String> {
+    let raw = whole(body, name)?;
     let root = Place::Root(name);
     let reader = Reader { why };
     reader.check(raw, Kind::Object(fields), root)?;
@@ -139,7 +166,7 @@ impl Reader<'_> {
         let text = raw.get();
         let (number, integer) = match kind {
             Kind::Object(_) | Kind::List(_) => (false, false),
-            Kind::Int32 | Kind::Int | Kind::Int64 => (true, true),
+            Kind::Int32 | Kind::Int | Kind::Int64 | Kind::Long => (true, true),
             Kind::Decimal => (true, false),
             // The reading of the value checks the rest.
             _ => return Ok(()),
@@ -219,14 +246,16 @@ fn plain(raw: &str, integer: bool) -> Option<Value> {
 /// What a missing element of a list is.
 fn zero(kind: Kind) -> Value {
     match kind {
-        Kind::Object(_) | Kind::Texts | Kind::Labels | Kind::Counts => Value::Object(Map::new()),
+        Kind::Object(_) | Kind::Texts | Kind::Labels | Kind::TextMap | Kind::Counts => {
+            Value::Object(Map::new())
+        }
         Kind::List(_) => Value::Array(Vec::new()),
         Kind::Enum(_, names) => names[0].into(),
         Kind::Text | Kind::Bytes => "".into(),
         Kind::Duration => "0s".into(),
         Kind::Flag => false.into(),
-        Kind::Int32 | Kind::Int | Kind::Int64 | Kind::Decimal => 0.into(),
-        Kind::Any | Kind::Time | Kind::Named(..) => Value::Null,
+        Kind::Int32 | Kind::Int | Kind::Int64 | Kind::Long | Kind::Decimal => 0.into(),
+        Kind::Any | Kind::Check(_) | Kind::Time | Kind::Named(..) => Value::Null,
     }
 }
 
@@ -250,8 +279,21 @@ fn value(
     let string = || serde_json::from_str::<String>(text).unwrap_or_default();
     Ok(Some(match kind {
         Kind::Any => serde_json::from_str(text).map_err(|e| e.to_string())?,
+        Kind::Check(read) => read(&serde_json::from_str(text).map_err(|e| e.to_string())?)?,
+        Kind::TextMap => match serde_json::from_str::<BTreeMap<String, Option<String>>>(text) {
+            Ok(map) => map
+                .into_iter()
+                .map(|(k, v)| (k, v.unwrap_or_default()))
+                .collect(),
+            Err(_) => return mismatch(),
+        },
         Kind::Text if is_text => string().into(),
         Kind::Flag if matches!(text, "true" | "false") => (text == "true").into(),
+        // Only numbers are in the list, and a number loses its quotation marks.
+        Kind::Long => plain(text, true).ok_or_else(|| {
+            let text = text.replace('"', "");
+            format!("{} is not a 64-bit integer.", quoted(&text, 32))
+        })?,
         Kind::Int64 if text.starts_with('[') => {
             return Err(format!("{} is not a 64-bit integer.", quoted(text, 32)));
         }

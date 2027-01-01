@@ -1,274 +1,142 @@
-//! Cloud Tasks v2 metadata. The provider supplies an authorized project,
-//! validated resource IDs, host time in milliseconds and Go-compatible specs.
-//! Use one transaction per operation and roll it back on any error. Paging,
-//! App Engine routing, view filtering and wire encoding belong to the caller.
-use rusqlite::{OptionalExtension, Row, Transaction, params};
-pub use tenka_sim_rules::gcp::cloudtasks::Limit;
-use tenka_sim_rules::gcp::cloudtasks::{MAX_NAMES, MAX_QUEUES, NAME_WINDOW_MS};
+//! Cloud Tasks v2. A queue keeps its tasks and sends each to the App Engine
+//! application of the project, again and again until a reply is a success or the
+//! retries of the queue end.
+use crate::delivery::REGIONS;
+use crate::front::{Method, Result, Service, unserved};
+use crate::jobs::{Bell, Worker};
+use crate::regional::{PAGING, locations};
+use crate::rest::Checked;
+use crate::{PROJECT, moment};
+use http::{Request, Response};
+use rusqlite::{Connection, Transaction};
+use serde_json::{Value, json};
+use tenka_sim_core::Host;
+use tenka_sim_rules::gcp::cloudtasks as rules;
+mod queues;
+mod tasks;
+mod worker;
 
-#[derive(Debug)]
-pub enum Error {
-    Sql(rusqlite::Error),
-    MissingQueue,
-    QueueExists,
-    TooManyQueues(i64),
-    MissingTask,
-    NameTaken,
-    Capacity(Limit),
-    DamagedQueue(String),
-    DamagedTask(String),
+static BELL: Bell = Bell::new();
+pub static WORKER: Worker = Worker {
+    name: "Cloud Tasks",
+    bell: &BELL,
+    step: worker::step,
+};
+
+/// The largest body of a task in base64 with its headers, and of a queue.
+const TASK: usize = 160 << 10;
+const QUEUE: usize = 16 << 10;
+
+const NO_HTTP: &str = "The simulator sends tasks only to the App Engine application of the project, not to an HTTP target.";
+const NO_KEY: &str = "The simulator does not encrypt tasks with a key of Cloud KMS.";
+
+#[rustfmt::skip]
+const METHODS: &[Method] = &[
+    ("GET locations", "projects.locations.list", "cloudtasks.locations.list", PAGING, 0),
+    ("GET locations/*", "projects.locations.get", "cloudtasks.locations.get", &[], 0),
+    ("POST locations/*/queues", "projects.locations.queues.create", "cloudtasks.queues.create", &[], QUEUE),
+    ("GET locations/*/queues", "projects.locations.queues.list", "cloudtasks.queues.list", PAGING, 0),
+    ("GET locations/*/queues/*", "projects.locations.queues.get", "cloudtasks.queues.get", &[], 0),
+    ("PATCH locations/*/queues/*", "projects.locations.queues.patch", "cloudtasks.queues.update", &["updateMask"], QUEUE),
+    ("DELETE locations/*/queues/*", "projects.locations.queues.delete", "cloudtasks.queues.delete", &[], 0),
+    ("POST locations/*/queues/*:pause", "projects.locations.queues.pause", "cloudtasks.queues.pause", &[], QUEUE),
+    ("POST locations/*/queues/*:resume", "projects.locations.queues.resume", "cloudtasks.queues.resume", &[], QUEUE),
+    ("POST locations/*/queues/*:purge", "projects.locations.queues.purge", "cloudtasks.queues.purge", &[], QUEUE),
+    ("POST locations/*/queues/*/tasks", "projects.locations.queues.tasks.create", "cloudtasks.tasks.create", &[], TASK),
+    ("GET locations/*/queues/*/tasks", "projects.locations.queues.tasks.list", "cloudtasks.tasks.list", &["responseView", "pageSize", "pageToken"], 0),
+    ("GET locations/*/queues/*/tasks/*", "projects.locations.queues.tasks.get", "cloudtasks.tasks.get", &["responseView"], 0),
+    ("DELETE locations/*/queues/*/tasks/*", "projects.locations.queues.tasks.delete", "cloudtasks.tasks.delete", &[], 0),
+    ("POST locations/*/queues/*/tasks/*:run", "projects.locations.queues.tasks.run", "cloudtasks.tasks.run", &[], QUEUE),
+];
+
+const SERVICE: Service = Service {
+    name: "Cloud Tasks",
+    prefix: "/cloudtasks/v2/",
+    locations: REGIONS,
+    methods: METHODS,
+    unserved: &[
+        ("POST locations/*/queues/*/tasks:buffer", NO_HTTP),
+        ("POST locations/*/queues/*/tasks/*:buffer", NO_HTTP),
+        ("GET locations/*/cmekConfig", NO_KEY),
+        ("PATCH locations/*/cmekConfig", NO_KEY),
+    ],
+    valid_id: |collection, id| match collection {
+        "tasks" => rules::is_task(id),
+        _ => rules::is_queue(id),
+    },
+};
+
+pub fn owns(path: &str) -> bool {
+    path.starts_with(SERVICE.prefix)
 }
 
-impl From<rusqlite::Error> for Error {
-    fn from(error: rusqlite::Error) -> Self {
-        Self::Sql(error)
+pub fn capabilities(_: &Connection) -> rusqlite::Result<Option<Value>> {
+    Ok(Some(json!({
+        "console": true, "project": PROJECT, "locations": REGIONS,
+        "endpoint": "/_simulator/providers/gcp/cloudtasks/v2",
+        "reference": "/_simulator/docs/gcp-cloud-tasks.html",
+        "methods": SERVICE.ids(),
+    })))
+}
+
+pub fn handle(
+    db: &mut Connection,
+    host: &dyn Host,
+    subject: &str,
+    request: &Request<Vec<u8>>,
+) -> Response<Vec<u8>> {
+    let response = SERVICE.serve(subject, request, |call| {
+        let tx = db.transaction()?;
+        let asked = Asked {
+            tx: &tx,
+            host,
+            now: host.unix_nanos(),
+            call,
+        };
+        let reply = asked.answer()?;
+        tx.commit()?;
+        Ok(reply)
+    });
+    if response.status() == 200 && request.method() != http::Method::GET {
+        BELL.ring();
     }
-}
-type Result<T> = std::result::Result<T, Error>;
-
-/// Decode stored specs and attempt metadata with the provider's wire types.
-/// A damaged queue may still be deleted, just as in Go.
-pub trait Decoder {
-    fn valid_queue(&self, spec: &str) -> bool;
-    fn valid_task(&self, spec: &str, last: &str) -> bool;
+    response
 }
 
-pub struct Store<'a> {
-    pub tx: &'a Transaction<'a>,
-    pub project: &'a str,
-    pub location: &'a str,
-    pub decoder: &'a dyn Decoder,
+/// A checked request with the state that it may use, and its time.
+struct Asked<'a> {
+    tx: &'a Transaction<'a>,
+    host: &'a dyn Host,
+    now: i128,
+    call: &'a Checked<'a>,
 }
 
-pub struct Queue {
-    seq: i64,
-    pub id: String,
-    pub spec: String,
-    pub paused: bool,
-    pub purged: i64,
-}
-
-pub struct QueueSpec {
-    pub spec: String,
-    pub burst: i64,
-}
-
-pub struct NewTask<'a> {
-    pub id: &'a str,
-    pub named: bool,
-    pub scheduled_ms: i64,
-    /// Serialized taskSpec without the request body.
-    pub spec: &'a str,
-    pub body: &'a [u8],
-}
-
-pub struct Task {
-    seq: i64,
-    pub id: String,
-    pub created: i64,
-    pub due: i64,
-    pub first: i64,
-    pub dispatches: i64,
-    pub responses: i64,
-    pub last: String,
-    pub spec: String,
-    pub body: Vec<u8>,
-}
-
-fn queue_row(r: &Row<'_>) -> rusqlite::Result<Queue> {
-    Ok(Queue {
-        seq: r.get(0)?,
-        id: r.get(1)?,
-        spec: r.get(2)?,
-        paused: r.get(3)?,
-        purged: r.get(4)?,
-    })
-}
-
-fn task_row(r: &Row<'_>) -> rusqlite::Result<Task> {
-    Ok(Task {
-        seq: r.get(0)?,
-        id: r.get(1)?,
-        created: r.get(2)?,
-        due: r.get(3)?,
-        first: r.get(4)?,
-        dispatches: r.get(5)?,
-        responses: r.get(6)?,
-        last: r.get(7)?,
-        spec: r.get(8)?,
-        body: r.get(9)?,
-    })
-}
-
-impl Store<'_> {
-    fn check_queue(&self, q: Queue) -> Result<Queue> {
-        if !self.decoder.valid_queue(&q.spec) {
-            return Err(Error::DamagedQueue(q.id));
+impl Asked<'_> {
+    fn answer(&self) -> Result<Value> {
+        if let Some(reply) = locations(REGIONS, self.call)? {
+            return Ok(reply);
         }
-        Ok(q)
-    }
-
-    pub fn queue(&self, id: &str) -> Result<Queue> {
-        let q=self.tx.query_row("SELECT seq,id,spec,paused,purged FROM gcp_cloudtasks_queues WHERE project=? AND location=? AND id=?",params![self.project,self.location,id],queue_row).optional()?.ok_or(Error::MissingQueue)?;
-        self.check_queue(q)
-    }
-
-    pub fn queues(&self) -> Result<Vec<Queue>> {
-        let mut stmt=self.tx.prepare("SELECT seq,id,spec,paused,purged FROM gcp_cloudtasks_queues WHERE project=? AND location=? ORDER BY id")?;
-        stmt.query_map([self.project, self.location], queue_row)?
-            .map(|q| self.check_queue(q?))
-            .collect()
-    }
-
-    /// For PATCH, merge the field mask with queue(id) in this transaction
-    /// before passing the normalized replacement here.
-    pub fn save_queue(
-        &self,
-        id: &str,
-        spec: QueueSpec,
-        create_only: bool,
-        now: i64,
-    ) -> Result<Queue> {
-        match self.queue(id) {
-            Ok(_) if create_only => return Err(Error::QueueExists),
-            Ok(q) => {
-                self.tx.execute(
-                    "UPDATE gcp_cloudtasks_queues SET spec=?,tokens=min(tokens,?) WHERE seq=?",
-                    params![spec.spec, spec.burst, q.seq],
-                )?;
-            }
-            Err(Error::MissingQueue) => {
-                let count = self.tx.query_row(
-                    "SELECT count(*) FROM gcp_cloudtasks_queues WHERE project=?",
-                    [self.project],
-                    |r| r.get(0),
-                )?;
-                if count >= MAX_QUEUES {
-                    return Err(Error::TooManyQueues(count));
-                }
-                self.tx.execute("INSERT INTO gcp_cloudtasks_queues(project,location,id,spec,tokens,refilled) VALUES(?,?,?,?,?,?)",params![self.project,self.location,id,spec.spec,spec.burst,now])?;
-            }
-            Err(e) => return Err(e),
+        match self.call.key() {
+            "POST locations/*/queues" => self.create_queue(),
+            "GET locations/*/queues" => self.list_queues(),
+            "GET locations/*/queues/*" => self.get_queue(),
+            "PATCH locations/*/queues/*" => self.patch_queue(),
+            "DELETE locations/*/queues/*" => self.delete_queue(),
+            "POST locations/*/queues/*:pause" => self.pause_queue(true),
+            "POST locations/*/queues/*:resume" => self.pause_queue(false),
+            "POST locations/*/queues/*:purge" => self.purge_queue(),
+            "POST locations/*/queues/*/tasks" => self.create_task(),
+            "GET locations/*/queues/*/tasks" => self.list_tasks(),
+            "GET locations/*/queues/*/tasks/*" => self.get_task(),
+            "DELETE locations/*/queues/*/tasks/*" => self.delete_task(),
+            "POST locations/*/queues/*/tasks/*:run" => self.run_task(),
+            other => Err(unserved(format!("No answer to {other}."))),
         }
-        self.queue(id)
     }
-
-    pub fn delete_queue(&self, id: &str) -> Result<()> {
-        if self.tx.execute(
-            "DELETE FROM gcp_cloudtasks_queues WHERE project=? AND location=? AND id=?",
-            [self.project, self.location, id],
-        )? == 0
-        {
-            return Err(Error::MissingQueue);
-        }
-        Ok(())
-    }
-
-    pub fn set_paused(&self, id: &str, paused: bool) -> Result<Queue> {
-        let mut q = self.queue(id)?;
-        self.tx.execute(
-            "UPDATE gcp_cloudtasks_queues SET paused=? WHERE seq=?",
-            params![paused, q.seq],
-        )?;
-        q.paused = paused;
-        Ok(q)
-    }
-
-    pub fn purge(&self, id: &str, now: i64) -> Result<Queue> {
-        let mut q = self.queue(id)?;
-        self.end_tasks(q.seq, None, now)?;
-        self.tx.execute(
-            "UPDATE gcp_cloudtasks_queues SET purged=? WHERE seq=?",
-            params![now, q.seq],
-        )?;
-        q.purged = now;
-        Ok(q)
-    }
-
-    fn check_task(&self, t: Task) -> Result<Task> {
-        if !self.decoder.valid_task(&t.spec, &t.last) {
-            return Err(Error::DamagedTask(t.id));
-        }
-        Ok(t)
-    }
-
-    fn load_task(&self, seq: i64, id: &str) -> Result<Task> {
-        let t = self
-            .tx
-            .query_row(
-                "SELECT seq,id,created,due,first,dispatches,responses,last,spec,body
-            FROM gcp_cloudtasks_tasks WHERE queue=? AND id=?",
-                params![seq, id],
-                task_row,
-            )
-            .optional()?
-            .ok_or(Error::MissingTask)?;
-        self.check_task(t)
-    }
-
-    pub fn task(&self, queue: &str, id: &str) -> Result<Task> {
-        self.load_task(self.queue(queue)?.seq, id)
-    }
-
-    pub fn tasks(&self, queue: &str) -> Result<Vec<Task>> {
-        let seq = self.queue(queue)?.seq;
-        let mut stmt = self.tx.prepare(
-            "SELECT seq,id,created,due,first,dispatches,responses,last,spec,body
-            FROM gcp_cloudtasks_tasks WHERE queue=? ORDER BY id",
-        )?;
-        stmt.query_map([seq], task_row)?
-            .map(|t| self.check_task(t?))
-            .collect()
-    }
-
-    /// Call only after validating the application region and schedule.
-    pub fn create_task(&self, queue: &str, t: NewTask<'_>, now: i64) -> Result<Task> {
-        let seq = self.queue(queue)?.seq;
-        let taken: bool = self.tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM gcp_cloudtasks_tasks WHERE queue=?1 AND id=?2)
-            OR EXISTS(SELECT 1 FROM gcp_cloudtasks_names WHERE queue=?1 AND id=?2 AND ended>?3)",
-            params![seq, t.id, now - NAME_WINDOW_MS],
-            |r| r.get(0),
-        )?;
-        if taken {
-            return Err(Error::NameTaken);
-        }
-        let size = (t.spec.len() + t.body.len()) as i64;
-        for limit in [Limit::Queue, Limit::Project] {
-            let usage = |r: &Row<'_>| Ok((r.get(0)?, r.get(1)?));
-            let (count,bytes)=match limit {
-                Limit::Queue=>self.tx.query_row("SELECT count(*),coalesce(sum(bytes),0) FROM gcp_cloudtasks_tasks WHERE queue=?",[seq],usage)?,
-                Limit::Project=>self.tx.query_row("SELECT count(*),coalesce(sum(bytes),0) FROM gcp_cloudtasks_tasks
-                    WHERE queue IN (SELECT seq FROM gcp_cloudtasks_queues WHERE project=?)",[self.project],usage)?,
-            };
-            if !limit.fits(count, bytes, size) {
-                return Err(Error::Capacity(limit));
-            }
-        }
-        self.tx.execute("INSERT INTO gcp_cloudtasks_tasks(queue,id,named,bytes,created,due,spec,body) VALUES(?,?,?,?,?,?,?,?)",
-            params![seq,t.id,t.named,size,now,now.max(t.scheduled_ms),t.spec,t.body])?;
-        self.load_task(seq, t.id)
-    }
-
-    pub fn delete_task(&self, queue: &str, id: &str, now: i64) -> Result<()> {
-        let seq = self.queue(queue)?.seq;
-        let t = self.load_task(seq, id)?;
-        self.end_tasks(seq, Some(t.seq), now)
-    }
-
-    fn end_tasks(&self, queue: i64, task: Option<i64>, now: i64) -> Result<()> {
-        self.tx.execute("INSERT OR REPLACE INTO gcp_cloudtasks_names(queue,id,ended)
-            SELECT queue,id,?1 FROM gcp_cloudtasks_tasks WHERE named=1 AND queue=?2 AND (?3 IS NULL OR seq=?3)",params![now,queue,task])?;
-        self.tx.execute(
-            "DELETE FROM gcp_cloudtasks_tasks WHERE queue=?1 AND (?2 IS NULL OR seq=?2)",
-            params![queue, task],
-        )?;
-        self.tx.execute(
-            "DELETE FROM gcp_cloudtasks_names WHERE queue=? AND ended<=?",
-            params![queue, now - NAME_WINDOW_MS],
-        )?;
-        self.tx.execute("DELETE FROM gcp_cloudtasks_names WHERE queue=?1 AND seq<=(
-            SELECT seq FROM gcp_cloudtasks_names WHERE queue=?1 ORDER BY seq DESC LIMIT 1 OFFSET ?2)",params![queue,MAX_NAMES])?;
-        Ok(())
+    fn now_ms(&self) -> i64 {
+        moment::millis(self.now)
     }
 }
+
+#[cfg(test)]
+mod tests;

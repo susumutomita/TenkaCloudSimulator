@@ -97,6 +97,8 @@ pub struct Simulator<H> {
         all(feature = "aws-lambda", target_family = "wasm")
     ))]
     lambda: tenka_sim_aws::lambda::Runtime,
+    #[cfg(all(not(feature = "aws"), feature = "python", not(target_family = "wasm")))]
+    python: std::sync::OnceLock<Option<tenka_sim_python::Native>>,
     #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
     stack_wake: std::sync::atomic::AtomicBool,
     #[cfg(feature = "aws-codeconnections")]
@@ -300,6 +302,8 @@ impl<H: Host> Simulator<H> {
                 all(feature = "aws-lambda", target_family = "wasm")
             ))]
             lambda: Default::default(),
+            #[cfg(all(not(feature = "aws"), feature = "python", not(target_family = "wasm")))]
+            python: Default::default(),
             #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
             stack_wake: std::sync::atomic::AtomicBool::new(true),
             #[cfg(feature = "aws-codeconnections")]
@@ -363,6 +367,8 @@ impl<H: Host> Simulator<H> {
                 all(feature = "aws-lambda", target_family = "wasm")
             ))]
             lambda: Default::default(),
+            #[cfg(all(not(feature = "aws"), feature = "python", not(target_family = "wasm")))]
+            python: Default::default(),
             #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
             stack_wake: std::sync::atomic::AtomicBool::new(true),
             #[cfg(feature = "aws-codeconnections")]
@@ -504,6 +510,41 @@ impl<H: Host> Simulator<H> {
     #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
     pub fn close_lambda(&self) {
         self.lambda.close();
+    }
+
+    /// The one interpreter of this process, which functions and scripts of
+    /// every provider share.
+    #[cfg(all(feature = "python", not(target_family = "wasm")))]
+    pub fn python(&self) -> Option<&tenka_sim_python::Native> {
+        #[cfg(feature = "aws")]
+        return self.lambda.python();
+        #[cfg(not(feature = "aws"))]
+        self.python
+            .get_or_init(|| tenka_sim_python::Native::new().ok())
+            .as_ref()
+    }
+
+    /// The workers of the Google Cloud services. The caller gives a thread to
+    /// each, and ends it by closing.
+    #[cfg(all(has_gcp, not(target_family = "wasm")))]
+    pub fn google_workers(&self) -> Vec<&'static tenka_sim_gcp::jobs::Worker> {
+        services::google_workers::<H>()
+    }
+    #[cfg(all(has_gcp, not(target_family = "wasm")))]
+    pub fn run_google_worker(
+        &self,
+        worker: &tenka_sim_gcp::jobs::Worker,
+        closing: &(dyn Fn() -> bool + Sync),
+    ) where
+        H: Sync,
+    {
+        worker.run(&tenka_sim_gcp::jobs::Work {
+            db: &self._state,
+            host: &self.host,
+            closing,
+            #[cfg(feature = "python")]
+            python: &|| self.python(),
+        });
     }
 
     #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
@@ -1143,7 +1184,10 @@ mod tests {
         };
         let caps = get("/_simulator/v1/capabilities");
         let value: serde_json::Value = serde_json::from_slice(caps.body()).unwrap();
-        assert_eq!(value["gcpCloudSQL"]["methods"].as_array().unwrap().len(), 9);
+        assert_eq!(
+            value["gcpCloudSQL"]["methods"].as_array().unwrap().len(),
+            21
+        );
         assert_eq!(
             get("/_simulator/providers/gcp/sqladmin/v1/projects/tenkacloud-local/instances")
                 .status(),
@@ -1178,15 +1222,17 @@ mod tests {
                 .unwrap()
                 .contains("bigquery")
         );
-        // Batches are never served. The rest is missing only without Cloud Storage.
-        let mut missing = vec!["/batch/storage/v1"];
+        // Cloud Storage has paths outside its own name, which it refuses or serves.
         if cfg!(not(feature = "gcp-storage")) {
-            missing.extend(["/upload/storage/v1/b", "/download/storage/v1/b"]);
-        }
-        for path in missing {
-            let reply = get(&format!("/_simulator/providers/gcp{path}"));
-            assert_eq!(reply.status(), 501);
-            assert!(String::from_utf8_lossy(reply.body()).contains("storage"));
+            for path in [
+                "/batch/storage/v1",
+                "/upload/storage/v1/b",
+                "/download/storage/v1/b",
+            ] {
+                let reply = get(&format!("/_simulator/providers/gcp{path}"));
+                assert_eq!(reply.status(), 501);
+                assert!(String::from_utf8_lossy(reply.body()).contains("storage"));
+            }
         }
         assert_eq!(get("/_simulator/providers/gcp/upload/other").status(), 404);
         assert_eq!(get("/_simulator/providers/gcp/other").status(), 404);

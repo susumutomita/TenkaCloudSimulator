@@ -10,6 +10,7 @@ pub mod cloudscheduler;
 pub mod cloudsql;
 pub mod cloudtasks;
 pub mod dataflow;
+pub mod datastudio;
 pub mod dns;
 pub mod earthengine;
 pub mod errorreporting;
@@ -19,8 +20,6 @@ pub mod profiler;
 pub mod pubsub;
 pub mod rest;
 pub mod retry;
-#[path = "gcp/cloudscheduler/locations.rs"]
-pub mod scheduler_locations;
 pub mod storage;
 pub mod telcoautomation;
 pub mod trace;

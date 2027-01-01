@@ -78,6 +78,29 @@ fn location(id: &str) -> Value {
     })
 }
 
+/// The answer about the locations of an API without operations, None for every
+/// other method.
+pub fn locations(served: &[&'static str], call: &Checked<'_>) -> Result<Option<Value>> {
+    Ok(match call.key() {
+        "GET locations" => {
+            let mut all = served.to_vec();
+            all.sort_unstable();
+            let key = |id: &&str| (*id).to_owned();
+            let shown = |id: &&str| location(id);
+            Some(front::list(
+                &call.query,
+                "locations",
+                MOST_PAGE,
+                all,
+                key,
+                shown,
+            )?)
+        }
+        "GET locations/*" => Some(location(&call.ids[0])),
+        _ => None,
+    })
+}
+
 impl Regional {
     fn table(&self) -> String {
         format!("gcp_{}_operations", self.name)
