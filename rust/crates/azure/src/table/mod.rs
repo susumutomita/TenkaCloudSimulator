@@ -778,7 +778,7 @@ mod tests {
         assert!(
             mime.contains("409 Conflict")
                 && mime.contains("Content-Id: 1")
-                && mime.contains("1:EntityAlreadyExists")
+                && mime.contains("1:The specified entity already exists.")
         );
         send("GET", "Items(PartitionKey='p',RowKey='c')", "", None, 404);
         let reply = send(
