@@ -55,7 +55,7 @@ fn main() -> ExitCode {
         }
         Ok(Invocation::Run(options)) => match server::run(options) {
             Ok(()) => return ExitCode::SUCCESS,
-            Err(e) => eprintln!("{e}"),
+            Err(e) => eprintln!("{e:#}"),
         },
     }
     ExitCode::FAILURE

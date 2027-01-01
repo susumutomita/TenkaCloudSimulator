@@ -1,14 +1,23 @@
 //! Authenticated listener requests resolve placement in one read transaction.
-//! Lambda execution must release the DB so the saved role can call local APIs.
-use super::{Listener, arn_region, codec, health, instance_target, store};
-use crate::lambda::{Context, policy, store as functions};
+//! A target runs without the DB, because it can call local APIs itself.
+use super::{Listener, arn_region, codec, health, instance, instance_target, store};
+use crate::{
+    cloudformation::machines::{Exchange, Machines},
+    ec2::web,
+    lambda::{Context, policy, store as functions},
+};
 use http::{HeaderName, HeaderValue, Request, Response};
 use rusqlite::{OptionalExtension, Transaction};
 use std::{
-    collections::BTreeMap,
     net::{Ipv4Addr, SocketAddr},
+    time::Duration,
 };
 use tenka_sim_python::Termination;
+use tenka_sim_rules::aws::ec2::web::Refusal;
+
+#[cfg(test)]
+mod tests;
+
 type Input = Request<Vec<u8>>;
 type Reply = Response<Vec<u8>>;
 type Failure = (u16, &'static str);
@@ -35,7 +44,15 @@ const MALFORMED: Failure = (
     502,
     "The Lambda target returned a malformed or oversized response.",
 );
-type Answer = (u16, BTreeMap<String, String>, Vec<u8>);
+const STOPPED: Failure = (503, "The registered instance does not run.");
+
+/// What runs the targets.
+#[derive(Clone, Copy)]
+pub struct Targets<'a> {
+    pub functions: &'a Context<'a>,
+    /// Without it no instance runs.
+    pub machines: Option<&'a dyn Machines>,
+}
 
 fn target(tx: &Transaction<'_>, listener: &Listener) -> Result<Option<String>> {
     tx.query_row(
@@ -95,7 +112,7 @@ fn lambda_error(e: crate::lambda::Error) -> Failure {
 #[derive(Clone, Copy)]
 struct Bounds<'a> {
     limit: i64,
-    answer: std::time::Duration,
+    answer: Duration,
     stopping: &'a dyn Fn() -> bool,
 }
 
@@ -106,7 +123,7 @@ fn invoke(
     target: &str,
     event: Vec<u8>,
     bounds: Bounds<'_>,
-) -> Result<Answer> {
+) -> Result<Reply> {
     let name = super::function_name(region, target).map_err(|_| FAILED)?;
     let mut function = {
         let mut db = ctx.state.lock().map_err(|_| INTERNAL)?;
@@ -139,7 +156,80 @@ fn invoke(
     if result.stopped.is_some() || result.function_error {
         return Err(FAILED);
     }
-    codec::parse_response(&result.payload).ok_or(MALFORMED)
+    let (status, headers, body) = codec::parse_response(&result.payload).ok_or(MALFORMED)?;
+    let mut reply = Response::new(body);
+    *reply.status_mut() = http::StatusCode::from_u16(status).map_err(|_| MALFORMED)?;
+    for (k, v) in headers {
+        let key = HeaderName::from_bytes(k.as_bytes()).map_err(|_| MALFORMED)?;
+        if tenka_sim_rules::apigateway::download_header(key.as_str()) {
+            let value = HeaderValue::from_bytes(v.as_bytes()).map_err(|_| MALFORMED)?;
+            reply.headers_mut().insert(key, value);
+        }
+    }
+    Ok(reply)
+}
+
+/// What a client gets when the registered instance does not answer. A closed
+/// port drops the packets of the load balancer, so it waits in vain.
+fn unanswered(refusal: Refusal) -> Failure {
+    match refusal {
+        Refusal::Closed => (
+            504,
+            "The instance did not answer: none of its security groups opens this one port to the load balancer.",
+        ),
+        // A caller with less time shows no reason of its own.
+        Refusal::Silent(_) => (504, "The instance did not answer within 8s."),
+        Refusal::Missing => STOPPED,
+        Refusal::Answer => (
+            502,
+            "The answer of the instance is not a complete HTTP answer of at most 512 KiB.",
+        ),
+        Refusal::Broken => (502, "The instance refused the connection, or broke it off."),
+        Refusal::Address | Refusal::Port | Refusal::Body | Refusal::Request => {
+            (400, "The request headers or the path cannot be passed on.")
+        }
+    }
+}
+
+/// Passes one request to the registered instance.
+fn pass(
+    machines: Option<&dyn Machines>,
+    r: &Input,
+    target: &str,
+    listener: &Listener,
+    path: &str,
+    route: instance::Route,
+    answer: Duration,
+) -> Result<Reply> {
+    let bad = |_| unanswered(Refusal::Request);
+    let (instance, port) = instance_target(target).ok_or(STATE)?;
+    let mut named = Vec::new();
+    for value in r.headers().get_all("x-forwarded-for") {
+        named.push(value.to_str().map_err(|_| unanswered(Refusal::Request))?);
+    }
+    let mut named = named.join(", ");
+    codec::forward(&mut named, r);
+    let mut request = web::outgoing(r, path, codec::host(r)).map_err(unanswered)?;
+    for (name, value) in [
+        ("x-forwarded-for", named),
+        ("x-forwarded-proto", "http".into()),
+        ("x-forwarded-port", listener.port.to_string()),
+    ] {
+        let value = HeaderValue::try_from(value).map_err(bad)?;
+        request.headers_mut().insert(name, value);
+    }
+    let exchange = Exchange {
+        region: &listener.region,
+        instance,
+        port: port.try_into().map_err(|_| STATE)?,
+        source: Some(route.source),
+        request,
+        limit: match answer {
+            Duration::ZERO => web::LIMIT,
+            answer => answer.min(web::LIMIT),
+        },
+    };
+    machines.ok_or(STOPPED)?.ask(exchange).map_err(unanswered)
 }
 
 fn client(r: &mut Input) -> Result<()> {
@@ -174,21 +264,22 @@ fn client(r: &mut Input) -> Result<()> {
 }
 
 fn answer(
-    ctx: &Context<'_>,
+    targets: Targets<'_>,
     r: &Input,
     region: &str,
     name: &str,
     port: i64,
     path: &str,
     bounds: Bounds<'_>,
-) -> Result<Answer> {
+) -> Result<Reply> {
+    let ctx = targets.functions;
     if !matches!(
         r.method().as_str(),
         "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS"
     ) {
         return Err((405, "Unsupported request method."));
     }
-    let (listener, target) = {
+    let (listener, target, route) = {
         let mut db = ctx.state.lock().map_err(|_| STATE)?;
         let tx = db.transaction().map_err(|_| STATE)?;
         let (listener, target) = resolve(&tx, region, name, port)?;
@@ -196,6 +287,11 @@ fn answer(
             return Err((413, "Request body exceeds the local limit of 256 KiB."));
         }
         let arn = &listener.load_balancer_arn;
+        let instance = target.as_deref().and_then(instance_target);
+        let route = match instance {
+            Some((id, _)) => instance::route(&tx, region, arn, id).map_err(|_| STATE)?,
+            None => None,
+        };
         if arn_region(arn, "Application Load Balancer").is_some() {
             let traffic = tenka_sim_rules::waf::Traffic {
                 path,
@@ -217,19 +313,26 @@ fn answer(
         } else {
             tx.commit().map_err(|_| STATE)?
         }
-        (listener, target)
+        (listener, target, route)
     };
-    let action = listener.action;
+    let action = &listener.action;
     if action.kind == "fixed-response" {
-        return Ok((
-            action.fixed_status.parse().map_err(|_| STATE)?,
-            BTreeMap::new(),
-            action.fixed_body.into_bytes(),
-        ));
+        let mut reply = Response::new(action.fixed_body.clone().into_bytes());
+        *reply.status_mut() = action.fixed_status.parse().map_err(|_| STATE)?;
+        return Ok(reply);
     }
     let target = target.ok_or(EMPTY)?;
     if instance_target(&target).is_some() {
-        return Err((503, "The instance target is unavailable."));
+        let route = route.ok_or(STOPPED)?;
+        return pass(
+            targets.machines,
+            r,
+            &target,
+            &listener,
+            path,
+            route,
+            bounds.answer,
+        );
     }
     let group = &action.target_group_arn;
     let event = codec::event(r, group, path, listener.port.try_into().map_err(|_| STATE)?)
@@ -242,7 +345,7 @@ fn answer(
     invoke(ctx, region, group, &target, event, bounds)
 }
 
-fn serve(ctx: &Context<'_>, r: &mut Input) -> Result<Reply> {
+fn serve(targets: Targets<'_>, r: &mut Input) -> Result<Reply> {
     let uri = r.uri().clone();
     let mut parts = uri
         .path()
@@ -273,8 +376,8 @@ fn serve(ctx: &Context<'_>, r: &mut Input) -> Result<Reply> {
     }
     let path = format!("/{}", parts.next().unwrap_or_default());
     client(r)?;
-    let (status, headers, mut body) = answer(
-        ctx,
+    let mut reply = web::download(answer(
+        targets,
         r,
         region,
         name,
@@ -282,34 +385,18 @@ fn serve(ctx: &Context<'_>, r: &mut Input) -> Result<Reply> {
         &path,
         Bounds {
             limit: 0,
-            answer: std::time::Duration::ZERO,
+            answer: Duration::ZERO,
             stopping: &|| false,
         },
-    )?;
-    let mut reply=Response::builder().status(status)
-        .header("content-type","application/octet-stream")
-        .header("content-disposition",r#"attachment; filename="response.bin""#)
-        .header("content-security-policy","sandbox; default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-        .header("x-content-type-options","nosniff").header("cache-control","no-store");
-    for (k, v) in headers {
-        let key = HeaderName::from_bytes(k.as_bytes()).map_err(|_| MALFORMED)?;
-        if tenka_sim_rules::apigateway::download_header(key.as_str()) {
-            let value = HeaderValue::from_bytes(v.as_bytes()).map_err(|_| MALFORMED)?;
-            reply
-                .headers_mut()
-                .ok_or(MALFORMED)?
-                .try_insert(key, value)
-                .map_err(|_| MALFORMED)?;
-        }
+    )?);
+    if r.method() == "HEAD" || matches!(reply.status().as_u16(), 204 | 304) {
+        reply.body_mut().clear()
     }
-    if r.method() == "HEAD" || matches!(status, 204 | 304) {
-        body.clear()
-    }
-    reply.body(body).map_err(|_| MALFORMED)
+    Ok(reply)
 }
 
-pub fn traffic(ctx: &Context<'_>, mut request: Input) -> Reply {
-    serve(ctx, &mut request).unwrap_or_else(|(status, reason)| {
+pub fn traffic(targets: Targets<'_>, mut request: Input) -> Reply {
+    serve(targets, &mut request).unwrap_or_else(|(status, reason)| {
         let code = http::StatusCode::from_u16(status).expect("ELB status");
         Response::builder()
             .status(status)
@@ -330,7 +417,8 @@ pub fn traffic(ctx: &Context<'_>, mut request: Input) -> Reply {
     })
 }
 
-pub(crate) fn sweep(ctx: &Context<'_>, stopping: impl Fn() -> bool) -> super::Result<()> {
+pub(crate) fn sweep(targets: Targets<'_>, stopping: impl Fn() -> bool) -> super::Result<()> {
+    let ctx = targets.functions;
     let now = || ctx.host.unix_millis().div_euclid(1000);
     let checks = {
         let db = ctx.state.lock().map_err(|_| super::internal())?;
@@ -342,7 +430,9 @@ pub(crate) fn sweep(ctx: &Context<'_>, stopping: impl Fn() -> bool) -> super::Re
         }
         let started = now();
         let result = if arn_region(&check.function, "Application Load Balancer").is_some() {
-            probe(ctx, &check, &stopping)
+            probe(targets, &check, &stopping)
+        } else if instance_target(&check.function).is_some() {
+            check_instance(targets, &check)
         } else {
             invoke(
                 ctx,
@@ -352,14 +442,14 @@ pub(crate) fn sweep(ctx: &Context<'_>, stopping: impl Fn() -> bool) -> super::Re
                 check.event(),
                 Bounds {
                     limit: check.health.timeout,
-                    answer: std::time::Duration::ZERO,
+                    answer: Duration::ZERO,
                     stopping: &stopping,
                 },
             )
         };
         let outcome = match result {
-            Ok((status, _, _)) => health::Outcome::Status(status),
-            Err(TIMEOUT) => health::Outcome::Timeout,
+            Ok(reply) => health::Outcome::Status(reply.status().as_u16()),
+            Err((504, _)) => health::Outcome::Timeout,
             Err(INTERNAL) => health::Outcome::Internal,
             Err(_) => health::Outcome::Failed,
         };
@@ -372,7 +462,49 @@ pub(crate) fn sweep(ctx: &Context<'_>, stopping: impl Fn() -> bool) -> super::Re
     Ok(())
 }
 
-fn probe(ctx: &Context<'_>, check: &health::Check, stopping: &dyn Fn() -> bool) -> Result<Answer> {
+/// One health check, from the address that also passes the requests.
+fn check_instance(targets: Targets<'_>, check: &health::Check) -> Result<Reply> {
+    let (instance, port) = instance_target(&check.function).ok_or(INTERNAL)?;
+    let route = {
+        let mut db = targets.functions.state.lock().map_err(|_| INTERNAL)?;
+        let tx = db.transaction().map_err(|_| INTERNAL)?;
+        let sql = "SELECT load_balancer FROM aws_elb_listeners WHERE target_group=? LIMIT 1";
+        let balancer: String = tx
+            .query_row(sql, [&check.group], |r| r.get(0))
+            .map_err(|_| INTERNAL)?;
+        instance::route(&tx, &check.region, &balancer, instance).map_err(|_| INTERNAL)?
+    };
+    let route = route.ok_or(STOPPED)?;
+    let request = Request::get(probe_uri(&check.health.path)?)
+        .header("host", format!("{}:{port}", route.target))
+        .header("user-agent", "ELB-HealthChecker/2.0")
+        .body(Vec::new())
+        .map_err(|_| FAILED)?;
+    let exchange = Exchange {
+        region: &check.region,
+        instance,
+        port: port.try_into().map_err(|_| INTERNAL)?,
+        source: Some(route.source),
+        request,
+        limit: web::LIMIT.min(limit(check)?),
+    };
+    targets
+        .machines
+        .ok_or(STOPPED)?
+        .ask(exchange)
+        .map_err(unanswered)
+}
+fn limit(check: &health::Check) -> Result<Duration> {
+    let seconds = check.health.timeout.try_into().map_err(|_| INTERNAL)?;
+    Ok(Duration::from_secs(seconds))
+}
+
+fn probe(
+    targets: Targets<'_>,
+    check: &health::Check,
+    stopping: &dyn Fn() -> bool,
+) -> Result<Reply> {
+    let ctx = targets.functions;
     let (name, port) = {
         let mut db = ctx.state.lock().map_err(|_| INTERNAL)?;
         let tx = db.transaction().map_err(|_| INTERNAL)?;
@@ -391,13 +523,11 @@ fn probe(ctx: &Context<'_>, check: &health::Check, stopping: &dyn Fn() -> bool) 
         .map_err(|_| FAILED)?;
     let bounds = Bounds {
         limit: 0,
-        answer: std::time::Duration::from_secs(
-            check.health.timeout.try_into().map_err(|_| INTERNAL)?,
-        ),
+        answer: limit(check)?,
         stopping,
     };
     match answer(
-        ctx,
+        targets,
         &request,
         &check.region,
         &name,
@@ -407,7 +537,10 @@ fn probe(ctx: &Context<'_>, check: &health::Check, stopping: &dyn Fn() -> bool) 
     ) {
         Err((404, _)) => Err(FAILED),
         Err((504, _)) => Err(TIMEOUT),
-        Err((status, _)) => Ok((status, BTreeMap::new(), vec![])),
+        Err((status, _)) => Response::builder()
+            .status(status)
+            .body(Vec::new())
+            .map_err(|_| INTERNAL),
         result => result,
     }
 }

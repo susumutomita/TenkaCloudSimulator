@@ -8,7 +8,7 @@ mod connections;
 mod fixtures;
 mod validation;
 pub use connections::connections;
-pub use fixtures::{codecatalyst, operator_file};
+pub use fixtures::{codecatalyst, ledger_key, operator_file};
 pub use validation::{inference, listen_host};
 
 use tenka_sim_rules::startup::standalone;
@@ -98,6 +98,7 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
                 | "gcp-project"
                 | "gcp-project-number"
                 | "enable-telco-automation"
+                | "universal-ledger-operator-key-file"
         ) {
             bail!("unsupported startup option: --{name}");
         }
@@ -111,6 +112,7 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
         license_products: opts.values("license-manager-product"),
         firebase_storage: opts.get("enable-firebase-storage") == Some("true"),
         telco_automation: opts.get("enable-telco-automation") == Some("true"),
+        universal_ledger_key: None,
         rosa,
         vmware_cloud: vmware,
         repostspace: opts.values("repostspace-member"),

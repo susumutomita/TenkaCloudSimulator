@@ -2,7 +2,7 @@
  "client": "codeartifact",
  "steps": [
   {"op": "create_domain", "args": {"domain": "fixture-domain", "tags": [{"key": "team", "value": "a"}]}, "save": {"domain": "domain.arn"}, "expect": {"domain.status": "Active", "domain.owner": "000000000000", "domain.arn": "arn:aws:codeartifact:us-east-1:000000000000:domain/fixture-domain"}},
-  {"op": "describe_domain", "args": {"domain": "fixture-domain", "domainOwner": "000000000000"}, "expect": {"domain.name": "fixture-domain"}},
+  {"op": "describe_domain", "args": {"domain": "fixture-domain", "domainOwner": "000000000000"}, "expect": {"domain.name": "fixture-domain", "domain.repositoryCount": 0, "domain.assetSizeBytes": 0}},
   {"op": "list_domains", "args": {}, "expect": {"domains#count": 1}},
   {"op": "create_repository", "args": {"domain": "fixture-domain", "repository": "fixture-repo", "description": "first"}, "save": {"repo": "repository.arn"}, "expect": {"repository.domainName": "fixture-domain", "repository.arn": "arn:aws:codeartifact:us-east-1:000000000000:repository/fixture-domain/fixture-repo"}},
   {"op": "describe_repository", "args": {"domain": "fixture-domain", "repository": "fixture-repo"}, "expect": {"repository.description": "first", "repository.administratorAccount": "000000000000"}},
@@ -39,6 +39,7 @@
   {"op": "list_domains", "args": {}, "expect": {"domains#count": 0}}
  ],
  "after_restart": [
+  {"op": "describe_domain", "args": {"domain": "fixture-domain"}, "expect": {"domain.repositoryCount": 1}},
   {"op": "describe_repository", "args": {"domain": "fixture-domain", "repository": "fixture-repo"}, "expect": {"repository.description": "second"}}
  ],
  "cleanup": [

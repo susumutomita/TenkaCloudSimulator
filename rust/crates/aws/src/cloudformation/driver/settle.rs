@@ -41,8 +41,9 @@ pub(super) fn failed(
     let r = &mut stack.resources[i];
     let key = r.logical_id.clone();
     if creating {
-        let c = r.custom.as_mut().ok_or_else(internal)?;
-        c.state = if called { "FAILED" } else { "GONE" }.into();
+        if let Some(c) = &mut r.custom {
+            c.state = if called { "FAILED" } else { "GONE" }.into();
+        }
         if called && r.physical_id.is_empty() {
             let digest = digest_text(format!("{}\0{key}", stack.id).as_bytes());
             r.physical_id = format!("{}-{key}-{}", stack.name, &digest[..12]);
@@ -86,6 +87,40 @@ pub(super) fn failed(
         )?;
     }
     Ok(())
+}
+/// Saves how the start or the stop of the instance ended.
+pub(super) fn machine(
+    tx: &Transaction<'_>,
+    host: &dyn Host,
+    stack: &mut Record,
+    last: &Last,
+) -> Result<()> {
+    let Some(i) = machines::of(stack) else {
+        return Ok(());
+    };
+    match (stack.resources[i].launch.as_str(), last) {
+        (STARTING, Last::Called(last)) => {
+            stack.resources[i].launch = LIVE.into();
+            #[cfg(feature = "stack-rds")]
+            crate::cloudformation::rds::settled(tx, host, stack)?;
+            if last.started {
+                let r = Some(&stack.resources[i]);
+                return events::append(tx, host, stack, r, "CREATE_COMPLETE", "");
+            }
+            let message = if last.interrupted {
+                "The simulator stopped before the instance was ready."
+            } else {
+                &last.reason
+            };
+            failed(tx, host, stack, i, message, true, true)
+        }
+        (LIVE, Last::Stop(Ok(()))) => {
+            stack.resources[i].launch = machines::STOPPED.into();
+            Ok(())
+        }
+        (LIVE, Last::Stop(Err(message))) => failed(tx, host, stack, i, message, true, false),
+        _ => Ok(()),
+    }
 }
 pub(super) fn settle(
     tx: &Transaction<'_>,

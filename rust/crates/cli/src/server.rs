@@ -117,7 +117,12 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
         65536 + 1
     } else if tenka_sim_rules::registry::bounds_itself(parts.uri.path()) {
         tenka_sim_rules::registry::PROVIDER_LIMIT + 1
-    } else if tenka_simulator::management::iam_path(parts.uri.path()) {
+    } else if tenka_simulator::management::iam_path(parts.uri.path())
+        || parts
+            .uri
+            .path()
+            .starts_with("/_simulator/v1/battle-capabilities/")
+    {
         (32 << 10) + 1
     } else if parts.uri.path().starts_with("/_simulator/v1/lambda/") {
         6 * (1 << 20) + 1025
@@ -134,8 +139,9 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
         || selected("monitoring")
     {
         (1 << 20) + 1
-    } else if parts.uri.path().starts_with("/_elb/")
-        || field("x-amz-target").starts_with(tenka_sim_rules::plans::TARGET)
+    } else if aws_path.as_deref().is_some_and(|path| {
+        path.starts_with("/_elb/") || tenka_sim_rules::aws::ec2::web::matches(service, path)
+    }) || field("x-amz-target").starts_with(tenka_sim_rules::plans::TARGET)
         || selected(tenka_sim_rules::plans::SERVICE)
         || tenka_sim_rules::waf::matches(field("x-amz-target").as_bytes(), service.as_bytes(), auth)
     {
@@ -272,8 +278,9 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
             // Lambda waits for a native interpreter and can make synchronous
             // SDK calls. Keep the HTTP reactor available even with one worker.
             let mut request = Request::from_parts(parts, bytes);
-            // A running blocking job cannot be aborted. Notify pending SQS receives
-            // and SimpleDB or catalog transactions before they poll or commit.
+            // A running blocking job cannot be aborted. Notify pending SQS receives,
+            // runs of App Engine applications, computations of Earth Engine, and
+            // SimpleDB or catalog transactions before they poll or commit.
             struct CancelOnDisconnect(Arc<std::sync::atomic::AtomicBool>);
             impl Drop for CancelOnDisconnect {
                 fn drop(&mut self) {
@@ -284,6 +291,12 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
                 || catalog
                 || inference
                 || claude.is_some()
+                || [
+                    "/_simulator/providers/gcp/appspot/",
+                    "/_simulator/providers/gcp/earthengine/",
+                ]
+                .iter()
+                .any(|prefix| request.uri().path().starts_with(prefix))
                 || request
                     .headers()
                     .get("x-amz-target")
@@ -391,7 +404,11 @@ pub async fn run(opts: Options) -> Result<()> {
         tenka_simulator::write_default_delegation(std::io::stdout().lock(), browser)?;
         return Ok(());
     }
-    let startup = tenkacloud_simulator::startup::schema_options(&opts)?;
+    let mut startup = tenkacloud_simulator::startup::schema_options(&opts)?;
+    let ledger_key =
+        tenkacloud_simulator::startup::ledger_key(opts.get("universal-ledger-operator-key-file"))
+            .map_err(anyhow::Error::msg)?;
+    startup.universal_ledger_key = ledger_key.as_deref();
     // An Apple helper answers a check before the simulator makes any file.
     let inference =
         tokio::task::block_in_place(|| tenkacloud_simulator::startup::inference(&opts))?
@@ -415,8 +432,7 @@ pub async fn run(opts: Options) -> Result<()> {
         use tenka_simulator::{Host, battle};
         battle::validate_platform()?;
         battle::read_runtime_file(Path::new(path), NativeHost::default().unix_millis())?;
-        // A valid file does not supply a trusted EC2 runtime. Keep the standalone
-        // option unavailable until a provider owns the VM and its shutdown.
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
         anyhow::bail!("unsupported startup option: --battle-runtime-config");
     }
     let listener = match numeric {
@@ -466,28 +482,46 @@ pub async fn run(opts: Options) -> Result<()> {
     } else {
         Some(operator_token(Path::new(path), &host)?)
     };
-    let sim = Arc::new(
-        match &token {
-            Some(value) => {
-                Simulator::new(host, value, state).and_then(|sim| sim.with_remote_host(remote))
-            }
-            None => Simulator::development(host, addr, state),
+    let sim = match &token {
+        Some(value) => {
+            Simulator::new(host, value, state).and_then(|sim| sim.with_remote_host(remote))
         }
-        .and_then(|sim| sim.with_sakura(startup.sakura))
-        .and_then(|sim| sim.with_vmware_cloud(startup.vmware_cloud))
-        .and_then(|sim| {
-            sim.with_rds_private_postgres_topology(
-                opts.get("rds-private-postgres-topology") == Some("true"),
-            )
-        })
-        .map(|sim| sim.with_local_ports(local_ports.as_ref().map(|p| p.directory())))
-        .and_then(|sim| sim.with_ssm_key(key))
-        .and_then(|sim| sim.with_code_connections(connections))
-        .and_then(|sim| sim.with_codecatalyst_fixture(codecatalyst.as_deref()))
-        .and_then(|sim| sim.with_health_events(health_events))
-        .and_then(|sim| sim.with_inference(inference.clone()))
-        .map_err(anyhow::Error::msg)?,
-    );
+        None => Simulator::development(host, addr, state),
+    }
+    .and_then(|sim| sim.with_sakura(startup.sakura))
+    .and_then(|sim| sim.with_vmware_cloud(startup.vmware_cloud))
+    .and_then(|sim| {
+        sim.with_rds_private_postgres_topology(
+            opts.get("rds-private-postgres-topology") == Some("true"),
+        )
+    })
+    .map(|sim| sim.with_local_ports(local_ports.as_ref().map(|p| p.directory())))
+    .and_then(|sim| sim.with_ssm_key(key))
+    .and_then(|sim| sim.with_code_connections(connections))
+    .and_then(|sim| sim.with_codecatalyst_fixture(codecatalyst.as_deref()))
+    .and_then(|sim| sim.with_health_events(health_events))
+    .and_then(|sim| sim.with_inference(inference.clone()))
+    .map_err(anyhow::Error::msg)?;
+    let scheme = match opts.get("aws-sdk-dir") {
+        Some(dir) if !dir.is_empty() => "https",
+        _ => "http",
+    };
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    let (sim, mut machines) = {
+        let machines = opts
+            .get("battle-runtime-config")
+            .filter(|path| !path.is_empty())
+            .map(|path| machines(Path::new(path), &format!("{scheme}://{addr}"), &sim))
+            .transpose()?;
+        let vm = machines.as_ref().and_then(|m| m.handler().cloned());
+        let sim = Arc::new(sim.with_vm(vm.clone()));
+        if let Some(vm) = vm {
+            vm.serve(&sim);
+        }
+        (sim, machines)
+    };
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    let sim = Arc::new(sim);
     // The SDK endpoint file is observable before the startup line.
     let stop = shutdown()?;
     let profile = opts
@@ -501,7 +535,6 @@ pub async fn run(opts: Options) -> Result<()> {
             )
         })
         .transpose()?;
-    let scheme = if profile.is_some() { "https" } else { "http" };
     {
         let mut out = std::io::stdout().lock();
         if let Some(token) = token {
@@ -546,6 +579,12 @@ pub async fn run(opts: Options) -> Result<()> {
     let port_worker = local_ports.map(|p| tokio::spawn(p.run(sim.clone(), closing.clone())));
     let stacks = tokio::spawn(stack_worker(sim.clone(), closing.clone()));
     let health = tokio::spawn(health_worker(sim.clone(), closing.clone()));
+    let mut google = JoinSet::new();
+    for worker in sim.google_workers() {
+        let sim = sim.clone();
+        let closing = closing.clone();
+        google.spawn_blocking(move || sim.run_google_worker(worker, &|| *closing.borrow()));
+    }
     let lifecycle = tokio::spawn(lifecycle_worker(sim.clone(), closing));
     let result = loop {
         tokio::select! {
@@ -578,36 +617,70 @@ pub async fn run(opts: Options) -> Result<()> {
             }
         }
     };
-    drop(listener);
-    close.send_replace(true);
-    // A generation may take minutes. End each one as soon as the stop begins.
-    if let Some(inference) = &inference {
-        inference.close();
+    let served = async {
+        drop(listener);
+        close.send_replace(true);
+        // A generation may take minutes. End each one as soon as the stop begins.
+        if let Some(inference) = &inference {
+            inference.close();
+        }
+        let drained = tokio::time::timeout(Duration::from_secs(8), async {
+            while workers.join_next().await.is_some() {}
+        })
+        .await;
+        workers.shutdown().await;
+        // Cancellation must also work when every blocking worker is waiting
+        // for a Lambda slot, including a queued lifecycle sweep.
+        sim.close_lambda();
+        if let Some(worker) = port_worker {
+            worker.await?;
+        }
+        while let Some(ended) = google.join_next().await {
+            ended?;
+        }
+        let worker_result = lifecycle.await;
+        // Dropping a connection does not interrupt a running synchronous call.
+        // Drain those calls as well before removing SDK files and closing state.
+        close.closed().await;
+        if let Some(profile) = profile {
+            profile.close()?;
+        }
+        stacks.await??;
+        health.await??;
+        worker_result??;
+        result?;
+        drained.map_err(|_| anyhow::anyhow!("context deadline exceeded"))?;
+        Ok(())
     }
-    let drained = tokio::time::timeout(Duration::from_secs(8), async {
-        while workers.join_next().await.is_some() {}
-    })
     .await;
-    workers.shutdown().await;
-    // Cancellation must also work when every blocking worker is waiting
-    // for a Lambda slot, including a queued lifecycle sweep.
-    sim.close_lambda();
-    if let Some(worker) = port_worker {
-        worker.await?;
+    drop(sim);
+    // No request and no step of a stack uses a machine any more.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    if let Some(machines) = &mut machines {
+        machines.shutdown(async |vm| vm.shutdown().await).await?;
     }
-    let worker_result = lifecycle.await;
-    // Dropping a connection does not interrupt a running synchronous call.
-    // Drain those calls as well before removing SDK files and closing state.
-    close.closed().await;
-    if let Some(profile) = profile {
-        profile.close()?;
-    }
-    stacks.await??;
-    health.await??;
-    worker_result??;
-    result?;
-    drained.map_err(|_| anyhow::anyhow!("context deadline exceeded"))?;
-    Ok(())
+    served
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+type Vm = Arc<tenka_simulator::vm::Machines>;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+type Loaded = tenka_simulator::battle::loader::Loaded<Vm, fn(&mut Vm) -> Result<()>>;
+/// Checks the pinned files of the operator and prepares the virtual machines.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn machines(path: &Path, origin: &str, sim: &Simulator<NativeHost>) -> Result<Loaded> {
+    use tenka_simulator::{Host, battle::loader, vm::Machines};
+    loader::new_battle_server(
+        &Default::default(),
+        path,
+        NativeHost::default().unix_millis(),
+        None,
+        |command, monotonic, runtime| {
+            let machines = Machines::new(sim.state(), origin, command, monotonic, runtime)?;
+            let close: fn(&mut Vm) -> Result<()> = |_| Ok(());
+            Ok((machines, close))
+        },
+    )
 }
 
 async fn health_worker(

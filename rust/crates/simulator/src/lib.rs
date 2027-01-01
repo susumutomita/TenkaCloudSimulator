@@ -86,6 +86,8 @@ pub use tenka_sim_aws_catalog::ports as catalog_ports;
 #[cfg(feature = "aws")]
 pub use tenka_sim_aws_catalog::redis as catalog_redis;
 mod ingress;
+#[cfg(has_machines)]
+pub mod vm;
 #[cfg(feature = "sakura")]
 pub use tenka_sim_sakura::directory::literal_query as sakura_directory_query;
 pub mod schema;

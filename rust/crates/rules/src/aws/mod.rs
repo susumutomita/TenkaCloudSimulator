@@ -15,6 +15,7 @@ pub mod codestar_notifications;
 pub mod config;
 #[cfg(feature = "dynamodb")]
 pub mod dynamodb;
+pub mod ec2;
 pub mod iam;
 pub mod kms;
 pub mod lambda;

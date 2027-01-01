@@ -4,6 +4,38 @@ use crate::{
     raw::{Fault, Raw},
 };
 
+pub(super) fn allow_list(input: &Fields) -> Result<(), Fault> {
+    if let Some(Raw::Object(criteria)) = input.get("criteria") {
+        if criteria.contains_key("s3WordsList") {
+            return Err(Fault::invalid(
+                "Allow lists that read an Amazon S3 words list are not supported by the simulator; use regex criteria.",
+            ));
+        }
+        if criteria.contains_key("regex") {
+            return Ok(());
+        }
+    }
+    Err(Fault::invalid("Allow list criteria need a regex."))
+}
+
+pub(super) fn findings_filter(input: &Fields) -> Result<(), Fault> {
+    if let Some(Raw::String(name)) = input.get("name")
+        && !(3..=64).contains(&name.chars().count())
+    {
+        return Err(Fault::invalid(
+            "A findings filter name must contain 3-64 characters.",
+        ));
+    }
+    if let Some(Raw::String(description)) = input.get("description")
+        && description.chars().count() > 512
+    {
+        return Err(Fault::invalid(
+            "A findings filter description can contain at most 512 characters.",
+        ));
+    }
+    Ok(())
+}
+
 pub(super) fn chime_no_tags(input: &Fields) -> Result<(), Fault> {
     if input.contains_key("Tags") {
         return Err(Fault::invalid(
@@ -33,6 +65,20 @@ mod tests {
 
     fn fields(json: &str) -> Fields {
         crate::raw::json_object(json.as_bytes()).unwrap()
+    }
+
+    #[test]
+    fn macie_checks_regex_lists_and_counts_unicode_characters() {
+        assert!(allow_list(&fields(r#"{"criteria":{"regex":"TEST"}}"#)).is_ok());
+        assert!(allow_list(&fields(r#"{"criteria":{"s3WordsList":{},"regex":"TEST"}}"#)).is_err());
+        assert!(allow_list(&fields(r#"{"criteria":{}}"#)).is_err());
+        assert!(findings_filter(&fields(r#"{"name":"日本"}"#)).is_err());
+        assert!(findings_filter(&fields(r#"{"name":"日本語"}"#)).is_ok());
+        for (key, max) in [("name", 64), ("description", 512)] {
+            let input = |n| Fields::from([(key.into(), Raw::String("字".repeat(n)))]);
+            assert!(findings_filter(&input(max)).is_ok());
+            assert!(findings_filter(&input(max + 1)).is_err());
+        }
     }
 
     #[test]

@@ -397,3 +397,21 @@ pub(crate) fn guest_profile(
             .map(|p| (p.name, p.id)),
     )
 }
+
+/// The role that a live generation of an instance profile holds now, with
+/// whether it trusts Amazon EC2.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub(crate) fn instance_role(
+    tx: &rusqlite::Transaction<'_>,
+    name: &str,
+    id: &str,
+) -> Result<Option<(Role, bool)>> {
+    let Some(role) = profiles::state::read(tx, name)?
+        .filter(|p| !p.deleted && p.id == id)
+        .and_then(|p| p.role)
+    else {
+        return Ok(None);
+    };
+    let trusted = document::trust(&role.trust)?.allows_service("ec2.amazonaws.com");
+    Ok(Some((role, trusted)))
+}

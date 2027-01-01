@@ -1,6 +1,7 @@
 use super::store::{authorize, permissions};
 use super::{
     Error, Result, escape, get, internal,
+    machines::Machines,
     query::{self, Form},
     records::{self, Record, Resource},
     s3, yaml,
@@ -11,6 +12,9 @@ use serde_json::Value as Json;
 use tenka_sim_core::policy::Snapshot;
 use tenka_sim_core::{Host, clock};
 use tenka_sim_rules::cfn::{Object, Value, Values, conditions, parameters, plan};
+
+/// What a template can read only while a stack is being created.
+type Live<'a, 'b> = (&'a Transaction<'b>, &'a Snapshot, Option<&'a dyn Machines>);
 
 fn id(host: &dyn Host, region: &str, name: &str) -> Result<String> {
     let mut b = [0u8; 16];
@@ -36,7 +40,7 @@ pub(super) fn json(v: &Value) -> Json {
         Value::Array(a) => Json::Array(a.iter().map(json).collect()),
     }
 }
-fn resolve(tx: &Transaction<'_>, policy: &Snapshot, region: &str, keys: Form) -> Result<Form> {
+fn resolve((tx, policy, machines): Live<'_, '_>, region: &str, keys: Form) -> Result<Form> {
     for k in keys.values() {
         if !parameters::ssm_key(k) {
             return Err(Error::validation(
@@ -51,13 +55,15 @@ fn resolve(tx: &Transaction<'_>, policy: &Snapshot, region: &str, keys: Form) ->
     }
     let mut out = Form::new();
     for (logical, key) in keys {
-        let (kind, value): (String, String) = tx
+        let (kind, value) = tx
             .query_row(
                 "SELECT type,value FROM aws_ssm_parameters WHERE region=? AND name=?",
                 [region, &key],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
             )
             .optional()?
+            // A parameter of this simulator always wins.
+            .or_else(|| Some(("String".into(), machines?.image(&key)?)))
             .ok_or_else(|| Error::validation("A referenced local SSM parameter does not exist."))?;
         if kind != "String" || !parameters::ssm_string(&value) {
             return Err(Error::validation(
@@ -271,7 +277,7 @@ fn provision(
 /// The two database-backed lookups (SSM parameters and ECS revisions) are
 /// available together only when compiling inside a live CreateStack transaction.
 pub(super) fn template(
-    live: Option<(&Transaction<'_>, &Snapshot)>,
+    live: Option<Live<'_, '_>>,
     host: &dyn Host,
     record: &mut Record,
     capabilities: &str,
@@ -308,11 +314,11 @@ pub(super) fn template(
     )?;
     bind(&mut values, &params)?;
     let keys = parameters::ssm_requests(defs, &params);
-    let resolved = if let Some((tx, policy)) = live {
+    let resolved = if let Some(live) = live {
         if !keys.is_empty() {
-            authorize(policy, "cloudformation:CreateStack", &id)?;
+            authorize(live.1, "cloudformation:CreateStack", &id)?;
         }
-        resolve(tx, policy, region, keys)?
+        resolve(live, region, keys)?
     } else {
         super::instance::offline::resolve(&keys)?
     };
@@ -321,12 +327,14 @@ pub(super) fn template(
     record.created = format!("{}Z", &stamp[..19]);
     record.parameters = params;
     record.resolved_parameters = resolved;
+    let live = live.map(|(tx, policy, _)| (tx, policy));
     provision(live, host, record, &t, &mut values, capabilities)
 }
 
 pub(super) fn create(
     tx: &Transaction<'_>,
     host: &dyn Host,
+    machines: Option<&dyn Machines>,
     policy: &Snapshot,
     region: &str,
     form: &Form,
@@ -373,23 +381,14 @@ pub(super) fn create(
         parameters: input.parameters,
         ..Default::default()
     };
-    template(Some((tx, policy)), host, &mut record, &input.capabilities)?;
+    template(
+        Some((tx, policy, machines)),
+        host,
+        &mut record,
+        &input.capabilities,
+    )?;
     authorize(policy, "cloudformation:CreateStack", &record.id)?;
-    match record
-        .resources
-        .iter()
-        .filter(|r| r.kind == super::instance::KIND)
-        .count()
-    {
-        0 => {}
-        1 => {
-            return Err(Error(
-                "NotImplemented",
-                "A qualified local instance runtime is not configured.".into(),
-            ));
-        }
-        _ => return Err(super::internal()),
-    }
+    super::machines::admit(machines, &mut record)?;
     crate::roles::cfn::admit(tx, &mut record)?;
     permissions(policy, &record, false)?;
     super::store::insert(tx, host, &mut record)?;

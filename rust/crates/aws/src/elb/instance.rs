@@ -33,6 +33,43 @@ pub(super) fn placement(
     ec2::store::read(tx, region, subnet).map_err(|_| internal())
 }
 
+/// How a load balancer reaches an instance: from its network interface in the
+/// zone of the instance, or else from its first. Nothing without a way.
+#[cfg(all(feature = "python", not(target_family = "wasm")))]
+pub(super) fn route(
+    tx: &Transaction<'_>,
+    region: &str,
+    balancer: &str,
+    instance: &str,
+) -> Result<Option<Route>> {
+    use tenka_sim_rules::aws::ec2::{self as rules, web::PrivateSource};
+    let lb = store::load_balancer(tx, region, balancer)?.ok_or_else(internal)?;
+    let Some(subnet) = placement(tx, region, instance)? else {
+        return Ok(None);
+    };
+    let near = |id: &&String| lb.subnet_zones.get(*id) == Some(&subnet.availability_zone);
+    let node = lb.subnets.iter().find(near).or(lb.subnets.first());
+    let Some(node) = node.filter(|_| lb.vpc_id == subnet.vpc_id) else {
+        return Ok(None);
+    };
+    let node = ec2::store::read(tx, region, node)
+        .map_err(|_| internal())?
+        .ok_or_else(internal)?;
+    let address = |cidr, number| rules::host(cidr, number).ok_or_else(internal);
+    Ok(Some(Route {
+        target: address(&subnet.cidr, rules::INSTANCE)?,
+        source: PrivateSource {
+            address: address(&node.cidr, rules::LOAD_BALANCER)?.into(),
+            groups: lb.security_groups,
+        },
+    }))
+}
+#[cfg(all(feature = "python", not(target_family = "wasm")))]
+pub(super) struct Route {
+    pub target: std::net::Ipv4Addr,
+    pub source: tenka_sim_rules::aws::ec2::web::PrivateSource,
+}
+
 fn group(
     tx: &Transaction<'_>,
     region: &str,

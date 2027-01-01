@@ -1,5 +1,8 @@
 //! Metadata adapter for already authenticated, duplicate-checked BigQuery
 //! requests. Storage, the configured project and host time belong to the caller.
+pub mod parse;
+pub mod value;
+
 use base64::prelude::*;
 use regex::Regex;
 use serde_json::{Map, Value, json};
