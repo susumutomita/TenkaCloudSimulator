@@ -153,7 +153,7 @@ impl Authority {
         if !sdk::fresh(host.unix_millis(), millis) {
             return None;
         }
-        if matches!(sig.service, Service::Waf | Service::Kms)
+        if matches!(sig.service, Service::Waf | Service::Kms | Service::Ecr)
             && !sig.headers.split(';').any(|h| h == "content-type")
         {
             return None;

@@ -19,6 +19,7 @@ pub enum Service {
     Waf,
     Ssm,
     Kms,
+    Ecr,
     S3,
 }
 impl Service {
@@ -33,6 +34,7 @@ impl Service {
             Self::CloudFormation => "cloudformation",
             Self::Ssm => "ssm",
             Self::Kms => "kms",
+            Self::Ecr => "ecr",
             Self::S3 => "s3",
         }
     }
@@ -69,6 +71,11 @@ impl Service {
             Self::Waf => {
                 path == "/"
                     && target.starts_with(crate::waf::TARGET)
+                    && mime == "application/x-amz-json-1.1"
+            }
+            Self::Ecr => {
+                path == "/"
+                    && target.starts_with(crate::aws::ecr::TARGET)
                     && mime == "application/x-amz-json-1.1"
             }
             Self::Kms => {
@@ -136,6 +143,7 @@ pub(in crate::aws) fn parse_scope(header: &str) -> Option<Signature<'_>> {
         "sts" => Service::Sts,
         "ssm" => Service::Ssm,
         "kms" => Service::Kms,
+        "ecr" => Service::Ecr,
         _ => return None,
     };
     if !key.starts_with("TCSIM")
@@ -232,6 +240,11 @@ mod tests {
         assert!(Service::Waf.matches("POST", "/", JSON, ACL));
         assert!(!Service::Waf.matches("POST", "/", FORM, ACL));
         assert!(!Service::Waf.matches("POST", "/", JSON, "AmazonSSM.GetParameter"));
+        const IMAGES: &str = "AmazonEC2ContainerRegistry_V20150921.ListImages";
+        assert!(Service::Ecr.matches("POST", "/", JSON, IMAGES));
+        assert!(!Service::Ecr.matches("POST", "/", FORM, IMAGES));
+        assert!(!Service::Ecr.matches("POST", "/v2/", JSON, IMAGES));
+        assert!(!Service::Ecr.matches("POST", "/", JSON, ACL));
     }
     #[test]
     fn scoped_admission() {
