@@ -3,7 +3,13 @@
 use anyhow::{Error, Result};
 use hyper::StatusCode;
 use openssl::ssl::SslAcceptor;
-use std::{net::SocketAddr, path::Path, sync::Arc};
+use std::{
+    io::Write,
+    net::SocketAddr,
+    path::Path,
+    sync::{Arc, Mutex, PoisonError},
+    thread::JoinHandle,
+};
 use tenka_simulator::{
     NativeHost, Simulator,
     hybrid::{
@@ -12,6 +18,7 @@ use tenka_simulator::{
         forward::Forwarding,
         ports::Ports,
         routes::{Assignments, Plan},
+        signin::{self, Link, SignIn},
         start::Start,
         zones::HostedZones,
     },
@@ -50,7 +57,13 @@ pub struct Beside {
     pub start: Start,
     pub forwarding: Arc<Forwarding>,
     browser: Arc<Browser>,
+    restoring: Mutex<Option<JoinHandle<()>>>,
     stop: watch::Sender<bool>,
+}
+
+/// Tells the operator what an administrator has to do in AWS.
+fn linked(link: Link) {
+    let _ = writeln!(std::io::stdout().lock(), "{link}");
 }
 
 impl Beside {
@@ -67,13 +80,30 @@ impl Beside {
             tls,
             stopped,
         )?;
+        // Until every pool is as its owner wants it, requests to the user pools wait.
+        let restoring = start
+            .routes
+            .delegated("cognito-idp")
+            .then(|| signin::restore_pools(&start))
+            .transpose()?;
+        let directory = entra(opts, plan);
+        let authorities = opts.values("aws-saml-metadata-ca").iter();
+        let sign_in = SignIn::new(
+            &start,
+            signin::Options {
+                linked: plan.completed.then(|| Arc::new(linked) as _),
+                authorities: authorities.map(Into::into).collect(),
+                entra: directory.clone(),
+            },
+        );
         let hosts = opts.values("aws-lambda-host");
         let browser = Browser::new(
             &start,
             browser::Options {
                 outside: plan.completed
                     && (hosts.is_empty() || hosts.iter().any(|host| host == "*=direct")),
-                entra: entra(opts, plan),
+                entra: directory,
+                sign_in: sign_in.clone().map(|own| own as _),
                 ..browser::Options::default()
             },
         );
@@ -84,12 +114,14 @@ impl Beside {
         let forwarding = Arc::new(start.forwarding(Ports {
             names: Some(browser.clone()),
             zones: zones.map(|zones| zones as _),
+            sign_ins: sign_in.map(|own| own as _),
             ..Ports::default()
         }));
         Ok(Self {
             start,
             forwarding,
             browser,
+            restoring: Mutex::new(restoring),
             stop,
         })
     }
@@ -114,5 +146,9 @@ impl Beside {
     pub fn close(&self) {
         self.stop.send_replace(true);
         self.browser.close();
+        let restoring = self.restoring.lock();
+        if let Some(thread) = restoring.unwrap_or_else(PoisonError::into_inner).take() {
+            let _ = thread.join();
+        }
     }
 }
