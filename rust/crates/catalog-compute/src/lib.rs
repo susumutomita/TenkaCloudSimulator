@@ -5,6 +5,7 @@ pub mod apprunner;
 pub mod autoscaling;
 pub mod batch;
 mod imagebuilder;
+mod lightsail;
 mod outposts;
 
 use tenka_sim_aws_catalog::attach::Attachment;
@@ -16,6 +17,7 @@ pub fn hooks(model: &str) -> &'static [Attachment] {
         "autoscaling" => autoscaling::HOOKS,
         "batch" => batch::HOOKS,
         "imagebuilder" => imagebuilder::HOOKS,
+        "lightsail" => lightsail::HOOKS,
         "outposts" => outposts::HOOKS,
         _ => &[],
     }
