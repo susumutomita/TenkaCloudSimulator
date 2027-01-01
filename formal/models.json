@@ -63275,6 +63275,7 @@
         "internal/aws/catalog/models/security-ir.json",
         "internal/aws/catalog/protocol.go",
         "internal/aws/catalog/securityir.go",
+        "rust/crates/aws-catalog/src/security_ir.rs",
         "internal/aws/catalog/securityir_test.go",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/semantics.go",
@@ -63928,6 +63929,7 @@
       ],
       "limits": "The finite model checks which statuses accept assets, that a stored asset never changes, that a disposed version keeps no asset, which statuses serve their bytes, that an Unfinished version only becomes Published and that the revision changes exactly when the set of assets does. It abstracts domains, repositories, several versions and packages, expectedStatus and revision arguments, per-version failure codes, SHA-256 and size checks, simulator limits, authorization, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/codeartifact.rs",
         "internal/aws/catalog/codeartifact_packages.go",
         "internal/aws/catalog/codeartifact_packages_test.go",
         "internal/aws/catalog/services_compute.go",
@@ -65295,6 +65297,7 @@
       ],
       "limits": "Checks the request-time scope, filter, authorization and refusal rules over a finite inventory. It does not parse the query text, model pagination or tags, or prove that the SQL reads and the Go handlers refine this model; native HTTP, SDK and fault-injection tests cover those.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/resource_explorer.rs",
         "internal/aws/catalog/resource_explorer.go",
         "internal/aws/catalog/resource_explorer_query.go",
         "internal/aws/catalog/engine.go",
@@ -75970,6 +75973,7 @@
         "rust/crates/aws-catalog/src/tagging/tests.rs",
         "rust/crates/aws-catalog/src/tagging/visibility.rs",
         "rust/crates/aws/src/logs/build.rs",
+        "rust/crates/aws/src/shared/worker.rs",
         "rust/crates/catalog-compute/src/codebuild/admit.rs",
         "rust/crates/catalog-compute/src/codebuild/build.rs",
         "rust/crates/catalog-compute/src/codebuild/buildspec.rs",
@@ -76815,6 +76819,7 @@
         "rust/crates/aws-catalog/src/docdb/write/tests.rs",
         "rust/crates/aws-catalog/src/rds/endpoints.rs",
         "rust/crates/aws/src/shared/sdk/ports/scram.rs",
+        "rust/crates/aws/src/shared/worker.rs",
         "rust/crates/cli/src/ports/docdb.rs",
         "rust/crates/cli/src/official.rs",
         "rust/crates/cli/src/official/settings.rs",
@@ -88309,6 +88314,7 @@
       "limits": "The finite model checks that only validated content is published, that tasks start only on a published flow after both authorization checks, that the queue capacity bounds active queued tasks, that a denied request changes nothing, that expiry is evaluated against the clock on read and that StopContact ends only an active task. It abstracts the Flow language parser, contact attributes, the active task and stored contact quotas, retention, client tokens, Regions, the HTTP wire, SQLite and the console, which the Go tests in internal/aws/catalog/connect_contacts_test.go and the console unit test exercise.",
       "source_scope": [
         "internal/aws/catalog/connect_contacts.go",
+        "rust/crates/aws-catalog/src/connect.rs",
         "internal/aws/catalog/connect_flows.go",
         "internal/aws/catalog/connect_contacts_test.go",
         "internal/aws/catalog/services_business.go",

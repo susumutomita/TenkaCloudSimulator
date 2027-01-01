@@ -8,26 +8,18 @@ use crate::{
     Simulator,
     policy::{Identities, Snapshot},
 };
-use http::{Request, StatusCode};
+use http::StatusCode;
 use std::sync::Arc;
-use tenka_sim_aws::{sdk::Verified, shared::Principal};
+use tenka_sim_aws::{
+    sdk::Verified,
+    worker::{Call, Operation},
+};
 use tenka_sim_catalog_compute::codebuild::{self, ports::Job};
 use tenka_sim_core::Host;
 use tenka_sim_rules::aws::ACCOUNT;
 
 /// The most bytes of an answer.
 const LONGEST: usize = 48 << 10;
-
-/// The operations that a build can call. Those of S3 and DynamoDB need the AWS
-/// Emulator, so the start refuses them without one.
-fn action(target: &str) -> Option<&'static str> {
-    Some(match target {
-        "AmazonSSM.GetParameter" => "ssm:GetParameter",
-        "CodeBuild_20161006.StartBuild" => "codebuild:StartBuild",
-        "CodeBuild_20161006.BatchGetBuilds" => "codebuild:BatchGetBuilds",
-        _ => return None,
-    })
-}
 
 fn denied(operation: &str) -> Answer {
     let message = format!("Local {operation} operation denied.");
@@ -40,15 +32,6 @@ struct Who {
     role: String,
     project: String,
     policy: Snapshot,
-}
-
-fn request(frame: &Frame) -> Option<Request<Vec<u8>>> {
-    Request::post("http://simulator.invalid/")
-        .header("content-type", "application/x-amz-json-1.1")
-        .header("x-amz-target", &frame.target)
-        .header("x-simulator-region", &frame.region)
-        .body(frame.payload.clone())
-        .ok()
 }
 
 impl<H: Host> Simulator<H> {
@@ -74,40 +57,33 @@ impl<H: Host> Simulator<H> {
     }
 
     fn answer(&self, proof: &Verified, child: bool, job: &Job, frame: &Frame) -> Option<Answer> {
-        let action = action(&frame.target)?;
-        let (owner, operation) = action.split_once(':')?;
+        let operation = Operation::of(&frame.target)?;
+        let action = operation.action;
         let region = proof.operator(&["codebuild", "codepipeline"])?;
-        if owner != frame.service
+        if operation.service() != frame.service
             || region != frame.region
             || !self.catalog.build_worker.as_ref()?.actions.contains(action)
         {
             return None;
         }
         let who = self.who(job, region)?;
-        if owner == "ssm" {
+        let call = Call {
+            target: &frame.target,
+            region: &frame.region,
+            payload: &frame.payload,
+        };
+        if operation.direct() {
             let mut db = self._state.lock().ok()?;
-            let (key, role) = (self.ssm_key.as_ref(), Principal::Local(&who.role));
-            let reply =
-                tenka_sim_aws::ssm::handle(&mut db, &self.host, key, role, &request(frame)?);
-            let status = reply.status().as_u16();
-            let body = reply.into_body();
-            return (1..=LONGEST)
-                .contains(&body.len())
-                .then_some((status, body));
+            let answer = call.answer(&mut db, &self.host, self.ssm_key.as_ref(), &who.role)?;
+            return (1..=LONGEST).contains(&answer.1.len()).then_some(answer);
         }
         if child {
             return None;
         }
-        // A build selects a project and sets plain variables. It never changes
-        // the buildspec, the source, the role or the runtime of a project.
-        let members: &[&str] = match operation {
-            "StartBuild" => &["projectName", "environmentVariablesOverride"],
-            _ => &["ids"],
-        };
-        if !tenka_sim_aws::shared::members(&frame.payload, members) {
+        if !operation.admits(&frame.payload) {
             return Some(denied("child build"));
         }
-        let mut request = request(frame)?;
+        let mut request = call.request()?;
         request.extensions_mut().insert(proof.clone());
         request.extensions_mut().insert(Child {
             role: who.role.clone(),

@@ -110,16 +110,34 @@ pub(super) fn project(scope: &Scope<'_>, tx: &Transaction<'_>, name: &str) -> Re
     })
 }
 
-/// strconv.FormatFloat(v, 'g', -1, 64) of a positive number.
+/// strconv.FormatFloat(v, 'g', -1, 64) of a positive number. The digest in an
+/// existing database has this text, so the exponent starts where Go starts it.
 fn shortest(value: f64) -> String {
     let text = format!("{value:e}");
     let (digits, exponent) = text.split_once('e').unwrap_or((&text, "0"));
     let exponent: i32 = exponent.parse().unwrap_or_default();
-    if (-4..21).contains(&exponent) {
+    if (-4..6).contains(&exponent) {
         return value.to_string();
     }
     let sign = if exponent < 0 { '-' } else { '+' };
     format!("{digits}e{sign}{:02}", exponent.unsigned_abs())
+}
+
+#[test]
+fn a_time_has_the_text_that_go_gives_it() {
+    // Printed by Go 1.26.
+    for (value, text) in [
+        (1_700_000_000., "1.7e+09"),
+        (1_700_000_000.123, "1.700000000123e+09"),
+        (1e6, "1e+06"),
+        (999_999.5, "999999.5"),
+        (123_456., "123456"),
+        (0.0001, "0.0001"),
+        (0.000_012, "1.2e-05"),
+        (1e100, "1e+100"),
+    ] {
+        assert_eq!(shortest(value), text);
+    }
 }
 
 /// How the build runs. The operator enables containers for all builds or for

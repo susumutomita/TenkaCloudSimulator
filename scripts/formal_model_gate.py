@@ -8683,6 +8683,7 @@ REQUIRED_MUTANTS['SecurityIRCases'] = {
     'AcceptUndocumentedTransitionEverywhere',
 }
 REQUIRED_SOURCE_SCOPES['SecurityIRCases'] = {
+    'rust/crates/aws-catalog/src/security_ir.rs',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/models/security-ir.json',
     'internal/aws/catalog/protocol.go',
@@ -9099,6 +9100,7 @@ REQUIRED_MUTANTS['CodeArtifactPackages'] = {
 }
 REQUIRED_SOURCE_SCOPES['CodeArtifactPackages'] = {
     'internal/aws/catalog/protocol.go',
+    'rust/crates/aws-catalog/src/codeartifact.rs',
     'internal/aws/catalog/codeartifact_packages.go',
     'internal/aws/catalog/codeartifact_packages_test.go',
     'internal/aws/catalog/services_compute.go',
@@ -9418,6 +9420,7 @@ REQUIRED_MUTANTS['ResourceExplorerSearch'] = {
     'AllowSecondAggregator',
 }
 REQUIRED_SOURCE_SCOPES['ResourceExplorerSearch'] = {
+    'rust/crates/aws-catalog/src/resource_explorer.rs',
     'internal/aws/catalog/resource_explorer.go',
     'internal/aws/catalog/resource_explorer_query.go',
     'internal/aws/catalog/engine.go',
@@ -14653,6 +14656,7 @@ REQUIRED_MUTANTS['ConnectTaskContacts'] = {
     'PublishInvalidContent',
 }
 REQUIRED_SOURCE_SCOPES['ConnectTaskContacts'] = {
+    'rust/crates/aws-catalog/src/connect.rs',
     'internal/aws/catalog/connect_contacts.go',
     'internal/aws/catalog/connect_flows.go',
     'internal/aws/catalog/connect_contacts_test.go',
@@ -26819,6 +26823,22 @@ for _owners, _files in (
             'rust/crates/hybrid/src/provision/zip.rs',
             'rust/crates/hybrid/src/provision/zip/read.rs',
             'rust/crates/hybrid/src/provision/zip/write.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# The operations of the isolated build worker
+for _owners, _files in (
+    (
+        (
+            'AWSServiceRouting',
+            'CodeBuildBuildLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/shared/worker.rs',
         ),
     ),
 ):
