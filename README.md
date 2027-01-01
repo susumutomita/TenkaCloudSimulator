@@ -419,8 +419,11 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   using the instance role. The password lasts 12 hours in the issuing Region.
   All repositories share 4 GiB with a state file or 512 MiB in memory.
   To delete a stack while its repository still contains images, set `EmptyOnDelete` to `true`.
-  The native Rust CLI with AWS enabled supports `DeleteRepository`. If the repository contains images,
-  the API returns `RepositoryNotEmptyException` unless the caller explicitly sets `force` to `true`.
+  `DeleteRepository` returns `RepositoryNotEmptyException` while the repository contains images,
+  unless the caller sets `force` to `true`.
+  The native Rust CLI has the same repositories, images and passwords, and creates `AWS::ECR::Repository`.
+  It does not serve the registry inside a virtual machine yet. With `--unsafe-no-auth` it serves the registry
+  to requests whose `Host` is the registry of the `RepositoryUri`.
 - **Session Manager:** the [terminal of a virtual machine](docs/ssm-terminal.md) in the console, or with
   `aws ssm start-session` and the plugin of AWS. One session at a time per machine; `StartSession` ends
   an earlier session whose page is gone, and is refused with `TargetNotConnected` while its page is open.

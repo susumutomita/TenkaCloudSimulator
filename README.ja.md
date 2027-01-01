@@ -94,6 +94,8 @@ Python 3.12のみ、ゲストメモリ128 MiB、タイムアウト1〜60秒で�
   [サインイン、送信、一覧表示、取得](docs/design/0001-go-standalone.md#amazon-ecr)にはインスタンスロールの権限が必要です。
   パスワードは発行したリージョンで 12 時間有効です。保存上限は全リポジトリ合計で、状態ファイルを使うと 4 GiB、メモリーだけなら 512 MiB です。
   イメージが残っていてもスタックと一緒に削除するには、`EmptyOnDelete` を `true` にします。
+  Rust 版のネイティブ CLI も、同じリポジトリ、イメージ、パスワードを扱い、`AWS::ECR::Repository` を作成できます。
+  仮想マシンの中からは、まだレジストリを使えません。`--unsafe-no-auth` で起動すると、`Host` が `RepositoryUri` のレジストリ名である要求に応答します。
 - **Session Manager：** コンソールか、`aws ssm start-session` と AWS のプラグインで開く[仮想マシンのターミナル](docs/ssm-terminal.md)。仮想マシンごとに 1 セッションです。
   `StartSession` は、画面が閉じた前のセッションを終わらせて始めます。前の画面が開いている間は `TargetNotConnected` で断ります。
 - **ネットワーク：** [EC2/VPC の一覧と VPC の作成・削除](docs/ec2-read-discovery.md)、
