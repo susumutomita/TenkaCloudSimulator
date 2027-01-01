@@ -280,6 +280,25 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         {
             Some(repository_name)
         }
+        ("workspaces-web", "create", "workspaces-web.CreatePortal.check", "")
+            if spec["Name"] == "CreatePortal" && spec["Resource"] == "portal" =>
+        {
+            Some(portal_create)
+        }
+        ("workspaces-web", "read", "workspaces-web.GetPortal.check", "")
+            if spec["Name"] == "GetPortal"
+                && spec["Resource"] == "portal"
+                && spec["Lookup"] == "portalArn" =>
+        {
+            Some(portal_lookup)
+        }
+        ("workspaces-web", "update", "workspaces-web.UpdatePortal.check", "")
+            if spec["Name"] == "UpdatePortal"
+                && spec["Resource"] == "portal"
+                && spec["Lookup"] == "portalArn" =>
+        {
+            Some(portal_lookup)
+        }
         ("deadline", _, _, "") => crate::deadline::check(spec),
         ("mediapackage-vod", "create", "mediapackage-vod.CreatePackagingGroup.check", "")
             if spec["Name"] == "CreatePackagingGroup" && spec["Resource"] == "packagingGroup" =>
@@ -325,6 +344,54 @@ fn repository_name(fields: &Fields) -> std::result::Result<(), Failure> {
         });
     }
     Ok(())
+}
+
+// Portal metadata only. Deletion with associated settings requires its own transaction.
+fn portal_create(fields: &Fields) -> std::result::Result<(), Failure> {
+    use crate::raw::Raw;
+    if let Some(Raw::Array(tags)) = fields.get("tags") {
+        for tag in tags {
+            if let Raw::Object(item) = tag
+                && let Some(Raw::String(key)) = item.get("Key")
+                && key.to_ascii_lowercase().starts_with("aws:")
+            {
+                return Err(Fault::invalid(format!(
+                    "The tag key {key} uses the reserved prefix aws:."
+                ))
+                .into());
+            }
+        }
+    }
+    for member in ["customerManagedKey", "additionalEncryptionContext"] {
+        if fields.contains_key(member) {
+            return Err(Fault::invalid(format!("{member} is not supported: the simulator does not encrypt WorkSpaces Secure Browser data with customer managed keys.")).into());
+        }
+    }
+    portal_metadata(fields)
+}
+fn portal_metadata(fields: &Fields) -> std::result::Result<(), Failure> {
+    if fields.contains_key("authenticationType") {
+        return Err(Fault {
+            kind: "unimplemented".into(),
+            message: "Portal authentication configuration is not supported.".into(),
+        }
+        .into());
+    }
+    Ok(())
+}
+fn portal_lookup(fields: &Fields) -> std::result::Result<(), Failure> {
+    static ARN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"\Aarn:aws:workspaces-web:[a-z0-9-]+:[0-9]{12}:portal/[0-9a-fA-F-]+\z")
+            .unwrap()
+    });
+    if !matches!(fields.get("portalArn"),Some(crate::raw::Raw::String(arn)) if ARN.is_match(arn)) {
+        return Err(Failure {
+            fields: Fields::new(),
+            fault: Fault::invalid("portalArn must be a whole portal ARN."),
+            code: Some("ValidationException".into()),
+        });
+    }
+    portal_metadata(fields)
 }
 
 // The catalog supplies SINGLE_MASTER when ChannelType is omitted.

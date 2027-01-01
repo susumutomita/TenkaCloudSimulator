@@ -482,3 +482,25 @@ fn repository_suffix_rule_matches_the_literal_go_suffix() {
         Some("InvalidRepositoryNameException")
     );
 }
+
+#[test]
+fn portal_metadata_requires_the_whole_portal_identifier() {
+    use crate::raw::Raw;
+    let lookup = |value: &str| {
+        portal_lookup(&Fields::from([(
+            "portalArn".into(),
+            Raw::String(value.into()),
+        )]))
+    };
+    let portal =
+        "arn:aws:workspaces-web:us-east-1:000000000000:portal/12345678-1234-1234-1234-123456789abc";
+    assert!(lookup(portal).is_ok());
+    assert!(lookup(&format!("{portal}/settings")).is_err());
+    assert!(lookup(&portal.replace("portal/", "browserSettings/")).is_err());
+    assert!(change::requires_workflow(
+        "workspaces-web",
+        "delete",
+        "portal",
+        "DeletePortal"
+    ));
+}
