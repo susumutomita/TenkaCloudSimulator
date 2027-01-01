@@ -253,11 +253,7 @@ impl Head {
 }
 
 impl Backend for Ollama {
-    #[expect(
-        clippy::disallowed_methods,
-        clippy::disallowed_types,
-        reason = "native deadline and connection"
-    )]
+    #[expect(clippy::disallowed_methods, reason = "native deadline")]
     fn chat(&self, body: &[u8], stopped: &dyn Fn() -> bool) -> Result<Reply, Error> {
         // A full gate refuses at once. It never queues work.
         let slot = Slot(&self.busy);
