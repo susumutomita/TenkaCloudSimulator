@@ -70,6 +70,9 @@ pub enum Hook {
     /// What an answer shows of a row besides its document. Its site is the
     /// kind itself, such as `apprunner.Resources.autoScalingConfiguration`.
     View(fn(&Viewed<'_>, &mut Fields) -> Checked),
+    /// The records of a kind that no operation creates, in place of its rows.
+    /// A record of a single Region names it in the member `$region`.
+    Supplied(fn(&Operator) -> std::result::Result<Vec<Fields>, Failure>),
 }
 
 /// A generated site such as `polly.PutLexicon.handle`. A bare
@@ -130,6 +133,7 @@ fn fits(hook: Hook, key: &str) -> bool {
         Hook::Document(_) => matches!(key, "initDocument" | "projectResponse"),
         Hook::Gone(_) => key == "gone",
         Hook::View(_) => false,
+        Hook::Supplied(_) => key == "supplied",
     }
 }
 
@@ -319,6 +323,20 @@ pub trait Platform {
     fn template(&self, _body: &str) -> std::result::Result<(), String> {
         Err("This provider has no local CloudFormation engine to validate templates.".into())
     }
+
+    /// The current text of the secret with this full ARN in the Region. The
+    /// caller has authorized the read. None when it does not exist.
+    fn secret(
+        &self,
+        _: &Transaction<'_>,
+        _region: &str,
+        _arn: &str,
+    ) -> std::result::Result<Option<String>, Failure> {
+        Err(refuse(
+            "SecretsErrorException",
+            "The simulator has no Secrets Manager to read the secret from.",
+        ))
+    }
 }
 /// A process with the catalog alone.
 pub struct Alone;
@@ -408,6 +426,11 @@ pub fn within<E>(
     Ok(())
 }
 
+/// The other services of this process.
+pub fn platform<'a>(q: &Lookup<'a, '_, '_, '_>) -> &'a dyn Platform {
+    q.rds.platform.unwrap_or(&Alone)
+}
+
 /// What the operator of this process gave.
 pub fn operator<'a>(q: &Lookup<'a, '_, '_, '_>) -> &'a Operator {
     q.rds.operator.unwrap_or_else(|| Operator::none())
@@ -434,6 +457,9 @@ pub struct Operator {
     pub files: BTreeMap<&'static str, Vec<u8>>,
     /// Signs the page tokens of this process.
     pub key: [u8; 32],
+    /// What Cost Explorer charges for a local S3 byte and day, in millionths
+    /// of a US dollar. Zero when this process records no costs.
+    pub byte_day_price: i64,
 }
 impl Operator {
     /// A process without any option.

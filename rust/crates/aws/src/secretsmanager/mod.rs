@@ -84,6 +84,20 @@ fn resolve(db: &Connection, region: &str, id: &str) -> Result<Metadata, Error> {
     Ok(meta)
 }
 
+/// The current value of a secret named by its full ARN, for another service of
+/// this process that has authorized the read. None when no such secret exists.
+#[allow(dead_code)] // The tests of the metadata include this file by itself.
+pub fn current_value(db: &Connection, region: &str, arn: &str) -> ResultOf<Option<String>> {
+    if !REGIONS.contains(&region) || physical_name(region, arn).is_none() {
+        return Ok(None);
+    }
+    match resolve(db, region, arn) {
+        Ok(meta) => versions::current_value(db, region, &meta.identity.arn).map(Some),
+        Err(Error::ResourceNotFound) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
 /// ClientRequestToken is checked but never reserved for a metadata-only update.
 /// The caller supplies the captured IAM decision function and Host clock.
 pub fn update_description(

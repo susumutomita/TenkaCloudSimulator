@@ -7,6 +7,41 @@ use std::collections::BTreeMap;
 #[cfg(all(test, feature = "all-services"))]
 mod tests;
 
+/// Services whose refusals name the modeled members themselves.
+const PASSED: &[&str] = &[
+    "auditmanager",
+    "connect",
+    "continuum",
+    "dataexchange",
+    "devops-guru",
+    "ds-data",
+    "ecs",
+    "eks",
+    "entityresolution",
+    "evs",
+    "greengrassv2",
+    "iot",
+    "iotfleetwise",
+    "iotsitewise",
+    "neptune-graph",
+    "networkmanager",
+    "notifications",
+    "outposts",
+    "payment-cryptography",
+    "payment-cryptography-data",
+    "pinpoint-sms-voice-v2",
+    "qbusiness",
+    "redshift-data",
+    "sagemaker-runtime",
+    "security-ir",
+    "securitylake",
+    "storagegateway",
+    "transfer",
+    "wickr",
+    "workspaces",
+    "workspaces-web",
+];
+
 /// The selected exception can differ from the preferred exception in the
 /// original failure. Some models distinguish common input errors by the latter.
 pub fn error(
@@ -151,43 +186,9 @@ pub fn error(
     }
     if matches!(
         service,
-        "deadline"
-            | "nova-act"
-            | "repostspace"
-            | "vpc-lattice"
-            | "odb"
-            | "auditmanager"
-            | "connect"
-            | "continuum"
-            | "dataexchange"
-            | "devops-guru"
-            | "ds-data"
-            | "ecs"
-            | "eks"
-            | "entityresolution"
-            | "evs"
-            | "greengrassv2"
-            | "iot"
-            | "iotfleetwise"
-            | "iotsitewise"
-            | "neptune-graph"
-            | "networkmanager"
-            | "notifications"
-            | "outposts"
-            | "payment-cryptography"
-            | "payment-cryptography-data"
-            | "pinpoint-sms-voice-v2"
-            | "qbusiness"
-            | "redshift-data"
-            | "sagemaker-runtime"
-            | "security-ir"
-            | "securitylake"
-            | "storagegateway"
-            | "transfer"
-            | "wickr"
-            | "workspaces"
-            | "workspaces-web"
-    ) {
+        "deadline" | "nova-act" | "repostspace" | "vpc-lattice" | "odb"
+    ) || PASSED.contains(&service)
+    {
         for (k, v) in &failure.fields {
             if has(k) {
                 fields.insert(k.clone(), v.clone());

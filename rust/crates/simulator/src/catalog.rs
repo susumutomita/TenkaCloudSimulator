@@ -273,6 +273,15 @@ pub fn control_limit(path: &str) -> Option<usize> {
     }
 }
 
+/// What a service keeps for the operator in place of sending it, by path.
+#[cfg(feature = "aws")]
+pub fn sink(path: &str) -> Option<&'static catalog::control::Sink> {
+    [tenka_sim_catalog_management::SINKS]
+        .into_iter()
+        .flatten()
+        .find(|sink| path.starts_with(sink.prefix))
+}
+
 /// Serve a control. The caller has checked that its operator asks.
 #[cfg(feature = "aws")]
 pub fn operate(
@@ -281,22 +290,44 @@ pub fn operate(
     host: &dyn Host,
     body: &[u8],
 ) -> Result<Vec<u8>, catalog::control::Stop> {
-    use catalog::control::{Desk, Stop, serve};
+    desk(db, host, |desk| {
+        catalog::control::serve(control, desk, body)
+    })
+}
+
+/// Read a sink. The caller has checked that its operator asks.
+#[cfg(feature = "aws")]
+pub fn inspect(
+    sink: &catalog::control::Sink,
+    db: &Connection,
+    host: &dyn Host,
+    region: &str,
+) -> Result<Vec<u8>, catalog::control::Stop> {
+    desk(db, host, |desk| (sink.serve)(desk, region))
+}
+
+#[cfg(feature = "aws")]
+fn desk(
+    db: &Connection,
+    host: &dyn Host,
+    serve: impl FnOnce(&mut catalog::control::Desk<'_>) -> Result<Vec<u8>, catalog::control::Stop>,
+) -> Result<Vec<u8>, catalog::control::Stop> {
+    use catalog::control::{Desk, Stop};
     let regions = REGIONS
         .iter()
         .map(|region| region.to_string())
         .collect::<Vec<_>>();
     let now =
         OffsetDateTime::from_unix_timestamp_nanos(host.unix_nanos()).map_err(|_| Stop::Internal)?;
-    let mut desk = Desk {
+    serve(&mut Desk {
         db,
         account: ACCOUNT,
         regions: &regions,
+        services: index(),
         now,
         entropy: &mut |bytes: &mut [u8]| host.random(bytes),
         platform: &Neighbors(host),
-    };
-    serve(control, &mut desk, body)
+    })
 }
 
 /// The native services of this process that catalog services look up.
@@ -378,6 +409,15 @@ impl catalog::attach::Platform for Neighbors<'_> {
 
     fn template(&self, body: &str) -> Result<(), String> {
         tenka_sim_aws::cloudformation::check_declarations(body)
+    }
+
+    fn secret(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        region: &str,
+        arn: &str,
+    ) -> Result<Option<String>, Failure> {
+        tenka_sim_aws::secretsmanager::current_value(tx, region, arn).map_err(|_| internal())
     }
 }
 

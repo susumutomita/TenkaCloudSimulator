@@ -125,6 +125,9 @@ class Pairs:
         first.update(word for word in WORD.findall(urllib.parse.unquote(text)) if word not in other)
 
     def translate(self, text):
+        # The lines of a certificate or key are escaped in a JSON body.
+        for go in [go for go in self.rust if '\n' in go]:
+            text = text.replace(json.dumps(go)[1:-1], json.dumps(self.rust[go])[1:-1])
         for go in sorted((go for go in self.rust if go in text or urllib.parse.quote(go, safe='') in text), key=len, reverse=True):
             rust = self.rust[go]
             text = text.replace(go, rust).replace(urllib.parse.quote(go, safe=''), urllib.parse.quote(rust, safe=''))
@@ -133,6 +136,9 @@ class Pairs:
     def text(self, a, b):
         if a == b:
             return True
+        # Each simulator makes its own keys and certificates.
+        if a.startswith('-----BEGIN ') and b.startswith('-----BEGIN '):
+            return a.split('\n')[0] == b.split('\n')[0] and self.pair(a, b)
         x, y = STAMP.findall(a), STAMP.findall(b)
         if x or y:
             if len(x) != len(y) or any(abs(seconds(p) - seconds(q)) > SLACK for p, q in zip(x, y)):
@@ -183,6 +189,9 @@ class Pairs:
                 # The position in a list is the business of each simulator.
                 texts = isinstance(a[key], str) and isinstance(b[other], str) and min(len(a[key]), len(b[other])) >= 20
                 if texts and key.lower().endswith('token') and self.pair(a[key], b[other], unique=False):
+                    continue
+                # The codes of Incident Manager have six digits, and only its operator sees them.
+                if key == 'code' and all(re.fullmatch(r'\d{6}', str(code)) for code in (a[key], b[other])) and self.pair(a[key], b[other], unique=False):
                     continue
                 found = self.differ(a[key], b[other], f'{at}.{key}')
                 if found:
