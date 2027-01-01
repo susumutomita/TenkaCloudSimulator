@@ -36,12 +36,35 @@ def amplify(team):
     assert not client.list_apps()['apps']
 
 
+def codeconnections(team):
+    client = team.client('codeconnections')
+    host = client.create_host(Name='local', ProviderType='GitHubEnterpriseServer',
+                              ProviderEndpoint='https://one.example.invalid')['HostArn']
+    client.update_host(HostArn=host, ProviderEndpoint='https://two.example.invalid')
+    tags = [{'Key': 'team', 'Value': 'docs'}]
+    arn = client.create_connection(ConnectionName='docs', HostArn=host, Tags=tags)['ConnectionArn']
+    client.tag_resource(ResourceArn=arn, Tags=[{'Key': 'draft', 'Value': 'yes'}])
+    client.untag_resource(ResourceArn=arn, TagKeys=['draft'])
+
+    client = restart(team, 'codeconnections')
+    assert client.get_host(HostArn=host)['ProviderEndpoint'] == 'https://two.example.invalid'
+    assert [item['HostArn'] for item in client.list_hosts()['Hosts']] == [host]
+    connection = client.get_connection(ConnectionArn=arn)['Connection']
+    assert connection['ConnectionStatus'] == 'PENDING' and connection['HostArn'] == host
+    assert [item['ConnectionArn'] for item in client.list_connections(HostArnFilter=host)['Connections']] == [arn]
+    assert client.list_tags_for_resource(ResourceArn=arn)['Tags'] == tags
+    client.delete_connection(ConnectionArn=arn)
+    client.delete_host(HostArn=host)
+    assert not client.list_connections()['Connections'] and not client.list_hosts()['Hosts']
+
+
 def main():
     with tempfile.TemporaryDirectory() as directory:
         team = Team(directory)
         team.start()
         try:
             amplify(team)
+            codeconnections(team)
         finally:
             if team.process is not None:
                 team.stop()
