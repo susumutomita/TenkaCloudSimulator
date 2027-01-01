@@ -1,4 +1,4 @@
-//! One independent task per job. Template action text is never stored or run.
+//! Bounded job metadata with ordered dependencies. Template action text is never stored or run.
 use crate::{
     dispatch::Fields,
     generate::Generator,
@@ -37,7 +37,7 @@ pub(crate) fn handles(model: &str, name: &str, spec: &Value) -> bool {
 fn unsupported() -> Error {
     Fault {
         kind: "unimplemented".into(),
-        message: "This request exceeds the supported single-step job metadata subset.".into(),
+        message: "This request exceeds the supported job metadata subset.".into(),
     }
     .into()
 }
@@ -96,7 +96,7 @@ impl Scope {
         q: &mut Lookup<'_, '_, '_, '_>,
         input: &BTreeMap<String, Canonical>,
     ) -> Result<Value> {
-        let (job, step) = template::parse(q.input)?;
+        let plan = template::parse(q.input)?;
         tx.execute(
             "DELETE FROM aws_deadline_metadata WHERE region=? AND created<=?",
             params![q.call.region, self.cutoff()],
@@ -119,11 +119,11 @@ impl Scope {
             }
             return Ok(json!({"jobId":id}));
         }
-        // Each stored job owns exactly one task.
+        // Legacy rows own one task.
         let full: bool = tx.query_row(
             "SELECT (SELECT count(*) FROM aws_deadline_metadata WHERE farm=?1)>=100000
-                OR (SELECT count(*) FROM aws_deadline_metadata WHERE region=?2)>=200000",
-            params![self.farm, q.call.region],
+                OR (SELECT COALESCE(sum(COALESCE(json_extract(document,'$.total'),1)),0) FROM aws_deadline_metadata WHERE region=?2)+?3>200000",
+            params![self.farm, q.call.region, i64::try_from(plan.total).map_err(|_| Error::Invalid("Deadline task count"))?],
             |r| r.get(0),
         )?;
         if full {
@@ -132,24 +132,60 @@ impl Scope {
                 "ServiceQuotaExceededException",
             ));
         }
-        let step_id = issue(q, "hex:32:step-")?;
-        let task_id = format!("task-{}-0", &step_id[5..]);
         let Some(Canonical::Integer(priority)) = input.get("priority") else {
             return Err(unsupported());
         };
-        let mut state = json!({
-            "job":{"jobId":self.id,"name":job,"priority":priority,"maxWorkerCount":-1,"lifecycleStatusMessage":""},
-            "step":{"stepId":step_id,"name":step,"dependencyCounts":{"consumersResolved":0,"consumersUnresolved":0,"dependenciesResolved":0,"dependenciesUnresolved":0}},
-            "task":{"taskId":task_id,"failureRetryCount":0,"runStatus":"READY"}
+        let mut job = json!({
+            "jobId": self.id, "name": plan.title, "priority": priority,
+            "maxWorkerCount": -1, "lifecycleStatusMessage": "",
+            "createdAt": self.stamp, "createdBy": q.call.principal
         });
-        for key in ["job", "step", "task"] {
-            state[key]["createdAt"] = json!(self.stamp);
-            state[key]["createdBy"] = json!(q.call.principal);
+        if !plan.parameters.is_empty() {
+            job["parameters"] = json!(plan.parameters);
         }
+        let mut steps = Vec::new();
+        for item in plan.steps {
+            let id = issue(q, "hex:32:step-")?;
+            let mut info = json!({"stepId":id,"name":item.label,"createdAt":self.stamp,"createdBy":q.call.principal});
+            let status = if item.parents.is_empty() {
+                "READY"
+            } else {
+                "PENDING"
+            };
+            let make = |i: usize| {
+                json!({
+                    "taskId": format!("task-{}-{i}",&id[5..]), "failureRetryCount": 0,
+                    "runStatus": status, "createdAt":self.stamp, "createdBy":q.call.principal
+                })
+            };
+            let tasks = if let Some((name, range)) = item.range {
+                info["parameterSpace"] = json!({"parameters":[{"name":name,"type":"INT"}]});
+                range
+                    .enumerate()
+                    .map(|(i, n)| {
+                        let mut v = make(i);
+                        v["parameters"][&name] = json!({"int":n.to_string()});
+                        v
+                    })
+                    .collect()
+            } else {
+                vec![make(0)]
+            };
+            steps.push(Step {
+                info,
+                tasks,
+                parents: item.parents,
+            });
+        }
+        let state = State {
+            job,
+            steps,
+            total: plan.total,
+        };
         tx.execute(
             "INSERT INTO aws_deadline_metadata(region,farm,queue,id,created,token,fingerprint,document)
              VALUES(?,?,?,?,?,?,?,?)",
-            params![q.call.region,self.farm,self.queue,self.id,self.ms,token,digest,state.to_string()],
+            params![q.call.region,self.farm,self.queue,self.id,self.ms,token,digest,serde_json::to_string(&state).map_err(|_|Error::Invalid("Deadline metadata"))?],
         )?;
         Ok(json!({"jobId":self.id}))
     }
@@ -172,78 +208,272 @@ impl Scope {
             if jobs.len() == usize::from(max) {
                 return Err(unsupported());
             }
-            jobs.push(view(&decode(&row?)?, "job"));
+            let mut summary = decode(&row?)?.job_view();
+            if let Some(fields) = summary.as_object_mut() {
+                fields.remove("parameters");
+            }
+            jobs.push(summary);
         }
         Ok(json!({"jobs":jobs}))
     }
 }
-fn decode(data: &str) -> Result<Value> {
-    serde_json::from_str(data).map_err(|_| Error::Invalid("Deadline metadata"))
+#[derive(serde::Serialize, serde::Deserialize)]
+struct State {
+    job: Value,
+    steps: Vec<Step>,
+    total: usize,
 }
-fn view(state: &Value, key: &str) -> Value {
-    let mut v = state[key].clone();
-    if key != "task" {
-        let status = &state["task"]["runStatus"];
-        v["lifecycleStatus"] = json!("CREATE_COMPLETE");
-        v["taskFailureRetryCount"] = json!(0);
-        v["taskRunStatus"] = status.clone();
-        for s in [
-            "PENDING",
-            "READY",
-            "ASSIGNED",
-            "STARTING",
-            "SCHEDULED",
-            "INTERRUPTING",
-            "RUNNING",
-            "SUSPENDED",
-            "CANCELED",
-            "FAILED",
-            "SUCCEEDED",
-            "NOT_COMPATIBLE",
-        ] {
-            v["taskRunStatusCounts"][s] = json!(i32::from(status == s));
-        }
-    }
-    v
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Step {
+    info: Value,
+    parents: Vec<usize>,
+    tasks: Vec<Value>,
 }
 
-fn change(state: &mut Value, key: &str, q: &Lookup<'_, '_, '_, '_>, stamp: &str) -> Result<()> {
-    let target = if key == "task" {
+fn decode(data: &str) -> Result<State> {
+    let invalid = || Error::Invalid("Deadline metadata");
+    if let Ok(state) = serde_json::from_str::<State>(data) {
+        if state.steps.is_empty()
+            || state.steps.iter().enumerate().any(|(i, step)| {
+                step.tasks.is_empty() || step.parents.iter().any(|&parent| parent >= i)
+            })
+        {
+            return Err(invalid());
+        }
+        return Ok(state);
+    }
+    // First-generation documents contained a single step and task.
+    let mut old: Value = serde_json::from_str(data).map_err(|_| invalid())?;
+    if !["job", "step", "task"].iter().all(|k| old[k].is_object()) {
+        return Err(invalid());
+    }
+    Ok(State {
+        job: old["job"].take(),
+        steps: vec![Step {
+            info: old["step"].take(),
+            parents: vec![],
+            tasks: vec![old["task"].take()],
+        }],
+        total: 1,
+    })
+}
+
+fn aggregate<'a>(out: &mut Value, tasks: impl Iterator<Item = &'a Value>) {
+    let mut counts = json!({});
+    for s in [
+        "PENDING",
+        "READY",
+        "ASSIGNED",
+        "STARTING",
+        "SCHEDULED",
+        "INTERRUPTING",
+        "RUNNING",
+        "SUSPENDED",
+        "CANCELED",
+        "FAILED",
+        "SUCCEEDED",
+        "NOT_COMPATIBLE",
+    ] {
+        counts[s] = json!(0);
+    }
+    for task in tasks {
+        let s = task["runStatus"].as_str().unwrap_or_default();
+        counts[s] = json!(counts[s].as_u64().unwrap_or_default() + 1);
+    }
+    out["taskRunStatus"] = json!(
+        ["READY", "PENDING", "SUSPENDED", "FAILED", "CANCELED"]
+            .into_iter()
+            .find(|s| counts[*s] != 0)
+            .unwrap_or("SUCCEEDED")
+    );
+    out["taskRunStatusCounts"] = counts;
+    out["taskFailureRetryCount"] = json!(0);
+    if out["lifecycleStatus"].is_null() {
+        out["lifecycleStatus"] = json!("CREATE_COMPLETE");
+    }
+}
+impl State {
+    fn job_view(&self) -> Value {
+        let mut v = self.job.clone();
+        aggregate(&mut v, self.steps.iter().flat_map(|s| &s.tasks));
+        v
+    }
+    fn statuses(&self) -> Vec<Value> {
+        self.steps
+            .iter()
+            .map(|s| {
+                let mut v = json!({});
+                aggregate(&mut v, s.tasks.iter());
+                v["taskRunStatus"].take()
+            })
+            .collect()
+    }
+    fn step_views(&self) -> Vec<Value> {
+        let statuses = self.statuses();
+        self.steps
+            .iter()
+            .enumerate()
+            .map(|(i, step)| {
+                let mut view = step.info.clone();
+                aggregate(&mut view, step.tasks.iter());
+                let resolved = step
+                    .parents
+                    .iter()
+                    .filter(|&&p| statuses[p] == "SUCCEEDED")
+                    .count();
+                let consumers = self
+                    .steps
+                    .iter()
+                    .filter(|other| other.parents.contains(&i))
+                    .count();
+                let done = if statuses[i] == "SUCCEEDED" {
+                    consumers
+                } else {
+                    0
+                };
+                view["dependencyCounts"] = json!({
+                    "dependenciesResolved": resolved,
+                    "dependenciesUnresolved": step.parents.len()-resolved,
+                    "consumersResolved": done,
+                    "consumersUnresolved": consumers-done
+                });
+                view
+            })
+            .collect()
+    }
+    fn propagate(&mut self, previous: &[Value], reset: Option<usize>, requeue: bool) {
+        // Parents precede children, so each transition is visible to all consumers.
+        let mut statuses = Vec::<Value>::new();
+        for (i, step) in self.steps.iter_mut().enumerate() {
+            let ready = step.parents.iter().all(|&p| statuses[p] == "SUCCEEDED");
+            let dead = step.parents.iter().any(|&p| {
+                statuses[p] != previous[p] && (statuses[p] == "FAILED" || statuses[p] == "CANCELED")
+            });
+            for task in &mut step.tasks {
+                let status = &mut task["runStatus"];
+                if dead && (*status == "PENDING" || *status == "READY" || *status == "SUSPENDED") {
+                    *status = json!("CANCELED");
+                } else if ready && *status == "PENDING" {
+                    *status = json!("READY");
+                } else if !ready && requeue && reset.is_none_or(|n| n == i) && *status == "READY" {
+                    *status = json!("PENDING");
+                }
+            }
+            let mut view = json!({});
+            aggregate(&mut view, step.tasks.iter());
+            statuses.push(view["taskRunStatus"].take());
+        }
+    }
+}
+
+fn change(
+    state: &mut State,
+    step: Option<usize>,
+    task: Option<usize>,
+    input: &Fields,
+    stamp: &str,
+    actor: &str,
+) -> Result<()> {
+    let target = if task.is_some() {
         "targetRunStatus"
     } else {
         "targetTaskRunStatus"
     };
     let mut keys = vec!["farmId", "queueId", "jobId", "clientToken", target];
-    if key == "job" {
-        keys.push("priority");
+    if step.is_none() {
+        keys.extend(["priority", "lifecycleStatus"]);
     } else {
         keys.push("stepId");
     }
-    if key == "task" {
+    if task.is_some() {
         keys.push("taskId");
     }
-    allowed(q.input, &keys)?;
-    let status = field(q.input, target);
-    if status.is_empty() && !q.input.contains_key("priority") {
+    allowed(input, &keys)?;
+    if state.job["lifecycleStatus"] == "ARCHIVED" {
+        return Err(Error::Modeled(
+            Fault::invalid("An archived job can't be scheduled or modified."),
+            "ConflictException",
+        ));
+    }
+    let status = field(input, target);
+    let archive = field(input, "lifecycleStatus") == "ARCHIVED";
+    if (input.contains_key("lifecycleStatus") && !archive)
+        || (status.is_empty() && !input.contains_key("priority") && !archive)
+    {
         return Err(unsupported());
     }
-    if let Some(Raw::Number(n)) = q.input.get("priority") {
-        state["job"]["priority"] = json!(n.parse::<i64>().map_err(|_| unsupported())?);
+    if let Some(Raw::Number(n)) = input.get("priority") {
+        state.job["priority"] = json!(n.parse::<i64>().map_err(|_| unsupported())?);
     }
+    let touch = |v: &mut Value| {
+        v["updatedAt"] = json!(stamp);
+        v["updatedBy"] = json!(actor);
+    };
     if !status.is_empty() {
-        if !matches!(status, "READY" | "SUSPENDED") {
+        if !matches!(
+            status,
+            "READY" | "SUSPENDED" | "CANCELED" | "FAILED" | "SUCCEEDED" | "PENDING"
+        ) {
             return Err(unsupported());
         }
-        state[key][target] = json!(status);
-        state["task"]["runStatus"] = json!(status);
-        state["task"]["updatedAt"] = json!(stamp);
-        state["task"]["updatedBy"] = json!(q.call.principal);
+        let before = state.statuses();
+        for (i, s) in state.steps.iter_mut().enumerate() {
+            if step.is_some_and(|j| j != i) {
+                continue;
+            }
+            for (n, t) in s.tasks.iter_mut().enumerate() {
+                if task.is_some_and(|j| j != n) {
+                    continue;
+                }
+                let old = t["runStatus"].as_str().unwrap_or_default();
+                let next = if task.is_some() {
+                    status
+                } else {
+                    match status {
+                        "READY" | "PENDING" => "READY",
+                        "FAILED" if old == "SUCCEEDED" => continue,
+                        "CANCELED" if matches!(old, "SUCCEEDED" | "FAILED") => continue,
+                        "SUSPENDED" if matches!(old, "SUCCEEDED" | "FAILED" | "CANCELED") => {
+                            continue;
+                        }
+                        _ => status,
+                    }
+                };
+                t["runStatus"] = json!(next);
+                touch(t);
+            }
+        }
+        state.propagate(
+            &before,
+            step,
+            task.is_none() && matches!(status, "READY" | "PENDING"),
+        );
     }
-    state[key]["updatedAt"] = json!(stamp);
-    state[key]["updatedBy"] = json!(q.call.principal);
+    if archive {
+        if !matches!(
+            state.job_view()["taskRunStatus"].as_str(),
+            Some("FAILED" | "CANCELED" | "SUSPENDED" | "SUCCEEDED" | "NOT_COMPATIBLE")
+        ) {
+            return Err(Error::Modeled(
+                Fault::invalid(
+                    "Only a job in the FAILED, CANCELED, SUCCEEDED, SUSPENDED or NOT_COMPATIBLE state can be archived.",
+                ),
+                "ConflictException",
+            ));
+        }
+        state.job["lifecycleStatus"] = json!("ARCHIVED");
+    }
+    let item = match (step, task) {
+        (Some(i), Some(n)) => &mut state.steps[i].tasks[n],
+        (Some(i), None) => &mut state.steps[i].info,
+        _ => &mut state.job,
+    };
+    if !status.is_empty() {
+        item[target] = json!(status);
+    }
+    touch(item);
     Ok(())
 }
-
 pub(crate) fn run(
     q: &mut Lookup<'_, '_, '_, '_>,
     input: &BTreeMap<String, Canonical>,
@@ -331,36 +561,141 @@ fn execute(
         .optional()?
         .ok_or_else(missing)?;
     let mut state = decode(&data)?;
-    let key = match op {
-        "UpdateJob" | "GetJob" => "job",
-        "GetStep" | "ListSteps" | "UpdateStep" => "step",
-        "ListTasks" | "GetTask" | "UpdateTask" => "task",
-        _ => return Err(unsupported()),
+    let step = if matches!(op, "UpdateJob" | "GetJob" | "ListSteps") {
+        None
+    } else {
+        Some(
+            state
+                .steps
+                .iter()
+                .position(|s| s.info["stepId"] == field(q.input, "stepId"))
+                .ok_or_else(missing)?,
+        )
     };
-    if (key == "task" || (key == "step" && op != "ListSteps"))
-        && state["step"]["stepId"] != field(q.input, "stepId")
-    {
-        return Err(missing());
-    }
-    if key == "task" && op != "ListTasks" && state["task"]["taskId"] != field(q.input, "taskId") {
-        return Err(missing());
-    }
+    let task = if matches!(op, "GetTask" | "UpdateTask") {
+        Some(
+            state.steps[step.ok_or_else(missing)?]
+                .tasks
+                .iter()
+                .position(|t| t["taskId"] == field(q.input, "taskId"))
+                .ok_or_else(missing)?,
+        )
+    } else {
+        None
+    };
     if op.starts_with("Update") {
-        change(&mut state, key, q, &s.stamp)?;
+        change(&mut state, step, task, q.input, &s.stamp, q.call.principal)?;
         store::write::exactly_one(tx.execute(
             "UPDATE aws_deadline_metadata SET document=? WHERE queue=? AND id=?",
-            params![state.to_string(), s.queue, s.id],
+            params![
+                serde_json::to_string(&state).map_err(|_| Error::Invalid("Deadline metadata"))?,
+                s.queue,
+                s.id
+            ],
         ))?;
         return Ok(json!({}));
     }
-    let item = view(&state, key);
-    if op == "ListSteps" || op == "ListTasks" {
-        let mut keys = vec!["farmId", "queueId", "jobId", "maxResults"];
-        if key == "task" {
-            keys.push("stepId");
+    match (op, step, task) {
+        ("GetJob", _, _) => Ok(state.job_view()),
+        ("GetStep", Some(i), _) => Ok(state.step_views().swap_remove(i)),
+        ("GetTask", Some(i), Some(n)) => Ok(state.steps[i].tasks.swap_remove(n)),
+        ("ListSteps" | "ListTasks", _, _) => {
+            let mut keys = vec!["farmId", "queueId", "jobId", "maxResults"];
+            if step.is_some() {
+                keys.push("stepId");
+            }
+            allowed(q.input, &keys)?;
+            let (key, items) = match step {
+                Some(i) => ("tasks", std::mem::take(&mut state.steps[i].tasks)),
+                None => {
+                    let mut steps = state.step_views();
+                    for step in &mut steps {
+                        if let Some(fields) = step.as_object_mut() {
+                            fields.remove("parameterSpace");
+                        }
+                    }
+                    ("steps", steps)
+                }
+            };
+            let limit = match q.input.get("maxResults") {
+                Some(Raw::Number(n)) => n.parse::<usize>().map_err(|_| unsupported())?.min(100),
+                None => 100,
+                _ => return Err(unsupported()),
+            };
+            if items.len() > limit {
+                return Err(unsupported());
+            }
+            Ok(json!({(key):items}))
         }
-        allowed(q.input, &keys)?;
-        return Ok(json!({format!("{key}s"):[item]}));
+        _ => Err(unsupported()),
     }
-    Ok(item)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn legacy_document_preserves_identity_and_status() {
+        let mut state=decode(r#"{"job":{"jobId":"j"},"step":{"stepId":"s"},"task":{"taskId":"t","runStatus":"SUSPENDED"}}"#).unwrap();
+        assert_eq!(state.job_view()["taskRunStatusCounts"]["SUSPENDED"], 1);
+        change(
+            &mut state,
+            None,
+            None,
+            &Fields::from([("targetTaskRunStatus".into(), Raw::String("READY".into()))]),
+            "now",
+            "actor",
+        )
+        .unwrap();
+        let restored = decode(&serde_json::to_string(&state).unwrap()).unwrap();
+        assert_eq!(restored.steps[0].tasks[0]["taskId"], "t");
+        assert_eq!(restored.step_views()[0]["taskRunStatus"], "READY");
+    }
+    #[test]
+    fn dependency_and_archive_transitions() {
+        let mut state = State {
+            job: json!({}),
+            steps: vec![
+                Step {
+                    info: json!({}),
+                    tasks: vec![json!({"runStatus":"READY"}); 3],
+                    parents: vec![],
+                },
+                Step {
+                    info: json!({}),
+                    tasks: vec![json!({"runStatus":"PENDING"})],
+                    parents: vec![0],
+                },
+            ],
+            total: 4,
+        };
+        let update = |state: &mut State, i, t, key: &str, value: &str| {
+            change(
+                state,
+                i,
+                t,
+                &Fields::from([(key.into(), Raw::String(value.into()))]),
+                "now",
+                "actor",
+            )
+        };
+        assert!(update(&mut state, None, None, "lifecycleStatus", "ARCHIVED").is_err());
+        update(&mut state, Some(0), Some(0), "targetRunStatus", "FAILED").unwrap();
+        assert_eq!(state.step_views()[1]["taskRunStatus"], "PENDING");
+        update(
+            &mut state,
+            Some(0),
+            None,
+            "targetTaskRunStatus",
+            "SUCCEEDED",
+        )
+        .unwrap();
+        assert_eq!(state.step_views()[1]["taskRunStatus"], "READY");
+        update(&mut state, None, None, "targetTaskRunStatus", "CANCELED").unwrap();
+        assert_eq!(state.job_view()["taskRunStatusCounts"]["SUCCEEDED"], 3);
+        update(&mut state, None, None, "lifecycleStatus", "ARCHIVED").unwrap();
+        let mut restored = decode(&serde_json::to_string(&state).unwrap()).unwrap();
+        assert!(update(&mut restored, None, None, "targetTaskRunStatus", "READY").is_err());
+        assert_eq!(restored.job_view()["lifecycleStatus"], "ARCHIVED");
+    }
 }
