@@ -72,7 +72,7 @@ Rust 版の Resilience Hub は復旧目標の CreateResiliencyPolicy、DescribeR
 
 Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件と、`/_simulator/providers/gcp/sqladmin/v1` で Cloud SQL Admin v1 の9操作を扱います。`--code-connection name=https://example.invalid` は複数指定でき、指定した名前の GitHub 接続をローカルで利用可能にします。外部接続は行わず、トークンファイルの指定には対応しません。
 
-ネイティブ Rust 版の標準 CLI では、`/_simulator/providers/azure-arm` 配下で Azure Log Analytics ワークスペースの保存済みメタデータだけを読み取れます。利用できるのは認証済みのローカルサブスクリプション所有者だけで、範囲を限定したコンソールセッションからは利用できません。`GET` に `api-version=2025-07-01` を指定して、1件の取得（`Workspaces_Get`）、リソースグループ別の一覧（`Workspaces_ListByResourceGroup`）、サブスクリプション全体の一覧（`Workspaces_List`）を行います。続きは `nextLink` で取得します。ワークスペースの作成・更新・削除、ログの取り込み・照会には対応しません。
+標準のネイティブ Rust CLI は `azure-arm` を有効にし、`/_simulator/providers/azure-arm` でレビュー済み Azure Resource Manager カタログの構成記録を扱います。認証済みのローカルサブスクリプション所有者のみが、指定の API バージョンでリソースグループ、Log Analytics ワークスペース、ARM テンプレートなどの対応する操作を実行できます。ストレージアカウントの管理操作はデータプレーンとの統合まで HTTP 501 を返します。実ネットワーク、実ワークロード、秘密情報、実 Azure 呼び出しはありません。対応操作は実行中の機能一覧および [Azure ARM カタログ](../azure-catalog.md) を確認してください。
 
 移植中の Rust 版では、ネイティブビルドで `console` と対象のプロバイダーを有効にすると、認証後に参照専用の JSON を取得できます。`GET /_simulator/v1/catalog/aws` には `aws`、`GET /_simulator/v1/catalog/gcp` には `gcp`、`GET /_simulator/v1/catalog/azure` には `azure` が必要です。カタログは Go 版の API を説明しており、掲載された操作の中には Rust 版で未実装のものがあります。実行可能な範囲は対象ビルドの `GET /_simulator/v1/capabilities` と [移植の検証結果](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) で確認してください。 認証後、登録済みの経路に GET 以外のメソッドでアクセスすると 405 を返します。このカタログの処理は wasm32 では登録しません。
 

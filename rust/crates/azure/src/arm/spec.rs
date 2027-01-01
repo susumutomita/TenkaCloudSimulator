@@ -186,7 +186,9 @@ struct ProviderSpec {
     model: String,
     title: String,
     issues: Vec<i64>,
-    bounds: Vec<String>,
+    // Retain required spec metadata when deserializing; it is not used by the runtime.
+    #[serde(rename = "Bounds")]
+    _bounds: Vec<String>,
     types: Vec<TypeSpec>,
     bindings: Vec<Binding>,
     #[serde(default)]
@@ -201,7 +203,6 @@ pub(super) struct Provider {
     pub key: &'static str,
     pub title: String,
     pub issues: Vec<i64>,
-    pub bounds: Vec<String>,
     pub model: Model,
     /// The served operations in the order of the specification.
     pub operations: BTreeSet<String>,
@@ -386,6 +387,7 @@ pub(super) fn find_type(key: &str) -> Option<&'static Type> {
     ENGINE.types.get(key).copied()
 }
 
+#[cfg(test)]
 pub(super) fn types() -> impl Iterator<Item = &'static Type> {
     ENGINE.types.values().copied()
 }
@@ -591,7 +593,7 @@ impl Engine {
             model,
             title,
             issues,
-            bounds,
+            _bounds: _,
             types,
             bindings,
             handlers,
@@ -702,7 +704,6 @@ impl Engine {
             key,
             title,
             issues,
-            bounds,
             operations: model.operations.keys().cloned().collect(),
             model,
             types: own,

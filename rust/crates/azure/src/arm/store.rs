@@ -12,9 +12,6 @@ pub(super) const LARGEST_PAGE: usize = 1000;
 #[derive(Debug)]
 pub(super) struct Row {
     pub key: String,
-    pub id: String,
-    pub parent: String,
-    pub kind: String,
     pub document: Value,
     /// The bytes of the stored document.
     pub size: usize,
@@ -28,9 +25,6 @@ fn row(found: &Found<'_>) -> rusqlite::Result<(Row, String)> {
     Ok((
         Row {
             key: found.get(0)?,
-            id: found.get(1)?,
-            parent: found.get(2)?,
-            kind: found.get(3)?,
             document: Value::Null,
             size: 0,
             seq: found.get(5)?,

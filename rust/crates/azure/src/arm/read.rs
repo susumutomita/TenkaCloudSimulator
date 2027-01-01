@@ -1,5 +1,5 @@
 //! Lists of stored resources.
-use super::{Answer, Result, call::Call, fail, query_refused, store, value::text};
+use super::{Answer, Result, call::Call, fail, store, value::text};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use rusqlite::{Transaction, params};
 use serde::{Deserialize, Serialize};
@@ -100,20 +100,4 @@ impl Call<'_> {
         }
         Ok((200, Some(out)))
     }
-}
-
-/// The page size of a list that takes it as a text.
-pub(super) fn written_size(parameter: &str, written: Option<&Value>) -> Result<usize> {
-    let Some(text) = written.and_then(Value::as_str) else {
-        return Ok(store::PAGE);
-    };
-    text.parse::<usize>()
-        .ok()
-        .filter(|n| *n > 0)
-        .map(|n| n.min(store::LARGEST_PAGE))
-        .ok_or_else(|| {
-            query_refused(format!(
-                "Query parameter '{parameter}' must be a positive number."
-            ))
-        })
 }
