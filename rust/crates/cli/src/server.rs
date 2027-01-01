@@ -343,6 +343,15 @@ pub async fn run(opts: Options) -> Result<()> {
         "non-loopback binding requires --allow-remote; use a trusted authenticated host proxy"
     );
     let port = tcp_port(port)?;
+    #[cfg(unix)]
+    if let Some(path) = opts.get("battle-runtime-config").filter(|s| !s.is_empty()) {
+        use tenka_simulator::{Host, battle};
+        battle::validate_platform()?;
+        battle::read_runtime_file(Path::new(path), NativeHost::default().unix_millis())?;
+        // A valid file does not supply a trusted EC2 runtime. Keep the standalone
+        // option unavailable until a provider owns the VM and its shutdown.
+        anyhow::bail!("unsupported startup option: --battle-runtime-config");
+    }
     let listener = match numeric {
         Ok(ip) => TcpListener::bind(std::net::SocketAddr::new(ip, port)).await?,
         Err(_) if name.is_empty() => {

@@ -56,6 +56,10 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
         if opts.disabled_by_default(name) {
             continue;
         }
+        #[cfg(unix)]
+        if name == "battle-runtime-config" && opts.get(name).is_some_and(|s| !s.is_empty()) {
+            continue;
+        }
         if !matches!(
             name,
             "listen"
