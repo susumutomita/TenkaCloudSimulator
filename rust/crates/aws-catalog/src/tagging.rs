@@ -198,12 +198,15 @@ pub fn run(q: &mut Lookup<'_, '_, '_, '_>, projection: &mut Projection<'_, '_>) 
     checked(q, projection)
 }
 
-/// Only the table dispatcher may enter with an already validated Check.
+/// Only the table dispatcher may enter with an already validated Check. An
+/// attached function of the operation enters for the declared part of it.
 pub(crate) fn checked(
     q: &mut Lookup<'_, '_, '_, '_>,
     projection: &mut Projection<'_, '_>,
 ) -> Result<Fields> {
-    if !q.call.spec["Handle"].is_null() {
+    if !q.call.spec["Handle"].is_null()
+        && q.call.service.attached(q.call.spec, "Handle").is_none()
+    {
         return Err(unavailable(q));
     }
     let add = match text(q.call.spec, "Kind") {

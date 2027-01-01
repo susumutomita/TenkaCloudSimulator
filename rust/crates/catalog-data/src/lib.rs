@@ -2,6 +2,7 @@
 pub use tenka_sim_aws_catalog::sector::DATA as SECTOR;
 
 mod glacier;
+mod keyspaces;
 mod mq;
 mod rds_data;
 #[path = "redshift-data/mod.rs"]
@@ -13,6 +14,7 @@ use tenka_sim_aws_catalog::attach::Attachment;
 pub fn hooks(model: &str) -> &'static [Attachment] {
     match model {
         "glacier" => glacier::HOOKS,
+        "keyspaces" => keyspaces::HOOKS,
         "mq" => mq::HOOKS,
         "redshift-data" => redshift_data::HOOKS,
         "rds-data" => rds_data::HOOKS,

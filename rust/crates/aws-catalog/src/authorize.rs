@@ -116,6 +116,14 @@ impl<'a> Checks<'a> {
         self.input
     }
 
+    pub fn region(&self) -> &str {
+        &self.call.region
+    }
+
+    pub fn account(&self) -> &str {
+        self.account
+    }
+
     pub fn action(&mut self, action: &str, resource: &str) -> Result<(), Failure> {
         let decision = self.policy.decide(self.call.principal, action, resource)?;
         self.check(decision)
