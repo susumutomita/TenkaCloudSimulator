@@ -130,3 +130,45 @@ pub(crate) fn clusters(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<
     out.insert("clusters".into(), Raw::Array(names));
     Ok(out)
 }
+
+pub(crate) mod recovery;
+pub(crate) mod workspaces;
+
+pub(crate) fn enrollment(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
+    use rusqlite::OptionalExtension;
+    attach::only(q, &[])?;
+    q.auth.authorize("*")?;
+    let row =
+        q.db.query_row(
+            "SELECT status, updated_ms FROM aws_co_enrollment WHERE region=?",
+            [&q.call.region],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)),
+        )
+        .optional()?;
+    let mut value = serde_json::json!({"status":"Inactive","memberAccountsEnrolled":false});
+    if let Some((status, ms)) = row {
+        if !matches!(status.as_str(), "Active" | "Inactive") {
+            return Err(crate::authorize::internal().into());
+        }
+        let at = OffsetDateTime::from_unix_timestamp_nanos(i128::from(ms) * 1_000_000)
+            .map_err(|_| crate::authorize::internal())?;
+        value["status"] = status.into();
+        value["lastUpdatedTimestamp"] = crate::value::stamp::format(at).into();
+    }
+    attach::reply(q, &value)
+}
+
+pub(crate) fn xray_target(input: &mut Fields) -> attach::Checked {
+    let arn = attach::text(input, "ResourceARN");
+    let parts: Vec<_> = arn.splitn(6, ':').collect();
+    if matches!(
+        parts.as_slice(),
+        ["arn", _, "xray", _, _, "sampling-rule/Default"]
+    ) {
+        return Err(crate::raw::Fault::invalid(
+            "The Default sampling rule is built in and does not support tags in the simulator.",
+        )
+        .into());
+    }
+    Ok(())
+}

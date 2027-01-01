@@ -237,6 +237,24 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
     match model {
         "bedrock" => hooks.extend_from_slice(crate::bedrock::HOOKS),
         "codeartifact" => hooks.extend_from_slice(crate::codeartifact::HOOKS),
+        "arc-zonal-shift" => hooks.push((
+            "arc-zonal-shift.ListZonalShifts.handle",
+            Hook::Handle(crate::table::inventory::recovery::shifts),
+        )),
+        "route53-recovery-cluster" => {
+            hooks.extend_from_slice(crate::table::inventory::recovery::HOOKS)
+        }
+        "compute-optimizer" => hooks.push((
+            "compute-optimizer.GetEnrollmentStatus.handle",
+            Hook::Handle(crate::table::inventory::enrollment),
+        )),
+        "workspaces-instances" => {
+            hooks.extend_from_slice(crate::table::inventory::workspaces::HOOKS)
+        }
+        "xray" => hooks.push((
+            "xray.ListTagsForResource.check",
+            Hook::Check(crate::table::inventory::xray_target),
+        )),
         "connect" => hooks.extend_from_slice(crate::connect::HOOKS),
         "elementalinference" => hooks.extend_from_slice(crate::table::inventory::ELEMENTAL),
         "eks" => hooks.push((

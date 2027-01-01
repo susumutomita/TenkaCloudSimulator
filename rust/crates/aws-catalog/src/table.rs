@@ -675,6 +675,11 @@ pub fn supported(service: &Service, name: &str) -> bool {
         };
         if !(ready(service, res)
             || (media && mediaconvert::queue_resource(service, res))
+            // A summary of existing connections never generates an identifier.
+            || (model == "interconnect" && name == "ListConnections" && action == "list"
+                && kind == "connection" && res["Summary"] == "ConnectionSummary"
+                && res["IDPrefix"] == "interconnect.Resources.connection.idPrefix"
+                && complete_but(service,res,"IDPrefix"))
             || (inventory
                 && model == "elementalinference"
                 && complete_but(service, res, "InitDocument")))
