@@ -16,6 +16,7 @@ impl Policy for Caller {
         Ok(if self.0 { "allowed" } else { "explicit-deny" }.into())
     }
 }
+#[cfg(any(feature = "all-services", feature = "service-textract"))]
 #[test]
 fn adapter_lifecycle_through_dispatch() {
     let index = Index::new(vec![crate::load("textract").unwrap()]).unwrap();
@@ -557,6 +558,11 @@ fn project_auto_update_requires_an_explicit_moderation_feature() {
     assert!(project_updates(&fields).is_ok());
 }
 
+#[cfg(any(
+    feature = "all-services",
+    feature = "service-mediapackage-vod",
+    feature = "service-mediatailor"
+))]
 fn media_request(db: &Connection, service: &str, path: &str, body: Value, status: u16) -> Value {
     let index = Index::new(vec![crate::load(service).unwrap().with_service_checks()]).unwrap();
     let dispatcher = Dispatcher {
@@ -599,6 +605,7 @@ fn media_request(db: &Connection, service: &str, path: &str, body: Value, status
     serde_json::from_slice(reply.body()).unwrap()
 }
 
+#[cfg(any(feature = "all-services", feature = "service-mediapackage-vod"))]
 #[test]
 fn media_vod_describe_returns_stored_tags_or_public_missing_name() {
     let mut db = store::testing::db();
@@ -644,6 +651,7 @@ fn media_vod_describe_returns_stored_tags_or_public_missing_name() {
     );
 }
 
+#[cfg(any(feature = "all-services", feature = "service-mediatailor"))]
 #[test]
 fn media_prefetch_all_shares_a_cursor_with_omitted_schedule_type() {
     let mut db = store::testing::db();
