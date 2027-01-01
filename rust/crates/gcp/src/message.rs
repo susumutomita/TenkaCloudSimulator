@@ -247,6 +247,9 @@ fn value(
         Kind::Any => serde_json::from_str(text).map_err(|e| e.to_string())?,
         Kind::Text if is_text => string().into(),
         Kind::Flag if matches!(text, "true" | "false") => (text == "true").into(),
+        Kind::Int64 if text.starts_with('[') => {
+            return Err(format!("{} is not a 64-bit integer.", quoted(text, 32)));
+        }
         Kind::Int32 | Kind::Int64 | Kind::Decimal => {
             let found = plain(text, !matches!(kind, Kind::Decimal));
             match found {

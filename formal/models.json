@@ -8537,6 +8537,7 @@
       ],
       "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade) and by the Google Cloud and Azure services with their own store, for which a scope is the database of one team: authorization-before-commit, typed refusal frames, quota, optional name uniqueness of creates and renames, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/checks/batch_metadata.rs",
         "rust/crates/aws-catalog/src/checks/mediatailor.rs",
         "rust/crates/aws-catalog/src/checks/iotsitewise.rs",
         "rust/crates/aws-catalog/src/checks/medialive.rs",
@@ -9879,6 +9880,7 @@
         "rust/crates/gcp/src/front.rs",
         "rust/crates/gcp/src/moment.rs",
         "rust/crates/gcp/src/message.rs",
+        "rust/crates/gcp/src/regional.rs",
         "rust/crates/rules/src/azure/dataplane.rs",
         "rust/crates/rules/src/azure/groups.rs",
         "rust/crates/rules/src/azure/expression/collections.rs",
