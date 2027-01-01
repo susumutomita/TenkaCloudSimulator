@@ -104,6 +104,27 @@ fn only_manifest_paths_become_visible_until_close() -> Result<()> {
 }
 
 #[test]
+fn only_what_a_killed_process_left_is_swept() -> Result<()> {
+    let parent = tempfile::tempdir()?;
+    let dir = |name: &str| parent.path().join(name);
+    for name in ["guest-dead", "guest-used", "guest-foreign", "other"] {
+        fs::create_dir(dir(name))?;
+    }
+    storage::own(&dir("guest-used"))?;
+    // A lock ends with its process. The file stays.
+    for name in ["guest-dead", "other"] {
+        fs::write(dir(name).join("owner"), "")?;
+    }
+    storage::sweep(parent.path())?;
+    let kept = |name: &str| dir(name).exists();
+    assert!(kept("guest-used") && kept("guest-foreign") && kept("other"));
+    assert!(!kept("guest-dead"));
+    storage::remove(&dir("guest-used"))?;
+    assert!(!kept("guest-used"));
+    Ok(())
+}
+
+#[test]
 fn reject_invalid_manifests_and_enforce_exact_limits() {
     let (_, m) = fixture();
     let bad = |modify: fn(&mut Manifest)| {

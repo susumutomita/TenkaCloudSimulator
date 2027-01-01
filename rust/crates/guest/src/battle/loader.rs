@@ -190,7 +190,8 @@ where
     let manifest = strict_manifest(&raw)?;
     let lifetime =
         ctx.child(observed + Duration::from_millis(cfg.lifetime_until_ms.abs_diff(now_ms)));
-    let mut assets = match extract(&cfg, &manifest, &lifetime) {
+    let swept = bundle::storage::sweep(Path::new(&cfg.runtime_directory));
+    let mut assets = match swept.and_then(|()| extract(&cfg, &manifest, &lifetime)) {
         Ok(assets) => assets,
         Err(e) => {
             lifetime.cancel();
