@@ -26331,3 +26331,19 @@ for _owners, _files in (
     for _owner in _owners:
         if _owner in REQUIRED_SOURCE_SCOPES:
             REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Media CDN in Rust
+for _owners, _files in (
+    (
+        (
+            'GCPServiceOperations',
+        ),
+        (
+            'rust/crates/gcp/src/mediacdn/store.rs',
+            'rust/crates/simulator/tests/gcp_mediacdn.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)

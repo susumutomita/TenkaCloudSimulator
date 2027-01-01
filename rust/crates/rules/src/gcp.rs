@@ -15,6 +15,7 @@ pub mod earthengine;
 pub mod errorreporting;
 pub mod eventarc;
 pub mod licensemanager;
+pub mod mediacdn;
 pub mod profiler;
 pub mod pubsub;
 pub mod rest;

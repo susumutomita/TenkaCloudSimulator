@@ -57,6 +57,7 @@ gcp-dns = ["dep:tenka-sim-gcp"]
 gcp-errorreporting = ["dep:tenka-sim-gcp"]
 gcp-firebasestorage = ["dep:tenka-sim-gcp"]
 gcp-licensemanager = ["dep:tenka-sim-gcp"]
+gcp-mediacdn = ["dep:tenka-sim-gcp", "gcp-catalog", "gcp-storage"]
 gcp-profiler = ["dep:tenka-sim-gcp"]
 gcp-pubsub = ["dep:tenka-sim-gcp"]
 gcp-storage = ["dep:tenka-sim-gcp"]
@@ -71,6 +72,7 @@ gcp = [
     "gcp-errorreporting",
     "gcp-firebasestorage",
     "gcp-licensemanager",
+    "gcp-mediacdn",
     "gcp-profiler",
     "gcp-pubsub",
     "gcp-storage",

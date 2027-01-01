@@ -26,6 +26,9 @@ pub enum Kind {
     Bytes,
     Texts,
     Labels,
+    /// A map of texts that the service checks itself. A value that is null is
+    /// an empty text, and the last one of a repeated key counts.
+    Pairs,
     /// A map of 64-bit integers, which protobuf JSON writes as texts.
     Counts,
     /// A name of the list or its number: the member in a refusal and the list
@@ -214,7 +217,9 @@ fn plain(raw: &str, integer: bool) -> Option<Value> {
 /// What a missing element of a list is.
 fn zero(kind: Kind) -> Value {
     match kind {
-        Kind::Object(_) | Kind::Texts | Kind::Labels | Kind::Counts => Value::Object(Map::new()),
+        Kind::Object(_) | Kind::Texts | Kind::Labels | Kind::Pairs | Kind::Counts => {
+            Value::Object(Map::new())
+        }
         Kind::List(_) => Value::Array(Vec::new()),
         Kind::Enum(_, names) => names[0].into(),
         Kind::Text | Kind::Bytes => "".into(),
@@ -281,6 +286,16 @@ fn value(
         }
         Kind::Texts => Value::Object(texts(text)?),
         Kind::Labels => Value::Object(labels(text)?),
+        Kind::Pairs if text.starts_with('{') => {
+            let Members(pairs) = serde_json::from_str(text).map_err(|e| e.to_string())?;
+            let mut out = Map::new();
+            for (key, item) in pairs {
+                // A refusal names the map, not its key.
+                let found = value(item, Kind::Text, at, wrong)?;
+                out.insert(key, found.unwrap_or_else(|| "".into()));
+            }
+            Value::Object(out)
+        }
         Kind::Counts if text.starts_with('{') => Value::Object(counts(text)?),
         Kind::Enum(member, names) => {
             let given: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;

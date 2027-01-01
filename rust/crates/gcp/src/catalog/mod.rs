@@ -66,6 +66,18 @@ pub(crate) fn normalize(name: &str) -> String {
     rules::normalize(name, &crate::PROJECT, &crate::NUMBER)
 }
 
+/// Keeps the finished operation of a service that serves other resources of an
+/// API readable through the operations methods of that API.
+pub(crate) fn record_operation(
+    tx: &rusqlite::Transaction<'_>,
+    api: &str,
+    name: &str,
+    scope: &str,
+    operation: &Value,
+) -> std::result::Result<(), String> {
+    store::record(tx, api, name, scope, operation).map_err(|failure| failure.message)
+}
+
 /// Whether the first segment of the path names a reviewed API.
 pub fn handles(req: &Request<Vec<u8>>) -> bool {
     spec::service(req.uri().path()).is_some()
