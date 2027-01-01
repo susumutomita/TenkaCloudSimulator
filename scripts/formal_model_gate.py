@@ -26126,7 +26126,6 @@ for _owners, _files in (
             'rust/crates/rules/src/gcp/cloudscheduler/mod.rs',
             'rust/crates/rules/src/gcp/cloudtasks/mod.rs',
             'rust/crates/rules/src/gcp/dataflow.rs',
-            'rust/crates/rules/src/gcp/earthengine.rs',
             'rust/crates/rules/src/gcp/eventarc.rs',
             'rust/crates/rules/src/gcp/profiler.rs',
             'rust/crates/rules/src/gcp/pubsub.rs',
@@ -26325,6 +26324,23 @@ for _owners, _files in (
         (
             'rust/crates/gcp/src/licensemanager/mod.rs',
             'rust/crates/gcp/src/licensemanager/service.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Earth Engine in Rust
+for _owners, _files in (
+    (
+        (
+            'GCPServiceOperations',
+        ),
+        (
+            'rust/crates/gcp/src/earthengine/assets.rs',
+            'rust/crates/gcp/src/earthengine/imports.rs',
+            'rust/crates/simulator/tests/gcp_earthengine.rs',
         ),
     ),
 ):

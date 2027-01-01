@@ -11,7 +11,6 @@ pub mod cloudsql;
 pub mod cloudtasks;
 pub mod dataflow;
 pub mod dns;
-pub mod earthengine;
 pub mod errorreporting;
 pub mod eventarc;
 pub mod licensemanager;

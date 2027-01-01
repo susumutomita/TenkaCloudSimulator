@@ -54,6 +54,7 @@ gcp-catalog = ["dep:tenka-sim-gcp"]
 gcp-cloudscheduler = ["dep:tenka-sim-gcp"]
 gcp-cloudsql = ["dep:tenka-sim-gcp"]
 gcp-dns = ["dep:tenka-sim-gcp"]
+gcp-earthengine = ["dep:tenka-sim-gcp"]
 gcp-errorreporting = ["dep:tenka-sim-gcp"]
 gcp-firebasestorage = ["dep:tenka-sim-gcp"]
 gcp-licensemanager = ["dep:tenka-sim-gcp"]
@@ -68,6 +69,7 @@ gcp = [
     "gcp-cloudscheduler",
     "gcp-cloudsql",
     "gcp-dns",
+    "gcp-earthengine",
     "gcp-errorreporting",
     "gcp-firebasestorage",
     "gcp-licensemanager",
