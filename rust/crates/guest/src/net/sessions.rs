@@ -90,7 +90,7 @@ fn check(ctx: &Context) -> Result<()> {
     })
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProbeNic {
     pub local_ip: Ipv4Addr,
     pub peer_ip: Ipv4Addr,

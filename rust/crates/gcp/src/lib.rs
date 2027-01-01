@@ -30,6 +30,8 @@ pub mod eventarc;
 pub mod firebasestorage;
 pub mod front;
 pub mod jobs;
+#[cfg(not(target_family = "wasm"))]
+pub mod kms;
 pub mod licensemanager;
 pub mod material;
 pub mod message;
@@ -41,6 +43,8 @@ pub mod regional;
 pub mod rest;
 pub mod retention;
 pub mod schema;
+pub mod sealed;
+pub mod secretmanager;
 pub mod storage;
 pub mod telcoautomation;
 pub mod trace;

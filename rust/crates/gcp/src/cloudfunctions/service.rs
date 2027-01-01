@@ -3,5 +3,5 @@ google! {
     name: "cloudfunctions",
     tables: "gcp_cloudfunctions_",
     capability: "gcpCloudFunctions",
-    runs: code,
+    state: code,
 }

@@ -59,10 +59,13 @@ gcp-datastudio = ["dep:tenka-sim-gcp"]
 gcp-dns = ["dep:tenka-sim-gcp"]
 gcp-errorreporting = ["dep:tenka-sim-gcp"]
 gcp-eventarc = ["dep:tenka-sim-gcp", "gcp-cloudfunctions", "gcp-storage"]
-gcp-firebasestorage = ["dep:tenka-sim-gcp"]
+# Its tables refer to those of Cloud Storage.
+gcp-firebasestorage = ["gcp-storage"]
+gcp-kms = ["dep:tenka-sim-gcp"]
 gcp-licensemanager = ["dep:tenka-sim-gcp"]
 gcp-profiler = ["dep:tenka-sim-gcp"]
 gcp-pubsub = ["dep:tenka-sim-gcp"]
+gcp-secretmanager = ["dep:tenka-sim-gcp"]
 gcp-storage = ["dep:tenka-sim-gcp"]
 gcp-telcoautomation = ["dep:tenka-sim-gcp"]
 gcp-trace = ["dep:tenka-sim-gcp"]
@@ -78,9 +81,11 @@ gcp = [
     "gcp-errorreporting",
     "gcp-eventarc",
     "gcp-firebasestorage",
+    "gcp-kms",
     "gcp-licensemanager",
     "gcp-profiler",
     "gcp-pubsub",
+    "gcp-secretmanager",
     "gcp-storage",
     "gcp-telcoautomation",
     "gcp-trace",

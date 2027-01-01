@@ -32,7 +32,14 @@ time = { workspace = true, features = ["formatting"] }
 tenka-sim-core = { version = "0.1.0", path = "../core" }
 tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["gcp"] }
 tenka-sim-wire = { version = "0.1.0", path = "../wire" }
+yaml-rust2 = { version = "=0.13.2", default-features = false }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 tar = { version = "0.4.47", default-features = false, optional = true }
 tenka-sim-python = { version = "0.1.0", path = "../python", optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+openssl = "0.10.83"
+
+[target.'cfg(not(any(target_os = "macos", target_family = "wasm")))'.dependencies]
+openssl = { version = "0.10.83", features = ["vendored"] }

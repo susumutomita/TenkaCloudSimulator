@@ -2,14 +2,17 @@
     feature = "gcp-dns",
     feature = "gcp-errorreporting",
     feature = "gcp-firebasestorage",
+    feature = "gcp-kms",
     feature = "gcp-licensemanager",
     feature = "gcp-profiler",
+    feature = "gcp-secretmanager",
     feature = "gcp-storage",
     feature = "gcp-trace",
     not(target_family = "wasm")
 ))]
 //! The services of a project that the operator chose, each step after a new
 //! start. The project belongs to the process, so this file chooses only one.
+use base64::{Engine, engine::general_purpose::STANDARD};
 use http::{Request, header};
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -224,4 +227,75 @@ fn firebase_storage_links_buckets_of_the_project() {
     assert_eq!(team.get(&bucket), linked);
     team.ok("POST", &format!("{bucket}:removeFirebase"), json!({}));
     assert_eq!(team.call("GET", &bucket, Value::Null).0, 404);
+}
+
+#[test]
+fn kms_uses_the_version_that_encrypted_until_it_is_destroyed() {
+    let team = Team::new();
+    let rings = format!("cloudkms/v1/{PROJECT}/locations/us-east1/keyRings");
+    team.ok("POST", &format!("{rings}?keyRingId=app"), json!({}));
+    let keys = format!("{rings}/app/cryptoKeys");
+    let key = json!({"purpose":"ENCRYPT_DECRYPT","destroyScheduledDuration":"86400s"});
+    team.ok("POST", &format!("{keys}?cryptoKeyId=disk"), key);
+    let disk = format!("{keys}/disk");
+    let plain = json!({"plaintext":"aGVsbG8=","additionalAuthenticatedData":"YQ=="});
+    let sealed = team.ok("POST", &format!("{disk}:encrypt"), plain);
+    let open = |additional: &str| {
+        let box_ =
+            json!({"ciphertext":sealed["ciphertext"],"additionalAuthenticatedData":additional});
+        team.call("POST", &format!("{disk}:decrypt"), box_)
+    };
+    team.ok("POST", &format!("{disk}/cryptoKeyVersions"), json!({}));
+    let second = json!({"cryptoKeyVersionId":"2"});
+    team.ok("POST", &format!("{disk}:updatePrimaryVersion"), second);
+    let (status, opened) = open("YQ==");
+    assert_eq!((status, &opened["plaintext"]), (200, &json!("aGVsbG8=")));
+    assert_eq!(opened["usedPrimary"], false);
+    assert_eq!(open("Yg==").0, 400, "other additional data");
+    let first = format!("{disk}/cryptoKeyVersions/1");
+    let gone = team.ok("POST", &format!("{first}:destroy"), json!({}));
+    assert_eq!(gone["state"], "DESTROY_SCHEDULED");
+    assert_eq!(open("YQ==").1["error"]["status"], "FAILED_PRECONDITION");
+    let back = team.ok("POST", &format!("{first}:restore"), json!({}));
+    assert_eq!(back["state"], "DISABLED");
+}
+
+#[test]
+fn a_parameter_renders_the_secret_that_its_text_names() {
+    let team = Team::new();
+    let secrets = format!("secretmanager/v1/{PROJECT}/secrets");
+    let automatic = json!({"replication":{"automatic":{}}});
+    team.ok("POST", &format!("{secrets}?secretId=db"), automatic);
+    for value in ["b2xk", "bmV3"] {
+        let payload = json!({"payload":{"data":value}});
+        team.ok("POST", &format!("{secrets}/db:addVersion"), payload);
+    }
+    let latest = format!("{secrets}/db/versions/latest");
+    let read = || team.call("GET", &format!("{latest}:access"), Value::Null);
+    assert_eq!(read().1["payload"]["data"], "bmV3");
+    let near = format!("parametermanager/v1/{PROJECT}/locations/global/parameters");
+    team.ok(
+        "POST",
+        &format!("{near}?parameterId=app"),
+        json!({"format":"YAML"}),
+    );
+    let text =
+        format!("p: __REF__(//secretmanager.googleapis.com/{PROJECT}/secrets/db/versions/latest)");
+    let encoded = STANDARD.encode(&text);
+    let versions = format!("{near}/app/versions");
+    let version = json!({"payload":{"data":encoded}});
+    team.ok(
+        "POST",
+        &format!("{versions}?parameterVersionId=v1"),
+        version,
+    );
+    let render = || team.call("GET", &format!("{versions}/v1:render"), Value::Null);
+    assert_eq!(render().1["renderedPayload"], "cDogbmV3", "p: new");
+    team.ok(
+        "POST",
+        &format!("{secrets}/db/versions/2:destroy"),
+        json!({}),
+    );
+    assert_eq!(read().1["error"]["status"], "FAILED_PRECONDITION");
+    assert_eq!(render().0, 400);
 }

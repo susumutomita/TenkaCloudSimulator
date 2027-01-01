@@ -68,7 +68,7 @@ macro_rules! service {
 #[cfg(has_gcp)]
 #[allow(unused_macros)] // A build may have only services with another form.
 macro_rules! google {
-    (module: $module:ident, name: $name:literal, tables: $($tables:literal)|+, capability: $about:literal $(, worker: $worker:expr)* $(, runs: $runs:tt)? $(,)?) => {
+    (module: $module:ident, name: $name:literal, tables: $($tables:literal)|+, capability: $about:literal $(, worker: $worker:expr)* $(, state: $state:ident)? $(,)?) => {
         service! {
             name: $name,
             requires: &[],
@@ -91,12 +91,16 @@ macro_rules! google {
                 if actor.console_scope.is_some() {
                     return Ok(Some(error(StatusCode::FORBIDDEN, "Forbidden")));
                 }
-                Ok(Some(google!(@answer $module, sim, actor, request, db $(, $runs)?)))
+                Ok(Some(google!(@answer $module, sim, actor, request, db $(, $state)?)))
             },
         }
     };
     (@answer $module:ident, $sim:ident, $actor:ident, $request:ident, $db:ident) => {
         $module::handle($db.get()?, &$sim.host, &$actor.selected, $request)
+    };
+    // The service locks the state itself, because it works on between its looks.
+    (@answer $module:ident, $sim:ident, $actor:ident, $request:ident, $db:ident, shared) => {
+        $module::handle($db.release(), &$sim.host, &$actor.selected, $request)
     };
     // It runs code of the user, which must not hold up the other requests.
     (@answer $module:ident, $sim:ident, $actor:ident, $request:ident, $db:ident, code) => {

@@ -4,6 +4,7 @@ pub mod attachment;
 pub mod command;
 pub mod exchange;
 pub mod header;
+pub mod nic;
 pub mod observer;
 pub mod operation;
 pub mod outcome;

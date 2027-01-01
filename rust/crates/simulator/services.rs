@@ -29,7 +29,7 @@ macro_rules! service {
 
 /// A Google Cloud service whose module answers all of its paths.
 macro_rules! google {
-    (module: $module:ident, name: $name:literal, tables: $($tables:literal)|+, capability: $about:literal $(, worker: $worker:expr)* $(, runs: $runs:tt)? $(,)?) => {
+    (module: $module:ident, name: $name:literal, tables: $($tables:literal)|+, capability: $about:literal $(, worker: $worker:expr)* $(, state: $state:ident)? $(,)?) => {
         service! {
             name: $name, requires: &[], owns: |name: &str| [$($tables),+].iter().any(|t| name.starts_with(t)),
             capabilities: (), before: (), handle: (),
@@ -200,6 +200,13 @@ pub fn selected() -> Vec<Registration> {
     add!("gcp", "gcp", "eventarc", cfg!(feature = "gcp-eventarc"));
     add!("gcp", "gcp", "cloudtasks", cfg!(feature = "gcp-cloudtasks"));
     add!("gcp", "gcp", "datastudio", cfg!(feature = "gcp-datastudio"));
+    add!(
+        "gcp",
+        "gcp",
+        "secretmanager",
+        cfg!(feature = "gcp-secretmanager")
+    );
+    add!("gcp", "gcp", "kms", !wasm && cfg!(feature = "gcp-kms"));
     add!("gcp", "gcp", "catalog", cfg!(feature = "gcp-catalog"));
     add!("gcp", "gcp", "storage", cfg!(feature = "gcp-storage"));
     add!("gcp", "gcp", "pubsub", cfg!(feature = "gcp-pubsub"));
