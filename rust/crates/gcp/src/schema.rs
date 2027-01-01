@@ -12,7 +12,7 @@ pub fn bind_catalog(tx: &Transaction<'_>) -> Result<()> {
 }
 
 pub fn bind(tx: &Transaction<'_>, host: &dyn tenka_sim_core::Host) -> Result<()> {
-    storage(tx)?;
+    bind_storage(tx)?;
     bind_catalog(tx)?;
     dns(tx, host)?;
     for (table, service) in [
@@ -40,7 +40,7 @@ pub fn bind(tx: &Transaction<'_>, host: &dyn tenka_sim_core::Host) -> Result<()>
     Ok(())
 }
 
-fn storage(tx: &Transaction<'_>) -> Result<()> {
+pub fn bind_storage(tx: &Transaction<'_>) -> Result<()> {
     if !tx.pragma_query_value(None, "foreign_keys", |r| r.get::<_, bool>(0))? {
         return Err("GCP Storage requires SQLite foreign keys enabled".into());
     }

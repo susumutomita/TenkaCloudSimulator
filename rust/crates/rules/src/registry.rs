@@ -2,6 +2,19 @@
 
 pub const PREFIX: &str = "/_simulator/providers/";
 
+/// The greatest body that a Google Cloud or Azure service takes: a Pub/Sub
+/// publish of 10 MiB in Base64.
+pub const PROVIDER_LIMIT: usize = 14 << 20;
+
+/// These services check the size of a body themselves. The server must not cut
+/// it shorter before.
+pub fn bounds_itself(path: &str) -> bool {
+    path.strip_prefix(PREFIX).is_some_and(|rest| {
+        let name = rest.split('/').next().unwrap_or_default();
+        name == "gcp" || name == "azure" || name.starts_with("azure-")
+    })
+}
+
 /// Routing names only, including the pinned Google discovery catalog.
 /// Keep unknown paths distinct from known, unbundled APIs. This list
 /// grants no permissions and never contributes to capabilities.

@@ -12,6 +12,13 @@ EC2 の起動スクリプトをオフラインで取り出すには、`rust/` �
 
 運営者の PATH に Git がある場合、`--code-connection demo=https://example.invalid` を指定すると、作成時または再起動時に GitHub 接続 `demo` が AVAILABLE になります。この処理ではリポジトリを取得しません。
 
+Rust 版のネイティブ CLI は、設定済みの所有者に Google Cloud と Azure の4つの部分も提供します。それぞれ Cargo の feature で選びます。Google Cloud のサービスを外したビルドは、その要求に 501 を返します。
+
+- `gcp-storage`: `/_simulator/providers/gcp/storage/v1` でバケットとオブジェクトの11操作に対応します。アップロードは `media`、`multipart`、`resumable` で、1オブジェクト 1 MiB までです。バッチ要求、Google の認証情報、IAM には対応しません。
+- `gcp-pubsub`: トピック、サブスクリプション、スナップショットの18操作（publish、pull、acknowledge、seek を含む）に対応します。ラベルは拒否します。Go 版と違い、トピックとスナップショットの変更、サブスクリプションの切り離し、トピックごとのサブスクリプションとスナップショットの一覧には対応しません。
+- `gcp-alloydb`: AlloyDB のクラスター、インスタンス、ユーザー、オペレーションをメタデータとして扱います。データベースは動きません。一覧はページに分けられ、`force=true` でクラスターをインスタンスとユーザーごと削除できます。Go 版と違い、1回の変更で変えられるのは `updateMask` に書いた1項目だけで、`etag`、`requestId`、`validateOnly`、`view` は拒否します。
+- `azure-resource-groups`: リソースグループの一覧、取得、作成、タグ付け、削除に対応します。削除できるのは空のグループだけです。リソースが残るグループには Rust 版は 501 を返します。Go 版は中のリソースも削除します。
+
 Rust 版のネイティブ CLI で `gcp-cloudscheduler` を有効にすると、設定済みプロジェクトの所有者が Cloud Scheduler v1 の地域一覧（`projects.locations.list`）と個別取得（`projects.locations.get`）を利用できます。`GET /_simulator/providers/gcp/cloudscheduler/v1/projects/{project}/locations` で一覧を取得し、末尾に `/{locationId}` を付けると1地域を取得できます。対象は `asia-northeast1`、`europe-west1`、`us-central1`、`us-east1`、`us-west1` です。一覧は ID 順で、`pageSize`（上限500件）と `pageToken` に対応します。ジョブの管理・実行とコンソールからの利用は未対応です。
 
 Rust 版では `/_simulator/v1/capabilities` の `services.catalog.enabledOperations` と `services.catalog.unavailableOperations` に、実行対象と未対応の操作をサービス別に示します。未対応の処理が必要な要求には HTTP 501 を返します。SDK の資料には未対応の操作も掲載しています。

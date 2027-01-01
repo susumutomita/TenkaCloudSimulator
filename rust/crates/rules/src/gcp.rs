@@ -1,9 +1,30 @@
 //! Startup decisions for the standalone synthetic GCP project.
+pub mod alloydb;
+pub mod appengine;
+pub mod bigquery;
+pub mod bigtable;
 pub mod catalog;
+pub mod cloudfunctions;
+pub mod cloudscheduler;
 pub mod cloudsql;
+pub mod cloudtasks;
+pub mod dataflow;
+pub mod dns;
+pub mod earthengine;
+pub mod errorreporting;
+pub mod eventarc;
+pub mod licensemanager;
+pub mod profiler;
+pub mod pubsub;
+pub mod rest;
+pub mod retry;
 #[path = "gcp/cloudscheduler/locations.rs"]
 pub mod scheduler_locations;
+pub mod storage;
 pub mod telcoautomation;
+pub mod trace;
+pub mod universalledger;
+pub mod workflows;
 pub const ENVIRONMENT: &str = "local";
 pub const PROJECT: &str = "tenkacloud-local";
 pub const NUMBER: &str = "100000000001";

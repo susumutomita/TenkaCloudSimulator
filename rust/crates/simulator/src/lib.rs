@@ -10,6 +10,8 @@ pub const COMPONENTS: &[&str] = &[
         feature = "gcp-cloudscheduler",
         feature = "gcp-cloudsql",
         feature = "gcp-catalog",
+        feature = "gcp-pubsub",
+        feature = "gcp-storage",
         feature = "gcp-telcoautomation"
     ))]
     tenka_sim_gcp::COMPONENT,

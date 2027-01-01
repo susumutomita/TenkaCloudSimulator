@@ -135,7 +135,7 @@
 {"id": "S6-04", "issue": 1220, "go": ["internal/azure/blob/*", "internal/azure/queue/*", "internal/azure/table/*", "internal/azure/storage/*", "internal/server/azure_data.go", "internal/server/azure_queue_reference.go"], "conditions": ["CLOUD-11"], "after": ["S6-03"]},
 {"id": "S6-05", "issue": 1220, "go": ["internal/azure/keyvault/*", "internal/azure/appconfig/*", "internal/server/azure_keyvault.go"], "conditions": ["CLOUD-11", "CLOUD-12"], "after": ["S6-03"]},
 {"id": "S6-06", "issue": 1220, "go": ["internal/azure/entra/*", "internal/azure/entraclaims/*", "internal/azure/entrasigning/*", "internal/azure/entragraph/*", "internal/azure/entraidp/*", "cmd/simulator/entra_*.go", "cmd/simulator/azure_entra_fixture.go"], "conditions": ["CLOUD-33"], "after": ["S1-4"]},
-{"id": "S6-07", "issue": 1220, "go": ["internal/gcp/catalog/*", "internal/server/gcp_flow.go"], "conditions": ["CLOUD-01", "CLOUD-20"], "after": ["S6-01"]},
+{"id": "S6-07", "issue": 1220, "go": ["internal/gcp/catalog/*", "tools/gcpcatalogspec/*", "internal/server/gcp_flow.go"], "conditions": ["CLOUD-01", "CLOUD-20"], "after": ["S6-01"]},
 {"id": "S6-08", "issue": 1220, "go": ["internal/gcp/storage/*", "internal/gcp/pubsub/*", "internal/server/cloud_storage.go", "internal/server/gcp_messaging.go"], "conditions": ["CLOUD-20", "CLOUD-22"], "after": ["S6-01"]},
 {"id": "S6-21", "issue": 1220, "go": ["internal/gcp/kms/*", "internal/gcp/secretmanager/*", "internal/server/gcp_security.go"], "conditions": ["CLOUD-23"], "after": ["S6-01"]},
 {"id": "S6-09", "issue": 1220, "go": ["internal/gcp/privateca/*", "internal/gcp/dns/*"], "conditions": ["CLOUD-23"], "after": ["S6-21"]},

@@ -54,16 +54,23 @@ fn value(input: &[u8]) -> Option<(Vec<u8>, &[u8])> {
 }
 
 pub(super) fn json(bytes: &[u8]) -> Option<()> {
-    (media_type(bytes, true)? == "application/json").then_some(())
+    (media_type(bytes, true)?.0 == "application/json").then_some(())
 }
 
 /// A malformed parameter and a well-formed non-form type have different
 /// outcomes in the HTTP login handler.
 pub fn form_media_type(bytes: &[u8]) -> Option<bool> {
-    Some(media_type(bytes, false)? == "application/x-www-form-urlencoded")
+    Some(media_type(bytes, false)?.0 == "application/x-www-form-urlencoded")
 }
 
-fn media_type(bytes: &[u8], reject_conflicts: bool) -> Option<String> {
+type Params = BTreeMap<String, Vec<u8>>;
+
+/// The type in lower case and its parameters, as mime.ParseMediaType gives them.
+pub fn content_type(value: &str) -> Option<(String, Params)> {
+    media_type(value.as_bytes(), true).filter(|(kind, _)| !kind.is_empty())
+}
+
+fn media_type(bytes: &[u8], reject_conflicts: bool) -> Option<(String, Params)> {
     let (base, mut rest) =
         bytes.split_at(bytes.iter().position(|b| *b == b';').unwrap_or(bytes.len()));
     let base = lower(std::str::from_utf8(base).ok()?.trim());
@@ -85,14 +92,14 @@ fn media_type(bytes: &[u8], reject_conflicts: bool) -> Option<String> {
         let (key, tail) = token(rest)?;
         let (val, tail) = value(trim(trim(tail).strip_prefix(b"=")?))?;
         let previous = params
-            .entry(key.to_ascii_lowercase())
+            .entry(String::from_utf8_lossy(key).to_ascii_lowercase())
             .or_insert_with(|| val.clone());
         if reject_conflicts && *previous != val {
             return None;
         }
         rest = trim(tail);
     }
-    Some(base)
+    Some((base, params))
 }
 
 #[test]
