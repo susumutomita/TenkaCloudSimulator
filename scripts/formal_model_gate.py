@@ -27430,3 +27430,52 @@ for _owners, _files in (
     for _owner in _owners:
         if _owner in REQUIRED_SOURCE_SCOPES:
             REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Azure ARM replaces the resource-group and workspace-only provider; its
+# resource lifecycle remains bound to the existing catalog model.
+if "CatalogResourceLifecycle" in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES["CatalogResourceLifecycle"].update({
+        'rust/crates/azure/src/arm/call.rs',
+        'rust/crates/azure/src/arm/deployments.rs',
+        'rust/crates/azure/src/arm/describe.rs',
+        'rust/crates/azure/src/arm/elements.rs',
+        'rust/crates/azure/src/arm/hooks/balancer.rs',
+        'rust/crates/azure/src/arm/hooks/bastion.rs',
+        'rust/crates/azure/src/arm/hooks/core.rs',
+        'rust/crates/azure/src/arm/hooks/dns.rs',
+        'rust/crates/azure/src/arm/hooks/firewall.rs',
+        'rust/crates/azure/src/arm/hooks/gateway.rs',
+        'rust/crates/azure/src/arm/hooks/mod.rs',
+        'rust/crates/azure/src/arm/hooks/network.rs',
+        'rust/crates/azure/src/arm/hooks/platform.rs',
+        'rust/crates/azure/src/arm/hooks/private_link.rs',
+        'rust/crates/azure/src/arm/hooks/storage.rs',
+        'rust/crates/azure/src/arm/hooks/vpn.rs',
+        'rust/crates/azure/src/arm/mod.rs',
+        'rust/crates/azure/src/arm/model.rs',
+        'rust/crates/azure/src/arm/read.rs',
+        'rust/crates/azure/src/arm/records.rs',
+        'rust/crates/azure/src/arm/related.rs',
+        'rust/crates/azure/src/arm/service.rs',
+        'rust/crates/azure/src/arm/spec.rs',
+        'rust/crates/azure/src/arm/store.rs',
+        'rust/crates/azure/src/arm/template.rs',
+        'rust/crates/azure/src/arm/template/functions.rs',
+        'rust/crates/azure/src/arm/tests.rs',
+        'rust/crates/azure/src/arm/value.rs',
+        'rust/crates/azure/src/arm/whatif.rs',
+        'rust/crates/azure/src/arm/write.rs',
+        'rust/crates/rules/src/azure/balancer.rs',
+        'rust/crates/rules/src/azure/dns.rs',
+        'rust/crates/rules/src/azure/expression/networks.rs',
+        'rust/crates/rules/src/azure/expression/uri.rs',
+        'rust/crates/rules/src/azure/gateway.rs',
+        'rust/crates/rules/src/azure/network.rs',
+        'rust/crates/rules/src/azure/private_link.rs',
+        'rust/crates/rules/src/azure/template.rs',
+        'rust/crates/rules/src/azure/vpn.rs',
+        'rust/generated/azure-catalog/bindings.json',
+        'tools/azurecatalogspec/README.md',
+        'tools/azurecatalogspec/main.go',
+        'tools/azurecatalogspec/main_test.go',
+    })

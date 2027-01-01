@@ -247,18 +247,7 @@ pub fn selected() -> Vec<Registration> {
     add!("gcp", "gcp", "pubsub", cfg!(feature = "gcp-pubsub"));
     add!("aws", "aws", "route53", cfg!(feature = "aws-route53"));
     add!("aws", "aws", "cloudfront", cfg!(feature = "aws-cloudfront"));
-    add!(
-        "azure-arm",
-        "azure",
-        "workspaces",
-        cfg!(feature = "azure-workspaces")
-    );
-    add!(
-        "azure-arm",
-        "azure",
-        "resource_groups",
-        cfg!(feature = "azure-resource-groups")
-    );
+    add!("azure-arm", "azure", "arm", cfg!(feature = "azure-arm"));
     add!(
         "aws",
         "aws",

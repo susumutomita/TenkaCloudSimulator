@@ -7,7 +7,7 @@ pub(super) fn lower(s: &str) -> String {
         .map(|c| c.to_lowercase().next().unwrap_or(c))
         .collect()
 }
-fn upper(s: &str) -> String {
+pub fn upper(s: &str) -> String {
     s.chars()
         .map(|c| {
             let mut mapped = c.to_uppercase();
@@ -103,12 +103,14 @@ impl Budget<'_> {
     }
 
     pub(super) fn texts(&mut self, name: &str, args: &[Data]) -> Result<Data, String> {
-        let mut parts = [""; 3];
-        for (value, slot) in args.iter().zip(&mut parts) {
-            *slot = value.text_arg()?;
-            self.grow(slot.len())?;
+        let mut parts = Vec::with_capacity(args.len());
+        for value in args {
+            let text = value.text_arg()?;
+            self.grow(text.len())?;
+            parts.push(text);
         }
-        let [s, part, replacement] = parts;
+        let given = |at: usize| parts.get(at).copied().unwrap_or_default();
+        let (s, part, replacement) = (given(0), given(1), given(2));
         match name {
             "tolower" => Ok(Text(lower(s).into())),
             "toupper" => Ok(Text(upper(s).into())),
@@ -135,9 +137,36 @@ impl Budget<'_> {
                 out.push_str(&s[from..]);
                 Ok(Text(out.into()))
             }
-            _ => unreachable!(),
+            "uricomponent" => Ok(Text(uri::component(s).into())),
+            "uricomponenttostring" => decoded(s),
+            "uri" => Ok(Text(uri::joined(s, part)?.into())),
+            "datauritostring" => {
+                let (header, data) = s
+                    .split_once(',')
+                    .filter(|(header, _)| header.starts_with("data:"))
+                    .ok_or("the value is not a data URI.")?;
+                if header.ends_with(";base64") {
+                    return Ok(Text(
+                        self.conversion()?.text("base64tostring", &[data])?.into(),
+                    ));
+                }
+                decoded(data)
+            }
+            "base64tojson" => {
+                let text = self.conversion()?.text("base64tostring", &[s])?;
+                self.json(&text)
+            }
+            _ => Ok(Text(self.conversion()?.text(name, &parts)?.into())),
         }
     }
+}
+
+fn decoded(text: &str) -> Result<Data, String> {
+    Ok(Text(
+        uri::unescaped(text)
+            .ok_or("the value is not a URI-encoded string.")?
+            .into(),
+    ))
 }
 
 fn like(s: &str, pattern: &str) -> bool {
