@@ -8683,6 +8683,7 @@ REQUIRED_MUTANTS['SecurityIRCases'] = {
     'AcceptUndocumentedTransitionEverywhere',
 }
 REQUIRED_SOURCE_SCOPES['SecurityIRCases'] = {
+    'rust/crates/aws-catalog/src/security_ir.rs',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/models/security-ir.json',
     'internal/aws/catalog/protocol.go',
@@ -9418,6 +9419,7 @@ REQUIRED_MUTANTS['ResourceExplorerSearch'] = {
     'AllowSecondAggregator',
 }
 REQUIRED_SOURCE_SCOPES['ResourceExplorerSearch'] = {
+    'rust/crates/aws-catalog/src/resource_explorer.rs',
     'internal/aws/catalog/resource_explorer.go',
     'internal/aws/catalog/resource_explorer_query.go',
     'internal/aws/catalog/engine.go',
