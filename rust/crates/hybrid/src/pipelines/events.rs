@@ -92,24 +92,26 @@ impl Telegraph {
             .json(ctx, region, "events", MEDIA, &target, input)
     }
 
-    /// Every item that `operation` lists.
-    fn all(
+    /// Gives each item that `operation` lists to `take`. The next page is read after the
+    /// work with this one.
+    fn each(
         &self,
         ctx: &Ctx,
         region: &str,
-        operation: &str,
+        (operation, list): (&str, &str),
         mut input: Value,
-        list: &str,
-    ) -> Result<Vec<Value>> {
-        let mut items = Vec::new();
+        take: &mut dyn FnMut(&Value) -> Result<()>,
+    ) -> Result<()> {
         loop {
             let mut page = self.ask(ctx, region, operation, &input)?;
-            if let Value::Array(more) = page[list].take() {
-                items.extend(more);
-            }
+            page[list]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .try_for_each(&mut *take)?;
             match page["NextToken"].take() {
                 Value::String(token) if !token.is_empty() => input["NextToken"] = token.into(),
-                _ => return Ok(items),
+                _ => return Ok(()),
             }
         }
     }
@@ -120,37 +122,47 @@ impl Telegraph {
         let region = &event.region;
         let body = event.text(LOCAL_ACCOUNT);
         let body = body.map_err(|error| anyhow::Error::msg(format!("{error:?}")))?;
-        for rule in self.all(ctx, region, "ListRules", json!({}), "Rules")? {
+        let rules = ("ListRules", "Rules");
+        self.each(ctx, region, rules, json!({}), &mut |rule| {
             let text = |name: &str| rule[name].as_str().unwrap_or_default();
             let pattern = text("EventPattern");
             if !text("State").starts_with("ENABLED") || pattern.is_empty() {
-                continue;
+                return Ok(());
             }
             let test = json!({"EventPattern": pattern, "Event": body});
             if self.ask(ctx, region, "TestEventPattern", &test)?["Result"] != true {
-                continue;
+                return Ok(());
             }
             let question = json!({"Rule": text("Name")});
-            for target in self.all(ctx, region, "ListTargetsByRule", question, "Targets")? {
+            let targets = ("ListTargetsByRule", "Targets");
+            self.each(ctx, region, targets, question, &mut |target| {
                 let source = text("Arn");
-                let request = ServiceRequest {
-                    service: EVENTS,
-                    source,
-                    ..ServiceRequest::default()
-                };
-                let sent = match parcel(region, &target, &body) {
-                    Ok(Parcel::Function(arn, body)) => {
-                        self.to_function(ctx, region, arn, request, body)
-                    }
-                    Ok(Parcel::Topic(arn, body)) => self.to_topic(ctx, region, arn, request, &body),
-                    Err(reason) => Err(anyhow::Error::msg(reason)),
-                };
-                if let Err(error) = sent {
+                if let Err(error) = self.to_target(ctx, region, source, target, &body) {
                     lost("A rule", source, event, &error);
                 }
-            }
+                Ok(())
+            })
+        })
+    }
+
+    /// Calls a target as EventBridge, whose resource policy must let the rule in.
+    fn to_target(
+        &self,
+        ctx: &Ctx,
+        region: &str,
+        source: &str,
+        target: &Value,
+        body: &str,
+    ) -> Result<()> {
+        let request = ServiceRequest {
+            service: EVENTS,
+            source,
+            ..ServiceRequest::default()
+        };
+        match parcel(region, target, body).map_err(anyhow::Error::msg)? {
+            Parcel::Function(arn, body) => self.to_function(ctx, region, arn, request, body),
+            Parcel::Topic(arn, body) => self.to_topic(ctx, region, arn, request, &body),
         }
-        Ok(())
     }
 
     fn to_function(
