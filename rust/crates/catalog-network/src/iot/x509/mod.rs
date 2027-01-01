@@ -18,6 +18,7 @@ use time::OffsetDateTime;
 
 mod der;
 mod extension;
+mod names;
 pub(super) mod pem;
 #[cfg(test)]
 mod tests;
@@ -30,10 +31,8 @@ const MGF1: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 8];
 const EC: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 2, 1];
 const DSA: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x38, 4, 1];
 const ED25519: &[u8] = &[0x2b, 0x65, 0x70];
-const X25519: &[u8] = &[0x2b, 0x65, 0x6e];
-/// The start of the SHA-2 identifiers, and of the ML-DSA ones.
+/// The start of the SHA-2 identifiers.
 const SHA2: &[u8] = &[0x60, 0x86, 0x48, 1, 0x65, 3, 4, 2];
-const ML_DSA: &[u8] = &[0x60, 0x86, 0x48, 1, 0x65, 3, 4, 3];
 /// The curves with a name, and whether AWS IoT takes their keys.
 const CURVES: [(&[u8], Nid, bool); 4] = [
     (&[0x2b, 0x81, 4, 0, 33], Nid::SECP224R1, false),
@@ -145,7 +144,7 @@ fn certificate(data: &[u8]) -> Option<Certificate> {
     name(signed.read(SEQUENCE)?)?;
     let mut public = signed.read(SEQUENCE)?;
     let (kind, parameters) = identifier(public.read(SEQUENCE)?)?;
-    let key = key(kind, parameters, public.bytes()?)?;
+    let key = key(kind, parameters, &public.bits()?)?;
     if version > 1 {
         signed.optional(0x81)?;
         signed.optional(0x82)?;
@@ -155,7 +154,7 @@ fn certificate(data: &[u8]) -> Option<Certificate> {
     {
         extension::check(explicit.read(SEQUENCE)?)?;
     }
-    outer.bytes()?;
+    outer.bits()?;
     Some(Certificate {
         key,
         signature,
@@ -211,7 +210,6 @@ fn pss(parameters: &[u8]) -> Option<()> {
 }
 
 fn key(kind: &[u8], parameters: &[u8], data: &[u8]) -> Option<Key> {
-    let bare = |size: usize| (parameters.is_empty() && data.len() == size).then_some(Key::Other);
     match kind {
         RSA if parameters == NULL => {
             let mut public = Der(data).read(SEQUENCE)?;
@@ -226,7 +224,7 @@ fn key(kind: &[u8], parameters: &[u8], data: &[u8]) -> Option<Key> {
             let (_, curve, taken) = CURVES.iter().find(|(name, ..)| *name == named)?;
             on_curve(*curve, data).then_some(Key::Curve(*taken))
         }
-        ED25519 | X25519 => bare(32),
+        ED25519 => (parameters.is_empty() && data.len() == 32).then_some(Key::Other),
         DSA => {
             Der(data).positive()?;
             let mut parameters = Der(parameters).read(SEQUENCE)?;
@@ -234,12 +232,7 @@ fn key(kind: &[u8], parameters: &[u8], data: &[u8]) -> Option<Key> {
                 .all(|_| parameters.positive().is_some())
                 .then_some(Key::Other)
         }
-        _ => match kind.strip_prefix(ML_DSA) {
-            Some([17]) => bare(1312),
-            Some([18]) => bare(1952),
-            Some([19]) => bare(2592),
-            _ => Some(Key::Other),
-        },
+        _ => Some(Key::Other),
     }
 }
 
@@ -263,9 +256,8 @@ fn name(mut sets: Der<'_>) -> Option<()> {
     Some(())
 }
 
-/// The value of an attribute holds only what its type allows.
+/// The value of an attribute is a text that holds only what its type allows.
 fn value(mut input: Der<'_>) -> Option<()> {
-    let mut again = input;
     let element = input.any()?;
     let text = element.contents;
     let sound = match element.tag {
@@ -284,12 +276,8 @@ fn value(mut input: Der<'_>) -> Option<()> {
                     .chunks(2)
                     .all(|pair| sound(u16::from_be_bytes([pair[0], pair[1]])))
         }
-        der::INTEGER => again.small().is_some(),
-        3 => again.flags().is_some(),
-        6 => again.oid().is_some(),
-        23 | 24 => again.time().is_some(),
-        der::BOOLEAN => again.boolean().is_some(),
-        _ => true,
+        20 => true,
+        _ => false,
     };
     sound.then_some(())
 }
