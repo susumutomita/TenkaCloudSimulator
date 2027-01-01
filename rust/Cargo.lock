@@ -1832,6 +1832,7 @@ dependencies = [
 name = "tenka-sim-catalog-integration"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "base64",
  "form_urlencoded",
  "hmac",
@@ -1842,6 +1843,7 @@ dependencies = [
  "sha2 0.11.3",
  "tenka-sim-aws-catalog",
  "tenka-sim-rules",
+ "time",
 ]
 
 [[package]]

@@ -11275,6 +11275,8 @@ REQUIRED_SOURCE_SCOPES['SocialMessagingLink'] = {
     'internal/server/social_sink.go',
     'internal/aws/catalog/socialmessaging_sink.go',
     'internal/aws/catalog/socialmessaging.go',
+    'rust/crates/catalog-integration/src/social_tags.rs',
+    'rust/crates/catalog-integration/tests/social_tags.rs',
     'internal/aws/catalog/socialmessaging_test.go',
     'internal/aws/catalog/models/socialmessaging.json',
     'internal/aws/catalog/selection.json',
