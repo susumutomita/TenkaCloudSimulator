@@ -1,9 +1,13 @@
-//! Single-use, caller-driven private TCP. No host sockets, threads or timers.
-//! The owner supplies monotonic time, seed and an authorized route, drops
-//! idle engines at expiry, and must fence every delivery against revocation.
+//! TCP of one private guest NIC: our connections to the guest's services, and
+//! the guest's connections to one passive service. No host sockets, threads or
+//! timers. The owner supplies time and authorized routes, and must fence every
+//! frame in both directions. Frames without a place here are dropped.
 use super::{
     MAX_FRAME_BYTES,
+    arp::Responder,
+    packet::parse_tcp_frame,
     routes::{TcpDirection, TcpRoute, TcpRoutes},
+    sessions::ProbeNic,
 };
 use smoltcp::{
     iface::{Config, Interface, SocketHandle, SocketSet},
@@ -12,175 +16,480 @@ use smoltcp::{
     wire::{HardwareAddress, IpCidr},
 };
 use std::{
-    sync::atomic::{AtomicUsize, Ordering},
+    collections::{BTreeMap, VecDeque},
+    task::{Poll, Waker},
     time::Duration,
 };
+mod connection;
 mod link;
 #[cfg(test)]
-mod tests;
-const LIFETIME: Duration = Duration::from_secs(10);
-static ACTIVE: AtomicUsize = AtomicUsize::new(0);
+pub(crate) mod tests;
+use connection::Connection;
 
-#[derive(Debug, PartialEq, Eq)]
+pub const MAX_ACCEPTED: usize = 8;
+/// Accepted connections together with the closed ones that TCP still holds.
+const MAX_KNOWN: usize = 256;
+/// One exchange that we opened, in both directions.
+const EXCHANGE: (usize, usize) = (4096, 1 << 20);
+/// Everything on the NIC, and the part of the passive service, per minute.
+const NIC: (usize, usize) = (65536, 64 << 20);
+const SERVICE: (usize, usize) = (24576, 24 << 20);
+const WINDOW: Duration = Duration::from_secs(60);
+const MAX_REPLIES: usize = 64;
+const BUFFER: usize = 16384;
+const SYN: u8 = 2;
+const RST: u8 = 4;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
     Config,
-    Capacity,
     Closed,
-    Frame,
+    Refused,
+    Reset,
+    Expired,
     Budget,
-    NotReady,
 }
-
-struct Slot;
-impl Drop for Slot {
-    fn drop(&mut self) {
-        ACTIVE.fetch_sub(1, Ordering::Relaxed);
+impl std::error::Error for Error {}
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Config => "invalid private TCP binding",
+            Self::Closed => "private TCP connection closed",
+            Self::Refused => "private TCP peer refused connection",
+            Self::Reset => "private TCP connection reset by peer",
+            Self::Expired => "private TCP connection expired",
+            Self::Budget => "private TCP exchange budget exhausted",
+        })
     }
 }
-struct Live {
+
+/// A connection keeps its ID until its holder releases it. The caller never
+/// dials from a local port again while the guest may still know it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Id {
+    Dialed(u16),
+    Accepted(u16),
+}
+
+struct Budget {
+    limit: (usize, usize),
+    left: (usize, usize),
+    since: Duration,
+}
+impl Budget {
+    fn new(limit: (usize, usize), now: Duration) -> Self {
+        Self {
+            limit,
+            left: limit,
+            since: now,
+        }
+    }
+    fn spend(&mut self, now: Duration, n: usize) -> bool {
+        if now >= self.since + WINDOW {
+            *self = Self::new(self.limit, now);
+        }
+        take(&mut self.left, n)
+    }
+}
+fn take(left: &mut (usize, usize), n: usize) -> bool {
+    if left.0 == 0 || left.1 < n {
+        return false;
+    }
+    *left = (left.0 - 1, left.1 - n);
+    true
+}
+
+pub struct Stack {
     iface: Interface,
     sockets: SocketSet<'static>,
-    id: SocketHandle,
-    route: TcpRoute,
+    connections: BTreeMap<Id, Connection>,
+    replies: VecDeque<Vec<u8>>,
+    nic: ProbeNic,
+    passive: TcpRoute,
     routes: TcpRoutes,
-    start: Duration,
-    last: Duration,
-    expires: Duration,
-    frames: usize,
-    bytes: usize,
-    _slot: Slot,
+    arp: Option<Responder>,
+    traffic: Budget,
+    service: Budget,
+    acceptor: Option<Waker>,
+    closed: bool,
 }
-impl Live {
-    fn account(&mut self, len: usize) -> Result<(), Error> {
-        if self.frames == 0 || len > MAX_FRAME_BYTES || len > self.bytes {
-            return Err(Error::Budget);
+impl Stack {
+    pub fn new(
+        nic: ProbeNic,
+        passive: TcpRoute,
+        arp: Option<Responder>,
+        now: Duration,
+        seed: u64,
+    ) -> Result<Self, Error> {
+        let routes = TcpRoutes::new(&[passive]).map_err(|_| Error::Config)?;
+        if !passive.any_peer_port
+            || (passive.peer_ip, passive.peer_mac, passive.local_mac)
+                != (nic.peer_ip, nic.peer_mac, nic.local_mac)
+        {
+            return Err(Error::Config);
         }
-        self.frames -= 1;
-        self.bytes -= len;
-        Ok(())
+        let mut config = Config::new(HardwareAddress::Ip);
+        config.random_seed = seed;
+        let mut iface = Interface::new(config, &mut link::Link::default(), clock(now));
+        iface.update_ip_addrs(|ips| {
+            for ip in [nic.local_ip, passive.local_ip] {
+                let ip = IpCidr::new(ip.into(), 32);
+                if !ips.contains(&ip) {
+                    ips.push(ip).expect("two IPv4 addresses");
+                }
+            }
+        });
+        Ok(Self {
+            iface,
+            sockets: SocketSet::new(vec![]),
+            connections: BTreeMap::new(),
+            replies: VecDeque::new(),
+            nic,
+            passive,
+            routes,
+            arp,
+            traffic: Budget::new(NIC, now),
+            service: Budget::new(SERVICE, now),
+            acceptor: None,
+            closed: false,
+        })
     }
-    fn socket(&mut self) -> &mut tcp::Socket<'static> {
-        self.sockets.get_mut(self.id)
-    }
-    fn poll(&mut self, input: Option<&[u8]>) -> Result<Option<Vec<u8>>, Error> {
-        let mut link = link::Link::default();
-        if let Some(frame) = input {
-            self.account(frame.len())?;
-            self.routes
-                .classify(TcpDirection::FromPeer, frame)
-                .map_err(|_| Error::Frame)?;
-            link.input = Some(&frame[14..]);
-        }
-        let now = Instant::from_micros((self.last - self.start).as_micros() as i64);
-        self.iface.poll(now, &mut link, &mut self.sockets);
-        if let Some(frame) = &mut link.output {
-            self.account(frame.len())?;
-            frame[..6].copy_from_slice(&self.route.peer_mac);
-            frame[6..12].copy_from_slice(&self.route.local_mac);
-            frame[12..14].copy_from_slice(&0x0800u16.to_be_bytes());
-            self.routes
-                .classify(TcpDirection::ToPeer, frame)
-                .map_err(|_| Error::Closed)?;
-        }
-        Ok(link.output)
-    }
-}
 
-pub struct Engine {
-    live: Option<Live>,
-}
-impl Engine {
-    /// Begin exactly one connection to a concrete peer. The trusted caller
-    /// owns source-port uniqueness, including quarantine after close.
-    pub fn dial(route: TcpRoute, now: Duration, seed: u64) -> Result<Self, Error> {
-        let mut engine = Self::new(route, now, seed)?;
-        let live = engine.at(now)?;
-        live.sockets
-            .get_mut::<tcp::Socket>(live.id)
+    /// Open one connection to a service of the guest. It ends at the given time
+    /// even if it is in use.
+    pub fn dial(&mut self, route: TcpRoute, expires: Duration) -> Result<Id, Error> {
+        let id = Id::Dialed(route.local_port);
+        let n = &self.nic;
+        if self.closed {
+            return Err(Error::Closed);
+        }
+        if (
+            route.local_ip,
+            route.peer_ip,
+            route.local_mac,
+            route.peer_mac,
+        ) != (n.local_ip, n.peer_ip, n.local_mac, n.peer_mac)
+            || route.any_peer_port
+            || !n.service_ports.contains(&route.peer_port)
+            || self.connections.contains_key(&id)
+        {
+            return Err(Error::Config);
+        }
+        let mut socket = connection::socket();
+        socket
             .connect(
-                live.iface.context(),
+                self.iface.context(),
                 (route.peer_ip, route.peer_port),
                 (route.local_ip, route.local_port),
             )
             .map_err(|_| Error::Config)?;
-        Ok(engine)
-    }
-    fn new(route: TcpRoute, now: Duration, seed: u64) -> Result<Self, Error> {
-        if route.any_peer_port || route.local_ip.is_link_local() {
-            return Err(Error::Config);
-        }
-        let routes = TcpRoutes::new(&[route]).map_err(|_| Error::Config)?;
-        ACTIVE
-            .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
-                (n < 8).then_some(n + 1)
-            })
-            .map_err(|_| Error::Capacity)?;
-        let slot = Slot;
-        let mut config = Config::new(HardwareAddress::Ip);
-        config.random_seed = seed;
-        let mut iface = Interface::new(config, &mut link::Link::default(), Instant::ZERO);
-        iface.update_ip_addrs(|ips| {
-            ips.push(IpCidr::new(route.local_ip.into(), 32))
-                .expect("one IPv4 address")
-        });
-        let mut sockets = SocketSet::new(vec![]);
-        let buffer = || tcp::SocketBuffer::new(vec![0; 16384]);
-        let id = sockets.add(tcp::Socket::new(buffer(), buffer()));
-        Ok(Self {
-            live: Some(Live {
-                iface,
-                sockets,
-                id,
-                route,
-                routes,
-                start: now,
-                last: now,
-                expires: now.saturating_add(LIFETIME),
-                frames: 4096,
-                bytes: 1 << 20,
-                _slot: slot,
-            }),
-        })
-    }
-    /// Bind an earlier owner deadline. Repeated calls can only shorten it.
-    /// Expired owners immediately lose the stack and its reservation.
-    pub fn limit_until(&mut self, now: Duration, deadline: Duration) -> Result<(), Error> {
-        let live = self.at(now)?;
-        live.expires = live.expires.min(deadline);
-        self.at(now).map(|_| ())
+        let socket = self.sockets.add(socket);
+        self.connections
+            .insert(id, Connection::dialed(socket, route.peer_port, expires));
+        Ok(id)
     }
 
-    pub fn close(&mut self) {
-        self.live = None;
-    }
-    fn at(&mut self, now: Duration) -> Result<&mut Live, Error> {
-        let live = self.live.as_ref().ok_or(Error::Closed)?;
-        if now < live.last || now >= live.expires {
-            self.close();
-            return Err(Error::Closed);
+    /// Whether a frame of the guest can have an effect here. Everything else is
+    /// for nobody, and the caller drops it before it asks for authority.
+    pub fn claims(&self, frame: &[u8]) -> bool {
+        if frame.get(12..14) == Some(&[8, 6]) {
+            return self.arp.as_ref().is_some_and(|a| a.reply(frame).is_ok());
         }
-        let live = self.live.as_mut().ok_or(Error::Closed)?;
-        live.last = now;
-        Ok(live)
-    }
-    /// Any returned frame is an observation, not permission to transmit.
-    pub fn poll(&mut self, now: Duration, input: Option<&[u8]>) -> Result<Option<Vec<u8>>, Error> {
-        let result = self.at(now)?.poll(input);
-        if matches!(result, Err(Error::Closed | Error::Budget)) {
-            self.close();
+        let Ok(p) = parse_tcp_frame(frame) else {
+            return false;
+        };
+        if self.routes.classify(TcpDirection::FromPeer, frame).is_ok() {
+            return p.flags & RST == 0
+                || self.connections.contains_key(&Id::Accepted(p.source_port));
         }
-        result
+        let n = &self.nic;
+        (
+            p.source_ip,
+            p.source_mac,
+            p.destination_ip,
+            p.destination_mac,
+        ) == (n.peer_ip, n.peer_mac, n.local_ip, n.local_mac)
+            && self
+                .connections
+                .get(&Id::Dialed(p.destination_port))
+                .is_some_and(|c| c.peer_port == p.source_port)
     }
-    pub fn write(&mut self, now: Duration, data: &[u8]) -> Result<usize, Error> {
-        self.at(now)?
-            .socket()
-            .send_slice(data)
-            .map_err(|_| Error::NotReady)
+
+    pub fn receive(&mut self, now: Duration, frame: &[u8]) {
+        if self.closed || !self.claims(frame) || !self.traffic.spend(now, frame.len()) {
+            return;
+        }
+        if let Some(Ok(reply)) = self.arp.as_ref().map(|a| a.reply(frame)) {
+            self.reply(reply.to_vec());
+            return;
+        }
+        let Ok(p) = parse_tcp_frame(frame) else {
+            return;
+        };
+        if self.routes.classify(TcpDirection::FromPeer, frame).is_err() {
+            self.charge(Id::Dialed(p.destination_port), frame.len());
+            self.feed(now, frame);
+            return;
+        }
+        if !self.service.spend(now, frame.len()) {
+            return;
+        }
+        let id = Id::Accepted(p.source_port);
+        if p.flags & SYN != 0 {
+            if p.flags != SYN || p.payload_length != 0 {
+                return;
+            }
+            let admitted = match self.connections.get(&id).map(|c| c.sequence) {
+                Some(known) => known == p.sequence,
+                None => self.listen(p.source_port, p.sequence),
+            };
+            if !admitted {
+                return;
+            }
+        }
+        self.feed(now, frame);
+        if let Some(c) = self.connections.get(&id)
+            && !c.taken
+            && let Some(waker) = self.acceptor.take()
+        {
+            waker.wake();
+        }
     }
-    pub fn read(&mut self, now: Duration, data: &mut [u8]) -> Result<usize, Error> {
-        self.at(now)?
-            .socket()
-            .recv_slice(data)
-            .map_err(|_| Error::NotReady)
+
+    // A SYN beyond the limits is lost, as with a full backlog. The guest's TCP
+    // repeats it.
+    fn listen(&mut self, port: u16, sequence: u32) -> bool {
+        let known = self
+            .connections
+            .iter()
+            .filter(|(id, _)| matches!(id, Id::Accepted(_)))
+            .map(|(_, c)| c);
+        let (mut open, mut all) = (0, 0);
+        for c in known {
+            all += 1;
+            open += usize::from(!c.released);
+        }
+        if open >= MAX_ACCEPTED || all >= MAX_KNOWN {
+            return false;
+        }
+        let mut socket = connection::socket();
+        if socket
+            .listen((self.passive.local_ip, self.passive.local_port))
+            .is_err()
+        {
+            return false;
+        }
+        let socket = self.sockets.add(socket);
+        self.connections.insert(
+            Id::Accepted(port),
+            Connection::accepted(socket, port, sequence),
+        );
+        true
     }
+
+    fn feed(&mut self, now: Duration, frame: &[u8]) {
+        let mut link = link::Link {
+            input: Some(&frame[14..]),
+            output: None,
+        };
+        self.iface
+            .poll_ingress_single(clock(now), &mut link, &mut self.sockets);
+        if let Some(out) = link.output {
+            self.reply(out);
+        }
+    }
+    fn reply(&mut self, frame: Vec<u8>) {
+        if self.replies.len() < MAX_REPLIES {
+            self.replies.push_back(frame);
+        }
+    }
+    fn charge(&mut self, id: Id, n: usize) {
+        if let Some(c) = self.connections.get_mut(&id)
+            && let Some(left) = &mut c.left
+            && !take(left, n)
+        {
+            c.end(Error::Budget, self.sockets.get_mut(c.socket));
+        }
+    }
+
+    /// The next frame for the guest. It is an observation, not permission to
+    /// transmit. Call again until there is none.
+    pub fn poll(&mut self, now: Duration) -> Option<Vec<u8>> {
+        self.sweep(now);
+        loop {
+            let mut frame = self.replies.pop_front().or_else(|| self.egress(now))?;
+            if frame[12..14] == [8, 6] {
+                if self.traffic.spend(now, frame.len()) {
+                    return Some(frame);
+                }
+                continue;
+            }
+            frame[..6].copy_from_slice(&self.nic.peer_mac);
+            frame[6..12].copy_from_slice(&self.nic.local_mac);
+            frame[12..14].copy_from_slice(&0x0800u16.to_be_bytes());
+            let passive = self.routes.classify(TcpDirection::ToPeer, &frame).is_ok();
+            if let Ok(p) = parse_tcp_frame(&frame) {
+                if !passive && p.flags & RST == 0 {
+                    self.charge(Id::Dialed(p.source_port), frame.len());
+                }
+                if self.traffic.spend(now, frame.len())
+                    && (!passive || self.service.spend(now, frame.len()))
+                {
+                    return Some(frame);
+                }
+            }
+        }
+    }
+    fn egress(&mut self, now: Duration) -> Option<Vec<u8>> {
+        let mut link = link::Link::default();
+        self.iface
+            .poll_egress(clock(now), &mut link, &mut self.sockets);
+        link.output
+    }
+
+    fn sweep(&mut self, now: Duration) {
+        let sockets = &mut self.sockets;
+        self.connections.retain(|_, c| {
+            if c.expires.is_some_and(|t| now >= t) {
+                c.end(Error::Expired, sockets.get_mut(c.socket));
+            }
+            if c.retired(now, sockets.get_mut(c.socket)) {
+                sockets.remove(c.socket);
+                for waker in c.gone.drain(..) {
+                    waker.wake();
+                }
+                return false;
+            }
+            true
+        });
+    }
+
+    /// When to call `poll` again although no frame came and nobody used a
+    /// connection. None says that only such an event can give new work.
+    pub fn poll_at(&mut self, now: Duration) -> Option<Duration> {
+        if !self.replies.is_empty() {
+            return Some(now);
+        }
+        let stack = self
+            .iface
+            .poll_at(clock(now), &self.sockets)
+            .map(|t| Duration::from_micros(t.total_micros().max(0) as u64));
+        let own = self.connections.values().filter_map(Connection::wake_at);
+        stack.into_iter().chain(own).min()
+    }
+
+    fn get(&mut self, id: Id) -> Result<(&mut Connection, &mut tcp::Socket<'static>), Error> {
+        let c = self.connections.get_mut(&id).ok_or(Error::Closed)?;
+        if let Some(e) = c.ended {
+            return Err(e);
+        }
+        let socket = self.sockets.get_mut(c.socket);
+        Ok((c, socket))
+    }
+
+    /// The next connection of the guest to the passive service, or None after
+    /// `shutdown`.
+    pub fn accept(&mut self, waker: &Waker) -> Poll<Option<Id>> {
+        if self.closed {
+            return Poll::Ready(None);
+        }
+        for (id, c) in &mut self.connections {
+            if !c.taken && self.sockets.get::<tcp::Socket>(c.socket).may_send() {
+                c.taken = true;
+                return Poll::Ready(Some(*id));
+            }
+        }
+        self.acceptor = Some(waker.clone());
+        Poll::Pending
+    }
+    pub fn connected(&mut self, id: Id, waker: &Waker) -> Poll<Result<(), Error>> {
+        let (_, socket) = self.get(id)?;
+        match socket.state() {
+            tcp::State::SynSent => {
+                socket.register_send_waker(waker);
+                Poll::Pending
+            }
+            tcp::State::Closed => Poll::Ready(Err(Error::Refused)),
+            _ => Poll::Ready(Ok(())),
+        }
+    }
+    pub fn read(&mut self, id: Id, data: &mut [u8], waker: &Waker) -> Poll<Result<usize, Error>> {
+        let (_, socket) = self.get(id)?;
+        match socket.recv_slice(data) {
+            Ok(0) if !data.is_empty() => {
+                socket.register_recv_waker(waker);
+                Poll::Pending
+            }
+            Ok(n) => Poll::Ready(Ok(n)),
+            Err(tcp::RecvError::Finished) => Poll::Ready(Ok(0)),
+            Err(tcp::RecvError::InvalidState) => Poll::Ready(Err(Error::Reset)),
+        }
+    }
+    pub fn write(&mut self, id: Id, data: &[u8], waker: &Waker) -> Poll<Result<usize, Error>> {
+        let (_, socket) = self.get(id)?;
+        match socket.send_slice(data) {
+            Ok(0) if !data.is_empty() => {
+                socket.register_send_waker(waker);
+                Poll::Pending
+            }
+            Ok(n) => Poll::Ready(Ok(n)),
+            Err(tcp::SendError::InvalidState) => Poll::Ready(Err(Error::Reset)),
+        }
+    }
+    /// Send nothing more. What the guest still sends can be read.
+    pub fn finish(&mut self, id: Id) {
+        if let Ok((_, socket)) = self.get(id) {
+            socket.close();
+        }
+    }
+    /// The holder is done with the connection. TCP still closes it in order.
+    pub fn release(&mut self, id: Id) {
+        if let Some(c) = self.connections.get_mut(&id) {
+            c.released = true;
+            self.sockets.get_mut::<tcp::Socket>(c.socket).close();
+        }
+    }
+    /// Ready once no frame of the connection can follow.
+    pub fn gone(&mut self, id: Id, waker: &Waker) -> Poll<()> {
+        match self.connections.get_mut(&id) {
+            Some(c) if !self.closed => {
+                if !c.gone.iter().any(|w| w.will_wake(waker)) {
+                    c.gone.push(waker.clone());
+                }
+                Poll::Pending
+            }
+            _ => Poll::Ready(()),
+        }
+    }
+    /// For a service whose answers must not pass a number of hosts, such as the
+    /// guest's own containers. It holds for every later frame.
+    pub fn set_hop_limit(&mut self, id: Id, hops: u8) {
+        if let Ok((_, socket)) = self.get(id) {
+            socket.set_hop_limit((hops != 0).then_some(hops));
+        }
+    }
+    /// End everything. Every waiting caller wakes up.
+    pub fn shutdown(&mut self) {
+        self.closed = true;
+        self.replies.clear();
+        for c in self.connections.values_mut() {
+            c.end(Error::Closed, self.sockets.get_mut(c.socket));
+            for waker in c.gone.drain(..) {
+                waker.wake();
+            }
+        }
+        if let Some(waker) = self.acceptor.take() {
+            waker.wake();
+        }
+    }
+    pub fn dialed(&self) -> usize {
+        self.connections
+            .iter()
+            .filter(|(id, c)| matches!(id, Id::Dialed(_)) && !c.released)
+            .count()
+    }
+}
+
+fn clock(now: Duration) -> Instant {
+    Instant::from_micros(now.as_micros() as i64)
 }
