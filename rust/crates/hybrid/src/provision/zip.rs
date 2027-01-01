@@ -24,6 +24,10 @@ fn fail<T>(text: &str) -> Result<T> {
     Err(text.into())
 }
 
+pub fn is_archive(data: &[u8]) -> bool {
+    Archive::new(data).is_ok()
+}
+
 /// What the directory of an archive says about a file.
 #[derive(Clone, Default)]
 pub(super) struct Entry {

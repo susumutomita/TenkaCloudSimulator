@@ -45,11 +45,22 @@ impl Start {
         if routes.conditions || !plan.types.is_empty() {
             grants.keep_secrets();
         }
+        // The AWS Emulator creates the pipelines of its own CodePipeline. Notification
+        // rules are for the pipelines of Tenka only.
+        let pipelines = routes.owned("codepipeline");
+        let types = plan.types.iter().copied().filter(|kind| {
+            pipelines
+                || !matches!(
+                    *kind,
+                    "AWS::CodePipeline::Pipeline" | "AWS::CodeStarNotifications::NotificationRule"
+                )
+        });
+        let types = types.collect();
         Ok(Self {
             emulator: Arc::new(Emulator::open(directory, runtime)?),
             grants,
             routes: Arc::new(routes),
-            types: plan.types.clone().into(),
+            types,
             completed: plan.completed,
             own: Own::default(),
             certify,

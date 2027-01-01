@@ -67,3 +67,4 @@ pub use types::{
 };
 pub use values::Values;
 pub use web_acl::RuleVersion;
+pub use zip::is_archive;

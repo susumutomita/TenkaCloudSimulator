@@ -152,6 +152,8 @@ pub trait Zones: Sync + std::marker::Send {
     fn enter(&self, ctx: &Ctx, request: &Input) -> Result<Input>;
     /// The answer with the IDs of the caller. `asked` is the request before `enter`.
     fn leave(&self, asked: &Input, answer: Reply) -> Reply;
+    /// A template with the emulator's IDs. It is the same text if it names no zone.
+    fn template(&self, ctx: &Ctx, source: &[u8]) -> Result<Vec<u8>>;
     /// The same for the values of the parameters of a stack.
     fn parameters(&self, ctx: &Ctx, form: &mut Form, body: Vec<u8>) -> Result<Vec<u8>>;
 }
@@ -275,6 +277,13 @@ pub trait Functions: Sync + std::marker::Send {
 pub trait PublicLayers: Sync + std::marker::Send {
     /// Nothing if nobody states this layer version.
     fn archive(&self, ctx: &Ctx, arn: &str) -> Result<Option<Vec<u8>>>;
+
+    /// The versions of the same layer that `archive` has. The failure for an unknown
+    /// version names them: "…, only 44 and 45 of the same layer".
+    fn similar(&self, arn: &str) -> Vec<String> {
+        let _ = arn;
+        Vec::new()
+    }
 }
 
 /// The builds of Tenka that state machines of the emulator start.
