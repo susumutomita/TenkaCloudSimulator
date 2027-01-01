@@ -992,6 +992,16 @@ not accepted: see [contributing](docs/CONTRIBUTING.md).
 
 The Rust program runs the 145 AWS catalog services listed in `services.catalog` of `GET /_simulator/v1/capabilities`, among them RDS, ElastiCache, MemoryDB, Service Quotas, B2BI and Translate. Sign in first. The list gives the number of operations of each service. The reference at `GET /_simulator/v1/catalog/aws` also covers services that are not ported yet.
 
+The Rust AWS catalog has a narrower saved-metadata subset of the following five services than the Go workflows described above. The addition covers 32 catalog operation registrations, not full service parity:
+
+- **Macie:** allow-list settings, finding-filter settings and their associated catalog records. Ordinary allow-list storage, retrieval, listing and deletion were compared using synthetic data. Creating a custom data identifier is still unavailable; the related read/list/delete sequence is not yet shown equivalent. Finding-filter operations and classification-job reads were not compared in this batch. Classification execution, scanning S3 objects and processing findings are not part of this subset.
+- **Resource Explorer:** index and view metadata (including the default-view association), retrieval, listing and cleanup. The list of supported resource types is not yet available, and resource discovery across stores, Search and ListResources were not compared in this batch.
+- **Security Incident Response:** membership settings and self-managed case records, including their saved status and close/cancel lifecycle. The comparison used synthetic self-managed records without adding or changing watcher recipients. AWS responders, sending notifications, attachments and incident automation are outside this subset.
+- **Amazon Connect:** saved instance, hours-of-operation, queue, quick-connect and agent-status settings, with scoped reads, updates, lists and cleanup. The three tag operations are not yet available. Contact-flow or task-contact execution, real calls, chat and routing are outside this subset.
+- **CodeArtifact:** domain and repository metadata, descriptions, listing, tags and cleanup. Publishing, retrieving or processing package content, package-manager endpoints, authorization tokens, upstream or external repositories are outside this subset.
+
+The ordinary local Go/Rust comparison was limited to these synthetic metadata scenarios, including restart and cleanup; it did not establish parity for unmeasured operations. Check the Rust program's own capability list for registered operations.
+
 The Rust CLI also supports local KMS symmetric keys, aliases, grants, encryption contexts and scheduled deletion. Use dummy data only. The simulator stores local key material in its state database.
 
 RDS supports instance and cluster configuration, snapshots, parameter groups and events through the Query API. Add `--rds-private-postgres-topology` on authenticated loopback to validate explicitly private standalone PostgreSQL placements against native EC2 metadata. This option does not start PostgreSQL. The Aurora SQL Data API is still pending.
