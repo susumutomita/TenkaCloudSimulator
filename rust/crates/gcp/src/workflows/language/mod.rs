@@ -11,6 +11,8 @@ mod machine;
 mod number;
 mod regex;
 mod source;
+#[cfg(test)]
+mod tests;
 mod value;
 mod yaml;
 mod zone;

@@ -173,7 +173,9 @@ fn digits(f: f64) -> (String, i32) {
         let down = (n - 1).to_string();
         // A double has at most 767 digits.
         let (all, _) = split(format!("{:.770e}", f.abs()));
-        let half = all.strip_prefix(&down).and_then(|rest| rest.strip_prefix('5'));
+        let half = all
+            .strip_prefix(&down)
+            .and_then(|rest| rest.strip_prefix('5'));
         if half.is_some_and(|rest| rest.bytes().all(|b| b == b'0'))
             && scientific(&down, exponent).parse() == Ok(f.abs())
         {

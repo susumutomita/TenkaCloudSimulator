@@ -119,8 +119,15 @@ enum Plain {
     Alternate(Vec<Rc<Plain>>),
 }
 
+/// Patterns nest deeply, so the functions that call themselves do little else.
 fn simplify(tree: &Tree) -> Rc<Plain> {
-    let all = |subs: &[Tree]| subs.iter().map(simplify).collect();
+    let mut subs = Vec::with_capacity(tree.subs.len());
+    for sub in &tree.subs {
+        subs.push(simplify(sub));
+    }
+    plain(tree, subs)
+}
+fn plain(tree: &Tree, mut subs: Vec<Rc<Plain>>) -> Rc<Plain> {
     Rc::new(match tree.op {
         Op::NoMatch | Op::LeftParen | Op::VerticalBar => Plain::Never,
         Op::EmptyMatch => Plain::Empty,
@@ -144,18 +151,18 @@ fn simplify(tree: &Tree) -> Rc<Plain> {
         Op::EndText => Plain::At(END_TEXT),
         Op::WordBoundary => Plain::At(BOUNDARY),
         Op::NoWordBoundary => Plain::At(NO_BOUNDARY),
-        Op::Capture => Plain::Capture(simplify(&tree.subs[0])),
-        Op::Concat => Plain::Concat(all(&tree.subs)),
-        Op::Alternate => Plain::Alternate(all(&tree.subs)),
+        Op::Capture => Plain::Capture(subs.remove(0)),
+        Op::Concat => Plain::Concat(subs),
+        Op::Alternate => Plain::Alternate(subs),
         Op::Star | Op::Plus | Op::Quest => {
-            return once(tree.op, tree.lazy(), simplify(&tree.subs[0]));
+            return once(tree.op, tree.lazy(), subs.remove(0));
         }
         Op::Repeat => {
             let (min, lazy) = (tree.min as usize, tree.lazy());
             if tree.max == 0 {
                 return Rc::new(Plain::Empty);
             }
-            let sub = simplify(&tree.subs[0]);
+            let sub = subs.remove(0);
             let mut parts = vec![sub.clone(); min];
             if tree.max < 0 {
                 if min == 0 {
@@ -289,50 +296,55 @@ impl Compiler {
             nullable,
         })
     }
+    fn star(&mut self, part: Option<Part>, lazy: bool) -> Option<Part> {
+        if part.as_ref().is_some_and(|p| p.nullable) {
+            let part = self.plus(part, lazy);
+            return self.quest(part, lazy);
+        }
+        Some(self.again(part, lazy))
+    }
+    fn or(&mut self, a: Option<Part>, b: Option<Part>) -> Option<Part> {
+        match (a, b) {
+            (Some(mut a), Some(mut b)) => {
+                let both = self.step(Step::Both(a.first, b.first));
+                a.out.append(&mut b.out);
+                Some(Part {
+                    first: both.first,
+                    out: a.out,
+                    nullable: a.nullable || b.nullable,
+                })
+            }
+            (a, b) => a.or(b),
+        }
+    }
     fn part(&mut self, tree: &Plain) -> Option<Part> {
         match tree {
-            Plain::Empty => Some(self.step(Step::Next(0))),
-            Plain::Never => None,
-            Plain::Read(sets) => {
-                let mut all = None;
-                for (i, set) in sets.iter().enumerate() {
-                    let one = Some(self.step(Step::Read(set.clone(), 0)));
-                    all = if i == 0 { one } else { self.cat(all, one) };
-                }
-                all
-            }
-            Plain::At(what) => Some(self.step(Step::Empty(*what, 0))),
             Plain::Capture(sub) => {
                 let open = Some(self.step(Step::Next(0)));
                 let inner = self.part(sub);
-                let close = Some(self.step(Step::Next(0)));
                 let all = self.cat(open, inner);
+                let close = Some(self.step(Step::Next(0)));
                 self.cat(all, close)
             }
             Plain::Star(sub, lazy) => {
                 let part = self.part(sub);
-                if part.as_ref().is_some_and(|p| p.nullable) {
-                    let part = self.plus(part, *lazy);
-                    return self.quest(part, *lazy);
-                }
-                Some(self.again(part, *lazy))
+                self.star(part, *lazy)
             }
             Plain::Plus(sub, lazy) => {
                 let part = self.part(sub);
                 self.plus(part, *lazy)
             }
-            Plain::Quest(sub, lazy, None) => {
-                let part = self.part(sub);
-                self.quest(part, *lazy)
-            }
-            Plain::Quest(last, lazy, Some((sub, times))) => {
+            Plain::Quest(last, lazy, more) => {
                 let mut all = self.part(last);
-                for _ in 0..*times {
-                    let one = self.part(sub);
-                    all = self.cat(one, all);
-                    all = self.quest(all, *lazy);
+                if let Some((sub, times)) = more {
+                    for _ in 0..*times {
+                        let one = self.part(sub);
+                        all = self.cat(one, all);
+                        all = self.quest(all, *lazy);
+                    }
+                    return all;
                 }
-                all
+                self.quest(all, *lazy)
             }
             Plain::Concat(subs) => {
                 let mut all = None;
@@ -343,25 +355,26 @@ impl Compiler {
                 all
             }
             Plain::Alternate(subs) => {
-                let mut all: Option<Part> = None;
+                let mut all = None;
                 for sub in subs {
                     let one = self.part(sub);
-                    all = match (all, one) {
-                        (Some(mut a), Some(mut b)) => {
-                            let both = self.step(Step::Both(a.first, b.first));
-                            a.out.append(&mut b.out);
-                            Some(Part {
-                                first: both.first,
-                                out: a.out,
-                                nullable: a.nullable || b.nullable,
-                            })
-                        }
-                        (a, b) => a.or(b),
-                    };
+                    all = self.or(all, one);
                 }
                 all
             }
+            Plain::Empty => Some(self.step(Step::Next(0))),
+            Plain::Never => None,
+            Plain::At(what) => Some(self.step(Step::Empty(*what, 0))),
+            Plain::Read(sets) => self.read(sets),
         }
+    }
+    fn read(&mut self, sets: &[Rc<[u32]>]) -> Option<Part> {
+        let mut all = None;
+        for (i, set) in sets.iter().enumerate() {
+            let one = Some(self.step(Step::Read(set.clone(), 0)));
+            all = if i == 0 { one } else { self.cat(all, one) };
+        }
+        all
     }
 }
 

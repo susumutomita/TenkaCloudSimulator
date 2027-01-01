@@ -381,9 +381,9 @@ impl Scanner {
                                 token: if dedented { start } else { token },
                                 start,
                                 end: here,
-                                foot: std::mem::take(&mut text),
                                 ..Comment::default()
                             });
+                            text.clear();
                             (scan, token) = (here, here);
                         }
                     } else if !text.is_empty() && self.at(peek) != 0 {
@@ -406,9 +406,9 @@ impl Scanner {
                     token,
                     start,
                     end: here,
-                    foot: std::mem::take(&mut text),
                     ..Comment::default()
                 });
+                text.clear();
                 (scan, token) = (here, here);
             }
             if self.at(peek) != b'#' {
