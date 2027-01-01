@@ -1749,15 +1749,12 @@ name = "tenka-sim-azure"
 version = "0.1.0"
 dependencies = [
  "base64",
- "constant_time_eq 0.6.2",
  "form_urlencoded",
  "hmac",
  "http",
- "httpdate",
  "md-5",
  "percent-encoding",
  "regex",
- "roxmltree",
  "rusqlite",
  "serde",
  "serde_json",
