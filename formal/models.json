@@ -9879,6 +9879,7 @@
         "rust/crates/gcp/src/front.rs",
         "rust/crates/gcp/src/moment.rs",
         "rust/crates/gcp/src/message.rs",
+        "rust/crates/gcp/src/regional.rs",
         "rust/crates/rules/src/azure/dataplane.rs",
         "rust/crates/rules/src/azure/groups.rs",
         "rust/crates/rules/src/azure/expression/collections.rs",

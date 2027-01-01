@@ -32,6 +32,7 @@ pub mod moment;
 pub mod profiler;
 pub mod protowire;
 pub mod pubsub;
+pub mod regional;
 pub mod rest;
 pub mod retention;
 #[path = "cloudscheduler/locations.rs"]
