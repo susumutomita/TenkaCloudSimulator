@@ -19,10 +19,16 @@ Rust 版のネイティブ CLI は、設定済みの所有者（`--cloud-storage
 - `gcp-catalog`: [Google Cloud サービスカタログ](../gcp-catalog.md)の43 API、確認済みの790操作のすべてに対応します。AlloyDB、BigLake、Dataplex、Cloud Logging、Secure Web Proxy などです。応答、上限、権限は Go 版と同じです。API が持つ範囲で `etag`、`requestId`、`validateOnly`、`updateMask`、ページ、オペレーションを使えます。保存するのは設定だけで、データベース、ジョブ、ネットワークは動きません。
 - `gcp-trace`、`gcp-errorreporting`、`gcp-dns`、`gcp-profiler`: [Cloud Trace](../gcp-trace.md) v1、[Error Reporting](../gcp-error-reporting.md)（元のログを含む）、Cloud DNS v1、[Cloud Profiler](../gcp-profiler.md) のうち、Go 版が提供する操作のすべてに対応します。
 - `gcp-licensemanager`: `--enable-license-manager` で一度起動すると、[License Manager](../gcp-license-manager.md) の8操作に対応します。製品は `office-2021` と、`--license-manager-product` で指定したものです。
+- `gcp-universalledger`: `--universal-ledger-operator-key-file` で一度起動すると、[Universal Ledger](../gcp-universal-ledger.md) の7メソッドに対応します。取引の種類、署名の検証、上限は Go 版と同じで、保存済みの台帳は両方の版で読めます。
 - `gcp-firebasestorage`: `--enable-firebase-storage` で一度起動すると、[Firebase Storage](../gcp-firebase-storage.md) の4操作に対応します。
+- `gcp-earthengine`: [Earth Engine](../gcp-earth-engine.md) のうち、Go 版が提供する13操作と22アルゴリズムのすべてに対応します。画像は `gcp-storage` の GeoTIFF から読み込みます。統計値とピクセルのバイト列は Go 版と同じです。
+- `gcp-mediacdn`: [Media CDN](../gcp-media-cdn.md) のサービス、オリジン、キーセットの16操作と、ローカルの配信パスに対応します。配信はルート、署名付き要求、範囲指定、キャッシュを扱い、キャッシュは再起動で空になります。
 - `gcp-kms`: Go 版が提供する [Cloud KMS](../gcp-kms.md) の24操作のすべてに対応します。計算には Go の標準ライブラリの代わりに OpenSSL を使います。鍵と暗号文は、どちらの版で作ったものも、もう一方で使えます。
 - `gcp-secretmanager`: [Secret Manager と Parameter Manager](../gcp-secret-manager.md) の24操作と11操作に対応します。鍵の材料と秘密の値は、Go 版と同じように、状態ファイルに暗号化せずに置きます。
 - `gcp-privateca`: Go 版が提供する [Certificate Authority Service](../gcp-certificate-authority-service.md) の30操作のすべてに対応します。計算には Go の標準ライブラリの代わりに OpenSSL を使います。どちらの版で作った認証局も、もう一方で署名を続けられます。DER として正しくない署名要求を断る文だけは、Go 版と違います。
+- `gcp-bigtable`: [Bigtable](../gcp-bigtable.md) のうち、Go 版が提供する30操作のすべてに対応します。Admin API v2 はインスタンス、クラスタ、アプリプロファイル、テーブル、ガベージコレクションの規則を持つ列ファミリー、`dropRowRange`、オペレーションを扱います。Data API v2 はフィルタ付きの行の読み取り、行キーの標本、`checkAndMutateRow` と `readModifyWriteRow` を含む行の変更を扱います。
+- `gcp-dataflow`: [Dataflow](../gcp-dataflow.md) v1b3 のうち、Go 版が提供する15操作のすべてに対応します。従来型テンプレート Word_Count のジョブは、Cloud Storage のオブジェクトの単語を実際に数え、結果を Cloud Storage に書きます。プログラムの停止で途切れたジョブは、次の起動のあとにもう一度実行します。
+- `gcp-workflows`: [Workflows](../gcp-workflows.md) と Workflow Executions のうち、Go 版が提供する17操作のすべてに対応します。ワークフローは標準ライブラリ、再試行、並列ステップ、待機を含めて実際に動き、再起動のあとも続きから進みます。ワークフローからの HTTP 要求、コネクタ、コールバックには対応しません。Dataflow と Workflows は WebAssembly 版には入りません。
 - `azure-resource-groups`: リソースグループの一覧、取得、作成、タグ付け、削除に対応します。削除できるのは空のグループだけです。リソースが残るグループには Rust 版は 501 を返します。Go 版は中のリソースも削除します。
 - `azure-queue`: `/_simulator/providers/azure-queue/tenkacloudlocal` で Queue Storage の8操作に対応します。キューの作成と削除、メッセージの登録、取得、確認、更新、削除、全消去です。キューのメタデータと一覧には対応しません。
 - `azure-table`: `/_simulator/providers/azure-table/tenkacloudlocal` で Table Storage の10操作に対応します。テーブルの作成、一覧、削除と、エンティティの登録、取得、検索、更新、結合、削除を扱います。絞り込み、ページ、ETag、100件までの変更セットも使えます。
@@ -86,7 +92,7 @@ Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件
 
 標準のネイティブ Rust CLI の `sakura` は、`--enable-sakura-disks` と環境・プロジェクト・ゾーン・所有者の設定がそろった場合に設備とプランを読み取ります。コンソール外の認証済み所有者に限り、[公開のローカル目印](../sakura.md)も必要です。`/_simulator/providers/sakura/cloud/zone/{zone}/api/cloud/1.1` 配下の `region`、`zone`、`product/disk`、`product/server` は GET で一覧、末尾に `/{id}` を付けて詳細を取得できます。`sakuraDirectory` に掲載する8操作です。検索はパーセント符号化した JSON でページ、フィールド条件、ID・Name 順（ゾーンでは Region.ID 順も可）、Include・Exclude を指定でき、上限は100項目・8192バイトです。継続接続での生 JSON、比較演算子、ディスクやサーバーの実体、VM 実行は未対応です。
 
-Rust 版のネイティブ CLI で `gcp-appengine` を有効にすると、設定済みプロジェクトの所有者は App Engine Admin v1 の2操作を利用できます。`GET /_simulator/providers/gcp/appengine/v1/apps/{project}/locations` は地域一覧（`apps.locations.list`）を返し、末尾に `/{locationId}` を付けると個別の地域（`apps.locations.get`）を取得できます。対象は `asia-northeast1`、`europe-west`、`us-central`、`us-east1` です。アプリの管理、バージョンのデプロイ、トラフィックの配信には対応していません。
+Rust 版のネイティブ CLI で `gcp-appengine` を有効にすると、[App Engine](../gcp-appengine.md) Admin v1 の Go 版と同じ22操作に対応し、デプロイした Python 3.12 のバージョンを、トラフィックの配分とファイアウォールを通して実行します。デプロイ元を読むため `gcp-storage` も有効になります。Go 版は App Engine 専用の Python 実行環境を持ちますが、Rust 版は Python を使うすべてのサービスで実行環境を共有します。
 
 AWS を有効にしたネイティブ Rust 版は、認証後の `GET /_simulator/v1/capabilities` の `services.iam` に IAM の 35 操作と組み込み管理ポリシーを表示する。アクセスキーはメタデータのみで、認証には使えない。
 

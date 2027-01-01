@@ -1,0 +1,539 @@
+#= "[\"Value0\",\"Value1\",6,null,{\"myKey\":\"changed\"},\"LastValue\"]"
+#- 1 0 0 main.a ASSIGN SUCCEEDED 1000 2000 - - 0 ""
+#- 2 0 1 main.b SWITCH SUCCEEDED 3000 8000 - - 0 ""
+#- 3 2 2 main.b CONDITION SUCCEEDED 4000 7000 - - 0 ""
+#- 4 3 3 main.b.condition1 GOTO SUCCEEDED 5000 6000 - - 0 ""
+#- 5 0 4 main.c RETURN SUCCEEDED 9000 10000 - - 0 ""
+- a:
+    assign:
+      - my_list: [0, 1, 2, 3, 4, 5]
+      - idx: 0
+      - my_list[0]: "Value0"
+      - my_list[idx + 1]: "Value1"
+      - my_list[len(my_list) - 1]: "LastValue"
+      - number: 5
+      - my_map: {"myKey": "myValue"}
+      - my_list[2]: "${number+1}"
+      - my_list[3]:
+      - my_list[4]: "${my_map}"
+      - my_list[4].myKey: changed
+- b:
+    switch:
+      - condition: ${my_map.myKey == "myValue"}
+        next: c
+- skipped:
+    raise: "a value was not copied"
+- c:
+    return: ${my_list}
+#= "{\"i\":1,\"seen\":[2,4],\"total\":60}"
+#- 1 0 0 main.init ASSIGN SUCCEEDED 1000 2000 - - 0 ""
+#- 2 0 1 main.loop FOR SUCCEEDED 3000 30000 - - 0 ""
+#- 3 2 2 main.loop FOR_ITERATION SUCCEEDED 4000 9000 - PROGRESS_TYPE_FOR 1 ""
+#- 4 3 3 main.skip SWITCH SUCCEEDED 5000 6000 - - 0 ""
+#- 5 3 4 main.add ASSIGN SUCCEEDED 7000 8000 - - 0 ""
+#- 6 2 5 main.loop FOR_ITERATION SUCCEEDED 10000 15000 - PROGRESS_TYPE_FOR 2 ""
+#- 7 6 6 main.skip SWITCH SUCCEEDED 11000 12000 - - 0 ""
+#- 8 6 7 main.add ASSIGN SUCCEEDED 13000 14000 - - 0 ""
+#- 9 2 8 main.loop FOR_ITERATION SUCCEEDED 16000 21000 - PROGRESS_TYPE_FOR 3 ""
+#- 10 9 9 main.skip SWITCH SUCCEEDED 17000 18000 - - 0 ""
+#- 11 9 10 main.add ASSIGN SUCCEEDED 19000 20000 - - 0 ""
+#- 12 2 11 main.loop FOR_ITERATION SUCCEEDED 22000 29000 - PROGRESS_TYPE_FOR 4 ""
+#- 13 12 12 main.skip SWITCH SUCCEEDED 23000 28000 - - 0 ""
+#- 14 13 13 main.skip CONDITION SUCCEEDED 24000 27000 - - 0 ""
+#- 15 14 14 main.skip.condition1 GOTO SUCCEEDED 25000 26000 - - 0 ""
+#- 16 0 15 main.range FOR SUCCEEDED 31000 64000 - - 0 ""
+#- 17 16 16 main.range FOR_ITERATION SUCCEEDED 32000 39000 - PROGRESS_TYPE_FOR 1 ""
+#- 18 17 17 main.odd SWITCH SUCCEEDED 33000 38000 - - 0 ""
+#- 19 18 18 main.odd CONDITION SUCCEEDED 34000 37000 - - 0 ""
+#- 20 19 19 main.next_one GOTO SUCCEEDED 35000 36000 - - 0 ""
+#- 21 16 20 main.range FOR_ITERATION SUCCEEDED 40000 47000 - PROGRESS_TYPE_FOR 2 ""
+#- 22 21 21 main.odd SWITCH SUCCEEDED 41000 42000 - - 0 ""
+#- 23 21 22 main.keep SUBWORKFLOW_CALL SUCCEEDED 43000 46000 - - 0 ""
+#- 24 23 23 append.r RETURN SUCCEEDED 44000 45000 - - 0 ""
+#- 25 16 24 main.range FOR_ITERATION SUCCEEDED 48000 55000 - PROGRESS_TYPE_FOR 3 ""
+#- 26 25 25 main.odd SWITCH SUCCEEDED 49000 54000 - - 0 ""
+#- 27 26 26 main.odd CONDITION SUCCEEDED 50000 53000 - - 0 ""
+#- 28 27 27 main.next_one GOTO SUCCEEDED 51000 52000 - - 0 ""
+#- 29 16 28 main.range FOR_ITERATION SUCCEEDED 56000 63000 - PROGRESS_TYPE_FOR 4 ""
+#- 30 29 29 main.odd SWITCH SUCCEEDED 57000 58000 - - 0 ""
+#- 31 29 30 main.keep SUBWORKFLOW_CALL SUCCEEDED 59000 62000 - - 0 ""
+#- 32 31 31 append.r RETURN SUCCEEDED 60000 61000 - - 0 ""
+#- 33 0 32 main.again SWITCH SUCCEEDED 65000 70000 - - 0 ""
+#- 34 33 33 main.again CONDITION SUCCEEDED 66000 69000 - - 0 ""
+#- 35 34 34 main.again.condition1 ASSIGN SUCCEEDED 67000 68000 - - 0 ""
+#- 36 0 35 main.check SWITCH SUCCEEDED 71000 72000 - - 0 ""
+#- 37 0 36 main.done RETURN SUCCEEDED 73000 74000 - - 0 ""
+main:
+  steps:
+    - init:
+        assign:
+          - total: 0
+          - seen: []
+          - i: 0
+    - loop:
+        for:
+          value: v
+          index: at
+          in: [10, 20, 30, 40]
+          steps:
+            - skip:
+                switch:
+                  - condition: ${v == 40}
+                    next: break
+            - nested:
+                steps:
+                  - add:
+                      assign:
+                        - total: ${total + v}
+                        - local: ${at}
+    - range:
+        for:
+          value: v
+          range: [1, 4]
+          steps:
+            - odd:
+                switch:
+                  - condition: ${v % 2 == 1}
+                    steps:
+                      - next_one:
+                          next: continue
+            - keep:
+                call: append
+                args: {to: "${seen}", what: "${v}"}
+                result: seen
+    - again:
+        switch:
+          - condition: ${i == 0}
+            assign:
+              - i: ${i + 1}
+        next: check
+    - check:
+        switch:
+          - condition: ${i == 0}
+            next: again
+    - done:
+        return:
+          total: ${total}
+          seen: ${seen}
+          ${"i"}: ${i}
+append:
+  params: [to, what, unused: 5]
+  steps:
+    - r:
+        return: ${list.concat(to, what)}
+#= "{\"caught\":\"KeyError\",\"message\":\"boom\",\"tries\":3,\"waited\":3.000001907348633}"
+#- 1 0 0 main.init ASSIGN SUCCEEDED 1000 2000 - - 0 ""
+#- 2 0 1 main.retried TRY_RETRY_EXCEPT SUCCEEDED 3000 38000 - - 0 ""
+#- 3 2 2 main.retried TRY FAILED 4000 13000 - - 0 "{\"code\":503,\"message\":\"try 1\"}"
+#- 4 3 3 main.count ASSIGN SUCCEEDED 5000 6000 - - 0 ""
+#- 5 3 4 main.fail SWITCH FAILED 7000 12000 - - 0 "{\"code\":503,\"message\":\"try 1\"}"
+#- 6 5 5 main.fail CONDITION FAILED 8000 11000 - - 0 "{\"code\":503,\"message\":\"try 1\"}"
+#- 7 6 6 main.fail.condition1 RAISE FAILED 9000 10000 - - 0 "{\"code\":503,\"message\":\"try 1\"}"
+#- 8 2 7 busy.r RETURN SUCCEEDED 14000 15000 - - 0 ""
+#- 9 2 8 main.retried RETRY SUCCEEDED 16000 17000 - - 0 ""
+#- 10 2 9 main.retried TRY FAILED 18000 27000 - - 0 "{\"code\":503,\"message\":\"try 2\"}"
+#- 11 10 10 main.count ASSIGN SUCCEEDED 19000 20000 - - 0 ""
+#- 12 10 11 main.fail SWITCH FAILED 21000 26000 - - 0 "{\"code\":503,\"message\":\"try 2\"}"
+#- 13 12 12 main.fail CONDITION FAILED 22000 25000 - - 0 "{\"code\":503,\"message\":\"try 2\"}"
+#- 14 13 13 main.fail.condition1 RAISE FAILED 23000 24000 - - 0 "{\"code\":503,\"message\":\"try 2\"}"
+#- 15 2 14 busy.r RETURN SUCCEEDED 28000 29000 - - 0 ""
+#- 16 2 15 main.retried RETRY SUCCEEDED 30000 31000 - - 0 ""
+#- 17 2 16 main.retried TRY SUCCEEDED 32000 37000 - - 0 ""
+#- 18 17 17 main.count ASSIGN SUCCEEDED 33000 34000 - - 0 ""
+#- 19 17 18 main.fail SWITCH SUCCEEDED 35000 36000 - - 0 ""
+#- 20 0 19 main.measured ASSIGN SUCCEEDED 39000 40000 - - 0 ""
+#- 21 0 20 main.caught TRY_RETRY_EXCEPT SUCCEEDED 41000 50000 - - 0 ""
+#- 22 21 21 main.caught TRY FAILED 42000 45000 - - 0 "{\"message\":\"KeyError: key not found: missing\",\"tags\":[\"KeyError\",\"LookupError\"]}"
+#- 23 22 22 main.caught ASSIGN FAILED 43000 44000 - - 0 "{\"message\":\"KeyError: key not found: missing\",\"tags\":[\"KeyError\",\"LookupError\"]}"
+#- 24 21 23 main.caught EXCEPT SUCCEEDED 46000 49000 - - 0 ""
+#- 25 24 24 main.look ASSIGN SUCCEEDED 47000 48000 - - 0 ""
+#- 26 0 25 main.again TRY_RETRY_EXCEPT SUCCEEDED 51000 62000 - - 0 ""
+#- 27 26 26 main.again TRY FAILED 52000 57000 - - 0 "\"boom\""
+#- 28 27 27 main.again SUBWORKFLOW_CALL FAILED 53000 56000 - - 0 "\"boom\""
+#- 29 28 28 thrower.t RAISE FAILED 54000 55000 - - 0 "\"boom\""
+#- 30 26 29 main.again EXCEPT SUCCEEDED 58000 61000 - - 0 ""
+#- 31 30 30 main.again ASSIGN SUCCEEDED 59000 60000 - - 0 ""
+#- 32 0 31 main.r RETURN SUCCEEDED 63000 64000 - - 0 ""
+main:
+  steps:
+    - init:
+        assign:
+          - n: 0
+          - began: ${sys.now()}
+          - out: {}
+    - retried:
+        try:
+          steps:
+            - count:
+                assign:
+                  - n: ${n + 1}
+            - fail:
+                switch:
+                  - condition: ${n < 3}
+                    raise: {code: 503, message: "${\"try \" + n}"}
+        retry:
+          predicate: ${busy}
+          max_retries: 5
+          backoff: {initial_delay: 1, max_delay: 60, multiplier: 2}
+    - measured:
+        assign:
+          - out.tries: ${n}
+          - out.waited: ${sys.now() - began}
+    - caught:
+        try:
+          assign:
+            - x: ${out.missing}
+        except:
+          as: e
+          steps:
+            - look:
+                assign:
+                  - out.caught: ${e.tags[0]}
+    - again:
+        try:
+          call: thrower
+        except:
+          as: e
+          assign:
+            - out.message: ${e}
+    - r:
+        return: ${out}
+busy:
+  params: [e]
+  steps:
+    - r:
+        return: ${e.code == 503}
+thrower:
+  steps:
+    - t:
+        raise: boom
+#= "{\"order\":[\"b\",\"a\",\"c\"],\"sum\":10,\"waited\":3.0000009536743164}"
+#- 1 0 0 main.init ASSIGN SUCCEEDED 1000 2000 - - 0 ""
+#- 2 0 1 main.branches PARALLEL_BRANCH SUCCEEDED 3000 20000 - - 0 ""
+#- 3 2 2 main.one PARALLEL_BRANCH_ENTRY SUCCEEDED 4000 17000 0 PROGRESS_TYPE_PARALLEL_BRANCH 0 ""
+#- 4 3 3 main.s1 STD_LIB_CALL SUCCEEDED 5000 14000 - - 0 ""
+#- 5 2 2 main.two PARALLEL_BRANCH_ENTRY SUCCEEDED 6000 13000 1 PROGRESS_TYPE_PARALLEL_BRANCH 0 ""
+#- 6 5 5 main.s2 STD_LIB_CALL SUCCEEDED 7000 10000 - - 0 ""
+#- 7 2 2 main.three PARALLEL_BRANCH_ENTRY SUCCEEDED 8000 19000 2 PROGRESS_TYPE_PARALLEL_BRANCH 0 ""
+#- 8 7 7 main.three.step STD_LIB_CALL SUCCEEDED 9000 18000 - - 0 ""
+#- 9 5 6 main.a2 ASSIGN SUCCEEDED 11000 12000 - - 0 ""
+#- 10 3 4 main.a1 ASSIGN SUCCEEDED 15000 16000 - - 0 ""
+#- 11 0 2 main.late ASSIGN SUCCEEDED 21000 22000 - - 0 ""
+#- 12 0 11 main.each PARALLEL_FOR SUCCEEDED 23000 40000 - - 0 ""
+#- 13 12 12 main.each FOR_ITERATION SUCCEEDED 24000 27000 0 PROGRESS_TYPE_PARALLEL_FOR 1 ""
+#- 14 13 13 main.add ASSIGN SUCCEEDED 25000 26000 - - 0 ""
+#- 15 12 12 main.each FOR_ITERATION SUCCEEDED 28000 31000 1 PROGRESS_TYPE_PARALLEL_FOR 2 ""
+#- 16 15 15 main.add ASSIGN SUCCEEDED 29000 30000 - - 0 ""
+#- 17 12 12 main.each FOR_ITERATION SUCCEEDED 32000 35000 2 PROGRESS_TYPE_PARALLEL_FOR 3 ""
+#- 18 17 17 main.add ASSIGN SUCCEEDED 33000 34000 - - 0 ""
+#- 19 12 12 main.each FOR_ITERATION SUCCEEDED 36000 39000 3 PROGRESS_TYPE_PARALLEL_FOR 4 ""
+#- 20 19 19 main.add ASSIGN SUCCEEDED 37000 38000 - - 0 ""
+#- 21 0 12 main.r RETURN SUCCEEDED 41000 42000 - - 0 ""
+- init:
+    assign:
+      - order: []
+      - sum: 0
+      - began: ${sys.now()}
+- branches:
+    parallel:
+      shared: [order]
+      branches:
+        - one:
+            steps:
+              - s1:
+                  call: sys.sleep
+                  args: {seconds: 2}
+              - a1:
+                  assign:
+                    - order: ${list.concat(order, "a")}
+        - two:
+            steps:
+              - s2:
+                  call: sys.sleep
+                  args: {seconds: 1}
+              - a2:
+                  assign:
+                    - order: ${list.concat(order, "b")}
+        - three:
+            call: sys.sleep
+            args: [3]
+- late:
+    assign:
+      - order: ${list.concat(order, "c")}
+- each:
+    parallel:
+      shared: [sum]
+      concurrency_limit: 2
+      for:
+        value: v
+        in: [1, 2, 3, 4]
+        steps:
+          - add:
+              assign:
+                - sum: ${sum + v}
+- r:
+    return: {order: "${order}", sum: "${sum}", waited: "${sys.now() - began}"}
+#= "{\"context\":\"RuntimeError: \\\"how odd!\\\"\\nin step \\\"check\\\", routine \\\"main\\\", line: 11\",\"ids\":[\"1\",\"3\"],\"tags\":[\"UnhandledBranchError\",\"RuntimeError\"]}"
+#- 1 0 0 main.failing TRY_RETRY_EXCEPT SUCCEEDED 1000 34000 - - 0 ""
+#- 2 1 1 main.failing TRY FAILED 2000 29000 - - 0 "{\"branches\":[{\"error\":{\"context\":\"RuntimeError: \\\"how odd!\\\"\\nin step \\\"check\\\", routine \\\"main\\\", line: 11\",\"payload\":\"how odd!\"},\"id\":\"1\"},{\"error\":{\"context\":\"RuntimeError: \\\"how odd!\\\"\\nin step \\\"check\\\", routine \\\"main\\\", line: 11\",\"payload\":\"how odd!\"},\"id\":\"3\"}],\"message\":\"UnhandledBranchError: One or more branches or iterations encountered an unhandled runtime error\",\"tags\":[\"UnhandledBranchError\",\"RuntimeError\"],\"truncated\":false}"
+#- 3 2 2 main.odd PARALLEL_FOR FAILED 3000 28000 - - 0 "{\"branches\":[{\"error\":{\"context\":\"RuntimeError: \\\"how odd!\\\"\\nin step \\\"check\\\", routine \\\"main\\\", line: 11\",\"payload\":\"how odd!\"},\"id\":\"1\"},{\"error\":{\"context\":\"RuntimeError: \\\"how odd!\\\"\\nin step \\\"check\\\", routine \\\"main\\\", line: 11\",\"payload\":\"how odd!\"},\"id\":\"3\"}],\"message\":\"UnhandledBranchError: One or more branches or iterations encountered an unhandled runtime error\",\"tags\":[\"UnhandledBranchError\",\"RuntimeError\"],\"truncated\":false}"
+#- 4 3 3 main.odd FOR_ITERATION SUCCEEDED 4000 7000 0 PROGRESS_TYPE_PARALLEL_FOR 1 ""
+#- 5 4 4 main.check SWITCH SUCCEEDED 5000 6000 - - 0 ""
+#- 6 3 3 main.odd FOR_ITERATION FAILED 8000 15000 1 PROGRESS_TYPE_PARALLEL_FOR 2 "\"how odd!\""
+#- 7 6 6 main.check SWITCH FAILED 9000 14000 - - 0 "\"how odd!\""
+#- 8 7 7 main.check CONDITION FAILED 10000 13000 - - 0 "\"how odd!\""
+#- 9 8 8 main.check.condition1 RAISE FAILED 11000 12000 - - 0 "\"how odd!\""
+#- 10 3 3 main.odd FOR_ITERATION SUCCEEDED 16000 19000 2 PROGRESS_TYPE_PARALLEL_FOR 3 ""
+#- 11 10 10 main.check SWITCH SUCCEEDED 17000 18000 - - 0 ""
+#- 12 3 3 main.odd FOR_ITERATION FAILED 20000 27000 3 PROGRESS_TYPE_PARALLEL_FOR 4 "\"how odd!\""
+#- 13 12 12 main.check SWITCH FAILED 21000 26000 - - 0 "\"how odd!\""
+#- 14 13 13 main.check CONDITION FAILED 22000 25000 - - 0 "\"how odd!\""
+#- 15 14 14 main.check.condition1 RAISE FAILED 23000 24000 - - 0 "\"how odd!\""
+#- 16 1 3 main.failing EXCEPT SUCCEEDED 30000 33000 - - 0 ""
+#- 17 16 16 main.failing RETURN SUCCEEDED 31000 32000 - - 0 ""
+- failing:
+    try:
+      steps:
+        - odd:
+            parallel:
+              for:
+                value: n
+                range: [0, 3]
+                steps:
+                  - check:
+                      switch: [{condition: "${n % 2 != 0}", raise: "how odd!"}]
+    except:
+      as: e
+      return: {ids: ["${e.branches[0].id}", "${e.branches[1].id}"], context: "${e.branches[0].error.context}", tags: "${e.tags}"}
+#= "null"
+#- 1 0 0 main.a GOTO SUCCEEDED 1000 2000 - - 0 ""
+#- 2 0 1 main.d GOTO SUCCEEDED 3000 4000 - - 0 ""
+- a:
+    next: c
+- b:
+    raise: "not reached"
+- c:
+    steps:
+      - d:
+          next: end
+      - e:
+          raise: "not reached"
+#= "failed to build: error in step r: error evaluating return value: symbol 'e' is neither a variable nor a sub-workflow name"
+- a:
+    try: {raise: x}
+    except: {as: e}
+- r:
+    return: ${e}
+#= "failed to build: error in step b: variable 'x' is assigned in a parallel step and must be in its shared list"
+- a:
+    assign: [{x: 1}]
+- p:
+    parallel:
+      for: {value: v, in: [1], steps: [{b: {assign: [{x: 2}]}}]}
+#= "failed to build: error in step a: loop step name should not be empty"
+- a:
+    try: {for: {value: v, in: [1], steps: [{b: {next: continue}}]}}
+    except: {as: e}
+#= "failed to build: error in step b: return cannot stand in a parallel step"
+- a:
+    parallel: {for: {value: v, in: [1], steps: [{b: {return: 1}}]}}
+#= "failed to build: error in step a: The simulator makes no HTTP requests from a workflow. It cannot call http.get"
+- a:
+    call: http.get
+    args: {url: x}
+#= "{\"args\":{\"n\":\"a<b\"},\"id\":\"4257fc4f-f540-4fec-adf4-1861d1452a74\",\"other\":\"86f4f6bb-71d4-4d82-9e08-118305e207b4\",\"waited\":60}"
+#- 1 0 0 main.first ASSIGN SUCCEEDED 1000 2000 - - 0 ""
+#- 2 0 1 main.short STD_LIB_CALL SUCCEEDED 3000 4000 - - 0 ""
+#- 3 0 2 main.two PARALLEL_BRANCH SUCCEEDED 5000 14000 - - 0 ""
+#- 4 3 3 main.long PARALLEL_BRANCH_ENTRY SUCCEEDED 6000 13000 0 PROGRESS_TYPE_PARALLEL_BRANCH 0 ""
+#- 5 4 4 main.long.step STD_LIB_CALL SUCCEEDED 7000 12000 - - 0 ""
+#- 6 3 3 main.quick PARALLEL_BRANCH_ENTRY SUCCEEDED 8000 11000 1 PROGRESS_TYPE_PARALLEL_BRANCH 0 ""
+#- 7 6 6 main.quick.step ASSIGN SUCCEEDED 9000 10000 - - 0 ""
+#- 8 0 3 main.log STD_LIB_CALL SUCCEEDED 15000 16000 - - 0 ""
+#- 9 0 8 main.again STD_LIB_CALL SUCCEEDED 17000 18000 - - 0 ""
+#- 10 0 9 main.r RETURN SUCCEEDED 19000 20000 - - 0 ""
+main:
+  params: [args]
+  steps:
+    - first:
+        assign:
+          - id: ${uuid.generate()}
+          - began: ${sys.now()}
+    - short:
+        call: sys.sleep
+        args: {seconds: 0.2}
+    - two:
+        parallel:
+          branches:
+            - long: {call: sys.sleep, args: {seconds: 1.5}}
+            - quick: {assign: [{x: 1}]}
+    - log:
+        call: sys.log
+        args: {text: "x", severity: INFO}
+    - again: {call: sys.sleep_until, args: {time: "${time.format(began + 60)}"}}
+    - r:
+        return: {id: "${id}", other: "${uuid.generate()}", waited: "${int(sys.now() - began)}", args: "${args}"}
+#= "[\"one two\\nthree\\n   four\",\"a\\n b\\n\\n\",\"it's here\",\"tab\\there joined éA\",[31,15,15,1000,0.5,1000,-0.5,3,3,\"1:30\",\"2024-01-02\",null,\"yes\"],\"value\"]"
+#- 1 0 0 main.texts ASSIGN SUCCEEDED 1000 2000 - - 0 ""
+#- 2 0 1 main.r RETURN SUCCEEDED 3000 4000 - - 0 ""
+main:
+  steps:
+    - texts:
+        assign:
+          - folded: >-
+              one
+              two
+
+              three
+                 four
+          - literal: |+
+              a
+               b
+
+          - single: 'it''s
+              here'
+          - double: "tab\there \
+              joined \u00e9\x41"
+          - numbers: [0x1F, 0o17, 017, 1_000, .5, 1e3, -.5, +3, 0b11, 1:30, 2024-01-02, ~, yes]
+          - ? key # a comment
+            : value
+    - r:
+        return: ["${folded}", "${literal}", "${single}", "${double}", "${numbers}", "${key}"]
+#= "RuntimeError: {\"code\":7,\"message\":\"too deep\"}\nin step \"again\", routine \"main\", line: 15"
+#- 1 0 0 main.one TRY_RETRY_EXCEPT FAILED 1000 64000 - - 0 "{\"code\":7,\"message\":\"too deep\"}"
+#- 2 1 1 main.one TRY FAILED 2000 19000 - - 0 "{\"code\":7,\"message\":\"too deep\"}"
+#- 3 2 2 main.one SUBWORKFLOW_CALL FAILED 3000 18000 - - 0 "{\"code\":7,\"message\":\"too deep\"}"
+#- 4 3 3 fails.deeper SWITCH FAILED 4000 17000 - - 0 "{\"code\":7,\"message\":\"too deep\"}"
+#- 5 4 4 fails.deeper CONDITION FAILED 5000 16000 - - 0 "{\"code\":7,\"message\":\"too deep\"}"
+#- 6 5 5 fails.deeper.condition1 SUBWORKFLOW_CALL FAILED 6000 15000 - - 0 "{\"code\":7,\"message\":\"too deep\"}"
+#- 7 6 6 fails.deeper SWITCH SUCCEEDED 7000 8000 - - 0 ""
+#- 8 6 7 fails.now SWITCH FAILED 9000 14000 - - 0 "{\"code\":7,\"message\":\"too deep\"}"
+#- 9 8 8 fails.now CONDITION FAILED 10000 13000 - - 0 "{\"code\":7,\"message\":\"too deep\"}"
+#- 10 9 9 fails.now.condition1 RAISE FAILED 11000 12000 - - 0 "{\"code\":7,\"message\":\"too deep\"}"
+#- 11 1 10 main.one RETRY SUCCEEDED 20000 21000 - - 0 ""
+#- 12 1 11 main.one TRY FAILED 22000 39000 - - 0 "{\"code\":7,\"message\":\"too deep\"}"
+#- 13 12 12 main.one SUBWORKFLOW_CALL FAILED 23000 38000 - - 0 "{\"code\":7,\"message\":\"too deep\"}"
+#- 14 13 13 fails.deeper SWITCH FAILED 24000 37000 - - 0 "{\"code\":7,\"message\":\"too deep\"}"
+#- 15 14 14 fails.deeper CONDITION FAILED 25000 36000 - - 0 "{\"code\":7,\"message\":\"too deep\"}"
+#- 16 15 15 fails.deeper.condition1 SUBWORKFLOW_CALL FAILED 26000 35000 - - 0 "{\"code\":7,\"message\":\"too deep\"}"
+#- 17 16 16 fails.deeper SWITCH SUCCEEDED 27000 28000 - - 0 ""
+#- 18 16 17 fails.now SWITCH FAILED 29000 34000 - - 0 "{\"code\":7,\"message\":\"too deep\"}"
+#- 19 18 18 fails.now CONDITION FAILED 30000 33000 - - 0 "{\"code\":7,\"message\":\"too deep\"}"
+#- 20 19 19 fails.now.condition1 RAISE FAILED 31000 32000 - - 0 "{\"code\":7,\"message\":\"too deep\"}"
+#- 21 1 20 main.one RETRY SUCCEEDED 40000 41000 - - 0 ""
+#- 22 1 21 main.one TRY FAILED 42000 59000 - - 0 "{\"code\":7,\"message\":\"too deep\"}"
+#- 23 22 22 main.one SUBWORKFLOW_CALL FAILED 43000 58000 - - 0 "{\"code\":7,\"message\":\"too deep\"}"
+#- 24 23 23 fails.deeper SWITCH FAILED 44000 57000 - - 0 "{\"code\":7,\"message\":\"too deep\"}"
+#- 25 24 24 fails.deeper CONDITION FAILED 45000 56000 - - 0 "{\"code\":7,\"message\":\"too deep\"}"
+#- 26 25 25 fails.deeper.condition1 SUBWORKFLOW_CALL FAILED 46000 55000 - - 0 "{\"code\":7,\"message\":\"too deep\"}"
+#- 27 26 26 fails.deeper SWITCH SUCCEEDED 47000 48000 - - 0 ""
+#- 28 26 27 fails.now SWITCH FAILED 49000 54000 - - 0 "{\"code\":7,\"message\":\"too deep\"}"
+#- 29 28 28 fails.now CONDITION FAILED 50000 53000 - - 0 "{\"code\":7,\"message\":\"too deep\"}"
+#- 30 29 29 fails.now.condition1 RAISE FAILED 51000 52000 - - 0 "{\"code\":7,\"message\":\"too deep\"}"
+#- 31 1 30 main.one EXCEPT FAILED 60000 63000 - - 0 "{\"code\":7,\"message\":\"too deep\"}"
+#- 32 31 31 main.again RAISE FAILED 61000 62000 - - 0 "{\"code\":7,\"message\":\"too deep\"}"
+main:
+  steps:
+    - one:
+        try:
+          call: fails
+          args: {depth: 1}
+        retry:
+          predicate: ${retry.always}
+          max_retries: 2
+          backoff: {initial_delay: 0.5, max_delay: 1, multiplier: 4}
+        except:
+          as: e
+          steps:
+            - again:
+                raise: ${e}
+fails:
+  params: [depth]
+  steps:
+    - deeper:
+        switch:
+          - condition: ${depth > 0}
+            call: fails
+            args: ["${depth - 1}"]
+    - now:
+        switch:
+          - condition: ${depth == 0}
+            raise:
+              message: "too deep"
+              code: 7
+#= "UnhandledBranchError: One or more branches or iterations encountered an unhandled runtime error\nin step \"outer\", routine \"main\", line: 4"
+#- 1 0 0 main.outer PARALLEL_BRANCH FAILED 1000 30000 - - 0 "{\"branches\":[{\"error\":{\"context\":\"ZeroDivisionError: division by zero\\nin step \\\"divides\\\", routine \\\"main\\\", line: 21\",\"payload\":{\"message\":\"ZeroDivisionError: division by zero\",\"tags\":[\"ZeroDivisionError\",\"ArithmeticError\"]}},\"id\":\"1\"},{\"error\":{\"context\":\"UnhandledBranchError: One or more branches or iterations encountered an unhandled runtime error\\nin step \\\"inner\\\", routine \\\"main\\\", line: 9\",\"payload\":{\"branches\":[{\"error\":{\"context\":\"RuntimeError: \\\"odd 1\\\"\\nin step \\\"odd\\\", routine \\\"main\\\", line: 17\",\"payload\":\"odd 1\"},\"id\":\"0\"},{\"error\":{\"context\":\"RuntimeError: \\\"odd 3\\\"\\nin step \\\"odd\\\", routine \\\"main\\\", line: 17\",\"payload\":\"odd 3\"},\"id\":\"2\"}],\"message\":\"UnhandledBranchError: One or more branches or iterations encountered an unhandled runtime error\",\"tags\":[\"UnhandledBranchError\",\"RuntimeError\"],\"truncated\":false}},\"id\":\"0\"}],\"message\":\"UnhandledBranchError: One or more branches or iterations encountered an unhandled runtime error\",\"tags\":[\"UnhandledBranchError\",\"RuntimeError\"],\"truncated\":false}"
+#- 2 1 1 main.left PARALLEL_BRANCH_ENTRY FAILED 2000 29000 0 PROGRESS_TYPE_PARALLEL_BRANCH 0 "{\"branches\":[{\"error\":{\"context\":\"RuntimeError: \\\"odd 1\\\"\\nin step \\\"odd\\\", routine \\\"main\\\", line: 17\",\"payload\":\"odd 1\"},\"id\":\"0\"},{\"error\":{\"context\":\"RuntimeError: \\\"odd 3\\\"\\nin step \\\"odd\\\", routine \\\"main\\\", line: 17\",\"payload\":\"odd 3\"},\"id\":\"2\"}],\"message\":\"UnhandledBranchError: One or more branches or iterations encountered an unhandled runtime error\",\"tags\":[\"UnhandledBranchError\",\"RuntimeError\"],\"truncated\":false}"
+#- 3 2 2 main.inner PARALLEL_FOR FAILED 3000 28000 - - 0 "{\"branches\":[{\"error\":{\"context\":\"RuntimeError: \\\"odd 1\\\"\\nin step \\\"odd\\\", routine \\\"main\\\", line: 17\",\"payload\":\"odd 1\"},\"id\":\"0\"},{\"error\":{\"context\":\"RuntimeError: \\\"odd 3\\\"\\nin step \\\"odd\\\", routine \\\"main\\\", line: 17\",\"payload\":\"odd 3\"},\"id\":\"2\"}],\"message\":\"UnhandledBranchError: One or more branches or iterations encountered an unhandled runtime error\",\"tags\":[\"UnhandledBranchError\",\"RuntimeError\"],\"truncated\":false}"
+#- 4 1 1 main.right PARALLEL_BRANCH_ENTRY FAILED 4000 7000 1 PROGRESS_TYPE_PARALLEL_BRANCH 0 "{\"message\":\"ZeroDivisionError: division by zero\",\"tags\":[\"ZeroDivisionError\",\"ArithmeticError\"]}"
+#- 5 4 4 main.divides ASSIGN FAILED 5000 6000 - - 0 "{\"message\":\"ZeroDivisionError: division by zero\",\"tags\":[\"ZeroDivisionError\",\"ArithmeticError\"]}"
+#- 6 3 3 main.inner FOR_ITERATION FAILED 8000 15000 0 PROGRESS_TYPE_PARALLEL_FOR 1 "\"odd 1\""
+#- 7 6 6 main.odd SWITCH FAILED 9000 14000 - - 0 "\"odd 1\""
+#- 8 7 7 main.odd CONDITION FAILED 10000 13000 - - 0 "\"odd 1\""
+#- 9 8 8 main.odd.condition1 RAISE FAILED 11000 12000 - - 0 "\"odd 1\""
+#- 10 3 3 main.inner FOR_ITERATION SUCCEEDED 16000 19000 1 PROGRESS_TYPE_PARALLEL_FOR 2 ""
+#- 11 10 10 main.odd SWITCH SUCCEEDED 17000 18000 - - 0 ""
+#- 12 3 3 main.inner FOR_ITERATION FAILED 20000 27000 2 PROGRESS_TYPE_PARALLEL_FOR 3 "\"odd 3\""
+#- 13 12 12 main.odd SWITCH FAILED 21000 26000 - - 0 "\"odd 3\""
+#- 14 13 13 main.odd CONDITION FAILED 22000 25000 - - 0 "\"odd 3\""
+#- 15 14 14 main.odd.condition1 RAISE FAILED 23000 24000 - - 0 "\"odd 3\""
+main:
+  steps:
+    - outer:
+        parallel:
+          branches:
+            - left:
+                steps:
+                  - inner:
+                      parallel:
+                        for:
+                          value: v
+                          range: [1, 3]
+                          steps:
+                            - odd:
+                                switch:
+                                  - condition: ${v != 2}
+                                    raise: "${\"odd \" + v}"
+            - right:
+                steps:
+                  - divides:
+                      assign: [{x: "${1 / 0}"}]
+#= "8"
+#- 1 0 0 main.each PARALLEL_FOR SUCCEEDED 1000 14000 - - 0 ""
+#- 2 1 1 main.each FOR_ITERATION SUCCEEDED 2000 11000 0 PROGRESS_TYPE_PARALLEL_FOR 1 ""
+#- 3 2 2 main.waits STD_LIB_CALL SUCCEEDED 3000 10000 - - 0 ""
+#- 4 1 1 main.each FOR_ITERATION SUCCEEDED 4000 7000 1 PROGRESS_TYPE_PARALLEL_FOR 2 ""
+#- 5 4 4 main.waits STD_LIB_CALL SUCCEEDED 5000 6000 - - 0 ""
+#- 6 1 1 main.each FOR_ITERATION SUCCEEDED 8000 13000 2 PROGRESS_TYPE_PARALLEL_FOR 3 ""
+#- 7 6 6 main.waits STD_LIB_CALL SUCCEEDED 9000 12000 - - 0 ""
+#- 8 0 1 main.looked FOR SUCCEEDED 15000 20000 - - 0 ""
+#- 9 8 8 main.looked FOR_ITERATION SUCCEEDED 16000 19000 - PROGRESS_TYPE_FOR 1 ""
+#- 10 9 9 main.once GOTO SUCCEEDED 17000 18000 - - 0 ""
+#- 11 0 10 main.sub SUBWORKFLOW_CALL SUCCEEDED 21000 24000 - - 0 ""
+#- 12 11 11 twice.r RETURN SUCCEEDED 22000 23000 - - 0 ""
+#- 13 0 12 main.r RETURN SUCCEEDED 25000 26000 - - 0 ""
+main:
+  steps:
+    - each:
+        parallel:
+          concurrency_limit: 2
+          for:
+            value: v
+            in: [3, 1, 2]
+            steps:
+              - waits: {call: sys.sleep, args: {seconds: "${v}"}}
+    - looked:
+        for:
+          value: k
+          in: [[], {k: 1}]
+          steps:
+            - once: {next: break}
+    - sub:
+        call: twice
+        args: {n: 4}
+        result: r
+    - r: {return: "${r}"}
+twice:
+  params: [n, by: 2]
+  steps:
+    - r: {return: "${n * by}"}

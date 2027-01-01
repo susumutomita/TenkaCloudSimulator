@@ -22347,10 +22347,8 @@ if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
 
 if 'AppEngineTraffic' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['AppEngineTraffic'].update({
-        'rust/crates/gcp/src/appengine/locations.rs',
         'rust/crates/gcp/src/appengine/service.rs',
         'rust/crates/rules/src/gcp/appengine/locations.rs',
-        'rust/crates/simulator/tests/gcp_appengine_locations.rs',
     })
 
 if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
@@ -26143,15 +26141,12 @@ for _owners, _files in (
             'rust/crates/rules/src/gcp/cloudscheduler/mod.rs',
             'rust/crates/rules/src/gcp/cloudtasks/mod.rs',
             'rust/crates/rules/src/gcp/dataflow.rs',
-            'rust/crates/rules/src/gcp/earthengine.rs',
             'rust/crates/rules/src/gcp/eventarc.rs',
             'rust/crates/rules/src/gcp/profiler.rs',
             'rust/crates/rules/src/gcp/pubsub.rs',
             'rust/crates/rules/src/gcp/rest.rs',
             'rust/crates/rules/src/gcp/rest/mask.rs',
             'rust/crates/rules/src/gcp/retry.rs',
-            'rust/crates/rules/src/gcp/universalledger.rs',
-            'rust/crates/rules/src/gcp/workflows.rs',
             'rust/crates/wire/src/google_azure_json.rs',
             'rust/crates/wire/tests/google_azure.rs',
         ),
@@ -26608,6 +26603,108 @@ for _owners, _files in (
         ),
         (
             'rust/crates/entra/src/native/idp/sign_out.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Bigtable, Dataflow and Workflows of the Rust build (#1271)
+for _owners, _files in (
+    (
+        (
+            'GCPServiceOperations',
+        ),
+        (
+            'rust/crates/gcp/src/bigtable/admin.rs',
+            'rust/crates/gcp/src/bigtable/data.rs',
+            'rust/crates/gcp/src/bigtable/mod.rs',
+            'rust/crates/gcp/src/bigtable/pattern.rs',
+            'rust/crates/gcp/src/bigtable/service.rs',
+            'rust/crates/gcp/src/bigtable/store.rs',
+            'rust/crates/gcp/src/bigtable/tests.rs',
+            'rust/crates/gcp/src/bigtable/wire.rs',
+            'rust/crates/gcp/src/dataflow/jobs.rs',
+            'rust/crates/gcp/src/dataflow/service.rs',
+            'rust/crates/gcp/src/dataflow/worker.rs',
+            'rust/crates/gcp/src/jobs.rs',
+            'rust/crates/gcp/src/storage/source.rs',
+            'rust/crates/gcp/tests/dataflow.rs',
+            'rust/crates/rules/src/gcp/bigtable/admin.rs',
+            'rust/crates/rules/src/gcp/bigtable/filter.rs',
+            'rust/crates/rules/src/gcp/bigtable/row.rs',
+            'rust/crates/rules/src/gcp/bigtable/table.rs',
+            'rust/crates/rules/src/gcp/bigtable/tests.rs',
+            'rust/crates/rules/src/gcp/dataflow/wordcount.rs',
+            'rust/crates/rules/src/gcp/re2.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Earth Engine and Media CDN in Rust
+for _owners, _files in (
+    (
+        (
+            'GCPServiceOperations',
+        ),
+        (
+            'rust/crates/gcp/src/earthengine/assets.rs',
+            'rust/crates/gcp/src/earthengine/imports.rs',
+            'rust/crates/simulator/tests/gcp_earthengine.rs',
+            'rust/crates/gcp/src/mediacdn/store.rs',
+            'rust/crates/simulator/tests/gcp_mediacdn.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# App Engine: the whole service
+for _owners, _files in (
+    (
+        (
+            'AppEngineTraffic',
+        ),
+        (
+            'rust/crates/gcp/src/appengine/admin.rs',
+            'rust/crates/gcp/src/appengine/apps.rs',
+            'rust/crates/gcp/src/appengine/appspot.rs',
+            'rust/crates/gcp/src/appengine/deploy.rs',
+            'rust/crates/gcp/src/appengine/firewall.rs',
+            'rust/crates/gcp/src/appengine/internal.rs',
+            'rust/crates/gcp/src/appengine/model.rs',
+            'rust/crates/gcp/src/appengine/serve.rs',
+            'rust/crates/gcp/src/appengine/services.rs',
+            'rust/crates/gcp/src/appengine/store.rs',
+            'rust/crates/gcp/src/appengine/target.rs',
+            'rust/crates/gcp/src/appengine/versions.rs',
+            'rust/crates/gcp/src/dataplane.rs',
+            'rust/crates/gcp/src/text.rs',
+            'rust/crates/rules/src/gcp/appengine/firewall.rs',
+            'rust/crates/rules/src/gcp/appengine/source.rs',
+            'rust/crates/rules/src/gcp/appengine/traffic.rs',
+            'rust/crates/simulator/tests/gcp_appengine.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# BigQuery: the reader of statements
+for _owners, _files in (
+    (
+        (
+            'GCPServiceOperations',
+        ),
+        (
+            'rust/crates/gcp/src/bigquery/parse.rs',
+            'rust/crates/gcp/src/bigquery/value.rs',
         ),
     ),
 ):
