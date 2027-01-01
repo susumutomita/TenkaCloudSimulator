@@ -5,6 +5,12 @@ use rusqlite::Connection;
 use serde_json::Value;
 use tenka_sim_core::Host;
 
+mod triggers;
+mod worker;
+
+pub use triggers::{Binding, bind, unbind};
+pub use worker::{Event, Outcome};
+
 pub static TO_WORKFLOWS_BELL: Bell = Bell::new();
 pub static TO_WORKFLOWS: Worker = Worker {
     name: "Eventarc",
