@@ -5,7 +5,7 @@ use super::yaml::MAX_DEPTH;
 use tenka_sim_rules::cfn::{Object, Value};
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) enum Json {
+pub(crate) enum Json {
     Null,
     Bool(bool),
     Number(String),
@@ -77,24 +77,27 @@ impl From<Json> for Value {
 
 /// Go compares the name of a field and a boolean like this. Two letters beyond ASCII count as S
 /// and K.
-pub(super) fn folded(key: &str, name: &str) -> bool {
-    let fold = |char: char| match char {
+pub(crate) fn folded(key: &str, name: &str) -> bool {
+    key.chars().map(fold).eq(name.chars().map(fold))
+}
+
+pub(crate) fn fold(char: char) -> char {
+    match char {
         '\u{17f}' => 's',
         '\u{212a}' => 'k',
         _ => char.to_ascii_lowercase(),
-    };
-    key.chars().map(fold).eq(name.chars().map(fold))
+    }
 }
 
 /// A JSON text. `whole` is false for one with bytes that are not UTF-8 or with half
 /// of a surrogate pair. Both read as U+FFFD.
-pub(super) struct Text {
+pub(crate) struct Text {
     pub json: Json,
     pub whole: bool,
 }
 
 /// None for a text that is not JSON or is deeper than a template can be.
-pub(super) fn parse(source: &[u8]) -> Option<Text> {
+pub(crate) fn parse(source: &[u8]) -> Option<Text> {
     let mut reader = Reader {
         source,
         at: 0,
@@ -314,7 +317,7 @@ fn replace(mut bytes: &[u8]) -> String {
 
 /// How Go's encoder treats `<`, `>` and `&`.
 #[derive(Clone, Copy, PartialEq)]
-pub(super) enum Html {
+pub(crate) enum Html {
     Escape,
     Keep,
 }
@@ -358,7 +361,7 @@ pub(super) fn write_object(members: &Object, html: Html, output: &mut String) {
     output.push('}');
 }
 
-pub(super) fn write_string(text: &str, html: Html, output: &mut String) {
+pub(crate) fn write_string(text: &str, html: Html, output: &mut String) {
     output.push('"');
     for char in text.chars() {
         match char {

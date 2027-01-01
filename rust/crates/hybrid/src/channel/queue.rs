@@ -9,6 +9,7 @@ use crate::{
     failure::EmulatorFailure,
     form::Form,
     provision,
+    roles::read,
     stacks::{at, question, text_at, xml},
 };
 use anyhow::{Context, Result, anyhow, bail, ensure};
@@ -190,7 +191,7 @@ impl Channel {
         .filter(|topic| topic.ends_with(&format!(":{NAME}")))
         .context(UNPREPARED)?;
         let queue = topic.replacen(":sns:", ":sqs:", 1);
-        let operator = self.emulator.operator_arn(ctx, region)?;
+        let operator = read::operator(&self.emulator, ctx, region)?;
         let made = self
             .sqs(ctx, region, "CreateQueue", &json!({"QueueName": NAME}))
             .map_err(|_| anyhow!(UNPREPARED))?;

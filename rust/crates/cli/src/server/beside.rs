@@ -6,9 +6,12 @@ use std::{net::SocketAddr, path::Path, sync::Arc};
 use tenka_simulator::{
     NativeHost, Simulator,
     hybrid::{
+        channel::{self, Channel, Times},
         failure::plain,
         forward::Forwarding,
-        ports::Ports,
+        ports::{Ports, Stacks},
+        prepare::{self, Preparation},
+        roles::{RoleCalls, RolePolicies},
         routes::{Assignments, Plan},
         start::Start,
     },
@@ -33,6 +36,7 @@ pub fn plan(opts: &Options) -> Result<Option<Plan>> {
 pub struct Beside {
     pub start: Start,
     pub forwarding: Arc<Forwarding>,
+    channel: Option<Arc<Channel>>,
     stop: watch::Sender<bool>,
 }
 
@@ -50,10 +54,33 @@ impl Beside {
             certify,
             stopped,
         )?;
-        let forwarding = Arc::new(start.forwarding(Ports::default()));
+        let policies = Arc::new(RolePolicies(start.emulator.clone()));
+        let parts = channel::Parts {
+            policies: policies.clone(),
+            names: None,
+            pipelines: start
+                .routes
+                .owned("codepipeline")
+                .then(|| start.own.clone()),
+            rules: None,
+        };
+        let stacks = start.routes.delegated("cloudformation");
+        let channel = stacks.then(|| Channel::new(&start, parts, Times::default()));
+        let archives = opts.values("aws-lambda-layer");
+        let prepare = |channel: &Arc<Channel>| -> Result<Arc<dyn Stacks>> {
+            let parts = prepare::Parts::default();
+            Ok(Preparation::open(&start, channel.clone(), parts, archives)?)
+        };
+        let ports = Ports {
+            stacks: channel.as_ref().map(prepare).transpose()?,
+            calls: Some(RoleCalls::open(&start, policies)),
+            ..Ports::default()
+        };
+        let forwarding = Arc::new(start.forwarding(ports));
         Ok(Self {
             start,
             forwarding,
+            channel,
             stop,
         })
     }
@@ -68,8 +95,12 @@ impl Beside {
         self.start.own.connect(address.to_string(), token, handler);
     }
 
-    /// Ends every wait and every listener of the parts.
+    /// Ends every wait and every listener of the parts. It waits for their threads, so
+    /// call it where a thread may block.
     pub fn close(&self) {
         self.stop.send_replace(true);
+        if let Some(channel) = &self.channel {
+            channel.close();
+        }
     }
 }

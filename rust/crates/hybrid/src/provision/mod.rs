@@ -15,7 +15,7 @@ mod function_image;
 mod gateway_responses;
 mod gateway_stages;
 mod idle_layer;
-mod json;
+pub(crate) mod json;
 mod layers;
 mod method_responses;
 mod python;
@@ -67,3 +67,4 @@ pub use types::{
 };
 pub use values::Values;
 pub use web_acl::RuleVersion;
+pub use zip::is_archive;

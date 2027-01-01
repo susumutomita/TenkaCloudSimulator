@@ -19,7 +19,11 @@ pub mod grants;
 #[cfg(not(target_family = "wasm"))]
 pub mod ports;
 #[cfg(not(target_family = "wasm"))]
+pub mod prepare;
+#[cfg(not(target_family = "wasm"))]
 pub mod provision;
+#[cfg(not(target_family = "wasm"))]
+pub mod roles;
 #[cfg(not(target_family = "wasm"))]
 pub mod routes;
 #[cfg(not(target_family = "wasm"))]
