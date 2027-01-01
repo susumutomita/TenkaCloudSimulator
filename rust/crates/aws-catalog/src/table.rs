@@ -519,6 +519,15 @@ pub fn supported(service: &Service, name: &str) -> bool {
     let schema_hook = schemas::handles(service, spec);
     let rtb_operation = rtb::handles(service, spec);
     let media = mediaconvert::metadata(service, name, spec);
+    // Only the NFS file share workflow uses Storage Gateway ports.
+    let gateway_metadata = d.model == "storagegateway"
+        && matches!(
+            (name, text(spec, "Kind")),
+            ("CreateTapePool", "create")
+                | ("ListTapePools", "list")
+                | ("AddTagsToResource", "tag")
+                | ("ListTagsForResource", "list-tags")
+        );
     if !d.questions.is_empty()
         || ((d.resources.iter().any(|res| res.get("BuiltIn").is_some())
             || d.attributes
@@ -526,7 +535,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
                 .is_some_and(|site| service.is_callback(site)))
             && !media)
         // The records of a keyspace do not depend on its CQL port.
-        || (d.attributes.contains_key("Ports") && d.model != "keyspaces")
+        || (d.attributes.contains_key("Ports") && d.model != "keyspaces" && !gateway_metadata)
     {
         return false;
     }

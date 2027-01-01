@@ -2,6 +2,9 @@ use super::*;
 use crate::{dispatch::Dispatcher, route::Index};
 use http::Request;
 use serde_json::json;
+#[cfg(feature = "all-services")]
+mod storage;
+
 struct Random(u8);
 impl Entropy for Random {
     fn fill(&mut self, bytes: &mut [u8]) -> anyhow::Result<()> {
