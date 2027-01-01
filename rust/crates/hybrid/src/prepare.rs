@@ -17,7 +17,7 @@ use crate::{
     form::Form,
     forward::{reuses_template, takes_template},
     gate::Gate,
-    ports::{Builds, Functions, PublicLayers, Send, Stacks, Zones},
+    ports::{Builds, CodeChanges, Functions, PublicLayers, Send, Stacks, Zones},
     provision::{self, METHOD_RESPONSES_TYPE, TABLE_INDEXES_TYPE},
     sign::{Signature, Signer},
     stacks::question,
@@ -39,26 +39,12 @@ const PROJECT: &str = "AWS::CodeBuild::Project";
 const TABLE: &str = "AWS::DynamoDB::Table";
 const WEB_ACL: &str = "AWS::WAFv2::WebACL";
 
-/// Completes the change of a function whose code is a container image.
-pub trait Code: Sync + std::marker::Send {
-    fn changes(&self, request: &Input, service: &str) -> bool;
-    fn change(
-        &self,
-        ctx: &Ctx,
-        request: &Input,
-        signature: &Signature,
-        body: &[u8],
-        answer: Reply,
-        send: Send<'_>,
-    ) -> Result<Reply>;
-}
-
 /// What other parts give to the preparation. A start that does not need one leaves it
 /// out.
 #[derive(Clone, Default)]
 pub struct Parts {
     pub functions: Option<Arc<dyn Functions>>,
-    pub code: Option<Arc<dyn Code>>,
+    pub code: Option<Arc<dyn CodeChanges>>,
     pub layers: Option<Arc<dyn PublicLayers>>,
     pub builds: Option<Arc<dyn Builds>>,
     pub zones: Option<Arc<dyn Zones>>,
@@ -262,7 +248,7 @@ impl Stacks for Preparation {
 
     fn changes_code(&self, request: &Input, service: &str) -> bool {
         let code = self.parts.code.as_deref();
-        code.is_some_and(|code| code.changes(request, service))
+        code.is_some_and(|code| code.changes_code(request, service))
     }
 
     fn change_code(
@@ -275,8 +261,8 @@ impl Stacks for Preparation {
         send: Send<'_>,
     ) -> Result<Reply> {
         match self.parts.code.as_deref() {
-            Some(code) if code.changes(request, &signature.service) => {
-                code.change(ctx, request, signature, body, answer, send)
+            Some(code) if code.changes_code(request, &signature.service) => {
+                code.change_code(ctx, request, signature, body, answer, send)
             }
             _ => Ok(answer),
         }
