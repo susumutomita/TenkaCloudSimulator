@@ -22,10 +22,10 @@ binding or its directly named collection. The 43 APIs have 790 bindings.
 616 in 42 APIs meet this criterion. The remaining 174 have binding hooks
 alone (146), collection hooks alone (17), or both (11).
 
-This is an inventory. A candidate still needs supported common semantics,
-including related resources, validation, storage and permission decisions.
-Do not advertise or dispatch an operation based on DefinitionOnly.
-Keep unimplemented methods at 501.
+`rust/crates/gcp/src/catalog` serves these bindings. Each name in Hooks and
+in a collection's hooks needs its counterpart in `hooks/`; a test there fails
+for a name without one. Order keeps the order of the methods in the Go review,
+which the API descriptors show. A method outside the bindings returns 501.
 
 The fixture uses Go's catalog HTTP handler with the synthetic owner,
 a fixed UTC clock (2026-11-06T12:00:00Z), and fresh in-memory SQLite.

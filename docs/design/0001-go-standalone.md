@@ -16,7 +16,7 @@ Rust 版のネイティブ CLI は、設定済みの所有者に Google Cloud �
 
 - `gcp-storage`: `/_simulator/providers/gcp/storage/v1` でバケットとオブジェクトの11操作に対応します。アップロードは `media`、`multipart`、`resumable` で、1オブジェクト 1 MiB までです。バッチ要求、Google の認証情報、IAM には対応しません。
 - `gcp-pubsub`: トピック、サブスクリプション、スナップショットの18操作（publish、pull、acknowledge、seek を含む）に対応します。ラベルは拒否します。Go 版と違い、トピックとスナップショットの変更、サブスクリプションの切り離し、トピックごとのサブスクリプションとスナップショットの一覧には対応しません。
-- `gcp-alloydb`: AlloyDB のクラスター、インスタンス、ユーザー、オペレーションをメタデータとして扱います。データベースは動きません。一覧はページに分けられ、`force=true` でクラスターをインスタンスとユーザーごと削除できます。Go 版と違い、1回の変更で変えられるのは `updateMask` に書いた1項目だけで、`etag`、`requestId`、`validateOnly`、`view` は拒否します。
+- `gcp-catalog`: [Google Cloud サービスカタログ](../gcp-catalog.md)の43 API、確認済みの790操作のすべてに対応します。AlloyDB、BigLake、Dataplex、Cloud Logging、Secure Web Proxy などです。応答、上限、権限は Go 版と同じです。API が持つ範囲で `etag`、`requestId`、`validateOnly`、`updateMask`、ページ、オペレーションを使えます。保存するのは設定だけで、データベース、ジョブ、ネットワークは動きません。
 - `azure-resource-groups`: リソースグループの一覧、取得、作成、タグ付け、削除に対応します。削除できるのは空のグループだけです。リソースが残るグループには Rust 版は 501 を返します。Go 版は中のリソースも削除します。
 - `azure-queue`: `/_simulator/providers/azure-queue/tenkacloudlocal` で Queue Storage の8操作に対応します。キューの作成と削除、メッセージの登録、取得、確認、更新、削除、全消去です。キューのメタデータと一覧には対応しません。
 - `azure-table`: `/_simulator/providers/azure-table/tenkacloudlocal` で Table Storage の10操作に対応します。テーブルの作成、一覧、削除と、エンティティの登録、取得、検索、更新、結合、削除を扱います。絞り込み、ページ、ETag、100件までの変更セットも使えます。Azure の2つのサービスはシミュレーターのトークンで使います。共有キーと SAS には対応しません。
@@ -66,12 +66,6 @@ Rust 版の EventBridge はカスタムイベントバスの CreateEventBus、De
 Rust 版の Resilience Hub は復旧目標の CreateResiliencyPolicy、DescribeResiliencyPolicy、ListResiliencyPolicies、UpdateResiliencyPolicy を扱う。policy を指定する場合は Software、Hardware、AZ の目標をすべて含める。説明のみ変更した場合は既存の目標を保持する。削除、独立したタグ操作、アプリ管理、評価は未対応。
 
 Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件と、`/_simulator/providers/gcp/sqladmin/v1` で Cloud SQL Admin v1 の9操作を扱います。`--code-connection name=https://example.invalid` は複数指定でき、指定した名前の GitHub 接続をローカルで利用可能にします。外部接続は行わず、トークンファイルの指定には対応しません。
-
-Rust 版のネイティブ CLI で `gcp-catalog` を有効にすると、プロジェクト所有者は `/_simulator/providers/gcp/biglake/v1/projects/{project}/locations/{location}/catalogs` で BigLake v1 のカタログを作成（`?catalogId={id}` を付けて `POST`）、一覧表示（`GET`）、取得（末尾に `/{id}` を追加して `GET`）できます。メタデータはプロジェクトとロケーションごとに保存します。カタログの削除と、データベースやテーブルの操作は未対応です。
-
-Rust 版のネイティブ CLI の `gcp-catalog` は Dataplex v1（Knowledge Catalog）の固定モデル216操作のうち47操作を扱う。プロジェクト所有者は `/_simulator/providers/gcp/dataplex/v1/projects/{project}/locations/{location}` 以下で9種類の設定を作成・取得・一覧・部分更新・削除できる。親ごとの上限はレイク、ゾーン、用語集が各20、アセット、エントリグループ、エントリタイプ、アスペクトタイプが各50、用語集のカテゴリが100、用語が200。子から順に削除する。対応する操作で `validateOnly=true` を指定すると設定も履歴も保存しない。
-
-カテゴリと用語を除く7種類の変更では、同じトランザクションで完了済みの操作を記録する。履歴はカタログ共通で上限1万件とし、場所ごとに `operations.get` と `operations.list` で参照する。レイク、ゾーン、アセットは直ちに `ACTIVE` になる。参照先のバケット、データセット、メタストアにはアクセスせず、探索・スキャン・タスク・ジョブを実行しない。エントリ、エントリリンク、データプロダクト、分類体系は未対応。
 
 ネイティブ Rust 版の標準 CLI では、`/_simulator/providers/azure-arm` 配下で Azure Log Analytics ワークスペースの保存済みメタデータだけを読み取れます。利用できるのは認証済みのローカルサブスクリプション所有者だけで、範囲を限定したコンソールセッションからは利用できません。`GET` に `api-version=2025-07-01` を指定して、1件の取得（`Workspaces_Get`）、リソースグループ別の一覧（`Workspaces_ListByResourceGroup`）、サブスクリプション全体の一覧（`Workspaces_List`）を行います。続きは `nextLink` で取得します。ワークスペースの作成・更新・削除、ログの取り込み・照会には対応しません。
 
@@ -192,6 +186,8 @@ IAM ロールのアクセス許可の境界は、管理ポリシーへの参照�
 AWS IAM Identity Center は、インスタンス、許可セット、アカウント割り当て、その作成・削除リクエストをチームごとの SQLite に保存する。割り当て先はシミュレーターのアカウントだけで、リクエストはエンジン時刻で固定 2 秒間 IN_PROGRESS となり、読み取り時に SUCCEEDED と判定する。ID ストア、IAM ロール、ポータル、SSO トークンは作らないため、割り当ては記録にとどまる。[操作と制限](../aws-iam-identity-center.md)
 
 AWS AppConfig は、ホスト型の設定バージョンと展開をチームごとの SQLite に保存する。展開の状態、進捗率、イベントログは保存せず、開始時刻と開始時にコピーした戦略をエンジンの時計で評価して読み出しごとに導出する。バックグラウンド処理はなく、再起動しても結果は変わらない。環境ごとに進行中の展開は 1 件で、環境の State は最新の展開から導く。検証は draft-4 の部分集合のみで、LAMBDA 検証、外部の LocationUri、EXPONENTIAL 戦略、拡張機能、データプレーン（GetLatestConfiguration）は実装せず明示的に拒否する。[仕様と制限](../aws-appconfig.md)
+
+Rust 版 CLI の AWS カタログは、展開戦略の定義を作成・取得・一覧表示・更新できます。作成には `ReplicateTo=NONE` を指定します。SSM ドキュメントへの複製は拒否します。戦略の削除と設定の展開は未対応です。
 
 AWS Account Management は、チームごとの SQLite に単一のアカウント名と主要連絡先を保存する。代替連絡先は既存の種類別レコードを引き継ぎ、組織メンバーのアカウントを扱わない。[保存と認可の仕様](../aws-account-management.md)
 
@@ -949,6 +945,8 @@ CFNの[native IAM role/profile構成](../cloudformation-iam-profiles.md)はactiv
 
 
 ### Amazon ECR
+
+Rust 版の AWS カタログでは、`DeleteRepository` の認可後、削除と同じトランザクション内で対象の ARN に属するイメージを確認します。イメージが残っていて `force` が未指定または `false` の場合は `RepositoryNotEmptyException` を返し、リポジトリを保持します。`force: true` の場合は既存の外部キーとトリガーで関連レコードを削除します。
 
 CloudFormation の `AWS::ECR::Repository` と ECR API は同じリポジトリを使う。`Ref` は名前を返し、`Fn::GetAtt` で `Arn` と `RepositoryUri` を取得できる。`RepositoryName` を省くとスタックが名前を付ける。ほかに `Tags`、`ImageTagMutability`、`ImageScanningConfiguration.ScanOnPush`（設定の保存のみ）、`EmptyOnDelete` を受け付ける。イメージが残っている場合、スタックの削除には `EmptyOnDelete` が `true` であること、API の `DeleteRepository` には `force` が `true` であることが必要になる。
 

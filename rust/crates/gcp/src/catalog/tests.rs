@@ -135,17 +135,18 @@ fn failed_insert_rolls_back_sequence() {
 }
 
 #[test]
-fn unported_bindings_have_no_state_effects() {
+fn methods_outside_of_the_review_have_no_effect() {
     let mut db = setup();
+    let location = "projects/tenkacloud-local/locations/global";
     for path in [
-        "/logging/v2/projects/tenkacloud-local/locations/global/buckets",
-        "/apigateway/v1/projects/tenkacloud-local/locations/us-central1/gateways",
+        format!("/logging/v2/{location}/buckets:createAsync"),
+        format!("/apigateway/v1/{location}/apis/a:testIamPermissions"),
     ] {
-        let r = Request::post(path).body(b"{}".to_vec()).unwrap();
-        assert!(!handles(&r));
-        let res = handle(&mut db, &Clock, OWNER, false, &r).unwrap();
-        assert_eq!(res.status(), 501);
-        let value: Value = serde_json::from_slice(res.body()).unwrap();
+        let request = Request::post(path).body(b"{}".to_vec()).unwrap();
+        assert!(handles(&request));
+        let reply = handle(&mut db, &Clock, OWNER, false, &request).unwrap();
+        assert_eq!(reply.status(), 501);
+        let value: Value = serde_json::from_slice(reply.body()).unwrap();
         assert_eq!(value["error"]["status"], "UNIMPLEMENTED");
     }
     assert_eq!(snapshot(&db), json!([]));
@@ -154,8 +155,6 @@ fn unported_bindings_have_no_state_effects() {
         .unwrap();
     assert!(!handles(&other));
     assert!(handle(&mut db, &Clock, OWNER, false, &other).is_none());
-    let compute = Request::get("/compute/v1/projects").body(vec![]).unwrap();
-    assert!(!handles(&compute));
 }
 
 #[test]

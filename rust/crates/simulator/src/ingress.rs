@@ -1168,7 +1168,7 @@ mod tests {
                     .unwrap(),
             )
         };
-        let reply = get("/_simulator/providers/gcp/compute/v1/projects");
+        let reply = get("/_simulator/providers/gcp/bigquery/v2/projects");
         assert_eq!(reply.status(), 501);
         let value: serde_json::Value = serde_json::from_slice(reply.body()).unwrap();
         assert_eq!(value["error"]["status"], "UNIMPLEMENTED");
@@ -1176,7 +1176,7 @@ mod tests {
             value["error"]["message"]
                 .as_str()
                 .unwrap()
-                .contains("compute")
+                .contains("bigquery")
         );
         // Batches are never served. The rest is missing only without Cloud Storage.
         let mut missing = vec!["/batch/storage/v1"];
