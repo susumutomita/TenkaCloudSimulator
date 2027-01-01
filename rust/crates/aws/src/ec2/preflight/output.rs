@@ -72,7 +72,11 @@ pub(super) fn render(action: &str, rows: &[&Row], next: Option<String>) -> Resul
         let _ = write!(out, "<{tag}>");
         for row in rows {
             let mut doc = row.doc.clone();
-            doc["Tags"] = Value::Array(
+            doc[if action == "DescribeNetworkInterfaces" {
+                "TagSet"
+            } else {
+                "Tags"
+            }] = Value::Array(
                 row.tags
                     .iter()
                     .map(|(key, value)| serde_json::json!({"Key":key,"Value":value}))
