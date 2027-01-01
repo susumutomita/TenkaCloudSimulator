@@ -70,6 +70,7 @@ mod stepfunctions;
 #[cfg(all(test, any(feature = "all-services", feature = "service-textract")))]
 mod tests;
 pub mod timestream;
+pub(crate) use timestream::store_records as timestream_records;
 
 type Input = BTreeMap<String, Canonical>;
 type Audit<'a> = dyn FnMut(&Context<'_>, &Response<Vec<u8>>) + 'a;
@@ -376,7 +377,8 @@ pub fn supported(service: &Service, name: &str) -> bool {
                 .get("Preflight")
                 .is_some_and(|site| service.is_callback(site)))
             && !media)
-        || d.attributes.contains_key("Ports")
+        // The records of a keyspace do not depend on its CQL port.
+        || (d.attributes.contains_key("Ports") && d.model != "keyspaces")
     {
         return false;
     }

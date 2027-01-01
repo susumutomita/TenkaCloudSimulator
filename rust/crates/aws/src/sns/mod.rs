@@ -54,6 +54,31 @@ fn field<'a>(r: &'a Input, k: &str) -> &'a str {
         .get(k)
         .map_or("", |h| h.to_str().unwrap_or("\u{fffd}"))
 }
+/// Publish a message of another service of this process on a Standard topic
+/// whose policy lets that service publish. It returns the message ID or why
+/// nothing was published. Whoever subscribed a queue could send to it, which
+/// authorizes the fanout.
+pub fn announce(
+    tx: &Transaction<'_>,
+    host: &dyn Host,
+    service: &str,
+    topic: &str,
+    message: &str,
+) -> Result<std::result::Result<String, String>> {
+    let publish = || {
+        if !policy::grant(tx, topic, service)?.1 {
+            return Ok(Err(format!(
+                "The topic policy does not allow {service} to publish (SNS:Publish)."
+            )));
+        }
+        let topic = store::get_topic(tx, topic)?;
+        store::publish_queues(tx, host, &topic, message, "", &mut |_| Ok(())).map(Ok)
+    };
+    publish().or_else(|error| match error {
+        error if error.0 == "InternalError" => Err(error),
+        Error(code, message) => Ok(Err(format!("{code}: {message}"))),
+    })
+}
 pub fn matches(r: &Input) -> bool {
     rules::selected(field(r, "x-simulator-service"), field(r, "authorization"))
 }

@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 base64.workspace = true
+flate2.workspace = true
 http = "1"
 regex.workspace = true
 rusqlite.workspace = true

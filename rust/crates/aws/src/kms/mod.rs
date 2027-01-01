@@ -242,16 +242,20 @@ fn dispatch(
     }
 }
 /// A customer managed key for another local service, in its transaction: the
-/// ARN and whether it is enabled, or none for a text that names no key of the
-/// Region. Nothing at all when the stored key is damaged.
-pub fn customer_key(db: &Connection, region: &str, key: &str) -> Option<Option<(String, bool)>> {
+/// ARN and whether it is enabled. A text that names no key of the Region has
+/// none, and the error is that of a damaged key.
+pub fn customer_key(
+    db: &Connection,
+    region: &str,
+    key: &str,
+) -> std::result::Result<Option<(String, bool)>, &'static str> {
     let Ok(id) = store::id(region, key) else {
-        return Some(None);
+        return Ok(None);
     };
     match store::read(db, region, id) {
-        Ok(key) => Some(Some((store::arn(region, id), key.state == "Enabled"))),
-        Err(Error("NotFoundException", _)) => Some(None),
-        Err(_) => None,
+        Ok(key) => Ok(Some((store::arn(region, id), key.state == "Enabled"))),
+        Err(Error("NotFoundException", _)) => Ok(None),
+        Err(Error(_, message)) => Err(message),
     }
 }
 pub fn handle(
