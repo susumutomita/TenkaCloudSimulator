@@ -51,6 +51,10 @@ impl Backend for Busy {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "looks for text in the state files"
+)]
 fn a_question_holds_no_database_and_leaves_one_event_without_its_text() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("state.db");
