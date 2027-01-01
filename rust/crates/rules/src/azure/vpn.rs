@@ -58,14 +58,6 @@ pub fn reserved_asn(asn: i64) -> bool {
     )
 }
 
-/// Whether a text can be the host name of another site.
-pub fn site_name(host: &str) -> bool {
-    (1..=253).contains(&host.len())
-        && host
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -83,6 +75,5 @@ mod tests {
         assert!(replaced("Basic", "VpnGw1") && replaced("VpnGw1AZ", "VpnGw1"));
         assert!(!replaced("VpnGw1", "VpnGw2AZ"));
         assert!(reserved_asn(DEFAULT_ASN) && !reserved_asn(65516) && !reserved_asn(65010));
-        assert!(site_name("vpn.example.com") && !site_name("") && !site_name("a/b"));
     }
 }

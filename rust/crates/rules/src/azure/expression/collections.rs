@@ -11,6 +11,7 @@ enum Key {
     Text(String),
     List(Vec<Key>),
     Map(BTreeMap<String, Key>),
+    Later(usize),
 }
 
 impl Key {
@@ -22,6 +23,7 @@ impl Key {
             Decimal(n) => Self::Number(n.to_string()),
             Text(s) => Self::Text(s.to_string()),
             Array(a) => Self::List(a.iter().map(Self::of).collect()),
+            Deferred(n) => Self::Later(*n),
             Object(o) => Self::Map(o.iter().map(|(k, v)| (k.clone(), Self::of(v))).collect()),
         }
     }

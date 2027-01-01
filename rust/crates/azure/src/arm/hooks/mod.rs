@@ -4,7 +4,7 @@
 use super::{
     Answer, Failure, Result,
     call::Call,
-    fail,
+    deployments, fail,
     related::Derive,
     store::{documents, find, referrers, rows},
     value::text,
@@ -180,8 +180,9 @@ pub(super) fn created(call: &Call<'_>, tx: &Transaction<'_>, document: &Value) -
 }
 
 /// Serve an operation that is not the life cycle of a stored resource.
-pub(super) fn handle(call: &Call<'_>, _: &Transaction<'_>) -> Result<Answer> {
-    Err(unported(&format!("Operation {}", call.bound.id)))
+pub(super) fn handle(call: &Call<'_>, tx: &Transaction<'_>) -> Result<Answer> {
+    deployments::serve(call, tx)
+        .unwrap_or_else(|| Err(unported(&format!("Operation {}", call.bound.id))))
 }
 
 /// Serve an operation on resources that a data plane keeps.

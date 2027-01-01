@@ -403,14 +403,14 @@ fn template(path: &str, multi: &[String]) -> Vec<Segment> {
         .collect()
 }
 
-fn literal<'a>(segments: &'a [Segment], at: usize) -> Option<&'a str> {
+fn literal(segments: &[Segment], at: usize) -> Option<&str> {
     match segments.get(at) {
         Some(Segment::Literal(text)) => Some(text),
         _ => None,
     }
 }
 
-fn variable<'a>(segments: &'a [Segment], at: usize) -> Option<&'a str> {
+fn variable(segments: &[Segment], at: usize) -> Option<&str> {
     match segments.get(at) {
         Some(Segment::Variable(name)) => Some(name),
         _ => None,
@@ -550,11 +550,11 @@ fn address(op: &Operation, own: &str) -> Address {
         variants: 0,
     };
     let mut at = 2;
-    if is(&segments, 2, "resourceGroups") {
-        if let Some(group) = variable(&segments, 3) {
-            out.group = group.into();
-            at = 4;
-        }
+    if is(&segments, 2, "resourceGroups")
+        && let Some(group) = variable(&segments, 3)
+    {
+        out.group = group.into();
+        at = 4;
     }
     at += 2;
     while at < segments.len() {
@@ -827,7 +827,7 @@ impl Engine {
         op.path.clone_from(&extra.path);
         let bound = Bound {
             provider: key,
-            id: format!("{} status", like.id),
+            id: like.id.clone(),
             kind: Kind::Handler,
             target: String::new(),
             op,

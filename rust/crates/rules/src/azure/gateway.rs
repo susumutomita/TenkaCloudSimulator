@@ -2,17 +2,6 @@
 //! addresses, secrets, capacities and tiers.
 use core::net::Ipv6Addr;
 
-/// Whether a text is a host name, with the wildcards `*` and `?` if they are
-/// allowed.
-pub fn site_name(host: &str, wildcards: bool) -> bool {
-    (1..=253).contains(&host.len())
-        && host.bytes().all(|b| {
-            b.is_ascii_alphanumeric()
-                || matches!(b, b'.' | b'-' | b'_')
-                || wildcards && matches!(b, b'*' | b'?')
-        })
-}
-
 /// Whether a path starts with a slash and has a wildcard only at its end.
 pub fn path_pattern(path: &str) -> bool {
     path.starts_with('/')
@@ -167,9 +156,6 @@ mod tests {
 
     #[test]
     fn names_paths_and_secrets() {
-        assert!(site_name("*.contoso.com", true) && !site_name("*.contoso.com", false));
-        assert!(!site_name("", true) && !site_name("a b", true));
-        assert!(!site_name(&"a".repeat(254), false));
         for path in ["/", "/*", "/images/*", "/a b"] {
             assert!(path_pattern(path), "{path}");
         }

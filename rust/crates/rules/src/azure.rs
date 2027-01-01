@@ -10,6 +10,7 @@ pub mod network;
 pub mod private_link;
 pub mod queue;
 pub mod table;
+pub mod template;
 pub mod vpn;
 use alloc::string::String;
 pub const ENV: &str = "local";

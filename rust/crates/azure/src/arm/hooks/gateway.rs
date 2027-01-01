@@ -22,8 +22,8 @@ use std::{
 };
 use tenka_sim_rules::{
     azure::{
-        gateway::{capacity, path_pattern, site_name, vault_secret, web_address},
-        network::{address_or_prefix, is_address},
+        gateway::{capacity, path_pattern, vault_secret, web_address},
+        network::{address_or_prefix, host_name, is_address},
     },
     policy::lower,
 };
@@ -185,7 +185,7 @@ fn backends(c: &mut Change<'_>, parts: &mut Parts) -> Result<()> {
             let (host, address) = (text(backend, "fqdn"), text(backend, "ipAddress"));
             if host.is_empty() == address.is_empty()
                 || !address.is_empty() && !is_address(address)
-                || !host.is_empty() && !site_name(host, false)
+                || !host.is_empty() && !host_name(host, false)
             {
                 return Err(unsuitable(format!(
                     "Each backend address of '{}' needs either an fqdn or an ipAddress.",
@@ -322,7 +322,7 @@ fn listener(
     if !single.is_empty() {
         hosts.push(single);
     }
-    if let Some(host) = hosts.iter().find(|host| !site_name(host, true)) {
+    if let Some(host) = hosts.iter().find(|host| !host_name(host, true)) {
         return Err(unsuitable(format!(
             "The host name '{host}' of the listener '{name}' is not valid."
         )));

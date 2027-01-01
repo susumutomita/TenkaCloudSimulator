@@ -160,6 +160,17 @@ pub fn port_range(text: &str) -> bool {
     }
 }
 
+/// Whether a text can be the name of a host. A name in a rule may have
+/// wildcards.
+pub fn host_name(text: &str, wildcards: bool) -> bool {
+    (1..=253).contains(&text.len())
+        && text.bytes().all(|b| {
+            b.is_ascii_alphanumeric()
+                || matches!(b, b'.' | b'-' | b'_')
+                || wildcards && matches!(b, b'*' | b'?')
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -195,6 +206,13 @@ mod tests {
         }
         assert!(overlapping(&subnet).is_none());
         assert!(!contained(&subnet, Prefix::network("10.0.0.0/28").unwrap()));
+    }
+
+    #[test]
+    fn names_of_hosts() {
+        assert!(host_name("*.contoso.com", true) && !host_name("*.contoso.com", false));
+        assert!(!host_name("", true) && !host_name("a/b", true));
+        assert!(!host_name(&"a".repeat(254), false));
     }
 
     #[test]

@@ -13,8 +13,8 @@ use crate::arm::{
 use serde_json::Value;
 use std::net::Ipv4Addr;
 use tenka_sim_rules::azure::{
-    network::{Prefix, is_address, overlapping},
-    vpn::{DEFAULT_ASN, generations, protocols, replaced, reserved_asn, site_name, tunnels},
+    network::{Prefix, host_name, is_address, overlapping},
+    vpn::{DEFAULT_ASN, generations, protocols, replaced, reserved_asn, tunnels},
 };
 
 const GATEWAY: &str = "Microsoft.Network/virtualNetworkGateways";
@@ -182,7 +182,7 @@ fn local_gateway(c: &mut Change<'_>) -> Result<()> {
             "A local network gateway needs either a gatewayIpAddress or an fqdn.",
         ));
     }
-    if address.parse::<Ipv4Addr>().is_err() && !site_name(host) {
+    if address.parse::<Ipv4Addr>().is_err() && !host_name(host, false) {
         return Err(unsuitable(
             "The gatewayIpAddress must be an IPv4 address, and the fqdn a host name.",
         ));

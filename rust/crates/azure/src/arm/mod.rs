@@ -13,17 +13,21 @@ use serde_json::{Value, json};
 use tenka_sim_core::Host;
 
 mod call;
+mod deployments;
 mod describe;
 mod elements;
 mod hooks;
 mod model;
 mod read;
+mod records;
 mod related;
 mod spec;
 mod store;
+mod template;
 #[cfg(test)]
 mod tests;
 mod value;
+mod whatif;
 mod write;
 
 pub use describe::capabilities;

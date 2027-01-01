@@ -17,9 +17,11 @@ use rusqlite::{Transaction, params};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use tenka_sim_rules::{
-    azure::private_link::{
-        CONFIGURATIONS, MESSAGE, SERVICE, ZONES, groups, host_name, status, transition,
-        without_endpoints,
+    azure::{
+        network::host_name,
+        private_link::{
+            CONFIGURATIONS, MESSAGE, SERVICE, ZONES, groups, status, transition, without_endpoints,
+        },
     },
     policy::lower,
 };
@@ -313,7 +315,7 @@ fn service(c: &mut Change<'_>) -> Result<()> {
     }
     if let Some(host) = texts(c.document, "properties.fqdns")
         .into_iter()
-        .find(|host| !host_name(host))
+        .find(|host| !host_name(host, false))
     {
         return Err(unsuitable(format!("'{host}' is not a host name.")));
     }

@@ -81,14 +81,6 @@ pub fn transition(before: &str, next: &str) -> Result<(), &'static str> {
     }
 }
 
-/// Whether the text can be the name of a host.
-pub fn host_name(text: &str) -> bool {
-    (1..=253).contains(&text.len())
-        && text
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -125,6 +117,5 @@ mod tests {
             "Standard"
         ));
         assert!(!without_endpoints("Microsoft.KeyVault/vaults", "standard"));
-        assert!(host_name("a.example") && !host_name("") && !host_name("*.example"));
     }
 }
