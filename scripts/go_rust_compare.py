@@ -197,6 +197,9 @@ class Pairs:
                 texts = isinstance(a[key], str) and isinstance(b[other], str) and min(len(a[key]), len(b[other])) >= 20
                 if texts and key.lower().endswith('token') and self.pair(a[key], b[other], unique=False):
                     continue
+                # The codes of Incident Manager have six digits, and only its operator sees them.
+                if key == 'code' and all(re.fullmatch(r'\d{6}', str(code)) for code in (a[key], b[other])) and self.pair(a[key], b[other], unique=False):
+                    continue
                 found = self.differ(a[key], b[other], f'{at}.{key}')
                 if found:
                     return found

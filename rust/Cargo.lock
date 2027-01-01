@@ -1835,6 +1835,7 @@ name = "tenka-sim-catalog-management"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "flate2",
  "hmac",
  "md-5",
  "percent-encoding",

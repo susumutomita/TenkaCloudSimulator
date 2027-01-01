@@ -12,6 +12,8 @@ use http::{
 use std::sync::Mutex;
 use tenka_sim_rules::access::{self, Admission, Origin, Rejection};
 
+#[cfg(all(feature = "aws", not(target_family = "wasm")))]
+mod iot;
 #[cfg(feature = "aws")]
 pub mod ports;
 #[cfg(has_services)]
@@ -439,6 +441,12 @@ impl<H: Host> Simulator<H> {
         }
         Ok(self)
     }
+    /// The price of a local S3 byte and day for Cost Explorer. Zero records none.
+    #[cfg(feature = "aws")]
+    pub fn with_cost_explorer(mut self, price: i64) -> Self {
+        self.catalog.given.byte_day_price = price;
+        self
+    }
     #[cfg(feature = "aws-ssm")]
     pub fn with_ssm_key(mut self, key: Option<[u8; 32]>) -> Result<Self, &'static str> {
         let db = self._state.lock().map_err(|_| "state unavailable")?;
@@ -557,11 +565,7 @@ impl<H: Host> Simulator<H> {
         request: &Request<Vec<u8>>,
     ) -> Reply {
         use tenka_sim_aws_catalog::control::Stop;
-        if self.access.is_none()
-            || !principal.is_operator()
-            || principal.selected != principal.authenticated
-            || principal.console_scope.is_some()
-        {
+        if !self.operated(principal) {
             return error(
                 StatusCode::FORBIDDEN,
                 "An authenticated team operator is required.",
@@ -596,6 +600,69 @@ impl<H: Host> Simulator<H> {
                 "The control could not be completed.",
             ),
         }
+    }
+
+    #[cfg(feature = "aws")]
+    fn operated(&self, principal: &super::Principal) -> bool {
+        self.access.is_some()
+            && principal.is_operator()
+            && principal.selected == principal.authenticated
+            && principal.console_scope.is_none()
+    }
+
+    /// What a service keeps in place of sending it, for the operator alone.
+    #[cfg(feature = "aws")]
+    fn inspect(
+        &self,
+        sink: &tenka_sim_aws_catalog::control::Sink,
+        principal: &super::Principal,
+        request: &Request<Vec<u8>>,
+    ) -> Reply {
+        if !self.operated(principal) {
+            return error(
+                StatusCode::FORBIDDEN,
+                "An authenticated team operator is required.",
+            );
+        }
+        let path = request.uri().path();
+        let decoded = percent_encoding::percent_decode_str(path).decode_utf8_lossy();
+        let Some(region) = sink.region(&decoded, tenka_sim_rules::aws::REGIONS) else {
+            return error(StatusCode::NOT_FOUND, "404 page not found");
+        };
+        if path != decoded
+            || request.uri().query().is_some_and(|query| !query.is_empty())
+            || !request.body().is_empty()
+        {
+            return error(
+                StatusCode::BAD_REQUEST,
+                "Use the canonical local message path without a request body.",
+            );
+        }
+        if request.method() != "GET" {
+            return error(
+                StatusCode::METHOD_NOT_ALLOWED,
+                "Unsupported local message method.",
+            );
+        }
+        let kept = self
+            ._state
+            .lock()
+            .ok()
+            .and_then(|db| super::catalog::inspect(sink, &db, &self.host, region).ok());
+        let Some(body) = kept else {
+            return error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "The local message storage is unavailable.",
+            );
+        };
+        let mut reply = Response::new(body);
+        let headers = reply.headers_mut();
+        headers.insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/json"),
+        );
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        reply
     }
 
     fn response_headers(mut reply: Reply, auth_header: bool) -> Reply {
@@ -743,6 +810,10 @@ impl<H: Host> Simulator<H> {
                     #[cfg(feature = "aws")]
                     if let Some(control) = super::catalog::control(request.uri().path()) {
                         return Self::service_headers(self.operate(control, &principal, &request));
+                    }
+                    #[cfg(feature = "aws")]
+                    if let Some(sink) = super::catalog::sink(request.uri().path()) {
+                        return Self::service_headers(self.inspect(sink, &principal, &request));
                     }
                     if let Some(reply) = super::cloudshell::unavailable(&request) {
                         return Self::service_headers(reply);
