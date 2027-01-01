@@ -428,7 +428,7 @@ pub(super) fn raw_decrypt(c: &Call<'_>) -> Result<Value> {
         ("additionalAuthenticatedDataCrc32c", Kind::Int64),
         ("initializationVector", Kind::Bytes),
         ("initializationVectorCrc32c", Kind::Int64),
-        ("tagLength", Kind::Int64),
+        ("tagLength", Kind::Int),
     ];
     let given = c.decode("RawDecryptRequest", NO_MEMBER, DECRYPT)?;
     let text = bytes(&given, "ciphertext");

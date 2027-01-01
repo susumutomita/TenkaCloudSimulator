@@ -16,6 +16,8 @@ pub enum Kind {
     Text,
     Flag,
     Int32,
+    /// 64 bits too, but a list in its place is of the wrong type.
+    Int,
     Int64,
     Decimal,
     /// A google.protobuf.Duration that is not negative.
@@ -137,7 +139,7 @@ impl Reader<'_> {
         let text = raw.get();
         let (number, integer) = match kind {
             Kind::Object(_) | Kind::List(_) => (false, false),
-            Kind::Int32 | Kind::Int64 => (true, true),
+            Kind::Int32 | Kind::Int | Kind::Int64 => (true, true),
             Kind::Decimal => (true, false),
             // The reading of the value checks the rest.
             _ => return Ok(()),
@@ -223,7 +225,7 @@ fn zero(kind: Kind) -> Value {
         Kind::Text | Kind::Bytes => "".into(),
         Kind::Duration => "0s".into(),
         Kind::Flag => false.into(),
-        Kind::Int32 | Kind::Int64 | Kind::Decimal => 0.into(),
+        Kind::Int32 | Kind::Int | Kind::Int64 | Kind::Decimal => 0.into(),
         Kind::Any | Kind::Time | Kind::Named(..) => Value::Null,
     }
 }
@@ -253,7 +255,7 @@ fn value(
         Kind::Int64 if text.starts_with('[') => {
             return Err(format!("{} is not a 64-bit integer.", quoted(text, 32)));
         }
-        Kind::Int32 | Kind::Int64 | Kind::Decimal => {
+        Kind::Int32 | Kind::Int | Kind::Int64 | Kind::Decimal => {
             let found = plain(text, !matches!(kind, Kind::Decimal));
             match found {
                 Some(n)
