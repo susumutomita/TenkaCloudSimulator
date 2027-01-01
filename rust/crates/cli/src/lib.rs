@@ -2,6 +2,7 @@
 //! retains explicit empty values separately from omitted options.
 #[cfg(target_os = "linux")]
 pub mod official;
+pub mod ollama;
 pub mod ports;
 pub mod startup;
 

@@ -3,6 +3,7 @@ pub use tenka_sim_aws_catalog::sector::ML as SECTOR;
 
 mod forecast;
 mod healthlake;
+mod personalize;
 pub mod polly;
 
 use tenka_sim_aws_catalog::{attach::Attachment, traffic::Traffic};
@@ -16,6 +17,8 @@ pub fn hooks(model: &str) -> &'static [Attachment] {
         "forecast" => forecast::serve::HOOKS,
         "forecastquery" => forecast::serve::QUERY,
         "healthlake" => healthlake::HOOKS,
+        "personalize" => personalize::HOOKS,
+        "personalize-runtime" => personalize::RUNTIME,
         "polly" => polly::serve::HOOKS,
         _ => &[],
     }

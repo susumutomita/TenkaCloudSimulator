@@ -459,6 +459,16 @@ impl<H: Host> Simulator<H> {
         self.catalog.given.byte_day_price = price;
         self
     }
+    /// The local models that the operator mapped, and the backend that runs them.
+    #[cfg(feature = "aws")]
+    pub fn with_local_models(
+        mut self,
+        backend: Option<std::sync::Arc<dyn crate::inference::Backend>>,
+        mappings: &[String],
+    ) -> Self {
+        self.catalog.given.chat = crate::inference::chat(backend, mappings);
+        self
+    }
     #[cfg(feature = "aws-ssm")]
     pub fn with_ssm_key(mut self, key: Option<[u8; 32]>) -> Result<Self, &'static str> {
         let db = self._state.lock().map_err(|_| "state unavailable")?;

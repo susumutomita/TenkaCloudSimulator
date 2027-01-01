@@ -16,13 +16,17 @@ use crate::{
 };
 use http::{Request, Response};
 use rusqlite::Connection;
-use std::sync::OnceLock;
+use std::sync::{
+    Arc, OnceLock,
+    atomic::{AtomicBool, Ordering},
+};
 use tenka_sim_aws_catalog::{
     self as catalog,
     authorize::{Policy, internal},
     dispatch::Dispatcher,
     generate::Generator,
     history::{self, Event},
+    inference::Turn,
     route::Index,
     table::Tables,
     value::Failure,
@@ -188,6 +192,24 @@ pub fn refuse(
     let uuid = Generator::parse("uuid").ok()?;
     let id = uuid.issue("", &mut |b: &mut [u8]| host.random(b)).ok()?;
     Some(catalog::dispatch::refuse(service, operation, failure, &id))
+}
+
+/// A turn of the local model for this request. None when the operator gave none.
+pub fn turn(request: &mut Request<Vec<u8>>, runtime: &Runtime) -> Option<Turn> {
+    runtime.given.chat.as_ref()?;
+    let turn = Turn::default();
+    request.extensions_mut().insert(turn.clone());
+    Some(turn)
+}
+
+/// Generate what a service asked for, before it serves its request again.
+pub fn generate(turn: &Turn, request: &Request<Vec<u8>>, runtime: &Runtime) {
+    let left = request.extensions().get::<Arc<AtomicBool>>();
+    if let Some(model) = &runtime.given.chat {
+        turn.generate(model.as_ref(), &|| {
+            left.is_some_and(|left| left.load(Ordering::Acquire))
+        });
+    }
 }
 
 pub fn handle(
@@ -478,6 +500,17 @@ impl catalog::attach::Platform for Neighbors<'_> {
         Ok(Some(Box::new(move |action, resource| {
             policy.decision(action, resource).as_str() == "allowed"
         })))
+    }
+
+    fn job_role(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        service: &str,
+        role: &str,
+        region: &str,
+        bucket: &str,
+    ) -> Result<catalog::attach::Allows, Failure> {
+        role::access(tx, service, "role", role, region, bucket)
     }
 
     fn role_objects(

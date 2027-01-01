@@ -1,6 +1,9 @@
 //! S3 objects that a role lets another service read. The access is that of
 //! the role, not that of the caller.
-use super::{catalog::attach::RoleRead, internal};
+use super::{
+    catalog::attach::{Allows, RoleRead},
+    internal,
+};
 use crate::policy::{Decision, Policy};
 use rusqlite::{OptionalExtension, Transaction};
 use tenka_sim_aws::roles;
@@ -11,27 +14,20 @@ fn deny<T>(message: String) -> Result<T, Failure> {
     Err(Fault::invalid(message).into())
 }
 
-pub fn objects(
+/// What a role allows a service with a bucket of the Region, or why it does
+/// not get that far. The refusals call the role by its noun.
+pub fn access(
     tx: &Transaction<'_>,
-    read: &RoleRead<'_>,
-) -> Result<Vec<(String, Vec<u8>)>, Failure> {
-    let broken = |_| internal();
-    let RoleRead {
-        service,
-        noun,
-        region,
-        bucket,
-        key,
-        ..
-    } = *read;
-    let Some(name) = read
-        .role
-        .strip_prefix(PREFIX)
-        .filter(|name| role_name(name))
-    else {
+    service: &str,
+    noun: &str,
+    role: &str,
+    region: &str,
+    bucket: &str,
+) -> Result<Allows, Failure> {
+    let Some(name) = role.strip_prefix(PREFIX).filter(|name| role_name(name)) else {
         return deny(format!(
             "The {noun} {} is not a role of this simulator account.",
-            quote(read.role)
+            quote(role)
         ));
     };
     match roles::get(tx, name) {
@@ -41,29 +37,22 @@ pub fn objects(
         }
         Err(_) => return Err(internal()),
     }
-    if roles::trusted_by(tx, read.role, service)
-        .map_err(|_| internal())?
-        .is_none()
-    {
+    let Some(stored) = roles::trusted_by(tx, role, service).map_err(|_| internal())? else {
         return deny(format!("The {noun} {name} does not trust {service}."));
-    }
-    let home: Option<String> = tx
-        .query_row("SELECT region FROM buckets WHERE name=?", [bucket], |row| {
-            row.get(0)
-        })
-        .optional()
-        .map_err(broken)?;
-    if home.is_none_or(|home| home != region) {
+    };
+    let one = |sql: &str, key: &str| {
+        tx.query_row(sql, [key], |row| row.get::<_, String>(0))
+            .optional()
+            .map_err(|_| internal())
+    };
+    if one("SELECT region FROM buckets WHERE name=?", bucket)?.as_deref() != Some(region) {
         return deny(format!("Bucket {bucket} does not exist in {region}."));
     }
-    let policy: Option<String> = tx
-        .query_row(
-            "SELECT document FROM identity_policies WHERE name=?",
-            [name],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(broken)?;
+    // A policy belongs to the name as it was created, in its letter case.
+    let policy = one(
+        "SELECT document FROM identity_policies WHERE name=?",
+        &stored,
+    )?;
     let Some(policy) = policy else {
         return deny(format!(
             "The {noun} {name} has no policy that allows S3 access."
@@ -72,8 +61,24 @@ pub fn objects(
     let Ok(policy) = Policy::parse_role(policy.as_bytes()) else {
         return deny(format!("The policy of {noun} {name} cannot be evaluated."));
     };
-    let allows =
-        |action: &str, resource: &str| policy.evaluate(action, resource) == Decision::Allowed;
+    Ok(Box::new(move |action, resource| {
+        policy.evaluate(action, resource) == Decision::Allowed
+    }))
+}
+
+pub fn objects(
+    tx: &Transaction<'_>,
+    read: &RoleRead<'_>,
+) -> Result<Vec<(String, Vec<u8>)>, Failure> {
+    let broken = |_| internal();
+    let RoleRead {
+        region,
+        bucket,
+        key,
+        ..
+    } = *read;
+    let allows = access(tx, read.service, read.noun, read.role, region, bucket)?;
+    let name = read.role.strip_prefix(PREFIX).unwrap_or(read.role);
     for &(action, resource) in read.needs {
         if !allows(action, resource) {
             return deny(format!(
