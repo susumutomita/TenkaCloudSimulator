@@ -62,6 +62,13 @@ pub fn selected() -> Vec<Registration> {
     add!("aws", "aws", "simpledb", aws);
     add!("aws", "aws", "sts", aws);
     add!("aws", "aws", "kms", cfg!(feature = "aws-kms"));
+    // Model calls share the signing name of the Bedrock catalog.
+    add!(
+        "aws",
+        "aws",
+        "bedrock_runtime",
+        cfg!(feature = "aws-bedrock-runtime")
+    );
     add!(
         "aws",
         "catalog-integration",

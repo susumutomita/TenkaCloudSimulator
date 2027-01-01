@@ -34,6 +34,7 @@ pub struct Service {
     pub(crate) hooks: Option<&'static crate::table::Hooks>,
     pub(crate) input_check: Option<crate::table::ResolveCheck>,
     callbacks: &'static [&'static str],
+    pub(crate) attached: BTreeMap<&'static str, crate::attach::Hook>,
 }
 
 /// Classification of the operation's own function sites. A table operation
@@ -175,6 +176,7 @@ impl Service {
             model,
             operations,
             callbacks: source.hooks,
+            attached: BTreeMap::new(),
             profiling_group_status: false,
             hooks: None,
             input_check: None,
@@ -247,10 +249,30 @@ impl Service {
         Ok(())
     }
 
+    /// A site that still waits for its function.
     pub(crate) fn is_callback(&self, value: &Value) -> bool {
         value
             .as_str()
-            .is_some_and(|id| self.callbacks.binary_search(&id).is_ok())
+            .is_some_and(|id| self.is_site(id) && !self.attached.contains_key(id))
+    }
+    pub(crate) fn is_site(&self, id: &str) -> bool {
+        self.callbacks.binary_search(&id).is_ok()
+    }
+    pub(crate) fn declares(&self, operation: &str) -> bool {
+        self.operations.contains_key(operation)
+    }
+    /// An operation whose sites all have their function is a table operation.
+    pub(crate) fn settle(&mut self) {
+        for (index, kind) in self.operations.values_mut() {
+            let open = self.definition.ops[*index].as_object().is_some_and(|op| {
+                op.values().filter_map(Value::as_str).any(|id| {
+                    self.callbacks.binary_search(&id).is_ok() && !self.attached.contains_key(id)
+                })
+            });
+            if !open {
+                *kind = OperationKind::Table;
+            }
+        }
     }
 
     pub fn route(&self, name: &str) -> Route<'_> {

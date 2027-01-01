@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 rusqlite.workspace = true
+tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["aws"] }
 sha2 = "0.11"
 hmac = "0.13"
 constant_time_eq = "0.4"

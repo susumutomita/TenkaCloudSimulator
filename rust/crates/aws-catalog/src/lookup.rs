@@ -1,6 +1,7 @@
 //! Catalog resolution through an already scoped connection. Authorize a
 //! missing candidate on its requested ARN before returning a not-found fault.
 use crate::{
+    attach::Hook,
     authorize::Checks,
     dispatch::{Context, Fields},
     generate::Environment,
@@ -62,6 +63,11 @@ fn optional(result: store::Result<Row>) -> Result<Option<Row>> {
 }
 
 impl Lookup<'_, '_, '_, '_> {
+    pub fn operator(&self) -> &crate::attach::Operator {
+        self.rds
+            .operator
+            .unwrap_or_else(|| crate::attach::Operator::none())
+    }
     fn model(&self) -> &str {
         &self.call.service.definition().model
     }
@@ -226,7 +232,9 @@ impl Lookup<'_, '_, '_, '_> {
         } else if let Some(row) = &mut found
             && !res["At"].is_null()
         {
-            if crate::table::rtb::link_clock(self.model(), res) {
+            if let Some(Hook::At(at)) = self.call.service.attached(res, "At") {
+                at(&mut row.document, self.env.now);
+            } else if crate::table::rtb::link_clock(self.model(), res) {
                 crate::table::rtb::at(row, self.env.now);
             } else if !crate::table::mediaconvert::system(self.call, res, std::slice::from_mut(row))
             {
@@ -246,7 +254,9 @@ impl Lookup<'_, '_, '_, '_> {
             return Err(self.unsupported());
         }
         self.authorize_target(&row.arn, p)?;
-        if self.model() == "rds" && self.call.spec["Guard"].is_string() {
+        if let Some(Hook::Guard(guard)) = self.call.service.attached(self.call.spec, "Guard") {
+            guard(self, &row, p)?;
+        } else if self.model() == "rds" && self.call.spec["Guard"].is_string() {
             crate::rds::instance::guard(self, &row)?;
         } else if !self.call.spec["Guard"].is_null() || self.model() == "acm" {
             return Err(self.unsupported());

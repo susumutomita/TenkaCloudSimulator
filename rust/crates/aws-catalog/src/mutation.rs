@@ -31,11 +31,11 @@ fn active(request: &Request<Vec<u8>>) -> Result<()> {
     }
     Ok(())
 }
-pub(crate) fn begin<'a>(request: &Request<Vec<u8>>, db: &'a Connection) -> Result<Transaction<'a>> {
+pub fn begin<'a>(request: &Request<Vec<u8>>, db: &'a Connection) -> Result<Transaction<'a>> {
     active(request)?;
     Ok(db.unchecked_transaction()?)
 }
-pub(crate) fn commit(request: &Request<Vec<u8>>, tx: Transaction<'_>) -> Result<()> {
+pub fn commit(request: &Request<Vec<u8>>, tx: Transaction<'_>) -> Result<()> {
     active(request)?;
     Ok(tx.commit()?)
 }

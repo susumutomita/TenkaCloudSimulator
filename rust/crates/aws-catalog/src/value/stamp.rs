@@ -4,7 +4,7 @@
 use std::fmt::Write;
 use time::{OffsetDateTime, UtcOffset};
 
-pub(crate) fn format(t: OffsetDateTime) -> String {
+pub fn format(t: OffsetDateTime) -> String {
     let t = t.to_offset(UtcOffset::UTC);
     let sign = if t.year() < 0 { "-" } else { "" };
     let mut s = format!(

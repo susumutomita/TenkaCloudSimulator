@@ -3,6 +3,7 @@
 //! separately and must never fall through to a generic successful response.
 use crate::{
     OperationKind, Route, Service, admit,
+    attach::Hook,
     authorize::{Checks, Policy},
     dispatch::{Context, Executor, Fields},
     generate::{Entropy, Environment},
@@ -34,6 +35,7 @@ pub(crate) mod athena;
 #[path = "checks/b2bi.rs"]
 mod b2bi;
 mod change;
+pub(crate) use change::{stored, unchanged};
 #[path = "checks/events.rs"]
 pub(crate) mod events;
 #[path = "checks/events_pattern.rs"]
@@ -282,22 +284,6 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         (model, "tag", _, "") if crate::mediapackage_vod::tag_check(model, spec) => {
             Some(crate::mediapackage_vod::tags)
         }
-        ("forecast", "create", "forecast.CreateDataset.check", "")
-            if spec["Name"] == "CreateDataset" && spec["Resource"] == "dataset" =>
-        {
-            Some(crate::forecast::dataset)
-        }
-        ("forecast", "create", "forecast.CreateDatasetGroup.check", "")
-            if spec["Name"] == "CreateDatasetGroup" && spec["Resource"] == "datasetGroup" =>
-        {
-            Some(crate::forecast::tags)
-        }
-        ("forecast", "tag", _, "") if crate::forecast::tag_spec("forecast", spec) => {
-            Some(crate::forecast::tags)
-        }
-        ("forecast", "untag", _, "") if crate::forecast::tag_spec("forecast", spec) => {
-            Some(crate::forecast::untag)
-        }
         (m, "native", _, "") if crate::frauddetector::event::handles(m, spec) => {
             Some(crate::frauddetector::event::validate)
         }
@@ -375,7 +361,10 @@ pub fn supported(service: &Service, name: &str) -> bool {
         return false;
     };
     let d = service.definition();
-    if complete(service) {
+    if complete(service)
+        || service.whole(name).is_some()
+        || (kind == OperationKind::Table && service.handler(name, spec).is_some())
+    {
         return true;
     }
     let schema_hook = schemas::handles(service, spec);
@@ -383,7 +372,9 @@ pub fn supported(service: &Service, name: &str) -> bool {
     let media = mediaconvert::metadata(service, name, spec);
     if !d.questions.is_empty()
         || ((d.resources.iter().any(|res| res.get("BuiltIn").is_some())
-            || d.attributes.contains_key("Preflight"))
+            || d.attributes
+                .get("Preflight")
+                .is_some_and(|site| service.is_callback(site)))
             && !media)
         || d.attributes.contains_key("Ports")
     {
@@ -392,15 +383,11 @@ pub fn supported(service: &Service, name: &str) -> bool {
     if d.model == "account" && spec["Resource"] == "account" {
         return account::handles(service, spec);
     }
-    if crate::forecast::state::route(&d.model, name, spec).is_some() {
-        return true;
-    }
     let odb_hook = odb::handles(service, spec);
     if kind == OperationKind::Handler && !rtb_operation && !schema_hook {
         return crate::deadline::jobs::handles(&d.model, name, spec)
             || crate::mediapackage_vod::handles(&d.model, name, spec)
             || ivs::channel_read(&d.model, name, spec)
-            || crate::forecast::update_spec(&d.model, name, spec)
             || (name == "PutEventType" && crate::frauddetector::event::handles(&d.model, spec))
             || timestream::writer(&d.model, spec)
             || (odb_hook && !spec["Handle"].is_null());
@@ -413,7 +400,6 @@ pub fn supported(service: &Service, name: &str) -> bool {
     let history_check = athena::delete_hook(&d.model, spec);
     if kind == OperationKind::Hooks
         && !crate::mediapackagev2::handles(service, name, spec)
-        && !crate::forecast::delete_spec(&d.model, spec)
         && crate::frauddetector::dependency(&d.model, spec).is_none()
         && !(media && matches!(name, "DeleteQueue" | "UpdateQueue"))
         && !profiler::list(service, spec)
@@ -496,26 +482,26 @@ pub fn supported(service: &Service, name: &str) -> bool {
         return !d.resources.is_empty()
             && !matches!(
                 model,
-                "pcs" | "billingconductor" | "wellarchitected" | "guardduty" | "fis" | "backup"
+                "pcs" | "billingconductor" | "guardduty" | "fis" | "backup"
             )
             && d.resources.iter().all(|res| {
-                ready(service, res)
-                    || ivs::tag_target(service, res)
-                    || (crate::forecast::tag_spec(model, spec)
-                        && crate::forecast::tag_resource(service, res))
+                complete_but(service, res, "CheckCreate") || ivs::tag_target(service, res)
             });
     }
     if !(matches!(action, "read" | "create" | "list" | "update" | "delete")
-        || crate::frauddetector::put_spec(model, spec)
-        || (name == "PutAlternateContact" && account::handles(service, spec)))
+        // The reference declares a message as a put of its sender's identity.
+        || (action == "put" && (model, name) != ("sesv2", "SendEmail")))
         || matches!(model, "acm" | "pcs" | "servicediscovery")
         || (change::requires_workflow(model, action, resource, name)
-            && !timestream::table_update(model, spec))
+            && !timestream::table_update(model, spec)
+            && service.completion(name).is_none())
         || (action == "list" && (list::needs_override(model, resource) || model == "ec2"))
         || crate::lookup::needs_revision(model, resource)
         || (crate::project::hooks::view(model, resource, "", false).is_some()
             && !(media && resource == "queue")
-            && !profiler::group(service, spec))
+            && !profiler::group(service, spec)
+            && model != "redshift"
+            && service.view(resource).is_none())
     {
         return false;
     }
@@ -528,9 +514,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
         let Some(res) = d.resources.iter().find(|res| text(res, "Kind") == kind) else {
             return false;
         };
-        if !(ready(service, res)
-            || crate::forecast::group_resource(service, spec, res)
-            || (media && mediaconvert::queue_resource(service, res)))
+        if !(ready(service, res) || (media && mediaconvert::queue_resource(service, res)))
             || (d.model == "serverlessrepo" && kind == "policy")
         {
             return false;
@@ -556,10 +540,17 @@ pub fn supported(service: &Service, name: &str) -> bool {
 }
 
 fn ready(service: &Service, res: &Value) -> bool {
+    complete_but(service, res, "")
+}
+
+/// Tags never create their target, so the check of a new row of a kind that
+/// cannot be created yet does not stop the tags of the other kinds.
+fn complete_but(service: &Service, res: &Value, unused: &str) -> bool {
     res.get("ParentService").is_none()
         && res.as_object().is_some_and(|fields| {
             fields.iter().all(|(key, v)| {
-                !service.is_callback(v)
+                key == unused
+                    || !service.is_callback(v)
                     || (service.definition().model == "kafka" && msk::resource_hook(res, key))
                     || (key == "At" && rtb::link_clock(&service.definition().model, res))
                     || (key == "ProjectResponse"
@@ -632,6 +623,12 @@ impl Executor for Tables<'_> {
             ) && call.spec["Kind"] == "list"
             {
                 crate::elasticache::checks::list_input(&mut input, &fields);
+            }
+        } else if call.service.whole(call.name).is_some() {
+            // The function of the operation checks the request itself.
+        } else if call.service.attached(call.spec, "Check").is_some() {
+            if let Err(err) = call.service.checked(call.spec, &mut fields, self.now) {
+                return Some(Err(err));
             }
         } else if crate::ivs_realtime::handles(call.service, call.name, call.spec) {
             // The tagging entry point runs the check for TagResource.
@@ -726,6 +723,15 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
     if media {
         mediaconvert::provide_default(q)?;
     }
+    if let Some(Hook::Preflight(run)) = call
+        .service
+        .definition()
+        .attributes
+        .get("Preflight")
+        .and_then(|site| call.service.attached.get(site.as_str()?).copied())
+    {
+        run(q)?;
+    }
     q.auth.pass_roles()?;
     if call.spec["Resource"] == "account" && account::handles(call.service, call.spec) {
         return account::profile(q);
@@ -742,14 +748,6 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
     if odb::handles(call.service, call.spec) && !call.spec["Handle"].is_null() {
         return odb::run(q, input);
     }
-    if let Some(read) =
-        crate::forecast::state::route(&call.service.definition().model, call.name, call.spec)
-    {
-        return read.run(q, input);
-    }
-    if crate::forecast::update_spec(&call.service.definition().model, call.name, call.spec) {
-        return crate::forecast::update(q);
-    }
     if crate::frauddetector::event::handles(&call.service.definition().model, call.spec) {
         return crate::frauddetector::event::put(q);
     }
@@ -764,6 +762,8 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
         db: q.db,
         now: q.env.now,
     };
+    let mut cluster = crate::redshift::ClusterView(q.env.now);
+    let mut views = crate::attach::Views(q.db, q.env.now);
     let mut out = Projection {
         call,
         hooks: if media {
@@ -774,10 +774,17 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
             &mut cache
         } else if call.service.definition().model == "rds" {
             &mut rds
+        } else if call.service.definition().model == "redshift" {
+            &mut cluster
+        } else if call.service.view(text(call.spec, "Resource")).is_some() {
+            &mut views
         } else {
             &mut empty
         },
     };
+    if let Some(Hook::Handle(run)) = call.service.handler(call.name, call.spec) {
+        return run(q, input, &mut out);
+    }
     if call.service.definition().model == "memorydb" && call.spec["Handle"].is_string() {
         return crate::memorydb::handle(q, &mut out);
     }

@@ -9791,7 +9791,35 @@
         "rust/crates/aws/src/cloudformation/rds.rs",
         "rust/crates/aws/src/cloudformation/rds/input.rs",
         "rust/crates/aws/src/cloudformation/rds/input/tests.rs",
-        "rust/crates/aws/src/cloudformation/rds/tests.rs"
+        "rust/crates/aws/src/cloudformation/rds/tests.rs",
+        "rust/crates/aws-catalog/src/attach.rs",
+        "rust/crates/aws-catalog/src/bedrock.rs",
+        "rust/crates/aws-catalog/src/bedrock/foundation.rs",
+        "rust/crates/aws-catalog/src/bedrock/tests.rs",
+        "rust/crates/aws-catalog/src/checks/personalize.rs",
+        "rust/crates/aws-catalog/src/checks/sagemaker_config.rs",
+        "rust/crates/aws-catalog/src/checks/sagemaker_metadata.rs",
+        "rust/crates/aws-catalog/src/checks/sagemaker_project.rs",
+        "rust/crates/aws-catalog/src/checks/transcribe.rs",
+        "rust/crates/aws-catalog/src/personalize.rs",
+        "rust/crates/aws-catalog/src/redshift.rs",
+        "rust/crates/aws-catalog/src/redshift/cluster.rs",
+        "rust/crates/aws-catalog/src/redshift/serverless.rs",
+        "rust/crates/aws-catalog/src/redshift/tests.rs",
+        "rust/crates/catalog-compute/src/batch/describe.rs",
+        "rust/crates/catalog-compute/src/batch/mod.rs",
+        "rust/crates/catalog-compute/src/batch/serve.rs",
+        "rust/crates/catalog-compute/src/batch/validate.rs",
+        "rust/crates/catalog-compute/tests/batch_definition_settings.jsonl",
+        "rust/crates/catalog-compute/tests/batch_definitions.jsonl",
+        "rust/crates/catalog-compute/tests/batch_definitions.rs",
+        "rust/crates/catalog-security/src/cloudhsm/backups.rs",
+        "rust/crates/catalog-security/src/cloudhsm/backups/clusters.rs",
+        "rust/crates/catalog-security/src/cloudhsm/backups/copy.rs",
+        "rust/crates/catalog-security/src/cloudhsm/mod.rs",
+        "rust/crates/catalog-security/src/cloudhsm/serve.rs",
+        "rust/crates/catalog-security/tests/cloudhsm_rules.rs",
+        "rust/crates/catalog-security/tests/cloudhsm_storage.rs"
       ],
       "mutants": [
         {
@@ -24763,7 +24791,16 @@
         "rust/crates/rules/src/aws/s3/mod.rs",
         "rust/crates/aws/src/s3/objects.rs",
         "rust/crates/rules/src/aws/s3/objects.rs",
-        "rust/crates/aws/src/s3/xml.rs"
+        "rust/crates/aws/src/s3/xml.rs",
+        "rust/crates/aws/src/bedrock_runtime/failure.rs",
+        "rust/crates/aws/src/bedrock_runtime/gateway.rs",
+        "rust/crates/aws/src/bedrock_runtime/input.rs",
+        "rust/crates/aws/src/bedrock_runtime/mod.rs",
+        "rust/crates/aws/src/bedrock_runtime/service.rs",
+        "rust/crates/aws/tests/bedrock_runtime.rs",
+        "rust/crates/aws/tests/bedrock_runtime/errors.jsonl",
+        "rust/crates/aws/tests/bedrock_runtime/turns.jsonl",
+        "rust/crates/simulator/tests/bedrock_runtime.rs"
       ],
       "mutants": [
         {
@@ -54381,7 +54418,10 @@
         "rust/crates/aws-catalog/src/table/tests.rs",
         "rust/crates/aws-catalog/src/tagging.rs",
         "rust/crates/aws-catalog/src/tagging/tests.rs",
-        "rust/crates/aws-catalog/src/tagging/visibility.rs"
+        "rust/crates/aws-catalog/src/tagging/visibility.rs",
+        "rust/crates/aws-catalog/src/bedrock.rs",
+        "rust/crates/aws-catalog/src/bedrock/foundation.rs",
+        "rust/crates/aws-catalog/src/bedrock/tests.rs"
       ],
       "mutants": [
         {
@@ -54838,7 +54878,12 @@
         "rust/crates/aws-catalog/src/wire.rs",
         "rust/crates/aws-catalog/src/wire/json.rs",
         "rust/crates/aws-catalog/src/wire/media.rs",
-        "rust/crates/aws-catalog/src/wire/tests.rs"
+        "rust/crates/aws-catalog/src/wire/tests.rs",
+        "rust/crates/catalog-management/src/ce/mod.rs",
+        "rust/crates/catalog-management/src/ce/pages.rs",
+        "rust/crates/catalog-management/src/ce/serve.rs",
+        "rust/crates/catalog-management/src/ce/storage_tests.rs",
+        "rust/crates/catalog-management/tests/budget_cost_storage.rs"
       ],
       "mutants": [
         {
@@ -55206,7 +55251,15 @@
         "rust/crates/aws-catalog/src/table/tests.rs",
         "rust/crates/aws-catalog/src/tagging.rs",
         "rust/crates/aws-catalog/src/tagging/tests.rs",
-        "rust/crates/aws-catalog/src/tagging/visibility.rs"
+        "rust/crates/aws-catalog/src/tagging/visibility.rs",
+        "rust/crates/catalog-management/src/budgets/mod.rs",
+        "rust/crates/catalog-management/src/budgets/notifications.rs",
+        "rust/crates/catalog-management/src/budgets/notifications/actions.rs",
+        "rust/crates/catalog-management/src/budgets/notifications/threshold.rs",
+        "rust/crates/catalog-management/src/budgets/pages.rs",
+        "rust/crates/catalog-management/src/budgets/serve.rs",
+        "rust/crates/catalog-management/tests/budget_cost_storage.rs",
+        "rust/crates/catalog-management/tests/budgets_storage.rs"
       ],
       "mutants": [
         {
@@ -60919,7 +60972,17 @@
         "rust/crates/aws-catalog/src/table/tests.rs",
         "rust/crates/aws-catalog/src/tagging.rs",
         "rust/crates/aws-catalog/src/tagging/tests.rs",
-        "rust/crates/aws-catalog/src/tagging/visibility.rs"
+        "rust/crates/aws-catalog/src/tagging/visibility.rs",
+        "rust/crates/catalog-management/src/wellarchitected/milestones.rs",
+        "rust/crates/catalog-management/src/wellarchitected/milestones/lenses.rs",
+        "rust/crates/catalog-management/src/wellarchitected/milestones/review_api.rs",
+        "rust/crates/catalog-management/src/wellarchitected/milestones/versions.rs",
+        "rust/crates/catalog-management/src/wellarchitected/mod.rs",
+        "rust/crates/catalog-management/src/wellarchitected/serve.rs",
+        "rust/crates/catalog-management/tests/wellarchitected/lenses.rs",
+        "rust/crates/catalog-management/tests/wellarchitected_storage.rs",
+        "rust/crates/rules/src/aws/wellarchitected/answer.rs",
+        "rust/crates/rules/src/aws/wellarchitected/mod.rs"
       ],
       "mutants": [
         {
@@ -64028,7 +64091,12 @@
         "rust/crates/aws-catalog/src/wire.rs",
         "rust/crates/aws-catalog/src/wire/json.rs",
         "rust/crates/aws-catalog/src/wire/media.rs",
-        "rust/crates/aws-catalog/src/wire/tests.rs"
+        "rust/crates/aws-catalog/src/wire/tests.rs",
+        "rust/crates/catalog-ml/src/polly/mod.rs",
+        "rust/crates/catalog-ml/src/polly/pls.rs",
+        "rust/crates/catalog-ml/src/polly/serve.rs",
+        "rust/crates/catalog-ml/src/polly/tests.rs",
+        "rust/crates/catalog-ml/src/polly/voices.rs"
       ],
       "mutants": [
         {
@@ -64209,7 +64277,12 @@
         "rust/crates/rules/src/lib.rs",
         "rust/crates/rules/src/aws/cloudwatch/mod.rs",
         "rust/crates/simulator/src/ingress.rs",
-        "rust/crates/aws/src/cloudwatch/service.rs"
+        "rust/crates/aws/src/cloudwatch/service.rs",
+        "rust/crates/catalog-management/src/ssm_incidents/mod.rs",
+        "rust/crates/catalog-management/src/ssm_incidents/records.rs",
+        "rust/crates/catalog-management/src/ssm_incidents/serve.rs",
+        "rust/crates/catalog-management/src/ssm_incidents/settings.rs",
+        "rust/crates/catalog-management/tests/incident_replication.rs"
       ],
       "mutants": [
         {
@@ -66856,7 +66929,17 @@
         "rust/crates/simulator/src/catalog/program.rs",
         "rust/crates/simulator/src/catalog/program/tests.rs",
         "rust/crates/simulator/src/catalog/worker.rs",
-        "rust/crates/simulator/src/lib.rs"
+        "rust/crates/simulator/src/lib.rs",
+        "rust/crates/catalog-compute/src/apprunner/apprunner_config.jsonl",
+        "rust/crates/catalog-compute/src/apprunner/apprunner_lifecycle.jsonl",
+        "rust/crates/catalog-compute/src/apprunner/apprunner_operations.jsonl",
+        "rust/crates/catalog-compute/src/apprunner/mod.rs",
+        "rust/crates/catalog-compute/src/apprunner/serve.rs",
+        "rust/crates/catalog-compute/src/apprunner/service/changes.rs",
+        "rust/crates/catalog-compute/src/apprunner/service/mod.rs",
+        "rust/crates/catalog-compute/src/apprunner/service/operations.rs",
+        "rust/crates/catalog-compute/src/apprunner/tests.rs",
+        "rust/crates/rules/src/aws/apprunner.rs"
       ],
       "mutants": [
         {
@@ -72443,7 +72526,13 @@
         "rust/crates/aws-catalog/src/wire.rs",
         "rust/crates/aws-catalog/src/wire/json.rs",
         "rust/crates/aws-catalog/src/wire/media.rs",
-        "rust/crates/aws-catalog/src/wire/tests.rs"
+        "rust/crates/aws-catalog/src/wire/tests.rs",
+        "rust/crates/catalog-management/src/health/fixture.rs",
+        "rust/crates/catalog-management/src/health/mod.rs",
+        "rust/crates/catalog-management/src/health/query.rs",
+        "rust/crates/catalog-management/src/health/serve.rs",
+        "rust/crates/catalog-management/tests/health_events.rs",
+        "rust/crates/simulator/tests/catalog_times.rs"
       ],
       "mutants": [
         {
@@ -74947,7 +75036,17 @@
         "tools/console/src/catalog.jsx",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json"
+        "tools/console/bundle-inputs.json",
+        "rust/crates/catalog-compute/src/autoscaling/group.rs",
+        "rust/crates/catalog-compute/src/autoscaling/group/list.rs",
+        "rust/crates/catalog-compute/src/autoscaling/group/policy.rs",
+        "rust/crates/catalog-compute/src/autoscaling/launch.rs",
+        "rust/crates/catalog-compute/src/autoscaling/mod.rs",
+        "rust/crates/catalog-compute/src/autoscaling/serve.rs",
+        "rust/crates/catalog-compute/tests/autoscaling_config.jsonl",
+        "rust/crates/catalog-compute/tests/autoscaling_config.rs",
+        "rust/crates/catalog-compute/tests/autoscaling_lifecycle.jsonl",
+        "rust/crates/rules/src/aws/autoscaling.rs"
       ],
       "mutants": [
         {
@@ -76326,7 +76425,9 @@
         "rust/crates/aws/src/autoscaling-plans/service.rs",
         "rust/crates/aws/src/cloudwatch/service.rs",
         "rust/crates/aws/src/wafv2/service.rs",
-        "rust/crates/aws/src/wafv2/capabilities.json"
+        "rust/crates/aws/src/wafv2/capabilities.json",
+        "rust/crates/aws-catalog/src/attach.rs",
+        "rust/crates/aws/src/bedrock_runtime/service.rs"
       ],
       "mutants": [
         {
@@ -80696,7 +80797,15 @@
         "rust/crates/aws-catalog/src/table/tests.rs",
         "rust/crates/aws-catalog/src/tagging.rs",
         "rust/crates/aws-catalog/src/tagging/tests.rs",
-        "rust/crates/aws-catalog/src/tagging/visibility.rs"
+        "rust/crates/aws-catalog/src/tagging/visibility.rs",
+        "rust/crates/catalog-management/src/servicecatalog/access.rs",
+        "rust/crates/catalog-management/src/servicecatalog/artifact.rs",
+        "rust/crates/catalog-management/src/servicecatalog/history.rs",
+        "rust/crates/catalog-management/src/servicecatalog/mod.rs",
+        "rust/crates/catalog-management/src/servicecatalog/portfolio.rs",
+        "rust/crates/catalog-management/src/servicecatalog/product.rs",
+        "rust/crates/catalog-management/src/servicecatalog/serve.rs",
+        "rust/crates/catalog-management/tests/service_catalog.rs"
       ],
       "mutants": [
         {
@@ -83553,7 +83662,20 @@
         "rust/crates/aws-catalog/src/wire.rs",
         "rust/crates/aws-catalog/src/wire/json.rs",
         "rust/crates/aws-catalog/src/wire/media.rs",
-        "rust/crates/aws-catalog/src/wire/tests.rs"
+        "rust/crates/aws-catalog/src/wire/tests.rs",
+        "rust/crates/catalog-management/src/config/management.rs",
+        "rust/crates/catalog-management/src/config/mod.rs",
+        "rust/crates/catalog-management/src/config/queries.rs",
+        "rust/crates/catalog-management/src/config/rules.rs",
+        "rust/crates/catalog-management/src/config/rules/compliance.rs",
+        "rust/crates/catalog-management/src/config/rules/definitions.rs",
+        "rust/crates/catalog-management/src/config/serve.rs",
+        "rust/crates/catalog-management/tests/config/compliance.rs",
+        "rust/crates/catalog-management/tests/config/definitions.rs",
+        "rust/crates/catalog-management/tests/config/management.rs",
+        "rust/crates/catalog-management/tests/config_recording_storage.rs",
+        "rust/crates/rules/src/aws/config/mod.rs",
+        "rust/crates/simulator/tests/catalog_times.rs"
       ],
       "mutants": [
         {
@@ -84832,7 +84954,9 @@
         "rust/crates/aws-catalog/src/table/tests.rs",
         "rust/crates/aws-catalog/src/tagging.rs",
         "rust/crates/aws-catalog/src/tagging/tests.rs",
-        "rust/crates/aws-catalog/src/tagging/visibility.rs"
+        "rust/crates/aws-catalog/src/tagging/visibility.rs",
+        "rust/crates/aws-catalog/src/checks/personalize.rs",
+        "rust/crates/aws-catalog/src/personalize.rs"
       ],
       "mutants": [
         {
@@ -87138,7 +87262,16 @@
         "rust/crates/aws-catalog/src/wire.rs",
         "rust/crates/aws-catalog/src/wire/json.rs",
         "rust/crates/aws-catalog/src/wire/media.rs",
-        "rust/crates/aws-catalog/src/wire/tests.rs"
+        "rust/crates/aws-catalog/src/wire/tests.rs",
+        "rust/crates/catalog-ml/src/forecast/baseline.rs",
+        "rust/crates/catalog-ml/src/forecast/input.rs",
+        "rust/crates/catalog-ml/src/forecast/jobs.rs",
+        "rust/crates/catalog-ml/src/forecast/mod.rs",
+        "rust/crates/catalog-ml/src/forecast/serve.rs",
+        "rust/crates/catalog-ml/src/forecast/statistics.rs",
+        "rust/crates/catalog-ml/src/forecast/tests.rs",
+        "rust/crates/catalog-ml/src/forecast/tests/seasons.rs",
+        "rust/crates/catalog-ml/src/forecast/training.rs"
       ],
       "mutants": [
         {
@@ -88981,7 +89114,13 @@
         "rust/crates/aws-catalog/src/table/tests.rs",
         "rust/crates/aws-catalog/src/tagging.rs",
         "rust/crates/aws-catalog/src/tagging/tests.rs",
-        "rust/crates/aws-catalog/src/tagging/visibility.rs"
+        "rust/crates/aws-catalog/src/tagging/visibility.rs",
+        "rust/crates/catalog-data/src/redshift-data/input.rs",
+        "rust/crates/catalog-data/src/redshift-data/mod.rs",
+        "rust/crates/catalog-data/src/redshift-data/read.rs",
+        "rust/crates/catalog-data/src/redshift-data/tests.rs",
+        "rust/crates/catalog-data/src/redshift-data/write.rs",
+        "rust/crates/rules/src/aws/redshift_data.rs"
       ],
       "mutants": [
         {
@@ -95839,7 +95978,13 @@
         "rust/crates/aws-catalog/src/wire.rs",
         "rust/crates/aws-catalog/src/wire/json.rs",
         "rust/crates/aws-catalog/src/wire/media.rs",
-        "rust/crates/aws-catalog/src/wire/tests.rs"
+        "rust/crates/aws-catalog/src/wire/tests.rs",
+        "rust/crates/catalog-business/src/quicksight/dashboard.rs",
+        "rust/crates/catalog-business/src/quicksight/definition.rs",
+        "rust/crates/catalog-business/src/quicksight/metadata.rs",
+        "rust/crates/catalog-business/src/quicksight/mod.rs",
+        "rust/crates/catalog-business/src/quicksight/sharing.rs",
+        "rust/crates/catalog-business/src/quicksight/tests.rs"
       ],
       "mutants": [
         {
@@ -96488,7 +96633,8 @@
         "rust/crates/aws-catalog/src/wire.rs",
         "rust/crates/aws-catalog/src/wire/json.rs",
         "rust/crates/aws-catalog/src/wire/media.rs",
-        "rust/crates/aws-catalog/src/wire/tests.rs"
+        "rust/crates/aws-catalog/src/wire/tests.rs",
+        "rust/crates/catalog-business/src/chime_identity.rs"
       ],
       "mutants": [
         {

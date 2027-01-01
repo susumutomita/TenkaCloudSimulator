@@ -19,12 +19,48 @@ fn refs(db: &Connection, account: &str, call: &Context<'_>, res: &Value, row: &R
         &row.document,
         || Ok(()),
         |target| {
-            if row.service == "kafka" && msk::resource_hook(res, "CheckRef") {
+            if let Some(Hook::Reference(check)) = call.service.attached(res, "CheckRef") {
+                check(row, target)?;
+            } else if row.service == "kafka" && msk::resource_hook(res, "CheckRef") {
                 msk::check_configuration(account, row, target)?;
             }
             Ok(())
         },
     )
+}
+/// Run the attached function of a site on the row of this transaction.
+pub(crate) fn stored(
+    q: &mut Lookup<'_, '_, '_, '_>,
+    tx: &rusqlite::Transaction<'_>,
+    spec: &Value,
+    key: &str,
+    row: &mut Row,
+) -> Result<()> {
+    if let Some(Hook::Stored(run)) = q.call.service.attached(spec, key) {
+        run(q, tx, row)?;
+    }
+    Ok(())
+}
+/// The stored row, unless another request has changed it meanwhile. The write
+/// then fails on its generation, never on a check of a row it did not read.
+pub(crate) fn unchanged(
+    tx: &rusqlite::Transaction<'_>,
+    res: &Value,
+    q: &Lookup<'_, '_, '_, '_>,
+    row: &Row,
+) -> Result<Option<Row>> {
+    let mut found = match store::read::find_arn(tx, &row.service, &row.arn) {
+        Ok(found) => found,
+        Err(store::Error::Database(rusqlite::Error::QueryReturnedNoRows)) => return Ok(None),
+        Err(err) => return Err(err.into()),
+    };
+    if (found.seq, found.generation) != (row.seq, row.generation) {
+        return Ok(None);
+    }
+    if let Some(Hook::At(at)) = q.call.service.attached(res, "At") {
+        at(&mut found.document, q.env.now);
+    }
+    Ok(Some(found))
 }
 pub(super) fn create(
     q: &mut Lookup<'_, '_, '_, '_>,
@@ -32,6 +68,7 @@ pub(super) fn create(
     input: &Input,
     out: &mut Projection<'_, '_>,
 ) -> Result<Fields> {
+    let spec = q.call.spec;
     let (mut row, parent) = prepare::create(q, res, 0)?;
     let now = q.env.now.unix_timestamp();
     let video = row.service == "kinesisvideo" && q.call.name == "CreateStream";
@@ -101,6 +138,8 @@ pub(super) fn create(
         rtb::request(&tx, q, res, &row)?;
     } else if q.call.name == "CreateSchema" && schemas::handles(q.call.service, q.call.spec) {
         schemas::record(&tx, q, &mut row)?;
+    } else if let Some(Hook::Stored(_)) = q.call.service.attached(q.call.spec, "Record") {
+        // Recorded below, after the checks of the new row.
     } else if let Some(record) = q
         .call
         .spec
@@ -115,9 +154,6 @@ pub(super) fn create(
     {
         return Err(store::Error::Invalid("record hook required").into());
     }
-    if row.service == "forecast" && row.kind == "datasetGroup" {
-        crate::forecast::check_group(&tx, &row)?;
-    }
     match res["CheckCreate"].as_str() {
         Some("elasticache.Resources.cacheCluster.checkCreate") => {
             crate::elasticache::lifecycle::node_budget(&tx, &row)?
@@ -127,7 +163,12 @@ pub(super) fn create(
         }
         _ => {}
     }
+    stored(q, &tx, res, "CheckCreate", &mut row)?;
+    stored(q, &tx, spec, "Record", &mut row)?;
     admit::insert(&tx, res, &mut row, parent.as_ref())?;
+    if let Some(Hook::Stored(complete)) = q.call.service.completion(q.call.name) {
+        complete(q, &tx, &mut row)?;
+    }
     if row.service == "rds" {
         crate::rds::snapshots::stored(&tx, &row, source.as_ref())?;
         crate::rds::events::record(&tx, &row, q.call.name, q.env.now)?;
@@ -146,6 +187,7 @@ pub(super) fn update(
     input: &Input,
     out: &mut Projection<'_, '_>,
 ) -> Result<Fields> {
+    let spec = q.call.spec;
     let (row, parent) = q.lookup(res)?;
     if row.service == "deadline"
         && matches!(row.kind.as_str(), "queue" | "fleet")
@@ -188,6 +230,18 @@ pub(super) fn update(
         row.seq = write::next_seq(&tx)?;
         write::insert_row(&tx, &row)?;
     } else {
+        let update = q.call.service.attached(q.call.spec, "CheckUpdate");
+        let replacement = q.call.service.attached(q.call.spec, "CheckReplacement");
+        if (update.is_some() || replacement.is_some())
+            && let Some(previous) = unchanged(&tx, res, q, &row)?
+        {
+            if let Some(Hook::Update(check)) = update {
+                check(q, &tx, &previous, &row)?;
+            }
+            if let Some(Hook::Replacement(check)) = replacement {
+                check(&previous.document, &row.document)?;
+            }
+        }
         admit::rename(&tx, res, q.call.spec, &mut row, q.env, q.input)?;
         if replay
             && let Some(request) = intent(q.call, &row, input)?
@@ -204,6 +258,7 @@ pub(super) fn update(
         if row.service == "rds" {
             crate::rds::write::update(q, &tx, &mut row)?;
         }
+        stored(q, &tx, spec, "Record", &mut row)?;
         write::update_row(&tx, &row)?;
     }
     let fields = out.output(&row)?;
@@ -253,11 +308,7 @@ pub(super) fn requires_workflow(model: &str, action: &str, kind: &str, name: &st
                     )
                     | ("m2", "UpdateApplication")
                     | (
-                        "appflow"
-                            | "billingconductor"
-                            | "wellarchitected"
-                            | "grafana"
-                            | "mediapackage-vod",
+                        "appflow" | "billingconductor" | "grafana" | "mediapackage-vod",
                         _
                     )
             ) || matches!(
@@ -277,7 +328,6 @@ pub(super) fn requires_workflow(model: &str, action: &str, kind: &str, name: &st
             ("billingconductor" | "elasticbeanstalk" | "sso-admin", _)
                 | ("route53-recovery-control-config", "cluster")
                 | ("workspaces-web", "portal")
-                | ("wellarchitected", "workload")
                 | (
                     "appconfig",
                     "environment" | "configurationProfile" | "deploymentStrategy"

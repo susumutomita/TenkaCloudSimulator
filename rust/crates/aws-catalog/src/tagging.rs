@@ -108,9 +108,15 @@ pub fn tagged(q: &mut Lookup<'_, '_, '_, '_>) -> Result<Row> {
     ) || spec
         .resources
         .iter()
-        .any(|res| res["Kind"] == row.kind && !res["Gone"].is_null())
+        .any(|res| res["Kind"] == row.kind && call.service.is_callback(&res["Gone"]))
     {
         return Err(unavailable(q));
+    }
+    if let Some(res) = spec.resources.iter().find(|res| res["Kind"] == row.kind)
+        && let Some(crate::attach::Hook::Gone(gone)) = call.service.attached(res, "Gone")
+        && gone(q, &row)?
+    {
+        return Err(missing().into());
     }
     Ok(row)
 }
@@ -164,7 +170,7 @@ pub fn run(q: &mut Lookup<'_, '_, '_, '_>, projection: &mut Projection<'_, '_>) 
     let model = &call.service.definition().model;
     if !call.spec["Check"].is_null()
         && !crate::table::schemas::handles(call.service, call.spec)
-        && !crate::forecast::tag_spec(model, call.spec)
+        && call.service.attached(call.spec, "Check").is_none()
         && !crate::table::ivs::tag_spec(model, call.spec)
         && !crate::mediapackage_vod::tag_check(model, call.spec)
         && !(model == "deadline" && crate::deadline::check(call.spec).is_some())
@@ -212,10 +218,8 @@ pub(crate) fn checked(
     }
     apply(q, &mut row, add)?;
     // These services require stateful ownership or commit checks.
-    if matches!(
-        row.service.as_str(),
-        "billingconductor" | "wellarchitected" | "guardduty"
-    ) || (row.service == "rds" && row.kind == "dbInstance" && crate::rds::owns_private(q, &row))
+    if matches!(row.service.as_str(), "billingconductor" | "guardduty")
+        || (row.service == "rds" && row.kind == "dbInstance" && crate::rds::owns_private(q, &row))
     {
         return Err(unavailable(q));
     }

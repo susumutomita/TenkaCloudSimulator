@@ -39,7 +39,19 @@ fn index() -> &'static Index {
             for name in catalog::names() {
                 if !selected.iter().any(|s| s.definition().model == name) {
                     let service = catalog::load(name).expect("embedded catalog declaration");
-                    selected.push(service.with_service_checks().with_profiling_group_status());
+                    let service = service
+                        .with_service_checks()
+                        .with_profiling_group_status()
+                        .attach(tenka_sim_catalog_data::hooks(name))
+                        .and_then(|service| {
+                            service.attach(tenka_sim_catalog_management::hooks(name))
+                        })
+                        .and_then(|service| service.attach(tenka_sim_catalog_ml::hooks(name)))
+                        .and_then(|service| service.attach(tenka_sim_catalog_security::hooks(name)))
+                        .and_then(|service| service.attach(tenka_sim_catalog_compute::hooks(name)))
+                        .and_then(|service| service.attach(tenka_sim_catalog_business::hooks(name)))
+                        .expect("the sites of the domain crates");
+                    selected.push(service);
                 }
             }
             selected
@@ -126,6 +138,9 @@ impl Policy for Iam {
 pub struct Runtime {
     quotas: OnceLock<catalog::quota::History>,
     pub validate_topology: bool,
+    /// What the operator gave at the start, before this process has its key.
+    pub given: catalog::attach::Operator,
+    operator: OnceLock<catalog::attach::Operator>,
     pub ports: Option<catalog::ports::Directory>,
 }
 
@@ -167,6 +182,14 @@ pub fn handle(
         Some(_) => None,
         None => Identities::snapshot_in(db, principal).ok(),
     };
+    if runtime.operator.get().is_none() {
+        let mut key = [0; 32];
+        host.random(&mut key).ok()?;
+        let _ = runtime.operator.set(catalog::attach::Operator {
+            key,
+            ..runtime.given.clone()
+        });
+    }
     if runtime.quotas.get().is_none() {
         let mut key = [0; 32];
         host.random(&mut key).ok()?;
@@ -177,6 +200,8 @@ pub fn handle(
     let mut tables = Tables {
         rds: catalog::rds::Runtime {
             validate_topology: runtime.validate_topology,
+            operator: runtime.operator.get(),
+            platform: Some(&Neighbors),
             owns: None,
         },
         quota: runtime.quotas.get(),
@@ -218,6 +243,63 @@ pub fn handle(
         },
     };
     Some(router.serve(request, &id, &mut tables))
+}
+
+/// The native services of this process that catalog services look up.
+struct Neighbors;
+impl catalog::attach::Platform for Neighbors {
+    fn budget_targets(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        execution: &str,
+        role: &str,
+        policy: &str,
+    ) -> Result<[String; 3], Failure> {
+        tenka_sim_aws::roles::budget_targets(tx, execution, role, policy)
+            .map_err(|_| internal())?
+            .ok_or_else(|| {
+                catalog::attach::refuse(
+                    "InvalidParameterException",
+                    "Select a live local execution role trusted by Budgets, one target role, and a customer-managed policy.",
+                )
+            })
+    }
+
+    fn service_role(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        role: &str,
+        service: &str,
+    ) -> Result<Option<catalog::attach::Allows>, Failure> {
+        let Some(name) =
+            tenka_sim_aws::roles::trusted_by(tx, role, service).map_err(|_| internal())?
+        else {
+            return Ok(None);
+        };
+        let policy = Identities::snapshot_in(tx, &name).map_err(|_| internal())?;
+        Ok(Some(Box::new(move |action, resource| {
+            policy.decision(action, resource).as_str() == "allowed"
+        })))
+    }
+
+    fn object(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        region: &str,
+        bucket: &str,
+        key: &str,
+        limit: i64,
+    ) -> Result<Option<Vec<u8>>, Failure> {
+        match crate::store::read_object_snapshot(tx, region, bucket, key, limit) {
+            Ok(data) => Ok(Some(data)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(_) => Err(internal()),
+        }
+    }
+
+    fn template(&self, body: &str) -> Result<(), String> {
+        tenka_sim_aws::cloudformation::check_declarations(body)
+    }
 }
 
 struct Objects<'a>(&'a dyn Host);

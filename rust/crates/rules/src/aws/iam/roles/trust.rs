@@ -139,6 +139,16 @@ impl Statement {
 }
 pub struct Trust(Vec<Statement>);
 impl Trust {
+    /// As `allows_service`, but one statement about the service that denies
+    /// it or has a condition is enough to refuse.
+    pub fn allows_service_outright(&self, service: &str) -> bool {
+        let mut about = self
+            .0
+            .iter()
+            .filter(|s| s.service.iter().any(|name| name == service))
+            .peekable();
+        about.peek().is_some() && about.all(|s| s.effect == "Allow" && s.condition.is_none())
+    }
     pub fn allows_service(&self, service: &str) -> bool {
         let mut allowed = false;
         for s in &self.0 {

@@ -25,9 +25,11 @@ pub const SECTORS: &[&str] = &[
 ];
 
 pub mod admit;
+pub mod attach;
 pub mod authorize;
 pub mod b2bi;
 mod bcm_data_exports;
+mod bedrock;
 mod checks;
 pub mod connections;
 pub mod container;
@@ -57,6 +59,7 @@ pub mod memorydb;
 pub mod model;
 pub mod mutation;
 pub mod operator;
+mod personalize;
 pub mod ports;
 pub mod prepare;
 pub mod project;
@@ -65,6 +68,7 @@ pub mod quota;
 pub mod raw;
 pub mod rds;
 pub mod redis;
+mod redshift;
 pub mod references;
 pub mod region;
 pub mod remove;

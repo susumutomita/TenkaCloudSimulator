@@ -1,33 +1,55 @@
-//! Forecast dataset definitions and persisted state. Never read objects or run predictors.
-pub(crate) mod state;
+//! Forecast dataset definitions and the lists of everything stored. Imports,
+//! predictors and forecasts are made by the domain crate.
+mod state;
 use crate::{
-    Service,
+    attach::{Attachment, Hook, Input, fault, text},
     dispatch::Fields,
     lookup::Lookup,
     mutation,
+    project::Projection,
     raw::{Fault, Raw},
     references,
     store::{self, Row, read, write},
     value::Failure,
 };
-use rusqlite::Connection;
-use serde_json::Value;
+use rusqlite::{Connection, Transaction};
 use std::collections::BTreeSet;
 
-fn invalid(msg: impl Into<String>) -> Failure {
-    Failure {
-        fields: Fields::new(),
-        fault: Fault::invalid(msg),
-        code: Some("InvalidInputException".into()),
-    }
+pub(crate) const HOOKS: &[Attachment] = &[
+    ("forecast.CreateDataset.check", Hook::Check(dataset)),
+    ("forecast.CreateDatasetGroup.check", Hook::Check(tags)),
+    ("forecast.TagResource.check", Hook::Check(tags)),
+    ("forecast.UntagResource.check", Hook::Check(untag)),
+    ("forecast.DeleteDataset.checkDelete", Hook::Stored(unused)),
+    (
+        "forecast.Resources.datasetGroup.checkCreate",
+        Hook::Stored(new_group),
+    ),
+    (
+        "forecast.Resources.predictor.checkRef",
+        Hook::Reference(near),
+    ),
+    (
+        "forecast.Resources.forecast.checkRef",
+        Hook::Reference(near),
+    ),
+    ("forecast.UpdateDatasetGroup.handle", Hook::Handle(update)),
+    (
+        "forecast.DescribeDatasetImportJob.handle",
+        Hook::Handle(state::job),
+    ),
+    (
+        "forecast.ListDatasetImportJobs.handle",
+        Hook::Handle(state::list),
+    ),
+    ("forecast.ListPredictors.handle", Hook::Handle(state::list)),
+    ("forecast.ListForecasts.handle", Hook::Handle(state::list)),
+];
+
+fn invalid(message: impl Into<String>) -> Failure {
+    fault("validation", "InvalidInputException", message)
 }
-fn text<'a>(fields: &'a Fields, key: &str) -> &'a str {
-    match fields.get(key) {
-        Some(Raw::String(s)) => s,
-        _ => "",
-    }
-}
-pub(crate) fn tags(input: &Fields) -> Result<(), Failure> {
+fn tags(input: &mut Fields) -> Result<(), Failure> {
     if let Some(Raw::Array(tags)) = input.get("Tags") {
         for tag in tags {
             if let Raw::Object(t) = tag
@@ -44,50 +66,13 @@ pub(crate) fn tags(input: &Fields) -> Result<(), Failure> {
     }
     Ok(())
 }
-pub(crate) fn untag(input: &Fields) -> Result<(), Failure> {
+fn untag(input: &mut Fields) -> Result<(), Failure> {
     if let Some(Raw::Array(keys))=input.get("TagKeys") && keys.iter().any(|v|matches!(v,Raw::String(s) if s.as_bytes().get(..4).is_some_and(|p|p.eq_ignore_ascii_case(b"aws:")))){
  return Err(invalid("Tag keys that start with aws: are reserved and cannot be removed."));
  }
     Ok(())
 }
-pub(crate) fn tag_spec(model: &str, spec: &Value) -> bool {
-    if model != "forecast" || spec["Lookup"] != "ResourceArn" {
-        return false;
-    }
-    let Some(m) = spec.as_object() else {
-        return false;
-    };
-    match spec["Name"].as_str() {
-        Some("TagResource") => {
-            m.len() == 4 && spec["Kind"] == "tag" && spec["Check"] == "forecast.TagResource.check"
-        }
-        Some("UntagResource") => {
-            m.len() == 4
-                && spec["Kind"] == "untag"
-                && spec["Check"] == "forecast.UntagResource.check"
-        }
-        Some("ListTagsForResource") => m.len() == 3 && spec["Kind"] == "list-tags",
-        _ => false,
-    }
-}
-// Tag lookup authorizes the ARN and checks its Region. Only the known
-// create and reference callbacks are irrelevant to this operation.
-pub(crate) fn tag_resource(service: &Service, res: &Value) -> bool {
-    if service.definition().model != "forecast" || res.get("ParentService").is_some() {
-        return false;
-    }
-    let (key, value) = match res["Kind"].as_str() {
-        Some("datasetGroup") => ("CheckCreate", "forecast.Resources.datasetGroup.checkCreate"),
-        Some("predictor") => ("CheckRef", "forecast.Resources.predictor.checkRef"),
-        Some("forecast") => ("CheckRef", "forecast.Resources.forecast.checkRef"),
-        _ => return false,
-    };
-    res[key] == value
-        && res
-            .as_object()
-            .is_some_and(|m| m.iter().all(|(k, v)| k == key || !service.is_callback(v)))
-}
-pub(crate) fn dataset(input: &Fields) -> Result<(), Failure> {
+fn dataset(input: &mut Fields) -> Result<(), Failure> {
     if text(input, "DatasetType") == "RELATED_TIME_SERIES" && !input.contains_key("DataFrequency") {
         return Err(invalid(
             "DataFrequency is required for RELATED_TIME_SERIES datasets.",
@@ -123,78 +108,26 @@ pub(crate) fn dataset(input: &Fields) -> Result<(), Failure> {
     tags(input)
 }
 
-pub(crate) fn update_spec(model: &str, name: &str, spec: &Value) -> bool {
-    model == "forecast"
-        && name == "UpdateDatasetGroup"
-        && spec["Name"] == name
-        && spec["Kind"] == "native"
-        && spec["Handle"] == "forecast.UpdateDatasetGroup.handle"
-        && spec.as_object().is_some_and(|a| a.len() == 3)
-}
-pub(crate) fn delete_spec(model: &str, spec: &Value) -> bool {
-    model == "forecast"
-        && spec["Name"] == "DeleteDataset"
-        && spec["Kind"] == "delete"
-        && spec["Resource"] == "dataset"
-        && spec["Lookup"] == "DatasetArn"
-        && spec["CheckDelete"] == "forecast.DeleteDataset.checkDelete"
-        && spec.as_object().is_some_and(|a| a.len() == 5)
-}
-// Group deletion traverses reverse references from predictors and forecasts.
-// These hooks validate writes to those resources, never reads of their references.
-// The removal transaction still checks references before deleting the group.
-pub(crate) fn group_resource(service: &Service, spec: &Value, res: &Value) -> bool {
-    if service.definition().model != "forecast"
-        || spec["Resource"] != "datasetGroup"
-        || res.get("ParentService").is_some()
-    {
-        return false;
-    }
-    let callback = if res["Kind"] == "datasetGroup"
-        && matches!(
-            spec["Name"].as_str(),
-            Some(
-                "CreateDatasetGroup"
-                    | "DescribeDatasetGroup"
-                    | "ListDatasetGroups"
-                    | "DeleteDatasetGroup"
-            )
-        ) {
-        ("CheckCreate", "forecast.Resources.datasetGroup.checkCreate")
-    } else if spec["Name"] == "DeleteDatasetGroup"
-        && res["Kind"] == "predictor"
-        && res["Refs"]["InputDataConfig.DatasetGroupArn"] == "datasetGroup"
-    {
-        ("CheckRef", "forecast.Resources.predictor.checkRef")
-    } else if spec["Name"] == "DeleteDatasetGroup"
-        && res["Kind"] == "forecast"
-        && res["Refs"]["PredictorArn"] == "predictor"
-    {
-        ("CheckRef", "forecast.Resources.forecast.checkRef")
-    } else {
-        return false;
-    };
-    res[callback.0] == callback.1
-        && res.as_object().is_some_and(|m| {
-            m.iter()
-                .all(|(k, v)| k == callback.0 || !service.is_callback(v))
-        })
-}
-pub(crate) fn unused(db: &Connection, row: &Row) -> store::Result<()> {
-    let jobs: bool = db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM aws_catalog_resources
-         WHERE service='forecast' AND region=? AND kind='datasetImportJob' AND parent=?)",
-        [&row.region, &row.id],
-        |r| r.get(0),
-    )?;
+fn unused(
+    _: &mut Lookup<'_, '_, '_, '_>,
+    tx: &Transaction<'_>,
+    row: &mut Row,
+) -> references::Result<()> {
+    let jobs: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM aws_catalog_resources
+             WHERE service='forecast' AND region=? AND kind='datasetImportJob' AND parent=?)",
+            [&row.region, &row.id],
+            |r| r.get(0),
+        )
+        .map_err(store::Error::from)?;
     if jobs {
-        return Err(store::Error::Modeled(
-            Fault {
-                kind: "dependents".into(),
-                message: "The dataset has dataset import jobs; delete them first.".into(),
-            },
+        return Err(fault(
+            "dependents",
             "ResourceInUseException",
-        ));
+            "The dataset has dataset import jobs; delete them first.",
+        )
+        .into());
     }
     Ok(())
 }
@@ -205,7 +138,14 @@ fn load(db: &Connection, region: &str, kind: &str, arn: &str) -> store::Result<R
             Err(store::Error::Modeled(
                 Fault {
                     kind: "notfound".into(),
-                    message: format!("The {kind} {arn} does not exist."),
+                    message: format!(
+                        "The {} {arn} does not exist.",
+                        match kind {
+                            "datasetGroup" => "dataset group",
+                            "datasetImportJob" => "dataset import job",
+                            kind => kind,
+                        }
+                    ),
                 },
                 "ResourceNotFoundException",
             ))
@@ -213,6 +153,17 @@ fn load(db: &Connection, region: &str, kind: &str, arn: &str) -> store::Result<R
         Err(e) => Err(e),
     }
 }
+fn near(row: &Row, target: &Row) -> Result<(), Failure> {
+    if row.region == target.region {
+        return Ok(());
+    }
+    Err(fault(
+        "notfound",
+        "ResourceNotFoundException",
+        format!("The resource {} does not exist in this Region.", target.arn),
+    ))
+}
+
 fn members(fields: &Fields) -> Result<&[Raw], Failure> {
     match fields.get("DatasetArns") {
         None => Ok(&[]),
@@ -220,7 +171,14 @@ fn members(fields: &Fields) -> Result<&[Raw], Failure> {
         _ => Err(invalid("Expected a list of dataset ARNs.")),
     }
 }
-pub(crate) fn check_group(db: &Connection, row: &Row) -> references::Result<()> {
+fn new_group(
+    _: &mut Lookup<'_, '_, '_, '_>,
+    tx: &Transaction<'_>,
+    row: &mut Row,
+) -> references::Result<()> {
+    check_group(tx, row)
+}
+fn check_group(db: &Connection, row: &Row) -> references::Result<()> {
     let arns = members(&row.document)?;
     if arns.len() > 3 {
         return Err(
@@ -234,15 +192,28 @@ pub(crate) fn check_group(db: &Connection, row: &Row) -> references::Result<()> 
         };
         let ds = load(db, &row.region, "dataset", arn)?;
         if text(&ds.document, "Domain") != text(&row.document, "Domain") {
-            return Err(invalid("The dataset and dataset group must have the same domain.").into());
+            return Err(invalid(format!(
+                "The dataset {arn} has domain {}, but the dataset group has domain {}.",
+                text(&ds.document, "Domain"),
+                text(&row.document, "Domain")
+            ))
+            .into());
         }
-        if !seen.insert(text(&ds.document, "DatasetType").to_owned()) {
-            return Err(invalid("A dataset group holds at most one dataset of each type.").into());
+        let kind = text(&ds.document, "DatasetType");
+        if !seen.insert(kind.to_owned()) {
+            return Err(invalid(format!(
+                "A dataset group holds at most one dataset of each type; {kind} appears twice."
+            ))
+            .into());
         }
     }
     Ok(())
 }
-pub(crate) fn update(q: &mut Lookup<'_, '_, '_, '_>) -> references::Result<Fields> {
+fn update(
+    q: &mut Lookup<'_, '_, '_, '_>,
+    _: &Input,
+    _: &mut Projection<'_, '_>,
+) -> references::Result<Fields> {
     let arn = text(q.input, "DatasetGroupArn");
     q.auth.authorize(arn)?;
     let arns = members(q.input)?;
@@ -271,8 +242,8 @@ pub(crate) fn update(q: &mut Lookup<'_, '_, '_, '_>) -> references::Result<Field
 
 #[cfg(all(test, any(feature = "all-services", feature = "service-forecast")))]
 #[test]
-fn metadata_operations_include_cleanup_and_existing_state_only() {
-    let service = crate::load("forecast").unwrap();
+fn the_catalog_alone_serves_metadata_and_stored_results() {
+    let service = crate::load("forecast").unwrap().with_service_checks();
     let (enabled, _) = crate::describe::advertised(&service);
     assert_eq!(
         enabled,
@@ -290,8 +261,10 @@ fn metadata_operations_include_cleanup_and_existing_state_only() {
             "ListDatasetImportJobs",
             "DescribePredictor",
             "ListPredictors",
+            "DeletePredictor",
             "DescribeForecast",
             "ListForecasts",
+            "DeleteForecast",
             "TagResource",
             "UntagResource",
             "ListTagsForResource",

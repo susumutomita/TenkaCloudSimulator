@@ -2,7 +2,12 @@
 //! with any remaining callback stays out of the table dispatcher.
 use crate::{dispatch::Fields, raw::Fault, value::Failure};
 use std::{collections::BTreeSet, sync::OnceLock};
+mod personalize;
+pub(crate) mod sagemaker_config;
+mod sagemaker_metadata;
+mod sagemaker_project;
 mod service;
+mod transcribe;
 mod translate;
 
 struct Check {
@@ -54,6 +59,38 @@ static CHECKS: &[Check] = &[
     },
 ];
 
+/// Checks of services that are served operation by operation.
+static ATTACHED: &[Check] = &[
+    personalize::DATASET,
+    personalize::GROUP,
+    personalize::SCHEMA,
+    personalize::SOLUTION,
+    personalize::VERSION,
+    sagemaker_config::CONFIG,
+    sagemaker_config::DOMAIN,
+    sagemaker_config::FLOW,
+    sagemaker_config::MODEL,
+    sagemaker_config::UI,
+    sagemaker_metadata::EXPERIMENT,
+    sagemaker_metadata::LIFECYCLE,
+    sagemaker_metadata::REPOSITORY,
+    sagemaker_project::CREATE,
+    sagemaker_project::LIST,
+    sagemaker_project::UPDATE,
+    transcribe::FILTER,
+    transcribe::VOCABULARY,
+];
+
+pub(crate) fn attached(model: &str) -> Vec<crate::attach::Attachment> {
+    let of = |site: &str| site.split_once('.').is_some_and(|(name, _)| name == model);
+    ATTACHED
+        .iter()
+        .flat_map(|check| check.sites.iter().map(move |site| (*site, check)))
+        .filter(|(site, _)| of(site))
+        .map(|(site, check)| (site, crate::attach::Hook::Listed(check.run, check.code)))
+        .collect()
+}
+
 pub(crate) fn sites() -> &'static BTreeSet<String> {
     static SITES: OnceLock<BTreeSet<String>> = OnceLock::new();
     SITES.get_or_init(|| {
@@ -82,6 +119,7 @@ pub(crate) fn apply(id: &str, fields: &mut Fields) -> Result<(), Failure> {
     }
     let check = CHECKS
         .iter()
+        .chain(ATTACHED)
         .find(|check| check.sites.contains(&id))
         .ok_or_else(crate::authorize::internal)?;
     (check.run)(fields).map_err(|fault| Failure {

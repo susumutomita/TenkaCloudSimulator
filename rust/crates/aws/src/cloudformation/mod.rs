@@ -129,6 +129,12 @@ fn check_template(t: &tenka_sim_rules::cfn::Object) -> Result<()> {
     Ok(())
 }
 
+/// Why the checks that ValidateTemplate and CreateStack share refuse a
+/// template, for a service that hands templates over.
+pub fn check_declarations(body: &str) -> std::result::Result<(), String> {
+    validate(body).map(|_| ()).map_err(|error| error.1)
+}
+
 fn validate(body: &str) -> Result<String> {
     let t = yaml::parse(body).map_err(Error::validation)?;
     check_template(&t)?;

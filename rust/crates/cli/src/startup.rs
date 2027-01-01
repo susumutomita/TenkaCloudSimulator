@@ -8,7 +8,7 @@ mod connections;
 mod fixtures;
 mod validation;
 pub use connections::connections;
-pub use fixtures::codecatalyst;
+pub use fixtures::{codecatalyst, operator_file};
 pub use validation::listen_host;
 
 use tenka_sim_rules::startup::standalone;
@@ -68,6 +68,7 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
                 | "state"
                 | "code-connection"
                 | "codecatalyst-fixture"
+                | "health-events-file"
                 | "rds-private-postgres-topology"
                 | "token-file"
                 | "ssm-key-file"

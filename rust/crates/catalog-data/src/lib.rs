@@ -1,2 +1,15 @@
 //! AWS catalog: data.
 pub use tenka_sim_aws_catalog::sector::DATA as SECTOR;
+
+#[path = "redshift-data/mod.rs"]
+pub mod redshift_data;
+
+use tenka_sim_aws_catalog::attach::Attachment;
+
+/// The functions of a service of this crate, for the sites of its declaration.
+pub fn hooks(model: &str) -> &'static [Attachment] {
+    match model {
+        "redshift-data" => redshift_data::HOOKS,
+        _ => &[],
+    }
+}
