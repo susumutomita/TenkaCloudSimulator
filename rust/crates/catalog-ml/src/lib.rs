@@ -2,15 +2,20 @@
 pub use tenka_sim_aws_catalog::sector::ML as SECTOR;
 
 mod forecast;
+mod healthlake;
 pub mod polly;
 
-use tenka_sim_aws_catalog::attach::Attachment;
+use tenka_sim_aws_catalog::{attach::Attachment, traffic::Traffic};
+
+/// What the services of this crate serve outside their official models.
+pub const TRAFFIC: &[Traffic] = &[healthlake::fhir::TRAFFIC];
 
 /// The functions of a service of this crate, for the sites of its declaration.
 pub fn hooks(model: &str) -> &'static [Attachment] {
     match model {
         "forecast" => forecast::serve::HOOKS,
         "forecastquery" => forecast::serve::QUERY,
+        "healthlake" => healthlake::HOOKS,
         "polly" => polly::serve::HOOKS,
         _ => &[],
     }

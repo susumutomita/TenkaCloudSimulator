@@ -17,9 +17,15 @@ pub mod rules {
     pub use crate::iot::rules::run::{Broken, EVENTS, Outcome, Process, Ran, count_start, oldest};
 }
 
+/// The MQTT connections of AWS IoT, which the server keeps open.
+pub mod mqtt {
+    pub use crate::iot::mqtt::*;
+}
+
 pub fn hooks(model: &str) -> &'static [tenka_sim_aws_catalog::attach::Attachment] {
     match model {
         "iot" => &iot::HOOKS,
+        "iot-data" => iot::data::HOOKS,
         "iot-jobs-data" => iot::jobs::DEVICE,
         "iotfleetwise" => iotfleetwise::HOOKS,
         "iottwinmaker" => iottwinmaker::HOOKS,

@@ -1,6 +1,8 @@
 //! Per-team access authority. The caller checks transport, host, origin and
 //! public assets first. Only the returned actor can authorize provider calls.
 pub(crate) mod handoff;
+#[cfg(feature = "aws")]
+pub(crate) mod lasting;
 #[cfg(feature = "vmware-cloud")]
 pub(crate) mod vmware;
 
@@ -45,6 +47,12 @@ struct Session {
 struct Browser {
     session: Session,
     parent: Key,
+}
+
+/// The secret that a request carries, as its digest.
+pub(crate) enum Bearer {
+    Token(Key),
+    Browser(Key),
 }
 
 #[derive(Default)]
@@ -334,17 +342,23 @@ impl Access {
     }
 
     fn identify(&self, state: &mut Sessions, request: &Input, now: i64) -> Option<String> {
-        if let Some(token) = request
-            .headers()
-            .get("x-simulator-token")
-            .filter(|t| !t.is_empty())
-        {
-            return self
-                .credential(state, digest(token.as_bytes()), now)
-                .map(|s| s.name);
+        self.name(state, &self.bearer(request)?, now)
+    }
+
+    fn bearer(&self, request: &Input) -> Option<Bearer> {
+        let token = request.headers().get("x-simulator-token");
+        match token.filter(|t| !t.is_empty()) {
+            Some(token) => Some(Bearer::Token(digest(token.as_bytes()))),
+            None => self.browser_key(request).map(Bearer::Browser),
         }
-        let key = self.browser_key(request)?;
-        let browser = state.browsers.get(&key)?;
+    }
+
+    fn name(&self, state: &mut Sessions, bearer: &Bearer, now: i64) -> Option<String> {
+        let key = match bearer {
+            Bearer::Token(key) => return self.credential(state, *key, now).map(|s| s.name),
+            Bearer::Browser(key) => key,
+        };
+        let browser = state.browsers.get(key)?;
         let session = browser.session.clone();
         let parent = browser.parent;
         if rules::active(now, session.expires) {
@@ -355,7 +369,7 @@ impl Access {
                 return Some(name);
             }
         }
-        state.browsers.remove(&key);
+        state.browsers.remove(key);
         None
     }
 
@@ -576,6 +590,10 @@ impl Access {
         use tenka_sim_aws::sdk::{Session as RoleSession, Verified};
         request.extensions_mut().remove::<Verified>();
         request.extensions_mut().remove::<RoleSession>();
+        #[cfg(feature = "aws")]
+        if tenka_sim_aws::sdk::presigned(request) {
+            return self.admit_mqtt(host, request, state);
+        }
         let header = |name: &str| {
             request
                 .headers()

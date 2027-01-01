@@ -14,10 +14,12 @@ use time::OffsetDateTime;
 
 mod audit;
 mod certificates;
+pub(super) mod data;
 pub(crate) mod detect;
 mod groups;
 pub(super) mod jobs;
 mod message;
+pub(super) mod mqtt;
 mod principals;
 mod registry;
 pub(super) mod rules;

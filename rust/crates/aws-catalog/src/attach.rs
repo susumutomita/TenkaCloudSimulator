@@ -252,6 +252,32 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
 /// Whether a policy allows an action on a resource.
 pub type Allows = Box<dyn Fn(&str, &str) -> bool>;
 
+/// Whether to read an object, by its key and size.
+pub type Select<'a> = dyn Fn(&str, usize) -> bool + 'a;
+
+/// What a service reads from a local bucket with the access of a role, which
+/// has to trust that service. Without `exact` the key is a prefix, and the
+/// role has to list the bucket. Empty markers of folders are left out.
+#[derive(Clone, Copy, Default)]
+pub struct RoleRead<'a> {
+    /// The principal that the role trusts, such as `qbusiness.amazonaws.com`.
+    pub service: &'a str,
+    /// What the refusals call the role.
+    pub noun: &'a str,
+    pub role: &'a str,
+    pub region: &'a str,
+    pub bucket: &'a str,
+    pub key: &'a str,
+    pub exact: bool,
+    /// Which objects to read. With it, none is no refusal.
+    pub select: Option<&'a Select<'a>>,
+    /// Actions and resources that the role has to allow besides.
+    pub needs: &'a [(&'a str, &'a str)],
+    /// The most objects and bytes that one read returns.
+    pub objects: usize,
+    pub bytes: usize,
+}
+
 /// What the other services of the same process answer to a catalog service.
 /// Each default is the answer of a process that does not have that service.
 pub trait Platform {
@@ -282,6 +308,18 @@ pub trait Platform {
         Ok(None)
     }
 
+    /// The objects that a role lets a service read, in the order of their
+    /// keys. A refusal that is not internal says what the role, the bucket or
+    /// the limits do not allow.
+    fn role_objects(
+        &self,
+        _: &Transaction<'_>,
+        _: &RoleRead<'_>,
+    ) -> std::result::Result<Vec<(String, Vec<u8>)>, Failure> {
+        let reason = "This simulator process serves no local S3 store to read.";
+        Err(Fault::invalid(reason).into())
+    }
+
     /// An object of a local bucket of the Region, or none when it does not
     /// exist or is larger than the limit.
     fn object(
@@ -303,6 +341,18 @@ pub trait Platform {
         _bucket: &str,
     ) -> std::result::Result<bool, Failure> {
         Ok(false)
+    }
+
+    /// The objects of a local bucket whose keys start with the prefix, by
+    /// key. At most one more than the limit, so that the caller sees the rest.
+    fn objects(
+        &self,
+        _: &Transaction<'_>,
+        _bucket: &str,
+        _prefix: &str,
+        _limit: usize,
+    ) -> std::result::Result<Vec<(String, Vec<u8>)>, Failure> {
+        Ok(Vec::new())
     }
 
     /// Store an object in a local bucket of the Region. A refusal that is not
@@ -483,6 +533,9 @@ pub fn issue(q: &mut Lookup<'_, '_, '_, '_>, format: &str) -> Result<String> {
 pub struct Operator {
     /// The model IDs that the operator maps to a local model.
     pub bedrock_models: Vec<String>,
+    /// The local model that answers for Amazon Q Business, if the operator
+    /// mapped one.
+    pub chat: Option<std::sync::Arc<dyn crate::inference::Model>>,
     /// The checked contents of operator files, by the option that names them.
     pub files: BTreeMap<&'static str, Vec<u8>>,
     /// Signs the page tokens of this process.
