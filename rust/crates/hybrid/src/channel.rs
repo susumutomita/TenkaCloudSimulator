@@ -2,9 +2,14 @@
 //! publishes to a topic, and a queue holds the messages until this process answers
 //! each ResponseURL.
 pub mod asks;
+pub mod crew;
+mod policies;
+mod queue;
 pub mod request;
 pub mod starter;
 pub mod types;
+mod work;
+mod worker;
 
 use crate::{
     clock::Ctx,
@@ -15,14 +20,22 @@ use crate::{
     start::Start,
 };
 use anyhow::Result;
+use crew::Crew;
 use request::{Attributes, CustomRequest};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
 use time::OffsetDateTime;
 use tokio::sync::watch;
+use work::Requests;
+
+/// The name of the topic and of the queue.
+pub const NAME: &str = "tenka-provision";
+/// How long the queue hides a message from other readers. The reader renews it while
+/// it works, so a message whose process ended comes back soon.
+const HIDDEN: Duration = Duration::from_secs(30);
 
 /// The notification rules of the pipelines of this simulator.
 pub trait Rules: Sync + Send {
@@ -46,8 +59,7 @@ pub struct Times {
     /// The AWS Emulator needs this time before it can take an answer. After an earlier
     /// one it sometimes never continues the stack, although it accepts the answer.
     pub pause: Duration,
-    /// How long the queue hides a message from other readers. The reader renews it
-    /// while it works, so a message whose process ended comes back soon.
+    /// How long a reader of the queue has a message before it must renew it.
     pub hidden: Duration,
 }
 
@@ -57,7 +69,7 @@ impl Default for Times {
             patience: Duration::from_secs(10),
             deadline: Duration::from_secs(5 * 60),
             pause: Duration::from_millis(500),
-            hidden: Duration::from_secs(30),
+            hidden: HIDDEN,
         }
     }
 }
@@ -81,6 +93,11 @@ pub struct MadeLogging {
 
 #[derive(Default)]
 pub struct State {
+    /// The regions with a worker.
+    serving: BTreeSet<String>,
+    /// The regions whose queue `drain` has looked for, or still does.
+    looked: BTreeSet<String>,
+    requests: Requests,
     /// By stack and logical ID.
     pub logged: BTreeMap<String, MadeLogging>,
 }
@@ -97,9 +114,10 @@ pub struct Channel {
     /// Ends with the channel.
     pub ctx: Ctx,
     stop: watch::Sender<bool>,
+    crew: Crew,
     pub(crate) opening: Gate,
     /// Held while the files of a bucket deployment are in memory.
-    pub(crate) copying: Gate,
+    pub copying: Gate,
     pub(crate) state: Mutex<State>,
 }
 
@@ -117,6 +135,7 @@ impl Channel {
             times,
             ctx: Ctx::until_stopped(start.stop.clone()).stopped_by(stopped),
             stop,
+            crew: Crew::default(),
             opening: Gate::default(),
             copying: Gate::default(),
             state: Mutex::default(),
@@ -129,6 +148,9 @@ impl Channel {
 
     /// Ends the work and waits for it.
     pub fn close(&self) {
-        self.stop.send_replace(true);
+        let state = self.state();
+        self.stop.send_replace(true); // No worker starts after this.
+        drop(state);
+        self.crew.wait();
     }
 }

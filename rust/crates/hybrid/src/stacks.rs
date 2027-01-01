@@ -375,6 +375,18 @@ impl Emulator {
             .context("cannot read the AWS Emulator account")
     }
 
+    /// The ARN that the emulator gives to this simulator.
+    pub fn operator_arn(&self, ctx: &Ctx, region: &str) -> Result<String> {
+        self.query(ctx, region, "sts", &caller_question())
+            .ok()
+            .filter(|(_, status)| *status == 200)
+            .and_then(|(data, _)| {
+                xml(&data, |root| text_at(root, "GetCallerIdentityResult>Arn")).ok()
+            })
+            .filter(|arn| arn.starts_with("arn:aws:iam::"))
+            .context("cannot read the identity of this simulator in the AWS Emulator")
+    }
+
     /// Asks the issuer whose credentials these are.
     pub fn identity(&self, ctx: &Ctx, region: &str, signer: &Signer) -> Result<String> {
         let call = crate::emulator::Call::new(region, "sts", Method::POST, "/")
