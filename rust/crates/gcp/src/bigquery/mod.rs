@@ -1,7 +1,7 @@
 //! Metadata adapter for already authenticated, duplicate-checked BigQuery
 //! requests. Storage, the configured project and host time belong to the caller.
 mod datasets;
-pub use datasets::read_datasets;
+pub use datasets::{dataset_response, read_datasets};
 pub mod parse;
 pub mod value;
 
