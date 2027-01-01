@@ -110,6 +110,15 @@ static ATTACHED: &[Check] = &[
     },
     Check {
         sites: &[
+            "appflow.TagResource.check",
+            "appflow.UntagResource.check",
+            "appflow.ListTagsForResource.check",
+        ],
+        code: Some("ValidationException"),
+        run: |input| service::appflow_taggable(input),
+    },
+    Check {
+        sites: &[
             "macie2.CreateAllowList.check",
             "macie2.UpdateAllowList.check",
         ],

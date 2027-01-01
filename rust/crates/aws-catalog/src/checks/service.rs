@@ -4,6 +4,18 @@ use crate::{
     raw::{Fault, Raw},
 };
 
+pub(super) fn appflow_taggable(input: &Fields) -> Result<(), Fault> {
+    if let Some(Raw::String(arn)) = input.get("resourceArn")
+        && arn
+            .splitn(6, ':')
+            .nth(5)
+            .is_some_and(|resource| resource.starts_with("connectorprofile/"))
+    {
+        return Err(Fault::invalid("A connector profile cannot be tagged."));
+    }
+    Ok(())
+}
+
 pub(super) fn allow_list(input: &Fields) -> Result<(), Fault> {
     if let Some(Raw::Object(criteria)) = input.get("criteria") {
         if criteria.contains_key("s3WordsList") {
