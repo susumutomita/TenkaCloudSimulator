@@ -18,7 +18,7 @@ use crate::{
     routes::Assignments,
     sign::{Signature, header},
 };
-use admit::{CALL, PREPARATION, sign_in_page};
+use admit::{CALL, PREPARATION, SETTING, sign_in_page};
 use anyhow::Result;
 use http::{
     HeaderValue, StatusCode,
@@ -160,7 +160,14 @@ impl Forwarding {
         leaves.then(|| (admit::limit(service) + 1, admit::time(service)))
     }
 
-    fn ctx(&self, service: &str) -> Ctx {
+    /// The time for a request. A change of a setting has less, because others wait for
+    /// it, and goes on when everything ends: the emulator could finish it after the
+    /// read of its copy.
+    fn ctx(&self, service: &str, target: &str) -> Ctx {
+        let settings = self.ports.settings.as_deref();
+        if settings.is_some_and(|settings| settings.changes(service, target)) {
+            return Ctx::lasting(admit::time(service).min(SETTING));
+        }
         Ctx::lasting(admit::time(service)).stopped_by(self.stop.clone())
     }
 

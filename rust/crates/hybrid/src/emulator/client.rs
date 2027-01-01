@@ -3,7 +3,8 @@ use crate::{Input, Reply};
 use anyhow::{Context, Result, bail};
 use http_body_util::{BodyExt, Full};
 use hyper::{
-    body::Bytes,
+    Response,
+    body::{Bytes, Incoming},
     client::conn::http1::{self, SendRequest},
 };
 use hyper_util::rt::TokioIo;
@@ -88,9 +89,9 @@ impl Client {
 
     /// The emulator can close a connection that waited, before it reads the request.
     /// Only such a request is sent again.
-    pub async fn exchange(&self, request: Input, limit: usize) -> Result<Reply> {
+    async fn begin(&self, request: Input) -> Result<(Response<Incoming>, Sender)> {
         let mut request = request.map(|body| Full::new(Bytes::from(body)));
-        let (reply, mut sender) = loop {
+        loop {
             let (mut sender, waited) = match self.take() {
                 Some(sender) => (sender, true),
                 None => (self.connect().await?, false),
@@ -102,13 +103,22 @@ impl Client {
                 return Err(error.into());
             }
             match sender.try_send_request(request).await {
-                Ok(reply) => break (reply, sender),
+                Ok(reply) => return Ok((reply, sender)),
                 Err(mut error) => match error.take_message() {
                     Some(unsent) if waited => request = unsent,
                     _ => return Err(error.into_error().into()),
                 },
             }
-        };
+        }
+    }
+
+    /// The answer as it arrives. Its connection ends with it.
+    pub async fn stream(&self, request: Input) -> Result<Response<Incoming>> {
+        Ok(self.begin(request).await?.0)
+    }
+
+    pub async fn exchange(&self, request: Input, limit: usize) -> Result<Reply> {
+        let (reply, mut sender) = self.begin(request).await?;
         let (parts, mut body) = reply.into_parts();
         let mut content = Vec::new();
         while let Some(frame) = body.frame().await {

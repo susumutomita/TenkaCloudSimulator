@@ -64,7 +64,7 @@ impl Forwarding {
         {
             return Err(denied());
         }
-        let ctx = self.ctx(service);
+        let ctx = self.ctx(service, target);
         if let Some(calls) = calls.filter(|_| !delegated) {
             return Ok(backend(
                 calls.answer(&ctx, request, &signature, &grant),

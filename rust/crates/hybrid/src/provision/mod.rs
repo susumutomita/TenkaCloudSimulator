@@ -37,7 +37,7 @@ mod value;
 mod values;
 mod web_acl;
 pub mod yaml;
-mod zip;
+pub(crate) mod zip;
 
 pub use api_method::{
     IntegrationResponse, METHOD_RESPONSE_LIMIT, Method, MethodIntegration, MethodResponse,

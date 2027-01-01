@@ -66,7 +66,7 @@ impl Forwarding {
         payload: &str,
     ) -> Result<Reply, Reply> {
         let service = signature.service.as_str();
-        let ctx = &self.ctx(service);
+        let ctx = &self.ctx(service, header(request.headers(), "x-amz-target"));
         let signer = self.emulator.operator();
         let caller = Grant::operator(signer);
         let _page = self.enter_page(ctx, request.uri().path(), service)?;

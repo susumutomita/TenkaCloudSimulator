@@ -17,6 +17,8 @@ use tenka_sim_rules::sdk::routes::targets;
 pub const CALL: Duration = Duration::from_secs(25);
 /// For all that a stack needs before its request goes on.
 pub const PREPARATION: Duration = Duration::from_secs(120);
+/// For a change of a setting that is kept, with every wait.
+pub const SETTING: Duration = Duration::from_secs(60);
 /// The longest Lambda invocation.
 const TRANSFER: Duration = Duration::from_secs(15 * 60);
 
