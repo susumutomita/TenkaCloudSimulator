@@ -4,6 +4,7 @@ pub use tenka_sim_aws_catalog::sector::DATA as SECTOR;
 mod dataexchange;
 mod dsql;
 mod glacier;
+mod keyspaces;
 mod mq;
 mod rds_data;
 #[path = "redshift-data/mod.rs"]
@@ -18,6 +19,7 @@ pub fn hooks(model: &str) -> &'static [Attachment] {
         "dsql" => dsql::HOOKS,
         "dataexchange" => dataexchange::HOOKS,
         "glacier" => glacier::HOOKS,
+        "keyspaces" => keyspaces::HOOKS,
         "mq" => mq::HOOKS,
         "redshift-data" => redshift_data::HOOKS,
         "rds-data" => rds_data::HOOKS,

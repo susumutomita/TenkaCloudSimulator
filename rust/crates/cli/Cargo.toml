@@ -20,6 +20,7 @@ tempfile.workspace = true
 [dependencies]
 tokio-openssl = "0.6.5"
 tenka-sim-rules = { version = "0.1.0", path = "../rules" }
+tenka-sim-wire = { version = "0.1.0", path = "../wire" }
 tenka-simulator = { version = "0.1.0", path = "../simulator" }
 tokio = { version = "1", features = ["rt-multi-thread", "signal", "macros", "net", "time", "sync", "io-util"] }
 hyper = { version = "1", features = ["server", "http1"] }
