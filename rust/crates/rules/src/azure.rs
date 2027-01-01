@@ -1,11 +1,13 @@
 //! Standalone Azure fixtures may not adopt existing unbound state.
 pub mod blob;
 pub mod dataplane;
+pub mod dns;
 pub mod expression;
 pub mod groups;
 pub mod network;
 pub mod queue;
 pub mod table;
+pub mod vpn;
 use alloc::string::String;
 pub const ENV: &str = "local";
 pub const ACCOUNT: &str = "tenkacloudlocal";
