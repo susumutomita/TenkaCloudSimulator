@@ -8,6 +8,7 @@ use super::{
     },
     code_form, destination, form_media,
 };
+use crate::vm::shell::Visitor;
 use http::{Response, header};
 use std::{
     collections::BTreeMap,
@@ -61,12 +62,12 @@ fn until(left_ms: i64) -> Context {
 /// leaves a terminal in another tab open, and its own end ends that one too.
 #[derive(Clone, Default)]
 pub(crate) struct Pages {
-    now: Context,
-    earlier: Vec<Context>,
+    now: Arc<Context>,
+    earlier: Vec<Arc<Context>>,
 }
 impl Pages {
     pub(crate) fn open(&mut self, left_ms: i64, before: Option<Self>) {
-        self.now = until(left_ms);
+        self.now = Arc::new(until(left_ms));
         self.earlier = before
             .into_iter()
             .flat_map(|b| b.earlier.into_iter().chain([b.now]))
@@ -74,7 +75,7 @@ impl Pages {
             .collect();
     }
     pub(crate) fn end(&self) {
-        self.earlier.iter().for_each(Context::cancel);
+        self.earlier.iter().for_each(|c| c.cancel());
         self.now.cancel();
     }
 }
@@ -93,7 +94,16 @@ impl Binding {
             region: self.scope.region.clone(),
             instance: instance.clone(),
             expires: self.expires,
-            open: self.pages.now.clone(),
+            open: Context::clone(&self.pages.now),
+        })
+    }
+    /// CloudShell is there beside every page of the console.
+    pub(crate) fn visitor(&self, request: &Input) -> Option<Visitor> {
+        crate::cloudshell::asked(request).then_some(())?;
+        Some(Visitor {
+            session: self.session.clone()?,
+            region: self.scope.region.clone(),
+            alive: self.pages.now.clone(),
         })
     }
 }

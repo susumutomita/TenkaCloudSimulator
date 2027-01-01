@@ -41,6 +41,8 @@ pub enum Service {
     Ssm,
     Kms,
     S3,
+    /// The data channel of a session of Systems Manager.
+    Messages,
 }
 impl Service {
     pub fn as_str(self) -> &'static str {
@@ -55,10 +57,11 @@ impl Service {
             Self::Ssm => "ssm",
             Self::Kms => "kms",
             Self::S3 => "s3",
+            Self::Messages => "ssmmessages",
         }
     }
     pub fn matches(self, method: &str, path: &str, mime: &str, target: &str) -> bool {
-        if self != Self::Lambda && method != "POST" {
+        if !matches!(self, Self::Lambda | Self::Messages) && method != "POST" {
             return false;
         }
         match self {
@@ -87,6 +90,8 @@ impl Service {
                     )
             }
             Self::S3 => false,
+            // The path and its query have one exact form. The caller checks it.
+            Self::Messages => method == "GET" && target.is_empty(),
             Self::Waf => {
                 path == "/"
                     && target.starts_with(crate::waf::TARGET)
@@ -157,6 +162,7 @@ pub(in crate::aws) fn parse_scope(header: &str) -> Option<Signature<'_>> {
         "sts" => Service::Sts,
         "ssm" => Service::Ssm,
         "kms" => Service::Kms,
+        "ssmmessages" => Service::Messages,
         _ => return None,
     };
     if !key.starts_with("TCSIM")

@@ -446,6 +446,14 @@ impl<H: Host> Simulator<H> {
         self.vm = vm;
         self
     }
+    /// The data channel of a session, for a request with a checked signature.
+    #[cfg(has_machines)]
+    fn data_channel(&self, request: &mut Request<Vec<u8>>) -> Option<Reply> {
+        let vm = self.vm.as_ref()?;
+        let path = request.uri().path();
+        let ours = path.starts_with(tenka_sim_aws::ssm::channel::opening::PATH);
+        ours.then(|| vm.data_channel(request))
+    }
     /// Requests for the inside of a machine wait for it, without the state.
     #[cfg(feature = "aws-ssm")]
     #[allow(unused_variables, reason = "a build without virtual machines")]
@@ -460,7 +468,7 @@ impl<H: Host> Simulator<H> {
             let target = request.headers().get("x-amz-target")?;
             return match Native::parse(target.as_bytes())? {
                 Native::Command => Some(vm.run_command(principal, request)),
-                Native::Session => None,
+                Native::Session => vm.session(principal, request),
             };
         }
         None
@@ -970,6 +978,19 @@ impl<H: Host> Simulator<H> {
                     if let Some(sink) = super::catalog::sink(request.uri().path()) {
                         return Self::service_headers(self.inspect(sink, &principal, &request));
                     }
+                    #[cfg(has_machines)]
+                    if let Some(reply) = self.data_channel(&mut request) {
+                        return reply;
+                    }
+                    #[cfg(has_machines)]
+                    if let Some(vm) = &self.vm
+                        && super::cloudshell::asked(&request)
+                    {
+                        let visitor = request.extensions_mut().remove();
+                        if let Some(reply) = vm.cloudshell(visitor, &mut request) {
+                            return Self::service_headers(reply);
+                        }
+                    }
                     if let Some(reply) = super::cloudshell::unavailable(&request) {
                         return Self::service_headers(reply);
                     }
@@ -1040,12 +1061,12 @@ impl<H: Host> Simulator<H> {
                         });
                         #[cfg(has_services)]
                         self.describe_services(&principal, &mut capabilities);
-                        #[cfg(has_machines)]
-                        if let Some(vm) = &self.vm {
-                            vm.describe(&mut capabilities["services"]["ssm"]);
-                        }
                         if let Some(scope) = principal.console_scope {
                             capabilities["consoleScope"] = serde_json::json!(scope);
+                        }
+                        #[cfg(has_machines)]
+                        if let Some(vm) = &self.vm {
+                            vm.describe(&mut capabilities);
                         }
                         let mut body = capabilities.to_string().into_bytes();
                         body.push(b'\n');

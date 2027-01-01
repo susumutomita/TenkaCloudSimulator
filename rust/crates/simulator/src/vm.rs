@@ -1,5 +1,6 @@
 //! Virtual machines of one simulator: what runs them, and the two things only
 //! the simulator can give them, its AWS API and the access of their roles.
+pub(crate) mod shell;
 mod terminal;
 use crate::{Host, NativeHost, Simulator, schema};
 use anyhow::{Context as _, Result, anyhow};
@@ -10,16 +11,20 @@ use std::{
     time::Duration,
 };
 use tenka_sim_aws::{
+    cloudshell::CloudShell,
     ec2::{
         lease::Owner,
-        machine::{self, Commands, Instances, Receipt},
+        machine::{self, Commands, Instances, Receipt, Terminals},
         network,
     },
     shared::Principal,
     ssm,
 };
 use tenka_sim_guest::{
-    battle::{self, capabilities, instance::commands},
+    battle::{
+        self, capabilities,
+        instance::{commands, sessions::Slot},
+    },
     probe::command::CommandClock,
     probeclock::Clock,
     qga::Context,
@@ -54,6 +59,8 @@ pub struct Machines {
     running: Arc<commands::Backend<Commands>>,
     /// Without a shell in the image there is none.
     shells: Option<terminal::Shells>,
+    cloudshell: Option<Arc<CloudShell>>,
+    db: Shared,
     capabilities: Arc<capabilities::registry::Registry<Receipt>>,
     calls: Arc<Calls>,
     handle: Handle,
@@ -121,15 +128,16 @@ impl Machines {
             move |receipt| known.register_provider(receipt),
             |line| NativeHost::default().log(line),
         )?);
-        let shells = match &image {
-            Some(image) => Some(terminal::Shells::new(
-                &instances,
-                db,
-                origin,
-                lifetime,
-                image.clone(),
-            )?),
-            None => None,
+        let (shells, cloudshell) = match image {
+            Some(image) => {
+                let terminals = Terminals::new(instances.clone());
+                let backend = Slot::default().get(terminals, image)?;
+                let machines = machine::Shells::new(instances.clone(), backend.clone());
+                let cloudshell = CloudShell::new(lifetime.clone(), machines);
+                let shells = terminal::Shells::new(backend, db, origin, lifetime)?;
+                (Some(shells), Some(Arc::new(cloudshell)))
+            }
+            None => (None, None),
         };
         let (run, running) =
             Commands::api(instances.clone(), || NativeHost::default().unix_millis())?;
@@ -138,6 +146,8 @@ impl Machines {
             run,
             running,
             shells,
+            cloudshell,
+            db: db.clone(),
             capabilities,
             calls,
             handle,
@@ -168,14 +178,19 @@ impl Machines {
             request,
         ))
     }
-    /// What Systems Manager can do in a machine, beside what it says without one.
-    pub(crate) fn describe(&self, ssm: &mut serde_json::Value) {
+    /// What machines add to the capabilities of a simulator without them.
+    pub(crate) fn describe(&self, document: &mut serde_json::Value) {
+        let services = document.pointer_mut("/consoleHandoff/services");
+        if let Some(services) = services.and_then(serde_json::Value::as_array_mut) {
+            services.push("ec2-instance".into());
+        }
+        crate::cloudshell::capabilities(self.cloudshell.as_deref(), document);
+        let ssm = &mut document["services"]["ssm"];
         ssm["runCommand"]["enabled"] = true.into();
         ssm["runCommand"]["operations"] =
             serde_json::json!(["SendCommand", "GetCommandInvocation", "ListCommands"]);
-        // The console opens a shell. The SDK has no operation for it yet.
         ssm["interactiveSession"]["enabled"] = self.shells.is_some().into();
-        ssm["interactiveSession"]["transport"] = "bounded local WebSocket for the console".into();
+        ssm["interactiveSession"]["transport"] = "signed ssmmessages data channel for the AWS session-manager-plugin; bounded local WebSocket for the console".into();
     }
     /// Answers a Run Command request of a role.
     pub(crate) fn run_command(
@@ -189,6 +204,11 @@ impl Machines {
     }
     pub async fn shutdown(&self) -> Result<()> {
         let ctx = Context::until(Instant::now() + SHUTDOWN);
+        let cloudshell = match &self.cloudshell {
+            Some(shell) => shell.shutdown(&ctx).await,
+            None => Ok(()),
+        };
+        let ctx = Context::until(Instant::now() + SHUTDOWN);
         let shells = match &self.shells {
             Some(shells) => shells.shutdown(&ctx).await,
             None => Ok(()),
@@ -198,10 +218,15 @@ impl Machines {
         let ctx = Context::until(Instant::now() + SHUTDOWN);
         let machines = self.instances.shutdown(&ctx).await;
         machines.context("a virtual machine did not stop")?;
+        cloudshell?;
         commands.context("the outcome of a Run Command is not known")?;
         shells.context("the end of a terminal is not known")
     }
 }
+
+/// Marks a request that a machine sent.
+#[derive(Clone, Copy)]
+pub(crate) struct Inside;
 
 pub(crate) fn plain(status: StatusCode, message: &str) -> Response<Vec<u8>> {
     let mut reply = Response::new(format!("{message}\n").into_bytes());

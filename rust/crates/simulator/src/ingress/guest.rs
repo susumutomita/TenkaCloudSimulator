@@ -3,10 +3,17 @@
 //! is that of AWS. Only a signature with the role of a machine opens the API:
 //! no page, access token, cookie or operator key does.
 use super::{Reply, Simulator, error};
-use crate::{NativeHost, access::handoff::sdk_error, vm::plain};
+use crate::{
+    NativeHost,
+    access::handoff::sdk_error,
+    vm::{Inside, plain},
+};
 use http::{Request, StatusCode, header};
 use std::sync::Arc;
-use tenka_sim_aws::buckets;
+use tenka_sim_aws::{
+    buckets,
+    sdk::{Alive, Session},
+};
 use tenka_sim_rules::sdk::s3::{
     Error, HostBucket, LocalTls,
     endpoint::{Endpoint, endpoint},
@@ -44,6 +51,7 @@ pub(crate) fn api(
     let uri = request.uri().path_and_query().map_or("/", |p| p.as_str());
     *request.uri_mut() = format!("https://{host}{uri}").parse().ok()?;
     request.extensions_mut().insert(LocalTls);
+    request.extensions_mut().insert(Inside);
     match endpoint(name) {
         Some(Endpoint::Bucket(bucket)) => {
             request
@@ -78,6 +86,9 @@ impl Simulator<NativeHost> {
         };
         let reply = match access.admit(&self.host, &mut request, &self._state) {
             Ok(principal) => {
+                if let Some(reply) = self.data_channel(&mut request) {
+                    return reply;
+                }
                 request.extensions_mut().insert(Arc::new(principal));
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.provide(request)))
                     .unwrap_or_else(|_| {
@@ -87,6 +98,13 @@ impl Simulator<NativeHost> {
             Err(refusal) => refusal,
         };
         Self::response_headers(reply, false)
+    }
+
+    /// What CloudShell gives the AWS CLI of the person who opened it.
+    pub(crate) fn lend(&self, session: &Session, alive: Alive) -> anyhow::Result<String> {
+        let access = self.access.as_ref();
+        let access = access.ok_or_else(|| anyhow::anyhow!("no access to lend"))?;
+        access.authority.shell(session, alive, &self.host)
     }
 
     /// What the metadata address of a machine says about its role.
