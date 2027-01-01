@@ -2003,6 +2003,7 @@ dependencies = [
  "serde_json",
  "tenka-sim-core",
  "tenka-sim-rules",
+ "time",
 ]
 
 [[package]]

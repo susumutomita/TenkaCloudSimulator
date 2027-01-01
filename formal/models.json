@@ -5283,6 +5283,9 @@
       ],
       "limits": "Atomic metadata state projection only: fixed binding/reopen, committed ID history, selected create/update/delete failure outcomes, peer and read snapshot frames. Not actual100 quota, Generation randomness/CAS, timestamp/description/size/plan parsing, SQL/locking/crash/Go refinement, full tuple-field parsing or authentication. Caller authorization is deliberately separated into Admission, not invented in DiskStore. Three-step cutoff not an API cap.",
       "source_scope": [
+        "rust/crates/rules/src/scope/sakura_disk.rs",
+        "rust/crates/sakura/src/disk.rs",
+        "rust/crates/sakura/src/disk/list.rs",
         "internal/sakura/iaas/disk_store.go",
         "rust/crates/rules/src/state.rs",
         "rust/crates/core/src/schema.rs",
