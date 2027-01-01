@@ -872,7 +872,7 @@ With AWS enabled, the native Rust CLI serves every operation that the Go CLI ser
 - [AWS IoT FleetWise](docs/aws-iot-fleetwise.md) with the telemetry that the operator supplies, and [AWS IoT TwinMaker](docs/aws-iot-twinmaker.md).
 - [AWS DevOps Agent](docs/aws-devops-agent.md), [Incident Manager](docs/aws-incident-manager.md) (`ssm-incidents` and `ssm-contacts`) and [AWS Continuum](docs/aws-continuum.md) with `--continuum-package-file`.
 - [Cost and Usage Reports](docs/cost-usage-reports.md) with their delivery to S3, and Recycle Bin (`rbin`).
-- [Amazon WorkMail](docs/aws-workmail.md) and [Amazon Q Business](docs/aws-qbusiness.md). A chat needs `--bedrock-runtime-backend ollama` and the `--bedrock-model` of its guide. The Rust CLI refuses any other model mapping at the start.
+- [Amazon WorkMail](docs/aws-workmail.md) and [Amazon Q Business](docs/aws-qbusiness.md). A chat needs a local backend and the `--bedrock-model` of its guide. It shares the backend, its time limit and its slots with Bedrock Runtime.
 - [Amazon Lightsail](docs/aws-lightsail.md) and [AWS Outposts](docs/aws-outposts.md) records.
 - [Amazon MQ](docs/aws-mq.md), [Amazon Keyspaces](docs/aws-keyspaces.md) with its CQL port, [S3 Glacier](docs/aws-glacier.md), [Aurora DSQL](docs/aws-aurora-dsql.md), the RDS Data API of [Aurora](docs/aws-aurora.md), [AWS Data Exchange](docs/aws-data-exchange.md) and Timestream queries.
 - [AWS HealthLake](docs/aws-healthlake.md) with its FHIR endpoint, [Amazon Personalize](docs/aws-personalize.md) and [Bedrock AgentCore](docs/aws-bedrock-agentcore.md), whose agents run in the pinned Python interpreter.

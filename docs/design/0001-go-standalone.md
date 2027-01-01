@@ -52,7 +52,7 @@ AWS を有効にしたネイティブ Rust 版は、次のサービスで Go 版
 - [AWS IoT FleetWise](../aws-iot-fleetwise.md)（運営者が渡すテレメトリーを含む）と [AWS IoT TwinMaker](../aws-iot-twinmaker.md)。
 - [AWS DevOps Agent](../aws-devops-agent.md)、[Incident Manager](../aws-incident-manager.md)（`ssm-incidents` と `ssm-contacts`）、`--continuum-package-file` を使う [AWS Continuum](../aws-continuum.md)。
 - [Cost and Usage Reports](../cost-usage-reports.md)（S3 への配信を含む）とごみ箱（`rbin`）。
-- [Amazon WorkMail](../aws-workmail.md) と [Amazon Q Business](../aws-qbusiness.md)。チャットには `--bedrock-runtime-backend ollama` と、説明にある `--bedrock-model` が必要です。Rust 版は、それ以外のモデルの対応付けを起動時に断ります。
+- [Amazon WorkMail](../aws-workmail.md) と [Amazon Q Business](../aws-qbusiness.md)。チャットには、手元のバックエンドと、説明にある `--bedrock-model` が必要です。バックエンド、時間の上限、同時に動かす数は Bedrock Runtime と共通です。
 - [Amazon Lightsail](../aws-lightsail.md) と [AWS Outposts](../aws-outposts.md) の記録。
 - [Amazon MQ](../aws-mq.md)、CQL のポートを持つ [Amazon Keyspaces](../aws-keyspaces.md)、[S3 Glacier](../aws-glacier.md)、[Aurora DSQL](../aws-aurora-dsql.md)、[Aurora](../aws-aurora.md) の RDS Data API、[AWS Data Exchange](../aws-data-exchange.md)、Timestream のクエリー。
 - FHIR のエンドポイントを持つ [AWS HealthLake](../aws-healthlake.md)、[Amazon Personalize](../aws-personalize.md)、固定版の Python インタープリターでエージェントを動かす [Bedrock AgentCore](../aws-bedrock-agentcore.md)。
