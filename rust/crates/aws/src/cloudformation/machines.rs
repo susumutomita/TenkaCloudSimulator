@@ -7,17 +7,42 @@ use super::{
 use http::{Request, Response};
 use rusqlite::{Transaction, params};
 use serde_json::Value;
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 use tenka_sim_rules::aws::ec2::web::{PrivateSource, Refusal};
+use time::OffsetDateTime;
+
+/// The DB instance of a stack. The machine of the only instance of that stack
+/// runs its engine.
+pub trait Engine: Send + Sync {
+    /// Where the engine will listen. An error once it runs.
+    fn place(&self, tx: &Transaction<'_>) -> std::result::Result<Place, String>;
+    /// What the machine sets up there, with the password.
+    fn settings(&self, place: &Place, reachable: bool) -> Value;
+    /// Saves that this version accepts connections.
+    fn runs(
+        &self,
+        tx: &Transaction<'_>,
+        version: &str,
+        now: OffsetDateTime,
+    ) -> std::result::Result<(), String>;
+}
+pub struct Place {
+    pub subnet: String,
+    pub groups: Vec<String>,
+    pub address: String,
+    pub endpoint: String,
+    pub port: u16,
+}
 
 /// One instance of one stack, as its template declares it.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Requested {
     pub region: String,
     pub stack_id: String,
     pub logical_id: String,
     pub physical_id: String,
     pub properties: Value,
+    pub engine: Option<Arc<dyn Engine>>,
 }
 impl Requested {
     pub(super) fn new(stack: &Record, r: &Resource) -> Self {
@@ -27,6 +52,10 @@ impl Requested {
             logical_id: r.logical_id.clone(),
             physical_id: r.physical_id.clone(),
             properties: r.properties.clone(),
+            #[cfg(feature = "stack-rds")]
+            engine: super::rds::engine(stack),
+            #[cfg(not(feature = "stack-rds"))]
+            engine: None,
         }
     }
 }
@@ -57,6 +86,11 @@ pub trait Machines: Send + Sync {
     /// Returns when the machine and its network connection are gone. An error
     /// says why that is not known. Then the stack keeps what the machine uses.
     fn stop(&self, instance: &Requested) -> std::result::Result<(), String>;
+    /// Runs a change that takes rules from a security group of a stack. Its
+    /// machine takes no packet meanwhile, and follows the new rules after it.
+    /// The change does not run when the machine does not pause. It must not
+    /// leave a lock on the database behind.
+    fn follow(&self, region: &str, stack_id: &str, change: &mut dyn FnMut()) -> bool;
     /// The only way of HTTP into a machine. No address in the exchange can lead
     /// anywhere else. The caller holds no lock on the database.
     fn ask(&self, exchange: Exchange<'_>) -> std::result::Result<Response<Vec<u8>>, Refusal>;
@@ -94,17 +128,6 @@ pub(super) fn admit(machines: Option<&dyn Machines>, stack: &mut Record) -> Resu
             "A qualified local instance runtime is not configured.".into(),
         ));
     };
-    #[cfg(feature = "stack-rds")]
-    if stack
-        .resources
-        .iter()
-        .any(|r| r.kind == super::rds::INSTANCE)
-    {
-        return Err(Error(
-            "NotImplemented",
-            "The instance of a stack cannot run a database engine yet.".into(),
-        ));
-    }
     machines
         .check(&Requested::new(stack, &stack.resources[i]))
         .map_err(Error::validation)?;

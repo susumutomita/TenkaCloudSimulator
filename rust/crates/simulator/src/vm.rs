@@ -95,6 +95,10 @@ impl Machines {
                     .random(bytes)
                     .map_err(std::io::Error::other)
             }),
+            now: Arc::new(|| {
+                let nanos = NativeHost::default().unix_nanos();
+                Ok(OffsetDateTime::from_unix_timestamp_nanos(nanos)?)
+            }),
             calls: calls.clone(),
         });
         let capabilities = capabilities::registry::Registry::new(

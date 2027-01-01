@@ -106,6 +106,45 @@ impl From<rusqlite::Error> for Failure {
 pub fn matches(r: &Input) -> bool {
     input::matches(r)
 }
+/// The Region and the stack of the security group that a request takes rules
+/// from. The machine of that stack has to follow the change.
+pub fn revokes(db: &Connection, r: &Input) -> Option<(String, String)> {
+    let session = r.extensions().get::<crate::sdk::Session>().is_some();
+    let region = input::region(r, session).ok()?;
+    let query = input::parse(r.body()).ok()?;
+    let Operation::Rules(fields) = query.op else {
+        return None;
+    };
+    if query.action != "RevokeSecurityGroupIngress" {
+        return None;
+    }
+    let group = std::str::from_utf8(fields.get(&b"GroupId"[..])?.first()?).ok()?;
+    let stack = db.query_row(
+        "SELECT stack_id FROM aws_ec2_network_resources WHERE region=? AND id=? AND stack_id<>?",
+        [region, group, store::NATIVE],
+        |row| row.get(0),
+    );
+    Some((region.to_owned(), stack.ok()?))
+}
+/// The answer when the machine of the stack did not pause. Nothing changed.
+pub fn busy() -> Response<Vec<u8>> {
+    refusal(Failure::invalid(
+        "IncorrectState",
+        "The virtual machine of the stack did not take a packet for 10 seconds, and its network cannot change before. Read the rules of the group and repeat the request.",
+    ))
+}
+fn refusal(f: Failure) -> Response<Vec<u8>> {
+    let body = format!(
+        "<Response><Errors><Error><Code>{}</Code><Message>{}</Message></Error></Errors></Response>",
+        xml::escape(&f.code),
+        xml::escape(&f.message)
+    );
+    Response::builder()
+        .status(f.status)
+        .header("content-type", "text/xml")
+        .body(body.into_bytes())
+        .expect("static EC2 response headers")
+}
 pub struct RoutePages<'a> {
     pub gateway_key: &'a std::sync::OnceLock<[u8; 32]>,
     pub key: &'a std::sync::OnceLock<[u8; 32]>,
@@ -342,25 +381,12 @@ pub fn handle(
     })();
     let too_large =
         matches!(&result, Err(f) if f.code=="InvalidRequest" && f.message==input::BODY_ERROR);
-    let (status, body) = match result {
-        Ok(response) => return response,
-        Err(f) => (
-            f.status,
-            format!(
-                "<Response><Errors><Error><Code>{}</Code><Message>{}</Message></Error></Errors></Response>",
-                xml::escape(&f.code),
-                xml::escape(&f.message)
-            ),
-        ),
-    };
-    let mut response = Response::builder().status(status);
+    let mut response = result.unwrap_or_else(refusal);
     if too_large && r.version() == http::Version::HTTP_11 {
-        response = response.header("connection", "close");
+        let close = http::HeaderValue::from_static("close");
+        response.headers_mut().insert("connection", close);
     }
     response
-        .header("content-type", "text/xml")
-        .body(body.into_bytes())
-        .expect("static EC2 response headers")
 }
 
 pub(crate) fn elb_subnet(

@@ -101,6 +101,8 @@ pub(super) fn machine(
     match (stack.resources[i].launch.as_str(), last) {
         (STARTING, Last::Called(last)) => {
             stack.resources[i].launch = LIVE.into();
+            #[cfg(feature = "stack-rds")]
+            crate::cloudformation::rds::settled(tx, host, stack)?;
             if last.started {
                 let r = Some(&stack.resources[i]);
                 return events::append(tx, host, stack, r, "CREATE_COMPLETE", "");

@@ -8,6 +8,7 @@
 //! state, so run a start and a dial outside the threads of the runtime.
 mod card;
 mod commands;
+pub(crate) mod engine;
 mod qemu;
 mod receipt;
 mod stacks;
@@ -25,7 +26,9 @@ use super::{
     metadata::{self, Routes},
     network, vm_journal,
 };
+use crate::cloudformation::machines;
 use anyhow::{Context as _, Result, ensure};
+use engine::Engine;
 use http::{Request, Response};
 use qemu::Qemu;
 use std::{
@@ -71,6 +74,7 @@ pub trait Calls: Send + Sync {
 }
 
 type Entropy = dyn Fn(&mut [u8]) -> io::Result<()> + Send + Sync;
+pub(crate) type Time = dyn Fn() -> Result<OffsetDateTime> + Send + Sync;
 /// What all machines of one simulator share. The operator chose every value.
 pub struct Host {
     pub db: Database,
@@ -84,6 +88,7 @@ pub struct Host {
     /// Empty without terminals.
     pub session_image_sha256: String,
     pub random: Box<Entropy>,
+    pub now: Arc<Time>,
     pub calls: Arc<dyn Calls>,
 }
 impl Host {
@@ -94,7 +99,7 @@ impl Host {
     }
 }
 
-struct Facts(Arc<Host>, Owner);
+struct Facts(Arc<Host>, Owner, Option<Arc<Engine>>);
 impl Routes for Facts {
     fn random(&self, bytes: &mut [u8; 32]) -> Result<()> {
         Ok((self.0.random)(bytes)?)
@@ -105,8 +110,8 @@ impl Routes for Facts {
     fn role(&self, ctx: &Context, path: &str) -> Result<Option<String>> {
         self.0.calls.role(ctx, &self.1, path)
     }
-    fn engine(&self, _: &Context, _: &Request<Vec<u8>>) -> Option<Response<Vec<u8>>> {
-        None
+    fn engine(&self, ctx: &Context, r: &Request<Vec<u8>>) -> Option<Response<Vec<u8>>> {
+        self.2.as_ref()?.serve(ctx, r)
     }
     fn shell(&self, _: &Context, _: &Request<Vec<u8>>) -> Option<Response<Vec<u8>>> {
         None
@@ -143,6 +148,7 @@ pub struct Machine {
     backend: Arc<Backend<Qemu>>,
     descriptor: Descriptor,
     service: Arc<metadata::Service<Facts>>,
+    engine: Option<Arc<Engine>>,
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -158,7 +164,13 @@ fn failed<T>(result: network::Result<T>) -> Result<T> {
 
 impl Machine {
     /// Takes the network of the plan, but starts nothing.
-    pub fn new(ctx: &Context, host: &Arc<Host>, owner: Owner, plan: &Plan) -> Result<Arc<Self>> {
+    pub fn new(
+        ctx: &Context,
+        host: &Arc<Host>,
+        owner: Owner,
+        plan: &Plan,
+        engine: Option<Arc<dyn machines::Engine>>,
+    ) -> Result<Arc<Self>> {
         let d = plan.data();
         let seal = Arc::new(Seal::default());
         let hook = seal.clone();
@@ -190,13 +202,27 @@ impl Machine {
             descriptor: descriptor.clone(),
         });
         let backend = Arc::new(Backend::new(&host.lifetime, qemu, owner.clone())?);
+        let guest = network::PrivateSource {
+            address: descriptor.config.nic.peer_ip.into(),
+            groups: d.security_group_ids.clone(),
+        };
+        let engine = engine.map(|e| {
+            Arc::new(Engine::new(
+                host.db.clone(),
+                host.networks.clone(),
+                host.now.clone(),
+                (d.region.clone(), d.stack_id.clone()),
+                guest,
+                e,
+            ))
+        });
         let service = Arc::new(metadata::Service::new(
             &host.lifetime,
             host.lifetime.deadline().context("unbounded lifetime")?,
             owner.clone(),
             descriptor.config.nic.peer_ip,
             d.metadata_hops,
-            Facts(host.clone(), owner.clone()),
+            Facts(host.clone(), owner.clone(), engine.clone()),
         )?);
         seal.install(&backend)?;
         Ok(Arc::new(Self {
@@ -207,6 +233,7 @@ impl Machine {
             backend,
             descriptor,
             service,
+            engine,
         }))
     }
     pub fn network(&self) -> &Arc<network::Lease> {
@@ -336,6 +363,9 @@ impl Machine {
         // Only the agent shows that the system inside runs. A running process
         // or a connected network card does not.
         let agent = qga::boot::connect(ctx, &prepared.qga_socket(), &self.host.random).await?;
+        if let Some(engine) = &self.engine {
+            engine.ready(ctx, self.service.lifetime()).await?;
+        }
         receipt.publish(agent, self.terminal(prepared, &receipt.lifetime)?)
     }
 }
@@ -371,7 +401,11 @@ impl fleet::Machine for Machine {
             None => self.backend.wait_cleanup(ctx).await?,
         }
         match self.backend.prepared() {
-            Some(p) => vm_journal::record_exit(&self.host.db, ctx, &self.plan, p.record()),
+            Some(p) => {
+                vm_journal::record_exit(&self.host.db, ctx, &self.plan, p.record())?;
+                // Its disk alone takes gigabytes.
+                tokio::task::spawn_blocking(move || p.discard()).await?
+            }
             None => Ok(()),
         }
     }

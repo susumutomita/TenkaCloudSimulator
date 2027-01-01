@@ -125,6 +125,9 @@ mod tests {
         fn stop(&self, _: &Requested) -> Result<(), String> {
             unreachable!()
         }
+        fn follow(&self, _: &str, _: &str, _: &mut dyn FnMut()) -> bool {
+            unreachable!()
+        }
         fn ask(&self, e: Exchange<'_>) -> Result<Response<Vec<u8>>, Refusal> {
             if e.port == 22 {
                 return Err(Refusal::Closed);

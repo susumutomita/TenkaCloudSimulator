@@ -12,6 +12,12 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use tenka_sim_core::Host;
 mod request;
 mod settle;
+#[cfg(all(
+    test,
+    feature = "stack-rds",
+    any(target_os = "linux", target_os = "macos")
+))]
+mod tests;
 pub(crate) use request::Work;
 use settle::{failed, settle};
 use std::sync::Mutex;

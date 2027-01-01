@@ -45,6 +45,9 @@ impl Machines for Machine {
     fn stop(&self, _: &Requested) -> std::result::Result<(), String> {
         unreachable!()
     }
+    fn follow(&self, _: &str, _: &str, _: &mut dyn FnMut()) -> bool {
+        unreachable!()
+    }
     fn ask(&self, e: Exchange<'_>) -> std::result::Result<Reply, Refusal> {
         let (source, r) = (e.source.unwrap(), e.request);
         let mut headers: Vec<_> = r.headers().iter().collect();

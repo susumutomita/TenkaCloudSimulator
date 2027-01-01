@@ -23,6 +23,8 @@ use tokio::{runtime::Handle, time::Instant};
 /// Without hardware support for virtual machines a start takes minutes.
 const START: Duration = Duration::from_secs(900);
 const STOP: Duration = Duration::from_secs(15);
+/// For the packet that is on its way into a machine.
+const PAUSE: Duration = Duration::from_secs(10);
 const WATCH: Duration = Duration::from_secs(1);
 const _: () = assert!(LIMIT.as_secs() == DIAL_LIFETIME.as_secs());
 
@@ -105,7 +107,7 @@ impl Instances {
         let launch = self.runtime.launch(
             &ctx,
             plan,
-            |owner, plan| Machine::new(&ctx, &self.host, owner, plan),
+            |owner, plan| Machine::new(&ctx, &self.host, owner, plan, i.engine.clone()),
             async |receipt| (self.ready)(receipt),
         );
         tokio::pin!(launch);
@@ -192,6 +194,20 @@ impl Machines for Instances {
             (self.log)(&format!("Instance {} did not stop: {e:#}", i.physical_id));
             "The simulator cannot tell whether the instance has stopped. Its log says why.".into()
         })
+    }
+    fn follow(&self, region: &str, stack_id: &str, change: &mut dyn FnMut()) -> bool {
+        let ctx = self.host.lifetime.child(Instant::now() + PAUSE);
+        let actor = self.host.networks.actor(region, stack_id);
+        let mut ran = false;
+        let followed = self.handle.block_on(actor.follow(&ctx, || {
+            ran = true;
+            change();
+        }));
+        if let (true, Err(e)) = (ran, followed) {
+            // The next packet closes the network of the machine.
+            (self.log)(&format!("The machine of {stack_id} lost its network: {e}"));
+        }
+        ran
     }
     fn ask(&self, exchange: Exchange<'_>) -> Result<Response<Vec<u8>>, Refusal> {
         let ctx = self.host.lifetime.child(Instant::now() + exchange.limit);

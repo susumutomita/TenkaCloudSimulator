@@ -22,18 +22,32 @@ service! {
             return Ok(None);
         }
         let role = if actor.is_operator() { "operator" } else { "participant" };
-        Ok(Some(aws::ec2::handle(
-            db.get()?,
-            &sim.host,
-            &actor.selected,
-            actor.console_scope.as_ref(),
-            request,
-            &sim.sequence,
-            aws::ec2::RoutePages {
-                key: &sim.route_key,
-                gateway_key: &sim.gateway_key,
-                actor: [&actor.authenticated, &actor.selected, role],
-            },
-        )))
+        let handle = |db: &mut Connection<'_>| {
+            Ok(aws::ec2::handle(
+                db.get()?,
+                &sim.host,
+                &actor.selected,
+                actor.console_scope.as_ref(),
+                request,
+                &sim.sequence,
+                aws::ec2::RoutePages {
+                    key: &sim.route_key,
+                    gateway_key: &sim.gateway_key,
+                    actor: [&actor.authenticated, &actor.selected, role],
+                },
+            ))
+        };
+        let behind = sim.machines.as_deref().zip(aws::ec2::revokes(db.get()?, request));
+        let Some((machines, (region, stack))) = behind else {
+            return handle(db).map(Some);
+        };
+        // A packet on its way into the machine may need the database first.
+        db.release();
+        let mut reply = Ok(aws::ec2::busy());
+        machines.follow(&region, &stack, &mut || {
+            reply = handle(db);
+            db.release();
+        });
+        reply.map(Some)
     },
 }
