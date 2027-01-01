@@ -14,6 +14,10 @@ pub(crate) struct Error {
     pub status: u16,
     pub code: &'static str,
     /// Empty for the usual text of the code.
+    #[cfg_attr(
+        not(feature = "table"),
+        expect(dead_code, reason = "Queue storage answers the code as the text")
+    )]
     pub text: &'static str,
 }
 pub(crate) const fn refuse(status: u16, code: &'static str) -> Error {
