@@ -1,9 +1,9 @@
 //! HTTPS connections to one local port. They trust one authority only.
-use crate::{Input, Reply};
+use crate::{Input, Reply, browser::site::Body};
 use anyhow::{Context, Result, bail};
 use http_body_util::{BodyExt, Full};
 use hyper::{
-    body::Bytes,
+    body::{Bytes, Incoming},
     client::conn::http1::{self, SendRequest},
 };
 use hyper_util::rt::TokioIo;
@@ -67,7 +67,7 @@ impl Client {
         }
     }
 
-    async fn connect(&self) -> Result<Sender> {
+    async fn open(&self) -> Result<SslStream<TcpStream>> {
         let socket = TcpStream::connect(self.address).await?;
         socket.set_nodelay(true)?;
         let tls = self
@@ -78,12 +78,36 @@ impl Client {
         tokio::time::timeout(HANDSHAKE, Pin::new(&mut stream).connect())
             .await
             .context("the TLS handshake took too long")??;
+        Ok(stream)
+    }
+
+    async fn connect(&self) -> Result<Sender> {
         let (sender, connection) = http1::Builder::new()
             .title_case_headers(true)
-            .handshake(TokioIo::new(stream))
+            .handshake(TokioIo::new(self.open().await?))
             .await?;
         tokio::spawn(connection);
         Ok(sender)
+    }
+
+    /// Sends one request over a connection of its own, which can change to another
+    /// protocol. It ends when the answer was read, or when nobody reads it any more.
+    pub async fn stream(&self, request: http::Request<Body>) -> Result<http::Response<Incoming>> {
+        let (mut sender, connection) = http1::Builder::new()
+            .title_case_headers(true)
+            .handshake(TokioIo::new(self.open().await?))
+            .await?;
+        tokio::spawn(connection.with_upgrades());
+        Ok(sender.send_request(request).await?)
+    }
+
+    /// The certificate that the service has now.
+    pub async fn certificate(&self) -> Result<X509> {
+        let stream = self.open().await?;
+        stream
+            .ssl()
+            .peer_certificate()
+            .context("the AWS Emulator has no certificate")
     }
 
     /// The emulator can close a connection that waited, before it reads the request.

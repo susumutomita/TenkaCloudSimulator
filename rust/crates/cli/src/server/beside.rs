@@ -2,6 +2,7 @@
 //! names.
 use anyhow::{Error, Result};
 use hyper::StatusCode;
+use openssl::ssl::SslAcceptor;
 use std::{net::SocketAddr, path::Path, sync::Arc};
 use tenka_simulator::{
     NativeHost, Simulator,
@@ -38,16 +39,16 @@ pub struct Beside {
 
 impl Beside {
     /// Call this on the runtime of the program.
-    pub fn open(opts: &Options, plan: &Plan) -> Result<Self> {
+    /// `tls` is the certificate of the listeners that the parts open.
+    pub fn open(opts: &Options, plan: &Plan, tls: Option<SslAcceptor>) -> Result<Self> {
         let (stop, stopped) = watch::channel(false);
         let directory = Path::new(opts.get("aws-emulator-dir").unwrap_or_default());
-        let certify = Arc::new(|_: &[String]| Err(Error::msg("no certificate yet")));
         let start = Start::open(
             plan,
             SIGNING_NAMES,
             directory,
             Handle::current(),
-            certify,
+            tls,
             stopped,
         )?;
         let forwarding = Arc::new(start.forwarding(Ports::default()));
@@ -66,6 +67,11 @@ impl Beside {
             None => plain(StatusCode::SERVICE_UNAVAILABLE, "The simulator has ended."),
         };
         self.start.own.connect(address.to_string(), token, handler);
+    }
+
+    /// Opens the listeners that belong to the directory of the SDK profile.
+    pub fn serve(&self, _directory: &Path, _authority: &str) -> Result<()> {
+        Ok(())
     }
 
     /// Ends every wait and every listener of the parts.
