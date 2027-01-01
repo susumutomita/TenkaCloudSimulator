@@ -1,6 +1,7 @@
 //! Route only after admission. Use the selected identity for both IAM and history.
 #[cfg(feature = "aws")]
 mod deliver;
+mod job_role;
 #[cfg(all(
     feature = "containers",
     feature = "python",
@@ -398,6 +399,17 @@ impl catalog::attach::Platform for Neighbors<'_> {
         Ok(Some(Box::new(move |action, resource| {
             policy.decision(action, resource).as_str() == "allowed"
         })))
+    }
+
+    fn job_role(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        service: &str,
+        role: &str,
+        region: &str,
+        bucket: &str,
+    ) -> Result<catalog::attach::Allows, Failure> {
+        job_role::access(tx, service, role, region, bucket)
     }
 
     fn object(

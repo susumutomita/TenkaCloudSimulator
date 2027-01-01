@@ -282,6 +282,20 @@ pub trait Platform {
         Ok(None)
     }
 
+    /// What the role that a job names may do for a service with a local bucket
+    /// of the Region. A refusal that is not internal is a sentence for the
+    /// owner of the job.
+    fn job_role(
+        &self,
+        _: &Transaction<'_>,
+        _service: &str,
+        _role: &str,
+        _region: &str,
+        _bucket: &str,
+    ) -> std::result::Result<Allows, Failure> {
+        Err(Fault::invalid("This simulator process has no local S3 store to read.").into())
+    }
+
     /// An object of a local bucket of the Region, or none when it does not
     /// exist or is larger than the limit.
     fn object(
