@@ -47,6 +47,8 @@ import xml.etree.ElementTree as ElementTree
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
+# What the operator of a team supplies to one service. AWS has no operation for it.
+CONTROL = re.compile(r'/_simulator/v1/(?!iam/)[\w-]+/[\w-]+')
 UUID = r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 WORD = re.compile(UUID + r'|[A-Za-z0-9_]+')
 OPAQUE = re.compile(r'(?<![\w-])(?=[\w-]*\d)(?=[\w-]*[a-z])(?=[\w-]*[A-Z])[A-Za-z0-9_-]{64,}')
@@ -442,7 +444,7 @@ def serve(options, rest):
                 if private:
                     said = '(not kept)'
                     found = found and (f'status {a[0]} | {b[0]}' if a[0] != b[0] else 'other content (not kept)')
-                own = path.startswith('/_simulator/') and not path.startswith('/_simulator/providers/')
+                own = path.startswith('/_simulator/') and not path.startswith('/_simulator/providers/') and not CONTROL.fullmatch(path)
                 if not own:
                     result = 'equal'
                     if found and b[0] == 501:
