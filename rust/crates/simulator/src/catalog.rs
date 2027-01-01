@@ -152,6 +152,25 @@ pub struct Runtime {
     pub given: catalog::attach::Operator,
     operator: OnceLock<catalog::attach::Operator>,
     pub ports: Option<catalog::ports::Directory>,
+    #[cfg(feature = "aws")]
+    pub mqtt: std::sync::Arc<tenka_sim_catalog_network::mqtt::Broker>,
+}
+
+/// Refuse a request that opens a connection in the way of an operation.
+#[cfg(feature = "aws")]
+pub fn refuse(
+    host: &dyn Host,
+    model: &str,
+    operation: &str,
+    failure: Failure,
+) -> Option<Response<Vec<u8>>> {
+    let service = index()
+        .services()
+        .iter()
+        .find(|service| service.definition().model == model)?;
+    let uuid = Generator::parse("uuid").ok()?;
+    let id = uuid.issue("", &mut |b: &mut [u8]| host.random(b)).ok()?;
+    Some(catalog::dispatch::refuse(service, operation, failure, &id))
 }
 
 pub fn handle(
@@ -164,6 +183,8 @@ pub fn handle(
     if let Some(directory) = &runtime.ports {
         request.extensions_mut().insert(directory.clone());
     }
+    #[cfg(feature = "aws")]
+    request.extensions_mut().insert(runtime.mqtt.clone());
     request.headers_mut().remove("x-simulator-principal");
     let address = request
         .extensions()

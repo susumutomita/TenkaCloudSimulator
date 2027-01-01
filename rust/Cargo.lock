@@ -1875,8 +1875,10 @@ name = "tenka-sim-catalog-network"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "form_urlencoded",
  "http",
  "openssl",
+ "percent-encoding",
  "regex",
  "rusqlite",
  "serde",
@@ -1884,6 +1886,7 @@ dependencies = [
  "tenka-sim-aws-catalog",
  "tenka-sim-rules",
  "time",
+ "tokio",
 ]
 
 [[package]]
@@ -2114,6 +2117,7 @@ dependencies = [
  "tempfile",
  "tenka-sim-guest",
  "tenka-sim-rules",
+ "tenka-sim-wire",
  "tenka-simulator",
  "time",
  "tokio",

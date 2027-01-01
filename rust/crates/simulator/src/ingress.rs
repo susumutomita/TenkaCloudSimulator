@@ -15,6 +15,8 @@ use tenka_sim_rules::access::{self, Admission, Origin, Rejection};
 #[cfg(all(feature = "aws", not(target_family = "wasm")))]
 mod iot;
 #[cfg(feature = "aws")]
+pub mod mqtt;
+#[cfg(feature = "aws")]
 pub mod ports;
 #[cfg(has_services)]
 mod services;
@@ -955,6 +957,10 @@ impl<H: Host> Simulator<H> {
                     else {
                         return error(StatusCode::UNAUTHORIZED, "Unauthorized");
                     };
+                    #[cfg(feature = "aws")]
+                    if *provider == "aws" && mqtt::opens(&request) {
+                        return self.open_mqtt(&actor, &mut request);
+                    }
                     match self.dispatch_services(provider, &actor, &mut request) {
                         Ok(response) => response,
                         Err(_) => {
