@@ -33,6 +33,23 @@ pub(super) fn network(input: &Fields) -> Result<(), Failure> {
     Ok(())
 }
 
+pub(super) fn tags(input: &Fields) -> Result<(), Failure> {
+    if let Some(Raw::Object(tags)) = input.get("Tags")
+        && tags.keys().any(|key| {
+            key.as_bytes()
+                .get(..4)
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"aws:"))
+        })
+    {
+        return Err(Failure {
+            fault: Fault::invalid("Tag keys may not start with the reserved prefix aws:."),
+            code: Some("BadRequestException".into()),
+            fields: Fields::new(),
+        });
+    }
+    Ok(())
+}
+
 #[cfg(all(test, any(feature = "service-medialive", feature = "all-services")))]
 #[test]
 fn network_creation_keeps_pool_and_route_metadata() {
