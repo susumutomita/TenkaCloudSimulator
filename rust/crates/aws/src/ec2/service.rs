@@ -2,7 +2,10 @@ service! {
     name: "ec2",
     requires: &["iam", "cloudformation"],
     owns: |name: &str| name.starts_with("aws_ec2_") || name.starts_with("aws_ebs_"),
-    visible: |actor: &Principal| actor.console_scope.is_none(),
+    // The console of one instance shows that instance.
+    visible: |actor: &Principal| actor.console_scope.as_ref().is_none_or(|scope| {
+        matches!(scope.target, tenka_sim_rules::handoff::Target::InstanceId(_))
+    }),
     capabilities: |_, out| {
         out["services"]["ec2"] = aws::ec2::capabilities();
     },

@@ -2,7 +2,7 @@
 
 RDS の Query API ではインスタンスとクラスタの設定、スナップショット、パラメーターグループ、イベントを扱えます。認証付きのループバックで `--rds-private-postgres-topology` を指定すると、明示的に非公開とした単体の PostgreSQL の配置を EC2 の保存情報と照合します。この設定だけでは PostgreSQL は起動しません。Rust 版 CLI の Aurora SQL Data API は未対応です。
 
-Rust 版 CLI では CloudFormation から `AWS::RDS::DBSubnetGroup` を作成・削除できます。同じスタック内の VPC に、2 つ以上のアベイラビリティーゾーンにまたがるサブネットを宣言してください。DB インスタンスには PostgreSQL を実行する EC2 インスタンスが必要です。現在の Rust 版は宣言を検証し、VM の起動が必要になると `NotImplemented` を返します。
+Rust 版 CLI では CloudFormation から `AWS::RDS::DBSubnetGroup` を作成・削除できます。同じスタック内の VPC に、2 つ以上のアベイラビリティーゾーンにまたがるサブネットを宣言してください。DB インスタンスには PostgreSQL を実行する EC2 インスタンスが必要です。現在の Rust 版は宣言を検証し、インスタンスの中でデータベースを動かす必要があると `NotImplemented` を返します。
 
 EC2 の起動スクリプトをオフラインで取り出すには、`rust/` で `cargo run --locked -p tenkacloud-simulator --example stack-user-data -- STACK TEMPLATE [Parameter=Value ...]` を実行します。公開 AMI のパラメーターはローカルで解決し、復号した UserData を実行せずに標準出力に書きます。
 
@@ -150,7 +150,7 @@ Python を有効にしたネイティブの Rust 版では、256 KiB までの Z
 
 Python を有効にしたネイティブの Rust 版では API Gateway の REST API も利用できます。ステージにデプロイすると Lambda プロキシを呼び出せます。ルートの変更は再デプロイ後に反映されます。
 
-Rust 版の CloudFormation Query API では、`ValidateTemplate`、`CreateStack`、`DescribeStacks`、`DescribeStackEvents`、`GetTemplate`、`DeleteStack` を使えます。JSON または YAML を `TemplateBody` で直接送ってください。この版では `TemplateURL` を解決できません。スタックで作成できるリソースは `AWS::S3::Bucket`、`AWS::SSM::Parameter`、`AWS::IAM::Role`、`AWS::IAM::InstanceProfile`、`AWS::IAM::ManagedPolicy`、`AWS::Logs::LogGroup` です。IAM リソースには `CAPABILITY_IAM` または `CAPABILITY_NAMED_IAM` が必要です。IAM の名前を指定する場合は `CAPABILITY_NAMED_IAM` を使ってください。参加者トークンだけでは、スタックの詳細、イベント、テンプレートを取得できません。署名を検証した SDK 要求にも各操作の権限が必要です。 Query の本文上限は 1 MiB です。予約済みのローカル SDK 認証情報を使った署名付き要求には、先に認証処理の 256 KiB 制限が適用されます。 ネイティブ CLI は `AWS::CloudFormation::CustomResource` と `Custom::*` の作成・削除時にローカルの Lambda 関数を呼び出し、再起動時に未完了のスタックの処理を再開します。
+Rust 版の CloudFormation Query API では、`ValidateTemplate`、`CreateStack`、`DescribeStacks`、`DescribeStackEvents`、`GetTemplate`、`DeleteStack` を使えます。JSON または YAML を `TemplateBody` で直接送ってください。この版では `TemplateURL` を解決できません。スタックで作成できるリソースは `AWS::S3::Bucket`、`AWS::SSM::Parameter`、`AWS::IAM::Role`、`AWS::IAM::InstanceProfile`、`AWS::IAM::ManagedPolicy`、`AWS::Logs::LogGroup` です。`--battle-runtime-config` を指定すると、`AWS::EC2::Instance` 1 台とそのネットワークも作成できます。インスタンスは仮想マシンとして起動してユーザーデータを実行し、Run Command、コンソールのターミナル、イベントの capability API から使えます。Rust 版では、そのインスタンスに対する CloudShell、Session Manager プラグイン、公開ポート、ロードバランサーのターゲットはまだ使えません。IAM リソースには `CAPABILITY_IAM` または `CAPABILITY_NAMED_IAM` が必要です。IAM の名前を指定する場合は `CAPABILITY_NAMED_IAM` を使ってください。参加者トークンだけでは、スタックの詳細、イベント、テンプレートを取得できません。署名を検証した SDK 要求にも各操作の権限が必要です。 Query の本文上限は 1 MiB です。予約済みのローカル SDK 認証情報を使った署名付き要求には、先に認証処理の 256 KiB 制限が適用されます。 ネイティブ CLI は `AWS::CloudFormation::CustomResource` と `Custom::*` の作成・削除時にローカルの Lambda 関数を呼び出し、再起動時に未完了のスタックの処理を再開します。
 
 Python を有効にしたネイティブの Rust 版は、スタックの作成と削除で次の CloudFormation リソースにも対応します。`UpdateStack` は未対応です。
 
