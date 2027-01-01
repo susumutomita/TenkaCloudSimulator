@@ -62,7 +62,7 @@ pub(crate) fn unchanged(
     }
     Ok(Some(found))
 }
-pub(super) fn create(
+pub(crate) fn create(
     q: &mut Lookup<'_, '_, '_, '_>,
     res: &Value,
     input: &Input,

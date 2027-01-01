@@ -1,4 +1,6 @@
 //! Route only after admission. Use the selected identity for both IAM and history.
+#[cfg(feature = "aws")]
+pub(crate) mod pipelines;
 #[cfg(all(
     feature = "containers",
     feature = "python",
@@ -154,6 +156,22 @@ pub struct Runtime {
     pub build_worker: Option<crate::ingress::builds::Worker>,
     #[cfg(all(feature = "aws", feature = "containers", not(target_family = "wasm")))]
     pub builds: Option<tenka_sim_workload::codebuild::Builds>,
+    /// The repositories and the work of AWS CodePipeline.
+    #[cfg(feature = "aws")]
+    pub pipelines: std::sync::Arc<tenka_sim_catalog_integration::codepipeline::Sources>,
+}
+impl Runtime {
+    /// Give what this process has besides the database to a request, or to
+    /// work beside the requests.
+    pub(crate) fn extend(&self, extensions: &mut http::Extensions) {
+        if let Some(directory) = &self.ports {
+            extensions.insert(directory.clone());
+        }
+        #[cfg(feature = "aws")]
+        extensions.insert(self.pipelines.clone());
+        #[cfg(feature = "aws")]
+        extensions.insert(self.codebuild.clone());
+    }
 }
 
 pub fn handle(
@@ -163,11 +181,7 @@ pub fn handle(
     request: &mut Request<Vec<u8>>,
     runtime: &Runtime,
 ) -> Option<Response<Vec<u8>>> {
-    if let Some(directory) = &runtime.ports {
-        request.extensions_mut().insert(directory.clone());
-    }
-    #[cfg(feature = "aws")]
-    request.extensions_mut().insert(runtime.codebuild.clone());
+    runtime.extend(request.extensions_mut());
     request.headers_mut().remove("x-simulator-principal");
     let address = request
         .extensions()
@@ -211,6 +225,10 @@ pub fn handle(
             .quotas
             .set(catalog::quota::History::new(index(), key));
     }
+    #[cfg(feature = "aws")]
+    let neighbors = Neighbors(pipelines::Local(host));
+    #[cfg(not(feature = "aws"))]
+    let neighbors = Neighbors(Default::default());
     let mut iam = Iam(policy);
     let policy: &mut dyn Policy = &mut iam;
     #[cfg(all(feature = "aws", unix))]
@@ -227,7 +245,7 @@ pub fn handle(
         rds: catalog::rds::Runtime {
             validate_topology: runtime.validate_topology,
             operator: runtime.operator.get(),
-            platform: Some(&Neighbors),
+            platform: Some(&neighbors),
             owns: None,
         },
         quota: runtime.quotas.get(),
@@ -279,8 +297,16 @@ pub fn handle(
 }
 
 /// The native services of this process that catalog services look up.
-struct Neighbors;
-impl catalog::attach::Platform for Neighbors {
+struct Neighbors<'a>(
+    #[cfg(feature = "aws")] pipelines::Local<'a>,
+    #[cfg(not(feature = "aws"))] std::marker::PhantomData<&'a ()>,
+);
+impl catalog::attach::Platform for Neighbors<'_> {
+    #[cfg(feature = "aws")]
+    fn pipelines(&self) -> Option<&dyn catalog::attach::PipelineStore> {
+        Some(&self.0)
+    }
+
     fn budget_targets(
         &self,
         tx: &rusqlite::Transaction<'_>,

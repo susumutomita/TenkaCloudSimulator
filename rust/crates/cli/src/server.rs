@@ -1,5 +1,6 @@
 mod builds;
 mod containers;
+mod pipelines;
 mod sakura;
 use anyhow::{Result, ensure};
 use http_body_util::{BodyExt, Full};
@@ -427,8 +428,12 @@ pub async fn run(opts: Options) -> Result<()> {
             )
         })
         .transpose()?;
-    let connections = tenkacloud_simulator::startup::connections(opts.values("code-connection"))
-        .map_err(anyhow::Error::msg)?;
+    let (connections, repositories) =
+        tenkacloud_simulator::startup::connections(opts.values("code-connection"))
+            .map_err(anyhow::Error::msg)?;
+    // Pipelines and container builds read the same repositories.
+    let repositories = repositories.map(Arc::new);
+    let clones = repositories.clone().map(|git| git as _);
     let builds = builds::options(&opts)?;
     let codecatalyst =
         tenkacloud_simulator::startup::codecatalyst(opts.get("codecatalyst-fixture"))
@@ -470,11 +475,12 @@ pub async fn run(opts: Options) -> Result<()> {
         .map(|sim| sim.with_local_ports(local_ports.as_ref().map(|p| p.directory())))
         .and_then(|sim| sim.with_ssm_key(key))
         .and_then(|sim| sim.with_code_connections(connections))
+        .and_then(|sim| sim.with_pipelines(repositories.map(|git| git as _), None))
         .and_then(|sim| sim.with_local_routes(opts.values("aws-route")))
         .map(|sim| sim.with_builds(builds))
         .and_then(|sim| sim.with_codecatalyst_fixture(codecatalyst.as_deref()))
         .and_then(|sim| sim.with_health_events(health_events))
-        .map(|sim| sim.with_container_builds(containers.clone(), None))
+        .map(|sim| sim.with_container_builds(containers.clone(), clones))
         .map_err(anyhow::Error::msg)?,
     );
     // The SDK endpoint file is observable before the startup line.
@@ -519,6 +525,7 @@ pub async fn run(opts: Options) -> Result<()> {
     let port_worker = local_ports.map(|p| tokio::spawn(p.run(sim.clone(), closing.clone())));
     let stacks = tokio::spawn(stack_worker(sim.clone(), closing.clone()));
     let health = tokio::spawn(health_worker(sim.clone(), closing.clone()));
+    let pipelines = tokio::spawn(pipelines::worker(sim.clone(), closing.clone()));
     let lifecycle = tokio::spawn(lifecycle_worker(sim.clone(), closing));
     let result = loop {
         tokio::select! {
@@ -574,6 +581,7 @@ pub async fn run(opts: Options) -> Result<()> {
     }
     stacks.await??;
     health.await??;
+    pipelines.await??;
     worker_result??;
     result?;
     drained.map_err(|_| anyhow::anyhow!("context deadline exceeded"))?;
