@@ -49,6 +49,8 @@ pub enum Hook {
     Replacement(fn(&Fields, &Fields) -> Checked),
     /// The stored row and the one that replaces it, in the transaction.
     Update(fn(&mut Lookup<'_, '_, '_, '_>, &Transaction<'_>, &Row, &Row) -> Result<()>),
+    /// The same, for a check that also completes the new row.
+    Amend(fn(&mut Lookup<'_, '_, '_, '_>, &Transaction<'_>, &Row, &mut Row) -> Result<()>),
     /// The row in the transaction that inserts, changes or removes it.
     Stored(fn(&mut Lookup<'_, '_, '_, '_>, &Transaction<'_>, &mut Row) -> Result<()>),
     /// The row that refers and the one it refers to.
@@ -118,7 +120,7 @@ fn fits(hook: Hook, key: &str) -> bool {
         Hook::Patch(_) => key == "patch",
         Hook::Merged(_) => key == "merged",
         Hook::Replacement(_) => key == "checkReplacement",
-        Hook::Update(_) => key == "checkUpdate",
+        Hook::Update(_) | Hook::Amend(_) => key == "checkUpdate",
         Hook::Stored(_) => matches!(key, "checkCreate" | "checkDelete" | "checkInUse" | "record"),
         Hook::Reference(_) => key == "checkRef",
         Hook::Keep(_) => key == "keep",
