@@ -33,6 +33,25 @@ pub struct Policy {
     boundary: Option<Vec<Statement>>,
 }
 
+impl Policy {
+    /// The denied actions and resources of a document that is not an identity
+    /// policy and has its own limits, such as the policy of a resource.
+    pub fn denying(statements: Vec<[Vec<String>; 2]>) -> Self {
+        let statements = statements.into_iter().map(|[action, resource]| Statement {
+            sid: String::new(),
+            effect: "Deny".into(),
+            action,
+            resource,
+            condition: Conditions::new(),
+        });
+        Self {
+            version: "2012-10-17".into(),
+            statement: Some(statements.collect()),
+            boundary: None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Decision {

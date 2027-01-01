@@ -24,13 +24,18 @@ pub(crate) struct Cursor {
 
 impl Cursor {
     pub fn of(q: &Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Self> {
+        Self::or(q, input, invalid)
+    }
+
+    /// The same for a service with a refusal of its own for a wrong token.
+    pub fn or(q: &Lookup<'_, '_, '_, '_>, input: &Input, refusal: fn() -> Failure) -> Result<Self> {
         let model = q.call.service.model();
         let keys = Keys::bind(model, &model.operations[q.call.name]);
         let scope =
             fingerprint(input, &[&keys.input_token, &keys.limit_key]).map_err(Failure::from)?;
         let after = match input.get(&keys.input_token) {
             Some(Canonical::String(token)) if !token.is_empty() => {
-                Some(page_after(token, q.call.name, &q.call.region, &scope).ok_or_else(invalid)?)
+                Some(page_after(token, q.call.name, &q.call.region, &scope).ok_or_else(refusal)?)
             }
             _ => None,
         };

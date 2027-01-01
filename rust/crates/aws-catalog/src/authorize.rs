@@ -124,6 +124,11 @@ impl<'a> Checks<'a> {
         self.account
     }
 
+    /// The decision alone, for a workflow that records a denial as its result.
+    pub fn decide(&mut self, action: &str, resource: &str) -> Result<String, Failure> {
+        self.policy.decide(self.call.principal, action, resource)
+    }
+
     pub fn action(&mut self, action: &str, resource: &str) -> Result<(), Failure> {
         let decision = self.policy.decide(self.call.principal, action, resource)?;
         self.check(decision)

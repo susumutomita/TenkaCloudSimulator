@@ -64,7 +64,7 @@ pub fn tagged(q: &mut Lookup<'_, '_, '_, '_>) -> Result<Row> {
     } else {
         raw.to_owned()
     };
-    if matches!(spec.model.as_str(), "pcs" | "dsql") {
+    if spec.model == "pcs" {
         return Err(unavailable(q));
     }
     if spec.model == "sesv2"
@@ -204,8 +204,7 @@ pub(crate) fn checked(
     q: &mut Lookup<'_, '_, '_, '_>,
     projection: &mut Projection<'_, '_>,
 ) -> Result<Fields> {
-    if !q.call.spec["Handle"].is_null()
-        && q.call.service.attached(q.call.spec, "Handle").is_none()
+    if !q.call.spec["Handle"].is_null() && q.call.service.attached(q.call.spec, "Handle").is_none()
     {
         return Err(unavailable(q));
     }

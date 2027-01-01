@@ -12,6 +12,8 @@ use http::{
 use std::sync::Mutex;
 use tenka_sim_rules::access::{self, Admission, Origin, Rejection};
 
+#[cfg(all(feature = "aws", not(target_family = "wasm")))]
+mod iot;
 #[cfg(feature = "aws")]
 pub mod ports;
 #[cfg(has_services)]
@@ -433,6 +435,16 @@ impl<H: Host> Simulator<H> {
     #[cfg(feature = "aws")]
     pub fn with_health_events(mut self, data: Option<Vec<u8>>) -> Result<Self, &'static str> {
         use tenka_sim_catalog_management::health::serve::{FILE, check};
+        if let Some(data) = data {
+            check(&data)?;
+            self.catalog.given.files.insert(FILE, data);
+        }
+        Ok(self)
+    }
+    /// The vulnerabilities that AWS Continuum knows in this process.
+    #[cfg(feature = "aws")]
+    pub fn with_continuum_packages(mut self, data: Option<Vec<u8>>) -> Result<Self, String> {
+        use tenka_sim_catalog_management::continuum::{FILE, check};
         if let Some(data) = data {
             check(&data)?;
             self.catalog.given.files.insert(FILE, data);

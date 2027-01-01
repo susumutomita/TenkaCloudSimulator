@@ -110,6 +110,39 @@ pub(super) fn create(
     exactly_one(n)
 }
 
+/// The stream for the events of a service, made when it is absent.
+pub(crate) fn ensure_stream(
+    tx: &Transaction<'_>,
+    host: &dyn Host,
+    region: &str,
+    group: &str,
+    stream: &str,
+) -> Result<()> {
+    match create(tx, host, region, group, Some(stream)) {
+        Err(Error("ResourceAlreadyExistsException", _)) => Ok(()),
+        made => made,
+    }
+}
+
+/// Write one event of a service at the time of this process.
+pub(crate) fn put_event(
+    tx: &Transaction<'_>,
+    host: &dyn Host,
+    region: &str,
+    group: &str,
+    stream: &str,
+    message: &str,
+) -> Result<()> {
+    let now = host.unix_millis();
+    let events = [super::input::InputEvent {
+        timestamp: now,
+        message: message.into(),
+    }];
+    let plan = rules::plan(&events, |e| e.timestamp, |e| e.message.as_str(), now, None)
+        .map_err(Error::invalid)?;
+    append(tx, now, region, group, stream, &events, &plan)
+}
+
 fn delete_stream(tx: &Transaction<'_>, region: &str, group: &str, stream: &str) -> Result<()> {
     let args = (region, group, stream);
     let present: bool = tx.query_row(

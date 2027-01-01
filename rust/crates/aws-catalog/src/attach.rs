@@ -295,6 +295,16 @@ pub trait Platform {
         Ok(None)
     }
 
+    /// Whether the Region has a local bucket of this name.
+    fn bucket(
+        &self,
+        _: &Transaction<'_>,
+        _region: &str,
+        _bucket: &str,
+    ) -> std::result::Result<bool, Failure> {
+        Ok(false)
+    }
+
     /// Store an object in a local bucket of the Region. A refusal that is not
     /// internal says what its owner can correct.
     fn store(
@@ -309,9 +319,44 @@ pub trait Platform {
         Err(Fault::invalid("This provider has no local object store.").into())
     }
 
+    /// The ARN of a customer managed key of the Region, and whether it is
+    /// enabled. The key is named by its ID or its ARN.
+    fn kms_key(
+        &self,
+        _: &Transaction<'_>,
+        _region: &str,
+        _key: &str,
+    ) -> std::result::Result<Option<(String, bool)>, Failure> {
+        Ok(None)
+    }
+
     /// Why the local CloudFormation engine refuses a template.
     fn template(&self, _body: &str) -> std::result::Result<(), String> {
         Err("This provider has no local CloudFormation engine to validate templates.".into())
+    }
+
+    /// Publish a message of a service on a topic whose policy lets that
+    /// service publish, and return its ID. A refusal that is not internal says
+    /// why it was not published.
+    fn announce(
+        &self,
+        _: &Transaction<'_>,
+        _service: &str,
+        _topic: &str,
+        _message: &str,
+    ) -> std::result::Result<String, Failure> {
+        let reason = "Amazon SNS is not served by this simulator process.";
+        Err(fault("unsupported", "", reason))
+    }
+
+    /// Evaluate the alarms that start incidents.
+    fn evaluate_alarms(&self, _: &Transaction<'_>) -> std::result::Result<(), Failure> {
+        Ok(())
+    }
+
+    /// The services that take a message from another one.
+    fn deliveries(&self) -> &dyn crate::deliver::Deliveries {
+        &Alone
     }
 
     /// The current text of the secret with this full ARN in the Region. The
@@ -557,6 +602,31 @@ pub fn reply(q: &Lookup<'_, '_, '_, '_>, value: &Value) -> Result<Fields> {
         Some(Raw::Object(fields)) => Ok(fields),
         _ => Err(internal().into()),
     }
+}
+
+/// Stored members in the official shape of the reply.
+pub fn output(q: &Lookup<'_, '_, '_, '_>, stored: Fields) -> Result<Fields> {
+    let model = q.call.service.model();
+    let shape = model
+        .operations
+        .get(q.call.name)
+        .and_then(|op| op.output.as_deref())
+        .unwrap_or_default();
+    match crate::value::project(model, shape, &Raw::Object(stored), 0) {
+        Some(Raw::Object(fields)) => Ok(fields),
+        _ => Err(internal().into()),
+    }
+}
+
+/// The clock of stored times, which have milliseconds.
+pub fn clock(q: &Lookup<'_, '_, '_, '_>) -> OffsetDateTime {
+    crate::rds::clock(q.env.now)
+}
+
+/// Give a JSON reply a header that the official shape does not have.
+pub fn header(reply: &mut Fields, name: &str, value: impl Into<String>) {
+    let member = format!("{}{name}", crate::response::HEADER);
+    reply.insert(member, Raw::String(value.into()));
 }
 
 /// The declared work of the operation, for a function that only adds to it.

@@ -5,6 +5,7 @@ mod appconfig;
 pub mod budgets;
 pub mod ce;
 pub mod config;
+pub mod continuum;
 mod cur;
 pub mod health;
 mod paged;
@@ -12,7 +13,7 @@ mod rbin;
 mod seal;
 pub mod servicecatalog;
 mod ssm_contacts;
-pub mod ssm_incidents;
+mod ssm_incidents;
 pub mod wellarchitected;
 
 use tenka_sim_aws_catalog::{attach::Attachment, control::Sink};
@@ -24,12 +25,13 @@ pub fn hooks(model: &str) -> &'static [Attachment] {
         "budgets" => budgets::serve::HOOKS,
         "ce" => ce::serve::HOOKS,
         "config" => config::serve::HOOKS,
+        "continuum" => continuum::HOOKS,
         "cur" => cur::HOOKS,
         "health" => health::serve::HOOKS,
         "rbin" => rbin::HOOKS,
         "servicecatalog" => servicecatalog::serve::HOOKS,
         "ssm-contacts" => ssm_contacts::HOOKS,
-        "ssm-incidents" => ssm_incidents::serve::HOOKS,
+        "ssm-incidents" => ssm_incidents::HOOKS,
         "wellarchitected" => wellarchitected::serve::HOOKS,
         _ => &[],
     }
