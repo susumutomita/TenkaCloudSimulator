@@ -1,9 +1,10 @@
 //! AWS Signature Version 4, for the requests that callers sign for this simulator
 //! and for those that it signs for the AWS Emulator.
 use crate::{Input, clock, form};
+use anyhow::{Context, Result};
 use constant_time_eq::constant_time_eq;
 use hmac::{Hmac, KeyInit, Mac};
-use http::{HeaderMap, Uri, header::HOST};
+use http::{HeaderMap, HeaderName, Uri, header::HOST};
 use sha2::{Digest, Sha256};
 use std::{fmt::Write, time::Duration};
 use tenka_sim_rules::aws::REGIONS;
@@ -258,6 +259,47 @@ pub fn canonical_target(service: &str, target: &Uri) -> Option<(String, String)>
         .map(|(name, value)| format!("{name}={value}"))
         .collect::<Vec<_>>();
     Some((path, parts.join("&")))
+}
+
+/// Signs a changed request of a caller once more, for the host in its headers.
+/// `target` is the address as the caller wrote it and `payload` the hash of the
+/// content or one of its literals.
+pub fn again(
+    target: &Uri,
+    request: &mut Input,
+    signature: &Signature,
+    signer: &Signer,
+    payload: &str,
+) -> Result<()> {
+    let length = request.body().len();
+    let method = request.method().clone();
+    let headers = request.headers_mut();
+    headers.insert("x-amz-content-sha256", payload.parse()?);
+    if !signer.token.is_empty() {
+        headers.insert("x-amz-security-token", signer.token.parse()?);
+    }
+    let mut names = headers
+        .keys()
+        .map(HeaderName::as_str)
+        .filter(|name| name.starts_with("x-amz-") || *name == "content-type" || *name == "host")
+        .collect::<Vec<_>>();
+    names.sort_unstable();
+    let mut signature = signature.clone();
+    signature.headers = names.join(";");
+    let (path, query) = canonical_target(&signature.service, target).context("invalid query")?;
+    let authorization = signature.authorization(
+        signer,
+        header(headers, "x-amz-date"),
+        &Canonical {
+            method: method.as_str(),
+            path: &path,
+            query: &query,
+            headers: &header_block(&signature.headers, headers, length),
+            payload,
+        },
+    );
+    headers.insert("authorization", authorization.parse()?);
+    Ok(())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

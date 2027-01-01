@@ -11,9 +11,9 @@ use crate::{
     form::{Form, escape_path},
     gate::Gate,
     provision::Word,
-    sign::{Canonical, Signature, Signer, canonical_target, header, header_block, payload_hash},
+    sign::{self, Canonical, Signature, Signer, canonical_target, header_block, payload_hash},
 };
-use anyhow::{Context as _, Result, anyhow, bail};
+use anyhow::{Context as _, Result, bail};
 use http::{HeaderMap, HeaderName, HeaderValue, Method, Request, Uri, header::{CONTENT_LENGTH, HOST}};
 use serde_json::Value;
 use std::path::Path;
@@ -351,52 +351,10 @@ impl Emulator {
             request.headers_mut().insert(CONTENT_LENGTH, 0.into());
         }
         if let Some(signer) = signer {
-            self.sign_again(from.uri(), &mut request, signature, signer, payload)?;
+            request.headers_mut().insert(HOST, self.host.parse()?);
+            sign::again(from.uri(), &mut request, signature, signer, payload)?;
         }
         self.send(ctx, request, RELAYED_ANSWER)
-    }
-
-    fn sign_again(
-        &self,
-        target: &Uri,
-        request: &mut Input,
-        signature: &Signature,
-        signer: &Signer,
-        payload: &str,
-    ) -> Result<()> {
-        let length = request.body().len();
-        let method = request.method().clone();
-        let headers = request.headers_mut();
-        headers.insert(HOST, self.host.parse()?);
-        headers.insert("x-amz-content-sha256", payload.parse()?);
-        if !signer.token.is_empty() {
-            headers.insert("x-amz-security-token", signer.token.parse()?);
-        }
-        let mut names = headers
-            .keys()
-            .map(HeaderName::as_str)
-            .filter(|name| name.starts_with("x-amz-") || *name == "content-type" || *name == "host")
-            .collect::<Vec<_>>();
-        names.sort_unstable();
-        let mut signature = signature.clone();
-        signature.headers = names.join(";");
-        let (path, query) =
-            canonical_target(&signature.service, target).ok_or_else(|| anyhow!("invalid query"))?;
-        let block = header_block(&signature.headers, headers, length);
-        let stamp = header(headers, "x-amz-date").to_owned();
-        let authorization = signature.authorization(
-            signer,
-            &stamp,
-            &Canonical {
-                method: method.as_str(),
-                path: &path,
-                query: &query,
-                headers: &block,
-                payload,
-            },
-        );
-        headers.insert("authorization", authorization.parse()?);
-        Ok(())
     }
 }
 

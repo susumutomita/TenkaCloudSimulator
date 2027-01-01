@@ -116,6 +116,15 @@ pub fn action(name: &str) -> bool {
         && name.bytes().all(|b| b.is_ascii_alphanumeric())
 }
 
+/// The services whose requests name the operation in X-Amz-Target, with the prefix
+/// of those names.
+pub fn targets() -> impl Iterator<Item = (&'static str, &'static str)> {
+    SERVICES.iter().filter_map(|service| match service.wire {
+        Wire::Json(prefix, _) => Some((service.name, prefix)),
+        _ => None,
+    })
+}
+
 impl Routed {
     /// Whether a POST request to `/` belongs to the service.
     pub fn matches(&self, mime: &str, target: &str) -> bool {
