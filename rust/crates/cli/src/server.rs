@@ -264,8 +264,9 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
             // Lambda waits for a native interpreter and can make synchronous
             // SDK calls. Keep the HTTP reactor available even with one worker.
             let mut request = Request::from_parts(parts, bytes);
-            // A running blocking job cannot be aborted. Notify pending SQS receives
-            // and SimpleDB or catalog transactions before they poll or commit.
+            // A running blocking job cannot be aborted. Notify pending SQS receives,
+            // runs of App Engine applications, computations of Earth Engine, and
+            // SimpleDB or catalog transactions before they poll or commit.
             struct CancelOnDisconnect(Arc<std::sync::atomic::AtomicBool>);
             impl Drop for CancelOnDisconnect {
                 fn drop(&mut self) {
@@ -274,6 +275,12 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
             }
             let _cancel = (simpledb
                 || catalog
+                || [
+                    "/_simulator/providers/gcp/appspot/",
+                    "/_simulator/providers/gcp/earthengine/",
+                ]
+                .iter()
+                .any(|prefix| request.uri().path().starts_with(prefix))
                 || request
                     .headers()
                     .get("x-amz-target")
@@ -381,7 +388,11 @@ pub async fn run(opts: Options) -> Result<()> {
         tenka_simulator::write_default_delegation(std::io::stdout().lock(), browser)?;
         return Ok(());
     }
-    let startup = tenkacloud_simulator::startup::schema_options(&opts)?;
+    let mut startup = tenkacloud_simulator::startup::schema_options(&opts)?;
+    let ledger_key =
+        tenkacloud_simulator::startup::ledger_key(opts.get("universal-ledger-operator-key-file"))
+            .map_err(anyhow::Error::msg)?;
+    startup.universal_ledger_key = ledger_key.as_deref();
     let address = opts.get("listen").unwrap();
     let remote = opts.get("allow-remote") == Some("true");
     let development = opts.get("unsafe-no-auth") == Some("true");

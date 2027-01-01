@@ -33,14 +33,3 @@ pub const LOCATIONS: &[Location] = &[
         display: "South Carolina",
     },
 ];
-
-pub fn page_size(raw: &str) -> Result<usize, &'static str> {
-    if raw.is_empty() {
-        return Ok(50);
-    }
-    match raw.parse::<i64>() {
-        Ok(0) => Ok(50),
-        Ok(n) if n > 0 => Ok(n.min(1000) as usize),
-        _ => Err("pageSize must be a non-negative integer."),
-    }
-}

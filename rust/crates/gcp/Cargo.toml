@@ -10,7 +10,9 @@ license.workspace = true
 workspace = true
 
 [features]
-# The services that run Python of the user, such as the scripts of Batch.
+default = ["python"]
+# The services that run Python of the user, such as the scripts of Batch, and
+# those that call an App Engine application.
 python = ["dep:tenka-sim-python"]
 
 [dependencies]
@@ -25,8 +27,8 @@ regex.workspace = true
 regex-syntax.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
-serde_json = { workspace = true, features = ["unbounded_depth"] }
-sha1 = "0.10"
+serde_json = { workspace = true, features = ["float_roundtrip", "unbounded_depth"] }
+sha1 = "0.10.7"
 sha2 = "0.11"
 time = { workspace = true, features = ["formatting"] }
 tenka-sim-core = { version = "0.1.0", path = "../core" }

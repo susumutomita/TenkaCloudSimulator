@@ -174,7 +174,12 @@ pub fn selected() -> Vec<Registration> {
         "vmware_cloud",
         cfg!(feature = "vmware-cloud")
     );
-    add!("gcp", "gcp", "appengine", cfg!(feature = "gcp-appengine"));
+    add!(
+        "gcp",
+        "gcp",
+        "appengine",
+        !wasm && cfg!(feature = "gcp-appengine")
+    );
     add!("gcp", "gcp", "cloudsql", cfg!(feature = "gcp-cloudsql"));
     // The catalog has the rest of the paths that one of these serves in part.
     add!("gcp", "gcp", "dns", cfg!(feature = "gcp-dns"));
@@ -197,6 +202,19 @@ pub fn selected() -> Vec<Registration> {
         "gcp",
         "licensemanager",
         cfg!(feature = "gcp-licensemanager")
+    );
+    add!(
+        "gcp",
+        "gcp",
+        "earthengine",
+        cfg!(feature = "gcp-earthengine")
+    );
+    add!("gcp", "gcp", "mediacdn", cfg!(feature = "gcp-mediacdn"));
+    add!(
+        "gcp",
+        "gcp",
+        "universalledger",
+        !wasm && cfg!(feature = "gcp-universalledger")
     );
     add!(
         "gcp",

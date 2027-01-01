@@ -14,6 +14,9 @@ use tenka_sim_rules::gcp::rest::{Refusal, invalid};
 pub enum Kind {
     /// Read and checked by the service itself.
     Any,
+    /// The JSON text of a value that the service reads itself, null too. The
+    /// function tells what is wrong with it.
+    Raw(fn(&str) -> Result<(), String>),
     Text,
     Flag,
     Int32,
@@ -29,6 +32,9 @@ pub enum Kind {
     Bytes,
     Texts,
     Labels,
+    /// A map of texts that the service checks itself. A value that is null is
+    /// an empty text, and the last one of a repeated key counts.
+    Pairs,
     /// A map of 64-bit integers, which protobuf JSON writes as texts.
     Counts,
     /// A name of the list or its number: the member in a refusal and the list
@@ -240,14 +246,17 @@ fn plain(raw: &str, integer: bool) -> Option<Value> {
 /// What a missing element of a list is.
 fn zero(kind: Kind) -> Value {
     match kind {
-        Kind::Object(_) | Kind::Texts | Kind::Labels | Kind::Counts => Value::Object(Map::new()),
+        Kind::Object(_) | Kind::Texts | Kind::Labels | Kind::Pairs | Kind::Counts => {
+            Value::Object(Map::new())
+        }
         Kind::List(_) => Value::Array(Vec::new()),
         Kind::Enum(_, names) => names[0].into(),
         Kind::Text | Kind::Bytes => "".into(),
         Kind::Duration => "0s".into(),
         Kind::Flag => false.into(),
         Kind::Int32 | Kind::Int | Kind::Int64 | Kind::Decimal => 0.into(),
-        Kind::Any | Kind::Time | Kind::Named(..) | Kind::Own(_) | Kind::Nullable(_) => Value::Null,
+        Kind::Any | Kind::Raw(_) | Kind::Time | Kind::Named(..) => Value::Null,
+        Kind::Own(_) | Kind::Nullable(_) => Value::Null,
     }
 }
 
@@ -264,9 +273,11 @@ fn value(
     match kind {
         Kind::Own(read) => Ok(Some(read(text)?).filter(|v| !v.is_null())),
         Kind::Nullable(child) => value(raw, *child, at, wrong),
+        Kind::Raw(check) => check(text).map(|()| Some(text.into())),
         _ if text == "null" => Ok(None),
         Kind::Object(fields) if text.starts_with('{') => object(text, fields, at, wrong).map(Some),
         Kind::List(child) if text.starts_with('[') => list(text, *child, at, wrong).map(Some),
+        Kind::Pairs if text.starts_with('{') => pairs(text, at, wrong).map(Some),
         _ => {
             let found = scalar(text, kind)?;
             if found.is_none() {
@@ -309,6 +320,17 @@ fn list(
         out.push(found.unwrap_or_else(|| zero(child)));
     }
     Ok(Value::Array(out))
+}
+
+fn pairs(text: &str, at: Place<'_>, wrong: &mut Option<String>) -> Result<Value, String> {
+    let Members(pairs) = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    let mut out = Map::new();
+    for (key, item) in pairs {
+        // A refusal names the map, not its key.
+        let found = value(item, Kind::Text, at, wrong)?;
+        out.insert(key, found.unwrap_or_else(|| "".into()));
+    }
+    Ok(Value::Object(out))
 }
 
 /// A value without members of its own, None if the text has another type.

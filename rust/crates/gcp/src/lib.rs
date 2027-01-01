@@ -11,9 +11,9 @@ fn is_ours(project: &str) -> bool {
     project == PROJECT || project == NUMBER
 }
 
+/// Its callers need the same condition. The simulator turns it on for them.
+#[cfg(all(feature = "python", not(target_family = "wasm")))]
 pub mod appengine;
-#[path = "appengine/locations.rs"]
-pub mod appengine_locations;
 pub mod bigquery;
 pub mod bigtable;
 pub mod catalog;
@@ -22,7 +22,9 @@ pub mod cloudscheduler;
 pub mod cloudsql;
 pub mod cloudtasks;
 pub mod dataflow;
+pub mod dataplane;
 pub mod dns;
+pub mod earthengine;
 pub mod errorreporting;
 pub mod firebasestorage;
 pub mod front;
@@ -31,6 +33,7 @@ pub mod jobs;
 pub mod kms;
 pub mod licensemanager;
 pub mod material;
+pub mod mediacdn;
 pub mod message;
 pub mod moment;
 #[cfg(not(target_family = "wasm"))]
@@ -48,5 +51,8 @@ pub mod sealed;
 pub mod secretmanager;
 pub mod storage;
 pub mod telcoautomation;
+pub mod text;
 pub mod trace;
+#[cfg(not(target_family = "wasm"))]
+pub mod universalledger;
 pub mod workflows;

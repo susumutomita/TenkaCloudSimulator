@@ -6,7 +6,7 @@ use crate::tree::Tree;
 use anyhow::{Result, anyhow, ensure};
 pub use browser::{Frame, decode, encode};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     io::{Cursor, Read, Write},
 };
 use zip::{CompressionMethod, System, ZipArchive, ZipWriter, write::SimpleFileOptions};
@@ -62,15 +62,42 @@ fn module(handler: &str) -> Result<String> {
     crate::names::handler_path(handler).ok_or_else(|| anyhow!(BAD_INPUT))
 }
 
-fn archive(code: &[u8]) -> Result<ZipArchive<Cursor<&[u8]>>> {
-    let zip = ZipArchive::new(Cursor::new(code)).map_err(|_| anyhow!(INVALID))?;
+pub type Archive<'a> = ZipArchive<Cursor<&'a [u8]>>;
+
+pub fn open(code: &[u8]) -> Result<Archive<'_>> {
+    ZipArchive::new(Cursor::new(code)).map_err(|_| anyhow!(INVALID))
+}
+
+/// The first file whose name stands twice. An archive shows only the last one.
+pub fn repeated<'a>(code: &'a [u8], zip: &Archive<'_>) -> Option<&'a [u8]> {
+    let mut rest = code.get(zip.central_directory_start() as usize..)?;
+    let mut seen = BTreeSet::new();
+    loop {
+        let header = rest.strip_prefix(b"PK\x01\x02")?;
+        let length = |at: usize| {
+            let bytes = header.get(at..at + 2)?;
+            Some(usize::from(u16::from_le_bytes([bytes[0], bytes[1]])))
+        };
+        let name = header.get(42..42 + length(24)?)?;
+        if !name.ends_with(b"/") && !seen.insert(name) {
+            return Some(name);
+        }
+        rest = header.get(42 + length(24)? + length(26)? + length(28)?..)?;
+    }
+}
+
+/// An archive in which no name stands twice.
+fn archive(code: &[u8]) -> Result<Archive<'_>> {
+    let zip = open(code)?;
     // zip indexes names uniquely. Check the original central directory count
     // before iterating, so one entry cannot silently shadow another.
     ensure!(!zip.has_duplicate_names(), PATH);
     Ok(zip)
 }
 
-fn directory(name: &str, system: System, attrs: u32) -> Result<bool> {
+/// Whether an entry is a directory. An entry that is not a file either is
+/// refused.
+pub fn directory(name: &str, system: System, attrs: u32) -> Result<bool> {
     let kind = match system {
         System::Unix | System::OsDarwin => (attrs >> 16) & 0o170000,
         // The Go reader recognizes creator 11 as NTFS.
@@ -106,6 +133,44 @@ fn check_descriptor(code: &[u8], offset: Option<u64>, compressed: u64, crc: u32)
     Ok(())
 }
 
+/// A file of an archive, or only its first most + 1 bytes when it is longer.
+pub fn content(code: &[u8], zip: &mut Archive<'_>, i: usize, most: usize) -> Result<Vec<u8>> {
+    let info = zip.by_index_data(i).map_err(|_| anyhow!(INVALID))?;
+    ensure!(
+        matches!(
+            info.compression(),
+            CompressionMethod::Stored | CompressionMethod::Deflated
+        ),
+        "zip: unsupported compression algorithm"
+    );
+    let size = info.size();
+    let file = zip.by_index(i).map_err(|_| anyhow!(FORMAT))?;
+    let descriptor = file.flags().is_using_data_descriptor();
+    let crc = file.crc32();
+    let start = file.data_start();
+    let compressed = file.compressed_size();
+    let most = size.min(most as u64);
+    let mut bytes = Vec::with_capacity(most as usize);
+    // Read one extra byte to verify EOF/CRC, even on zero-length entries.
+    let read = file.take(most + 1).read_to_end(&mut bytes);
+    // archive/zip permits an absent CRC only on non-streamed files.
+    if let Err(e) = read
+        && (descriptor || crc != 0 || e.to_string() != "Invalid checksum")
+    {
+        return Err(read_error(e));
+    }
+    let length = bytes.len() as u64;
+    ensure!(length <= size, FORMAT);
+    if length > most {
+        return Ok(bytes);
+    }
+    ensure!(length == size, "unexpected EOF");
+    if descriptor {
+        check_descriptor(code, start, compressed, crc)?
+    }
+    Ok(bytes)
+}
+
 pub fn validate_code(code: &[u8], handler: &str) -> Result<Package> {
     ensure!(!code.is_empty() && code.len() <= MAX_CODE_BYTES, BAD_INPUT);
     let target = module(handler)?;
@@ -134,33 +199,7 @@ pub fn validate_code(code: &[u8], handler: &str) -> Result<Package> {
         let content = if dir {
             None
         } else {
-            ensure!(
-                matches!(
-                    info.compression(),
-                    CompressionMethod::Stored | CompressionMethod::Deflated
-                ),
-                "zip: unsupported compression algorithm"
-            );
-            let file = zip.by_index(i).map_err(|_| anyhow!(FORMAT))?;
-            let descriptor = file.flags().is_using_data_descriptor();
-            let crc = file.crc32();
-            let start = file.data_start();
-            let compressed = file.compressed_size();
-            let mut bytes = Vec::with_capacity(size);
-            // Read one extra byte to verify EOF/CRC, even on zero-length entries.
-            let read = file.take(size as u64 + 1).read_to_end(&mut bytes);
-            // archive/zip permits an absent CRC only on non-streamed files.
-            if let Err(e) = read
-                && (descriptor || crc != 0 || e.to_string() != "Invalid checksum")
-            {
-                return Err(read_error(e));
-            }
-            ensure!(bytes.len() <= size, FORMAT);
-            ensure!(bytes.len() == size, "unexpected EOF");
-            if descriptor {
-                check_descriptor(code, start, compressed, crc)?
-            }
-            Some(bytes)
+            Some(content(code, &mut zip, i, size)?)
         };
         entries.push(Entry { name, content });
     }
@@ -178,6 +217,15 @@ fn add(writer: &mut ZipWriter<Cursor<Vec<u8>>>, name: &str, source: &[u8]) -> Re
     writer.start_file(name, options)?;
     writer.write_all(source)?;
     Ok(())
+}
+
+/// An archive of these files in the order of their names.
+pub fn pack(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<u8>> {
+    let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, source) in files {
+        add(&mut writer, name, source)?;
+    }
+    Ok(writer.finish()?.into_inner())
 }
 
 /// Copy compressed members without recompressing guest code. The extra module
