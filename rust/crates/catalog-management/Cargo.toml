@@ -25,4 +25,5 @@ tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["aws"] }
 tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", default-features = false }
 
 [dev-dependencies]
+tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", default-features = false, features = ["service-continuum"] }
 tempfile.workspace = true

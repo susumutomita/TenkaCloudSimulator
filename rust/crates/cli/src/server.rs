@@ -356,6 +356,8 @@ fn shutdown() -> Result<impl Future<Output = Result<()>>> {
 }
 
 const HEALTH_FILE: &str = "--health-events-file must name a regular JSON file of at most 1 MiB";
+const PACKAGE_FILE: &str =
+    "--continuum-package-file must name a regular JSON file of at most 1 MiB";
 
 #[tokio::main]
 pub async fn run(opts: Options) -> Result<()> {
@@ -435,6 +437,11 @@ pub async fn run(opts: Options) -> Result<()> {
     let health_events =
         tenkacloud_simulator::startup::operator_file(opts.get("health-events-file"), HEALTH_FILE)
             .map_err(anyhow::Error::msg)?;
+    let packages = tenkacloud_simulator::startup::operator_file(
+        opts.get("continuum-package-file"),
+        PACKAGE_FILE,
+    )
+    .map_err(anyhow::Error::msg)?;
     let local_ports =
         if !development && !remote && opts.get("battle-runtime").unwrap_or_default().is_empty() {
             Some(tenkacloud_simulator::ports::LocalPorts::new(
@@ -472,7 +479,11 @@ pub async fn run(opts: Options) -> Result<()> {
         .and_then(|sim| sim.with_codecatalyst_fixture(codecatalyst.as_deref()))
         .and_then(|sim| sim.with_health_events(health_events))
         .map(|sim| sim.with_cost_explorer(price))
-        .map_err(anyhow::Error::msg)?,
+        .map_err(anyhow::Error::msg)
+        .and_then(|sim| {
+            sim.with_continuum_packages(packages)
+                .map_err(anyhow::Error::msg)
+        })?,
     );
     // The SDK endpoint file is observable before the startup line.
     let stop = shutdown()?;

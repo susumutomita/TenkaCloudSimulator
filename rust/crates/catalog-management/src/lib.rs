@@ -5,6 +5,7 @@ mod appconfig;
 pub mod budgets;
 pub mod ce;
 pub mod config;
+pub mod continuum;
 mod cur;
 pub mod health;
 mod paged;
@@ -24,6 +25,7 @@ pub fn hooks(model: &str) -> &'static [Attachment] {
         "budgets" => budgets::serve::HOOKS,
         "ce" => ce::serve::HOOKS,
         "config" => config::serve::HOOKS,
+        "continuum" => continuum::HOOKS,
         "cur" => cur::HOOKS,
         "health" => health::serve::HOOKS,
         "rbin" => rbin::HOOKS,

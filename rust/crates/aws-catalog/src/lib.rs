@@ -64,6 +64,7 @@ mod personalize;
 pub mod ports;
 pub mod prepare;
 pub mod project;
+pub mod python_package;
 pub mod query;
 pub mod quota;
 pub mod raw;

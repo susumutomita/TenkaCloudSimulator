@@ -540,6 +540,31 @@ pub fn reply(q: &Lookup<'_, '_, '_, '_>, value: &Value) -> Result<Fields> {
     }
 }
 
+/// Stored members in the official shape of the reply.
+pub fn output(q: &Lookup<'_, '_, '_, '_>, stored: Fields) -> Result<Fields> {
+    let model = q.call.service.model();
+    let shape = model
+        .operations
+        .get(q.call.name)
+        .and_then(|op| op.output.as_deref())
+        .unwrap_or_default();
+    match crate::value::project(model, shape, &Raw::Object(stored), 0) {
+        Some(Raw::Object(fields)) => Ok(fields),
+        _ => Err(internal().into()),
+    }
+}
+
+/// The clock of stored times, which have milliseconds.
+pub fn clock(q: &Lookup<'_, '_, '_, '_>) -> OffsetDateTime {
+    crate::rds::clock(q.env.now)
+}
+
+/// Give a JSON reply a header that the official shape does not have.
+pub fn header(reply: &mut Fields, name: &str, value: impl Into<String>) {
+    let member = format!("{}{name}", crate::response::HEADER);
+    reply.insert(member, Raw::String(value.into()));
+}
+
 /// The declared work of the operation, for a function that only adds to it.
 pub fn generic(
     q: &mut Lookup<'_, '_, '_, '_>,

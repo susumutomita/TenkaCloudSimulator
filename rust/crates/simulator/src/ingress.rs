@@ -439,6 +439,16 @@ impl<H: Host> Simulator<H> {
         }
         Ok(self)
     }
+    /// The vulnerabilities that AWS Continuum knows in this process.
+    #[cfg(feature = "aws")]
+    pub fn with_continuum_packages(mut self, data: Option<Vec<u8>>) -> Result<Self, String> {
+        use tenka_sim_catalog_management::continuum::{FILE, check};
+        if let Some(data) = data {
+            check(&data)?;
+            self.catalog.given.files.insert(FILE, data);
+        }
+        Ok(self)
+    }
     /// The price of a local S3 byte and day for Cost Explorer. Zero records none.
     #[cfg(feature = "aws")]
     pub fn with_cost_explorer(mut self, price: i64) -> Self {
