@@ -3,7 +3,13 @@
 use anyhow::{Error, Result, ensure};
 use hyper::StatusCode;
 use openssl::ssl::SslAcceptor;
-use std::{net::SocketAddr, path::Path, sync::Arc};
+use std::{
+    io::Write,
+    net::SocketAddr,
+    path::Path,
+    sync::{Arc, Mutex, PoisonError},
+    thread::JoinHandle,
+};
 use tenka_simulator::{
     NativeHost, Simulator, StackTags,
     hybrid::{
@@ -22,6 +28,7 @@ use tenka_simulator::{
         registry::Registries,
         roles::{RoleCalls, RolePolicies, StandIns},
         routes::{Assignments, Plan},
+        signin::{self, Link, SignIn},
         start::Start,
         support::KeptSettings,
     },
@@ -123,6 +130,11 @@ impl Drop for Threads {
             runtime.shutdown_background();
         }
     }
+}
+
+/// Tells the operator what an administrator has to do in AWS.
+fn linked(link: Link) {
+    let _ = writeln!(std::io::stdout().lock(), "{link}");
 }
 
 impl Beside {

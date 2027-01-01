@@ -24,15 +24,19 @@ const PATH: &AsciiSet = &CONTROLS
     .add(b'|')
     .add(b'}');
 
-/// The path without its escapes. Nothing if an escape is wrong or if it is not text.
-pub fn decoded(path: &str) -> Option<String> {
-    let right = path.split('%').skip(1).all(|rest| {
+/// Whether two digits follow each percent sign.
+pub fn escapes(path: &str) -> bool {
+    path.split('%').skip(1).all(|rest| {
         rest.as_bytes()
             .get(..2)
             .is_some_and(|pair| pair.iter().all(u8::is_ascii_hexdigit))
-    });
+    })
+}
+
+/// The path without its escapes. Nothing if an escape is wrong or if it is not text.
+pub fn decoded(path: &str) -> Option<String> {
     let text = percent_decode_str(path).decode_utf8().ok()?;
-    right.then(|| text.into_owned())
+    escapes(path).then(|| text.into_owned())
 }
 
 /// Whether everybody writes this path in the same way (Go: URL.RawPath is empty).

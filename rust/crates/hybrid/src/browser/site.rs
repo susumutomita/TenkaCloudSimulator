@@ -1,8 +1,9 @@
 //! Services whose requests and answers can be streams: a distribution, a function
 //! URL or an API that a browser, a program or a container calls by its address. The
 //! handler of a container (tenka_sim_workload::service::Handler) has the same form.
+use super::{sniff, target::escapes};
 use crate::clock;
-use http::{HeaderValue, StatusCode, header::HOST};
+use http::{HeaderValue, Method, StatusCode, header::HOST};
 use http_body_util::{BodyExt, Empty, Full, combinators::UnsyncBoxBody};
 use hyper::{
     Request, Response,
@@ -207,7 +208,18 @@ async fn answer(
     let service = service_fn(move |mut request: Request<Incoming>| {
         let site = site.clone();
         request.extensions_mut().insert(viewer.clone());
-        async move { Ok::<_, Infallible>(site.handle(request.map(incoming)).await) }
+        async move {
+            let head = request.method() == Method::HEAD;
+            if !escapes(request.uri().path()) {
+                return Ok::<_, Infallible>(unparsed());
+            }
+            let reply = site.handle(request.map(incoming)).await;
+            Ok(if head {
+                reply
+            } else {
+                sniff::typed(reply).await
+            })
+        }
     });
     let connection = http1::Builder::new()
         .timer(TokioTimer::new())
@@ -224,6 +236,15 @@ async fn answer(
         }
     }
     Ok(())
+}
+
+/// What a listener of net/http answers before a handler sees the request.
+fn unparsed() -> Response<Body> {
+    let mut reply = Response::new(full("400 Bad Request"));
+    *reply.status_mut() = StatusCode::BAD_REQUEST;
+    set(&mut reply, "content-type", "text/plain; charset=utf-8");
+    set(&mut reply, "connection", "close");
+    reply
 }
 
 /// Sets a header of an answer whose value this program chose.
