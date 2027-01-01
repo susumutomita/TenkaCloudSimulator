@@ -400,6 +400,13 @@ pub async fn run(opts: Options) -> Result<()> {
         return Ok(());
     }
     let startup = tenkacloud_simulator::startup::schema_options(&opts)?;
+    let data_studio =
+        tenkacloud_simulator::startup::data_studio(opts.get("data-studio-assets-file"))
+            .map_err(anyhow::Error::msg)?;
+    let startup = schema::Options {
+        data_studio: data_studio.as_ref(),
+        ..startup
+    };
     let address = opts.get("listen").unwrap();
     let remote = opts.get("allow-remote") == Some("true");
     let development = opts.get("unsafe-no-auth") == Some("true");
