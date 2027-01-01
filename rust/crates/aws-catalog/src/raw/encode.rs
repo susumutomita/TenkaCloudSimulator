@@ -7,9 +7,17 @@ pub fn encode(value: &Raw) -> Result<Vec<u8>, Fault> {
     write(&mut s, value)?;
     Ok(s.into_bytes())
 }
+/// JSON text with the characters that the reference writes as escapes.
+pub fn escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    escaped(&mut out, text);
+    out
+}
 fn string(out: &mut String, v: &str) {
-    let s = serde_json::to_string(v).expect("string");
-    for c in s.chars() {
+    escaped(out, &serde_json::to_string(v).expect("string"));
+}
+fn escaped(out: &mut String, text: &str) {
+    for c in text.chars() {
         match c {
             '<' => out.push_str("\\u003c"),
             '>' => out.push_str("\\u003e"),

@@ -6,21 +6,28 @@ use tenka_sim_aws_catalog::{
     dispatch::Fields,
     lookup::Lookup,
     raw::Raw,
-    references::{Error, Result},
+    references::Result,
     store::{self, Row, page, read},
-    value::{Canonical, Failure, project, stamp},
+    value::{Failure, project, stamp},
 };
 use time::OffsetDateTime;
 
+mod certificates;
 mod groups;
 pub(super) mod jobs;
+mod message;
+mod principals;
 mod registry;
+mod rules;
+mod x509;
 
 const PARTS: &[&[Attachment]] = &[
     &[("iot.preflight", Hook::Preflight(preflight))],
     registry::HOOKS,
     groups::HOOKS,
     jobs::HOOKS,
+    certificates::HOOKS,
+    principals::HOOKS,
 ];
 
 pub(super) static HOOKS: LazyLock<Vec<Attachment>> = LazyLock::new(|| PARTS.concat());

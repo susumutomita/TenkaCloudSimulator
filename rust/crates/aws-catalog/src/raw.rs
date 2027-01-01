@@ -1,6 +1,6 @@
 //! Preserve document numbers and Query tokens until shape validation.
 mod encode;
-pub use encode::encode;
+pub use encode::{encode, escape};
 use serde_json::value::RawValue;
 use std::{borrow::Cow, collections::BTreeMap};
 pub const MAX_DEPTH: usize = 24;
@@ -67,7 +67,7 @@ pub fn bounded_json(data: &[u8]) -> bool {
     true
 }
 // Go replaces each malformed UTF-8 byte and each unpaired surrogate.
-pub(crate) fn normalize(bytes: &[u8]) -> Cow<'_, [u8]> {
+pub fn normalize(bytes: &[u8]) -> Cow<'_, [u8]> {
     fn unit(s: &[u8]) -> Option<u16> {
         let digits = s.strip_prefix(b"\\u")?.get(..4)?;
         if !digits.iter().all(u8::is_ascii_hexdigit) {
