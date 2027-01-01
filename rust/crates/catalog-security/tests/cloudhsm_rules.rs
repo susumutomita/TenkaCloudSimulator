@@ -1,7 +1,6 @@
-#[path = "../src/cloudhsm.rs"]
-mod rules;
 use rules::*;
 use std::{collections::BTreeMap, time::Duration};
+use tenka_sim_catalog_security::cloudhsm as rules;
 #[test]
 fn retention_and_scoped_filter_fields() {
     assert_eq!(retention(None), Err(Invalid::MissingPolicy));

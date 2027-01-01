@@ -1,11 +1,13 @@
 //! App Runner configuration hooks. The catalog owns shape checks, IAM,
 //! identity generation, writes and projection. No service deployment here.
 use tenka_sim_rules::aws::apprunner as rules;
+mod serve;
 pub mod service;
+pub(crate) use serve::HOOKS;
 #[cfg(test)]
 mod tests;
 use regex::Regex;
-use rusqlite::{Connection, Transaction};
+use rusqlite::Connection;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::sync::LazyLock;
@@ -158,7 +160,7 @@ pub fn associated(db: &Connection, region: &str, arn: &str, now_ms: i64) -> Resu
 }
 
 /// Invoke inside the catalog delete transaction, before the guarded removal.
-pub fn check_delete(tx: &Transaction<'_>, region: &str, arn: &str, now_ms: i64) -> Result<()> {
+pub fn check_delete(tx: &Connection, region: &str, arn: &str, now_ms: i64) -> Result<()> {
     if associated(tx, region, arn, now_ms)? {
         return Err(Error::InvalidRequest(
             "The configuration is used by an App Runner service and cannot be deleted.",
@@ -186,7 +188,7 @@ pub fn default_scaling(region: &str, account: &str) -> Value {
 /// Apply a reference to the pending service document after authorization.
 /// A stored configuration can have the same name as the built-in one.
 pub fn apply_scaling(
-    tx: &Transaction<'_>,
+    tx: &Connection,
     region: &str,
     account: &str,
     arn: &str,

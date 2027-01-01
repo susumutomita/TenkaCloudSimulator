@@ -524,7 +524,8 @@ pub fn supported(service: &Service, name: &str) -> bool {
         || (crate::project::hooks::view(model, resource, "", false).is_some()
             && !(media && resource == "queue")
             && !profiler::group(service, spec)
-            && model != "redshift")
+            && model != "redshift"
+            && service.view(resource).is_none())
     {
         return false;
     }
@@ -796,6 +797,7 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
         now: q.env.now,
     };
     let mut cluster = crate::redshift::ClusterView(q.env.now);
+    let mut views = crate::attach::Views(q.db, q.env.now);
     let mut out = Projection {
         call,
         hooks: if media {
@@ -808,6 +810,8 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
             &mut rds
         } else if call.service.definition().model == "redshift" {
             &mut cluster
+        } else if call.service.view(text(call.spec, "Resource")).is_some() {
+            &mut views
         } else {
             &mut empty
         },

@@ -1,9 +1,7 @@
 //! Auto Scaling group document transitions, applied after catalog shape
 //! checks. Callers supply the authorized identity and simulator clock, check
 //! launch references inside the transaction, then commit with generation CAS.
-#[path = "list.rs"]
 pub mod list;
-#[path = "policy.rs"]
 pub mod policy;
 use regex::Regex;
 use serde_json::{Value, json};
@@ -274,6 +272,16 @@ pub fn create(input: &Value, arn: &str, created: &str) -> Result<Value> {
     Ok(doc)
 }
 
+/// Refuse settings of a change before anyone is asked about them.
+pub fn check_update(input: &Value) -> Result<()> {
+    settings(input, false)
+}
+
+/// Refuse a capacity before anyone is asked about it.
+pub fn check_desired(capacity: i64) -> Result<()> {
+    check_range("DesiredCapacity", capacity, 0)
+}
+
 struct State {
     low: i64,
     high: i64,
@@ -483,22 +491,20 @@ pub enum Change<'a> {
 /// re-reads generation inside the transaction, since settings may have changed
 /// after the grant. Child policies belong to this group's immutable ID.
 pub fn delete_authorized(
-    db: &mut rusqlite::Connection,
+    tx: &rusqlite::Transaction<'_>,
     region: &str,
     name: &str,
     authorized_seq: i64,
     authorized_arn: &str,
 ) -> Result<()> {
     use rusqlite::params;
-    let tx = db.transaction().map_err(|_| Error::Storage)?;
-
     let Current { id, generation, .. } = AuthorizedGroup {
         region,
         name,
         seq: authorized_seq,
         arn: authorized_arn,
     }
-    .current(&tx)?;
+    .current(tx)?;
     tx.execute(
         "DELETE FROM aws_catalog_resources WHERE service='autoscaling' AND region=?
           AND kind='scalingPolicy' AND parent=?",
@@ -515,7 +521,7 @@ pub fn delete_authorized(
     if changed != 1 {
         return Err(Error::Conflict);
     }
-    tx.commit().map_err(|_| Error::Storage)
+    Ok(())
 }
 
 /// Called after IAM, in the write transaction for a create or a change

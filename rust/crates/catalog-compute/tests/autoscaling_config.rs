@@ -1,14 +1,20 @@
-#[path = "../../catalog-compute/src/autoscaling/group.rs"]
-mod group;
-#[path = "../../catalog-compute/src/autoscaling/launch.rs"]
-mod launch;
-#[path = "../../rules/src/aws/autoscaling.rs"]
-mod rules;
-
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
+use tenka_sim_catalog_compute::autoscaling::{group, launch};
 
 const REGION: &str = "us-east-1";
+/// Give the removal its own transaction, as the catalog does.
+fn delete(
+    db: &mut Connection,
+    region: &str,
+    name: &str,
+    seq: i64,
+    arn: &str,
+) -> Result<(), group::Error> {
+    let tx = db.transaction()?;
+    group::delete_authorized(&tx, region, name, seq, arn)?;
+    Ok(tx.commit()?)
+}
 fn input() -> Value {
     json!({"AutoScalingGroupName":"demo","LaunchConfigurationName":"web","MinSize":1,"MaxSize":10,"PlacementGroup":"pg","DefaultInstanceWarmup":30,"MaxInstanceLifetime":86400})
 }
@@ -145,7 +151,7 @@ fn go_group_transitions_across_reopen() {
     let mut db = Connection::open(file.path()).unwrap();
     db.execute("INSERT INTO aws_catalog_resources VALUES('autoscaling',?,'scalingPolicy','id','p','policy','local-policy','{}','{}',2,1)",[REGION]).unwrap();
     assert!(matches!(
-        group::delete_authorized(&mut db, REGION, "demo", 99, arn),
+        delete(&mut db, REGION, "demo", 99, arn),
         Err(group::Error::Validation(_))
     ));
     db.execute_batch(
@@ -154,7 +160,7 @@ fn go_group_transitions_across_reopen() {
     )
     .unwrap();
     assert_eq!(
-        group::delete_authorized(&mut db, REGION, "demo", 1, arn),
+        delete(&mut db, REGION, "demo", 1, arn),
         Err(group::Error::Conflict)
     );
     drop(db);
@@ -165,7 +171,7 @@ fn go_group_transitions_across_reopen() {
             .unwrap(),
         2
     );
-    group::delete_authorized(&mut db, REGION, "demo", 1, arn).unwrap();
+    delete(&mut db, REGION, "demo", 1, arn).unwrap();
     let tx = db.transaction().unwrap();
     launch::check_delete(&tx, REGION, "web").unwrap();
     tx.commit().unwrap();
@@ -360,7 +366,7 @@ fn go_launch_switch_capacity_and_delete() {
         let mut db = Connection::open(file.path()).unwrap();
         let mut result = (200, "");
         if op == "DeleteAutoScalingGroup" {
-            group::delete_authorized(&mut db, REGION, "demo", 3, arn).unwrap();
+            delete(&mut db, REGION, "demo", 3, arn).unwrap();
         } else {
             let tx = db.transaction().unwrap();
             let persist = |tx: &rusqlite::Transaction<'_>, before: i64, new: Value| {
@@ -563,7 +569,7 @@ fn scaling_policies_across_reopen() {
             .len(),
         2
     );
-    group::delete_authorized(&mut db, REGION, "demo", 1, owner.arn).unwrap();
+    delete(&mut db, REGION, "demo", 1, owner.arn).unwrap();
     assert_eq!(
         policy::describe(&open(), REGION, &json!({}), |_, _| true).unwrap()["ScalingPolicies"],
         json!([])
@@ -624,7 +630,7 @@ fn group_quota_and_tagged_listing_after_reopen() {
     ));
     insert(&tx, other, "over", 502, "web").unwrap();
     tx.commit().unwrap();
-    group::delete_authorized(&mut db, REGION, "g000", 2, "group-us-east-1-g000").unwrap();
+    delete(&mut db, REGION, "g000", 2, "group-us-east-1-g000").unwrap();
     let tx = db.transaction().unwrap();
     insert(&tx, REGION, "over", 503, "web").unwrap();
     tx.commit().unwrap();

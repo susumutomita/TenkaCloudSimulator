@@ -1786,7 +1786,15 @@ dependencies = [
 name = "tenka-sim-catalog-compute"
 version = "0.1.0"
 dependencies = [
+ "base64",
+ "regex",
+ "rusqlite",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
  "tenka-sim-aws-catalog",
+ "tenka-sim-rules",
+ "time",
 ]
 
 [[package]]
@@ -1863,7 +1871,12 @@ dependencies = [
 name = "tenka-sim-catalog-security"
 version = "0.1.0"
 dependencies = [
+ "rusqlite",
+ "serde_json",
+ "tempfile",
  "tenka-sim-aws-catalog",
+ "tenka-sim-rules",
+ "time",
 ]
 
 [[package]]

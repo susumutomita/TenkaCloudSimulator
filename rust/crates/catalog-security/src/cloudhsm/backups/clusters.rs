@@ -1,7 +1,7 @@
 //! After shape validation, under the caller's transaction. Region, account,
 //! generated IDs and time come from catalog dispatch, never request fields.
-use super::super::cloudhsm::{self, Filters, Placement, Resource};
 use super::{Fault, Result, Row, budget, rows, save, stamp};
+use crate::cloudhsm::{self, Filters, Placement, Resource};
 use rusqlite::{OptionalExtension, Transaction, params};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, time::Duration};
@@ -11,7 +11,7 @@ pub struct Scope<'a> {
     pub region: &'a str,
 }
 
-fn arn(scope: &Scope<'_>, kind: &str, id: &str) -> String {
+pub fn arn(scope: &Scope<'_>, kind: &str, id: &str) -> String {
     format!(
         "arn:aws:cloudhsm:{}:{}:{kind}/{id}",
         scope.region, scope.account

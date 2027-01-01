@@ -90,12 +90,12 @@ impl Services<'_> {
     /// Some(service_id) creates, None updates. The catalog callback must
     /// insert with a fresh sequence and tags, or update preserving both.
     pub fn configure(
-        &mut self,
+        &self,
         input: &Value,
         service_id: Option<&str>,
         operation_id: &str,
         mut authorize: impl FnMut(&str, &str) -> bool,
-        write: impl FnOnce(&Transaction<'_>, &Value, Option<&Value>) -> Result<()>,
+        write: impl FnOnce(&Connection, &Value, Option<&Value>) -> Result<()>,
     ) -> Result<Value> {
         let mut config = input.clone();
         if let Some(v) = input.get("SourceConfiguration") {
@@ -147,7 +147,7 @@ impl Services<'_> {
                 return Err(Error::Denied);
             }
         }
-        let tx = self.db.transaction()?;
+        let tx = self.db;
         let mut doc = if let Some(id) = service_id {
             if id.len() != 32
                 || !id.bytes().all(|b| b.is_ascii_hexdigit())
@@ -183,9 +183,9 @@ impl Services<'_> {
             }
             base
         } else {
-            let mut existing = find(&tx, self.region, &target)?;
+            let mut existing = find(tx, self.region, &target)?;
             let (status, _) =
-                latest(&tx, &target)?.state(!existing["_instance"].is_null(), self.now_ms)?;
+                latest(tx, &target)?.state(!existing["_instance"].is_null(), self.now_ms)?;
             if !matches!(status, "RUNNING" | "CREATE_FAILED") {
                 return Err(Error::InvalidState(format!(
                     "UpdateService cannot run while the service status is {status}."
@@ -202,7 +202,7 @@ impl Services<'_> {
         if let Some(v) = config.get("SourceConfiguration") {
             doc["SourceConfiguration"] = v.clone()
         }
-        let doc = settings(&tx, self.region, self.account, &doc, &config)?;
+        let doc = settings(tx, self.region, self.account, &doc, &config)?;
         let arn = doc["ServiceArn"].as_str().ok_or(Error::Storage)?;
         let mut tags = json!({});
         if let Some(items) = input["Tags"].as_array() {
@@ -211,13 +211,12 @@ impl Services<'_> {
                     tag["Value"].as_str().unwrap_or_default().into();
             }
         }
-        write(&tx, &doc, service_id.map(|_| &tags))?;
-        if find(&tx, self.region, arn)? != doc {
+        write(tx, &doc, service_id.map(|_| &tags))?;
+        if find(tx, self.region, arn)? != doc {
             return Err(Error::Storage);
         }
-        record(&tx, arn, operation_id, kind, self.now_ms)?;
-        let service = view(&tx, &doc, self.region, self.account, self.now_ms, false)?;
-        tx.commit()?;
+        record(tx, arn, operation_id, kind, self.now_ms)?;
+        let service = view(tx, &doc, self.region, self.account, self.now_ms, false)?;
         Ok(json!({"Service":service,"OperationId":operation_id}))
     }
 }

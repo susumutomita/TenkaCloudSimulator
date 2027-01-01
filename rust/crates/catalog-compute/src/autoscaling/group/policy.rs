@@ -1,11 +1,11 @@
 //! Auto Scaling policy adapters. Query shape checks precede these calls.
-use super::super::rules::{self, Adjustment, Step};
 use super::{
     AuthorizedGroup, Error, Result, check_range, invalid, list, number, set_desired, state,
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde_json::{Value, json};
+use tenka_sim_rules::aws::autoscaling::{self as rules, Adjustment, Step};
 
 const TYPES: [&str; 4] = [
     "SimpleScaling",

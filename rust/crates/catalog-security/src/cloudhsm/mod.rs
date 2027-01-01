@@ -1,5 +1,9 @@
 //! CloudHSM rules after AWS shape validation. The caller supplies a single
 //! region in catalog sequence order, then commits all changes atomically.
+pub mod backups;
+mod serve;
+pub(crate) use serve::HOOKS;
+
 use std::collections::BTreeMap;
 use std::time::Duration;
 

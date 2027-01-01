@@ -1,11 +1,8 @@
-#[path = "../../aws-catalog/src/cloudhsm_backups.rs"]
-mod backups;
-#[path = "../../aws-catalog/src/cloudhsm.rs"]
-mod cloudhsm;
 use backups::{Fault, Operation, change, describe, preflight};
 use rusqlite::{Connection, params};
 use serde_json::json;
 use std::{collections::BTreeMap, time::Duration};
+use tenka_sim_catalog_security::cloudhsm::{self, backups};
 const REGION: &str = "us-east-1";
 const ARN: &str = "arn:aws:cloudhsm:us-east-1:000000000000:backup/backup-aaaaaaaaaaa";
 fn setup(db: &Connection) {

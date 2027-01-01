@@ -1,6 +1,6 @@
 //! Regional CloudHSM backup hooks. Run preflight as its own transaction before
 //! dispatch. The caller supplies the trusted account, region, clock and IAM.
-use super::cloudhsm::{Backup, Change, Filters, Resource, age};
+use super::{Backup, Change, Filters, Resource, age};
 use rusqlite::{Transaction, params};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, time::Duration};
@@ -219,7 +219,6 @@ pub fn change(
     Ok(json!({"Backup":backup_view(tx,r)?}))
 }
 
-#[path = "cloudhsm_clusters.rs"]
 pub mod clusters;
 
 fn tags(tx: &Transaction<'_>, arn: &str) -> Result<BTreeMap<String, String>> {
@@ -231,7 +230,6 @@ fn backup_view(tx: &Transaction<'_>, row: Row) -> Result<Value> {
     doc["TagList"] = render(tags(tx, &row.arn)?);
     Ok(doc)
 }
-#[path = "cloudhsm_copy.rs"]
 pub mod copy;
 
 fn render(tags: BTreeMap<String, String>) -> Value {

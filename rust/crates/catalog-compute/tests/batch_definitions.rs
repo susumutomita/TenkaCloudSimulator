@@ -1,9 +1,7 @@
-//! Exercise the service independently until the shared catalog dispatcher lands.
-#[path = "../src/batch_definitions/mod.rs"]
-mod batch_definitions;
-use batch_definitions::{Definitions, Error};
+//! Exercise the job definitions without the shared catalog dispatcher.
 use rusqlite::Connection;
 use serde_json::{Value, json};
+use tenka_sim_catalog_compute::batch::{Definitions, Error};
 
 const ARN: &str = "arn:aws:batch:us-east-1:000000000000:job-definition/metadata";
 fn open(file: &tempfile::NamedTempFile) -> Connection {
@@ -17,11 +15,40 @@ fn open(file: &tempfile::NamedTempFile) -> Connection {
     .unwrap();
     db
 }
-fn service(db: &mut Connection) -> Definitions<'_> {
+type Outcome = Result<Value, Error>;
+/// Give each request its own transaction, as the catalog does.
+struct Service<'a> {
+    db: &'a mut Connection,
+    region: &'a str,
+}
+impl Service<'_> {
+    fn request(&mut self, run: impl FnOnce(&Definitions<'_>) -> Outcome) -> Outcome {
+        let tx = self.db.transaction().unwrap();
+        let result = run(&definitions(&tx, self.region))?;
+        tx.commit().unwrap();
+        Ok(result)
+    }
+    fn register(&mut self, input: &Value, check: impl FnMut(&str, &str) -> bool) -> Outcome {
+        self.request(|s| s.register(input, check))
+    }
+    fn deregister(&mut self, input: &Value, check: impl FnMut(&str, &str) -> bool) -> Outcome {
+        self.request(|s| s.deregister(input, check))
+    }
+    fn describe(&mut self, input: &Value, check: impl FnMut(&str, &str) -> bool) -> Outcome {
+        self.request(|s| s.describe(input, check))
+    }
+}
+fn definitions<'a>(db: &'a Connection, region: &'a str) -> Definitions<'a> {
     Definitions {
         db,
-        region: "us-east-1",
+        region,
         account: "000000000000",
+    }
+}
+fn service(db: &mut Connection) -> Service<'_> {
+    Service {
+        db,
+        region: "us-east-1",
     }
 }
 fn input() -> Value {
@@ -162,20 +189,20 @@ fn checks_precede_writes_and_reads() {
 fn stale_generation_keeps_tags_and_status() {
     let file = tempfile::NamedTempFile::new().unwrap();
     let mut db = open(&file);
-    let other = Connection::open(file.path()).unwrap();
-    let mut s = service(&mut db);
-    s.register(&input(), allow).unwrap();
+    service(&mut db).register(&input(), allow).unwrap();
     let id = json!({"jobDefinition":"metadata:1"});
-    let changed = s.deregister(&id, |a, t| {
-        other
-            .execute(
-                "UPDATE aws_catalog_resources SET tags=?,generation=generation+1 WHERE arn=?",
-                (json!({"demo":"kept"}).to_string(), t),
-            )
-            .unwrap();
+    let tx = db.transaction().unwrap();
+    let changed = definitions(&tx, "us-east-1").deregister(&id, |a, t| {
+        tx.execute(
+            "UPDATE aws_catalog_resources SET tags=?,generation=generation+1 WHERE arn=?",
+            (json!({"demo":"kept"}).to_string(), t),
+        )
+        .unwrap();
         allow(a, t)
     });
     assert_eq!(changed, Err(Error::Conflict));
+    tx.commit().unwrap();
+    let mut s = service(&mut db);
     s.deregister(&id, allow).unwrap();
     assert_eq!(
         s.describe(&json!({"status":"INACTIVE"}), allow).unwrap()["jobDefinitions"][0]["tags"],
@@ -268,18 +295,16 @@ fn invalid_settings_and_oversize_documents_leave_no_sequence_gap() {
 fn registration_uses_latest_committed_revision_after_authorization() {
     let file = tempfile::NamedTempFile::new().unwrap();
     let mut db = open(&file);
-    let mut peer = Connection::open(file.path()).unwrap();
-    let mut s = service(&mut db);
+    let tx = db.transaction().unwrap();
+    let s = definitions(&tx, "us-east-1");
     let response = s
         .register(&input(), |a, t| {
-            assert_eq!(
-                service(&mut peer).register(&input(), allow).unwrap()["revision"],
-                1
-            );
+            assert_eq!(s.register(&input(), allow).unwrap()["revision"], 1);
             allow(a, t)
         })
         .unwrap();
     assert_eq!(response["revision"], 2);
+    tx.commit().unwrap();
     db.execute(
         "UPDATE aws_catalog_resources SET document=json_set(document,'$.revision',0) WHERE seq=1",
         [],
@@ -290,7 +315,7 @@ fn registration_uses_latest_committed_revision_after_authorization() {
         Err(Error::Storage)
     );
     assert_eq!(
-        peer.query_row("SELECT next FROM aws_catalog_sequence", [], |r| r
+        db.query_row("SELECT next FROM aws_catalog_sequence", [], |r| r
             .get::<_, i64>(0))
             .unwrap(),
         3

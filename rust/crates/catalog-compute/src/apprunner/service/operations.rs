@@ -2,13 +2,7 @@
 //! A deployment has no terminal outcome until the worker persists one.
 use super::*;
 
-pub(super) fn record(
-    tx: &Transaction<'_>,
-    arn: &str,
-    id: &str,
-    kind: &str,
-    now: i64,
-) -> Result<()> {
+pub(super) fn record(tx: &Connection, arn: &str, id: &str, kind: &str, now: i64) -> Result<()> {
     let seq: i64 = tx.query_row(
         "SELECT COALESCE(MAX(seq),0)+1 FROM aws_apprunner_operations WHERE service_arn=?",
         [arn],
@@ -81,7 +75,7 @@ impl Services<'_> {
     }
 
     pub fn transition(
-        &mut self,
+        &self,
         action: &str,
         arn: &str,
         id: &str,
@@ -97,17 +91,16 @@ impl Services<'_> {
         if !authorize(&format!("apprunner:{action}"), arn) {
             return Err(Error::Denied);
         }
-        let tx = self.db.transaction()?;
-        let doc = find(&tx, self.region, arn)?;
-        let (status, _) = latest(&tx, arn)?.state(!doc["_instance"].is_null(), self.now_ms)?;
+        let tx = self.db;
+        let doc = find(tx, self.region, arn)?;
+        let (status, _) = latest(tx, arn)?.state(!doc["_instance"].is_null(), self.now_ms)?;
         if !rules::transition_allowed(action, status) {
             return Err(Error::InvalidState(format!(
                 "{action} cannot run while the service status is {status}."
             )));
         }
-        record(&tx, arn, id, kind, self.now_ms)?;
-        let result = view(&tx, &doc, self.region, self.account, self.now_ms, false)?;
-        tx.commit()?;
+        record(tx, arn, id, kind, self.now_ms)?;
+        let result = view(tx, &doc, self.region, self.account, self.now_ms, false)?;
         if action == "StartDeployment" {
             return Ok(json!({"OperationId":id}));
         }

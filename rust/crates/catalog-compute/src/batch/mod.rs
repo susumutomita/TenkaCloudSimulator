@@ -1,9 +1,12 @@
 //! Batch job definition metadata only. The caller supplies authenticated
-//! account/region, catalog shape-checked input and the request's IAM check.
+//! account/region, catalog shape-checked input, the request's IAM check and
+//! the transaction that commits a successful change.
 mod describe;
+mod serve;
 mod validate;
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
+pub(crate) use serve::HOOKS;
 
 #[derive(Debug, PartialEq)]
 pub enum Error {
@@ -20,7 +23,7 @@ impl From<rusqlite::Error> for Error {
     }
 }
 pub struct Definitions<'a> {
-    pub db: &'a mut Connection,
+    pub db: &'a Connection,
     pub region: &'a str,
     pub account: &'a str,
 }
@@ -144,7 +147,7 @@ impl Definitions<'_> {
     }
 
     pub fn register(
-        &mut self,
+        &self,
         input: &Value,
         mut check: impl FnMut(&str, &str) -> bool,
     ) -> Result<Value> {
@@ -154,11 +157,9 @@ impl Definitions<'_> {
         }
         let family = self.arn(name);
         authorize(&mut check, "batch:RegisterJobDefinition", &family)?;
-        // Serialize allocation with insertion. Inactive revisions retain their number.
-        let tx = self
-            .db
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let revision = next_revision(&tx, self.region, name)?;
+        // Inactive revisions retain their number.
+        let tx = self.db;
+        let revision = next_revision(tx, self.region, name)?;
         let id = format!("{name}:{revision}");
         let arn = format!("{family}:{revision}");
         let result = json!({"jobDefinitionName":name,"jobDefinitionArn":arn,"revision":revision});
@@ -192,13 +193,12 @@ impl Definitions<'_> {
         if changed != 1 {
             return Err(Error::Conflict);
         }
-        budget(&tx)?;
-        tx.commit()?;
+        budget(tx)?;
         Ok(result)
     }
 
     pub fn deregister(
-        &mut self,
+        &self,
         input: &Value,
         mut check: impl FnMut(&str, &str) -> bool,
     ) -> Result<Value> {
@@ -235,9 +235,7 @@ impl Definitions<'_> {
             ));
         }
         doc["status"] = json!("INACTIVE");
-        let tx = self
-            .db
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let tx = self.db;
         let changed = tx.execute(
             "UPDATE aws_catalog_resources SET document=?,generation=generation+1
               WHERE service='batch' AND region=? AND kind='jobDefinition' AND parent=''
@@ -247,8 +245,7 @@ impl Definitions<'_> {
         if changed != 1 {
             return Err(Error::Conflict);
         }
-        budget(&tx)?;
-        tx.commit()?;
+        budget(tx)?;
         Ok(json!({}))
     }
 }

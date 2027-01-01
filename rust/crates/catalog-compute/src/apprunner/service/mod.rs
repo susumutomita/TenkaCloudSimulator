@@ -9,7 +9,7 @@ impl From<TimeOverflow> for Error {
 mod changes;
 mod operations;
 use super::{Configuration, Error, Result, apply_scaling, default_scaling, stored};
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::fmt::Write;
@@ -67,7 +67,7 @@ fn validate_references(input: &Value) -> Result<()> {
 /// Merge only the configuration members owned by this hook. The caller
 /// handles a source separately and checks each referenced ARN before use.
 pub fn settings(
-    tx: &Transaction<'_>,
+    tx: &Connection,
     region: &str,
     account: &str,
     document: &Value,
@@ -246,7 +246,7 @@ fn prefix(action: &str, region: &str, scope: &str) -> String {
 }
 
 pub struct Services<'a> {
-    pub db: &'a mut Connection,
+    pub db: &'a Connection,
     pub region: &'a str,
     pub account: &'a str,
     pub now_ms: i64,
@@ -312,7 +312,7 @@ impl Services<'_> {
     /// operation_id comes from the host. A delete starts a timed transition,
     /// retaining the service and its history for DescribeService.
     pub fn delete(
-        &mut self,
+        &self,
         arn: &str,
         operation_id: &str,
         authorize: impl FnOnce(&str, &str) -> bool,

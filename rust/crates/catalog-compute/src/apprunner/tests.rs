@@ -5,6 +5,59 @@ use serde_json::{Value, json};
 const REGION: &str = "us-east-1";
 const ACCOUNT: &str = "000000000000";
 
+/// Give each request its own transaction, as the catalog does.
+struct Services<'a> {
+    db: &'a mut Connection,
+    region: &'a str,
+    account: &'a str,
+    now_ms: i64,
+}
+type Outcome = Result<Value, Error>;
+impl Services<'_> {
+    fn request(&mut self, run: impl FnOnce(&super::service::Services<'_>) -> Outcome) -> Outcome {
+        let tx = self.db.transaction()?;
+        let result = run(&super::service::Services {
+            db: &tx,
+            region: self.region,
+            account: self.account,
+            now_ms: self.now_ms,
+        })?;
+        tx.commit()?;
+        Ok(result)
+    }
+    fn list(&mut self, input: &Value, allow: impl FnOnce(&str, &str) -> bool) -> Outcome {
+        self.request(|s| s.list(input, allow))
+    }
+    fn operations(&mut self, input: &Value, allow: impl FnOnce(&str, &str) -> bool) -> Outcome {
+        self.request(|s| s.operations(input, allow))
+    }
+    fn describe(&mut self, arn: &str, allow: impl FnOnce(&str, &str) -> bool) -> Outcome {
+        self.request(|s| s.describe(arn, allow))
+    }
+    fn delete(&mut self, arn: &str, id: &str, allow: impl FnOnce(&str, &str) -> bool) -> Outcome {
+        self.request(|s| s.delete(arn, id, allow))
+    }
+    fn transition(
+        &mut self,
+        action: &str,
+        arn: &str,
+        id: &str,
+        allow: impl FnOnce(&str, &str) -> bool,
+    ) -> Outcome {
+        self.request(|s| s.transition(action, arn, id, allow))
+    }
+    fn configure(
+        &mut self,
+        input: &Value,
+        service: Option<&str>,
+        id: &str,
+        allow: impl FnMut(&str, &str) -> bool,
+        write: impl FnOnce(&Connection, &Value, Option<&Value>) -> Result<(), Error>,
+    ) -> Outcome {
+        self.request(|s| s.configure(input, service, id, allow, write))
+    }
+}
+
 #[test]
 fn scaling_defaults_and_tag_precedence() {
     assert_eq!(check_scaling(&json!({"MinSize":25})), Ok(()));
@@ -282,7 +335,6 @@ fn seed_services(db: &mut Connection) {
 // started. Pass the operation ID from the Go fixture as the host-generated ID.
 #[test]
 fn paused_services_match_go_before_and_after_delete() {
-    use super::service::Services;
     let file = tempfile::NamedTempFile::new().unwrap();
     seed_services(&mut Connection::open(file.path()).unwrap());
     let steps: Vec<_> = include_str!("apprunner_lifecycle.jsonl")
@@ -319,7 +371,7 @@ fn paused_services_match_go_before_and_after_delete() {
 
 #[test]
 fn pending_deployment_and_delete_are_not_completed_early() {
-    use super::service::{Services, settings};
+    use super::service::settings;
     let mut db = Connection::open_in_memory().unwrap();
     seed_services(&mut db);
     let arn =
@@ -396,7 +448,6 @@ fn pending_deployment_and_delete_are_not_completed_early() {
 
 #[test]
 fn failed_delete_keeps_history_and_success_retains_latest_hundred() {
-    use super::service::Services;
     let file = tempfile::NamedTempFile::new().unwrap();
     let mut db = Connection::open(file.path()).unwrap();
     seed_services(&mut db);
@@ -448,7 +499,7 @@ fn failed_delete_keeps_history_and_success_retains_latest_hundred() {
 }
 
 // Test substitute for the shared catalog writer. Preserve tags and sequence on update.
-fn persist(tx: &rusqlite::Transaction<'_>, doc: &Value, tags: Option<&Value>) -> Result<(), Error> {
+fn persist(tx: &Connection, doc: &Value, tags: Option<&Value>) -> Result<(), Error> {
     let arn = doc["ServiceArn"].as_str().unwrap();
     if let Some(tags) = tags {
         tx.execute(
@@ -481,7 +532,6 @@ const DEMO: &str =
 // test. Both runs inject identical completion records, never run a worker.
 #[test]
 fn operations_match_go_across_reopens() {
-    use super::service::Services;
     let file = tempfile::NamedTempFile::new().unwrap();
     seed_services(&mut Connection::open(file.path()).unwrap());
     let steps: Vec<_> = include_str!("apprunner_operations.jsonl").lines().collect();
@@ -563,7 +613,6 @@ fn operations_match_go_across_reopens() {
 
 #[test]
 fn configuration_preserves_live_version_and_is_atomic() {
-    use super::service::Services;
     let file = tempfile::NamedTempFile::new().unwrap();
     let mut db = Connection::open(file.path()).unwrap();
     seed_services(&mut db);
