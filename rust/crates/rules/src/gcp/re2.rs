@@ -15,13 +15,15 @@ pub struct Expression {
     /// About the instructions of the program of Go, before it factors the
     /// common beginnings of alternatives.
     pub cost: u64,
+    /// How deep its parts nest. The regex crate compiles them recursively.
+    pub levels: u32,
 }
 
 type Range = (u32, u32);
 
 /// Finds a Unicode class by the name in \p{name}: the name that the regex crate
-/// has for it and the number of its ranges.
-pub type Property = fn(&str) -> Option<(String, usize)>;
+/// has for it and the number of its ranges, with both cases if asked for.
+pub type Property = fn(&str, bool) -> Option<(String, usize)>;
 
 /// What Go's parser takes, or None.
 pub fn read(pattern: &str, property: Property) -> Option<Expression> {
@@ -42,6 +44,7 @@ pub fn read(pattern: &str, property: Property) -> Option<Expression> {
     Some(Expression {
         text: piece.text,
         cost: piece.cost,
+        levels: piece.levels,
     })
 }
 
@@ -61,6 +64,8 @@ struct Piece {
     cost: u64,
     /// The most copies of a part that the repetitions inside ask for.
     copies: u64,
+    /// The levels of parts inside.
+    levels: u32,
     /// The characters, if the piece is one of them.
     class: Option<Vec<Range>>,
     /// A character that Go joins with the ones beside it, and its fold flag.
@@ -101,6 +106,7 @@ impl Group {
             whole: false,
             cost: cost + u64::from(nodes != 1),
             copies: pieces.iter().map(|p| p.copies).max().unwrap_or(0),
+            levels: 1 + pieces.iter().map(|p| p.levels).max().unwrap_or(0),
             class: None,
             literal: None,
         });
@@ -128,6 +134,7 @@ impl Group {
         let mut piece = Piece {
             cost: branches.iter().map(|b| b.cost).sum(),
             copies: branches.iter().map(|b| b.copies).max().unwrap_or(0),
+            levels: 1 + branches.iter().map(|b| b.levels).max().unwrap_or(0),
             ..Piece::default()
         };
         if let [one] = branches.as_slice() {
@@ -312,6 +319,7 @@ impl Class {
             whole: true,
             cost: class_cost(&ranges) + 2 * self.count as u64,
             copies: 0,
+            levels: 1,
             literal: matches!(ranges.as_slice(), [(a, b)] if a == b && class).then_some(fold),
             class: class.then_some(ranges),
         }
@@ -384,6 +392,7 @@ impl Parser {
             text: format!("(?:{text})"),
             whole: true,
             cost: 1,
+            levels: 1,
             ..Piece::default()
         })
     }
@@ -526,6 +535,7 @@ impl Parser {
             format!("(?:{}){text}", piece.text)
         };
         piece.whole = false;
+        piece.levels += 1;
         piece.cost = ((piece.cost + 1) * times).min(i32::MAX as u64);
         if let Some(most) = bounded {
             piece.copies = most.saturating_mul(piece.copies.max(1));
@@ -561,7 +571,7 @@ impl Parser {
             Some(name) => (name, true),
             None => (name.as_str(), false),
         };
-        let (name, count) = (self.property)(name)?;
+        let (name, count) = (self.property)(name, fold)?;
         let sign = if inverse == (letter == 'P') { 'p' } else { 'P' };
         class.unicode.push_str(&format!("\\{sign}{{{name}}}"));
         class.count += count;
@@ -682,5 +692,81 @@ impl Parser {
         self.skip(1);
         let piece = class.piece(negated, fold);
         self.push(piece)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The text and the cost of an expression. Only one Unicode class is known.
+    fn found(pattern: &str) -> Option<(String, u64)> {
+        let read = read(pattern, |name, _| {
+            (name == "Lu").then(|| ("gc=Lu".into(), 3))
+        })?;
+        Some((read.text, read.cost))
+    }
+
+    #[test]
+    fn go_syntax_becomes_that_of_the_regex_crate() {
+        for (pattern, text) in [
+            ("ab", "ab"),
+            ("a&", "a\\x{26}"),
+            (
+                "\\C|\\Qa.\\E",
+                "(?:[\\x{0}-\\x{d7ff}\\x{e000}-\\x{10ffff}]|a\\x{2e})",
+            ),
+            ("(?P<n>a)+?", "a+"),
+            ("^$", "(?:\\A)(?:\\z)"),
+            ("[a&&b]", "[\\x{26}\\x{61}-\\x{62}]"),
+            (
+                "[^\\D]",
+                "[^\\x{0}-\\x{2f}\\x{3a}-\\x{d7ff}\\x{e000}-\\x{10ffff}]",
+            ),
+            ("\\P{^Lu}", "[\\p{gc=Lu}]"),
+            ("a{,2}", "a\\x{7b}\\x{2c}2\\x{7d}"),
+            ("(?i)k", "(?i:[\\x{6b}])"),
+        ] {
+            assert_eq!(
+                found(pattern).map(|f| f.0).as_deref(),
+                Some(text),
+                "{pattern}"
+            );
+        }
+        for wrong in [
+            "(",
+            ")",
+            "*",
+            "a**",
+            "a{2}{3}",
+            "a{1001}",
+            "(a{100}){11}",
+            "[b-a]",
+            "[a",
+            "\\8",
+            "\\Z",
+            "\\",
+            "\\x{110000}",
+            "\\pN",
+            "(?=a)",
+            "(?i",
+            "(?P<n-m>a)",
+            "[[:foo:]]",
+            "(?i)*",
+        ] {
+            assert!(found(wrong).is_none(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn repetitions_multiply_the_cost() {
+        let cost = |pattern: &str| found(pattern).map(|f| f.1);
+        assert_eq!(cost("abc"), Some(4));
+        assert_eq!(cost("a{500}"), Some(1500));
+        assert_eq!(
+            cost("(?:a{10}b){10}"),
+            cost("(?:a{10}b){1}").map(|one| one * 10)
+        );
+        assert_eq!(cost("[a-c]"), cost("a|b|c"));
     }
 }

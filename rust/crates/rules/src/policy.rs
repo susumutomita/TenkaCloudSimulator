@@ -110,5 +110,5 @@ pub fn decision(
     }
 }
 
-#[cfg(feature = "aws")]
+#[cfg(any(feature = "aws", feature = "gcp"))]
 pub(crate) use validate::is_printable;

@@ -247,7 +247,8 @@ fn zero(kind: Kind) -> Value {
 }
 
 /// The checked value, None for null. The first member of another type is kept
-/// in wrong, because a refusal of a later value goes before it.
+/// in wrong, because a refusal of a later value goes before it. Messages nest,
+/// so this function holds little on the stack.
 fn value(
     raw: &RawValue,
     kind: Kind,
@@ -256,15 +257,57 @@ fn value(
 ) -> Result<Option<Value>, String> {
     let text = raw.get();
     match kind {
-        Kind::Own(read) => return Ok(Some(read(text)?).filter(|v| !v.is_null())),
-        Kind::Nullable(child) => return value(raw, *child, at, wrong),
-        _ if text == "null" => return Ok(None),
-        _ => {}
+        Kind::Own(read) => Ok(Some(read(text)?).filter(|v| !v.is_null())),
+        Kind::Nullable(child) => value(raw, *child, at, wrong),
+        _ if text == "null" => Ok(None),
+        Kind::Object(fields) if text.starts_with('{') => object(text, fields, at, wrong).map(Some),
+        Kind::List(child) if text.starts_with('[') => list(text, *child, at, wrong).map(Some),
+        _ => {
+            let found = scalar(text, kind)?;
+            if found.is_none() {
+                wrong.get_or_insert_with(|| at.fields());
+            }
+            Ok(found)
+        }
     }
-    let mut mismatch = || {
-        wrong.get_or_insert_with(|| at.fields());
-        Ok(None)
-    };
+}
+
+fn object(
+    text: &str,
+    fields: Fields,
+    at: Place<'_>,
+    wrong: &mut Option<String>,
+) -> Result<Value, String> {
+    let Members(pairs) = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    let mut out = Map::new();
+    for (key, item) in &pairs {
+        let Some((name, child)) = fields.iter().find(|(name, _)| name == key) else {
+            continue;
+        };
+        if let Some(v) = value(item, *child, Place::Member(&at, name), wrong)? {
+            out.insert((*name).into(), v);
+        }
+    }
+    Ok(Value::Object(out))
+}
+
+fn list(
+    text: &str,
+    child: Kind,
+    at: Place<'_>,
+    wrong: &mut Option<String>,
+) -> Result<Value, String> {
+    let items: Vec<&RawValue> = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    let mut out = Vec::with_capacity(items.len());
+    for (index, item) in items.into_iter().enumerate() {
+        let found = value(item, child, Place::Element(&at, index), wrong)?;
+        out.push(found.unwrap_or_else(|| zero(child)));
+    }
+    Ok(Value::Array(out))
+}
+
+/// A value without members of its own, None if the text has another type.
+fn scalar(text: &str, kind: Kind) -> Result<Option<Value>, String> {
     let is_text = text.starts_with('"');
     let string = || serde_json::from_str::<String>(text).unwrap_or_default();
     Ok(Some(match kind {
@@ -276,15 +319,9 @@ fn value(
         }
         Kind::Int32 | Kind::Int64 | Kind::Decimal => {
             let found = plain(text, !matches!(kind, Kind::Decimal));
-            match found {
-                Some(n)
-                    if !matches!(kind, Kind::Int32)
-                        || n.as_i64().is_some_and(|n| i32::try_from(n).is_ok()) =>
-                {
-                    n
-                }
-                _ => return mismatch(),
-            }
+            return Ok(found.filter(|n| {
+                !matches!(kind, Kind::Int32) || n.as_i64().is_some_and(|n| i32::try_from(n).is_ok())
+            }));
         }
         Kind::Duration => duration(text)?.into(),
         Kind::Time => {
@@ -315,29 +352,7 @@ fn value(
                 .map_err(|refusal| refusal.message)?
                 .into()
         }
-        Kind::Object(fields) if text.starts_with('{') => {
-            let Members(pairs) = serde_json::from_str(text).map_err(|e| e.to_string())?;
-            let mut out = Map::new();
-            for (key, item) in &pairs {
-                let Some((name, child)) = fields.iter().find(|(name, _)| name == key) else {
-                    continue;
-                };
-                if let Some(v) = value(item, *child, Place::Member(&at, name), wrong)? {
-                    out.insert((*name).into(), v);
-                }
-            }
-            Value::Object(out)
-        }
-        Kind::List(child) if text.starts_with('[') => {
-            let items: Vec<&RawValue> = serde_json::from_str(text).map_err(|e| e.to_string())?;
-            let mut out = Vec::with_capacity(items.len());
-            for (index, item) in items.into_iter().enumerate() {
-                let found = value(item, *child, Place::Element(&at, index), wrong)?;
-                out.push(found.unwrap_or_else(|| zero(*child)));
-            }
-            Value::Array(out)
-        }
-        _ => return mismatch(),
+        _ => return Ok(None),
     }))
 }
 

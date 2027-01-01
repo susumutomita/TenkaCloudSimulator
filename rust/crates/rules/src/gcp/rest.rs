@@ -54,8 +54,7 @@ fn escaped(c: char) -> String {
         '\t' => "\\t".into(),
         '\x0b' => "\\v".into(),
         c if c.is_ascii_control() => format!("\\x{code:02x}"),
-        // Behind another character only what has no picture is escaped.
-        c if !c.is_ascii() && format!("a{c}").escape_debug().nth(1) == Some('\\') => {
+        c if !c.is_ascii() && !crate::policy::is_printable(c) => {
             if code < 0x10000 {
                 format!("\\u{code:04x}")
             } else {
