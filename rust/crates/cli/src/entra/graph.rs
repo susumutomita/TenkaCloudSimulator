@@ -87,7 +87,7 @@ pub(super) async fn run(options: &Options, stop: &Stop) -> Result {
     let (files, directory) = workspace.remove();
     let directory = directory.map_err(|left| match left {
         Leftover::Replaced => "directory path changed".into(),
-        Leftover::Kept(error) => format!("unlinkat {name}: {}", errno(&error.into())),
+        Leftover::Kept(error) => format!("removeat {name}: {}", errno(&error.into())),
     });
     also(result, also(files, directory))
 }
