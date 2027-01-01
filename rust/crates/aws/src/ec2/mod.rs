@@ -120,10 +120,8 @@ pub fn handle(
     pages: RoutePages<'_>,
 ) -> Response<Vec<u8>> {
     let result = (|| {
-        let session = r
-            .extensions()
-            .get::<crate::sdk::Verified>()
-            .and_then(crate::sdk::Verified::role);
+        // Of a signed request and of a console page alike.
+        let session = r.extensions().get::<crate::sdk::Session>();
         let region = input::region(r, session.is_some())?;
         let input::Query {
             action,

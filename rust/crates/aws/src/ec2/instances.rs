@@ -135,3 +135,89 @@ fn scoped_discovery_checks_placement_and_omits_launch_inputs() -> Result<()> {
     assert!(list(&tx, region, None).is_err());
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::{ec2, sdk::Session};
+    use serde_json::json;
+    use tenka_sim_core::{Host, Task};
+    use tenka_sim_rules::handoff::{Scope, Target};
+
+    struct Still;
+    impl Host for Still {
+        fn unix_millis(&self) -> i64 {
+            0
+        }
+        fn elapsed(&self) -> std::time::Duration {
+            std::time::Duration::ZERO
+        }
+        fn random(&self, _: &mut [u8]) -> Result<(), String> {
+            unreachable!("a list makes nothing")
+        }
+        fn sleep(&self, _: std::time::Duration) -> Task {
+            unreachable!()
+        }
+        fn spawn(&self, _: Task) {
+            unreachable!()
+        }
+        fn log(&self, _: &str) {}
+    }
+
+    /// A page of the console has the session of its role, but signs nothing.
+    #[test]
+    fn the_console_of_an_instance_lists_it_in_its_region_only() {
+        const REGION: &str = "us-east-1";
+        let mut db = crate::schema::test_db().unwrap();
+        let role = json!({"ID":"stack","Resources":[{"LogicalID":"Ann","PhysicalID":"Ann",
+            "Type":"AWS::IAM::Role","Properties":{"AssumeRolePolicyDocument":{}}}]});
+        let policy = json!({"Version":"2012-10-17","Statement":[
+            {"Effect":"Allow","Action":"ec2:DescribeInstances","Resource":"*"}]});
+        for (sql, document) in [
+            (
+                "INSERT INTO aws_cfn_stacks VALUES ('us-east-1','Demo','stack',?)",
+                role,
+            ),
+            ("INSERT INTO identity_policies VALUES ('Ann',?)", policy),
+            (
+                "INSERT INTO aws_cfn_ownership VALUES ('','AWS::IAM::Role','Ann',?)",
+                json!("stack"),
+            ),
+        ] {
+            let text = document.as_str().map_or(document.to_string(), Into::into);
+            db.execute(sql, [text]).unwrap();
+        }
+        let session = Session::fixture(&db, "Ann", "team", i64::MAX);
+        let scope = Scope {
+            region: REGION.into(),
+            target: Target::InstanceId("i-0123456789abcdef0".into()),
+        };
+        let mut ask = |region: &str, action: &str| {
+            let request = http::Request::post("/")
+                .header("content-type", "application/x-www-form-urlencoded")
+                .header("x-simulator-service", "ec2")
+                .header("x-simulator-region", region)
+                .extension(session.clone())
+                .body(format!("Action={action}&Version=2016-11-15").into_bytes())
+                .unwrap();
+            let key = Default::default();
+            let pages = ec2::RoutePages {
+                gateway_key: &key,
+                key: &key,
+                actor: ["Ann", "Ann", "participant"],
+            };
+            ec2::handle(
+                &mut db,
+                &Still,
+                "Ann",
+                Some(&scope),
+                &request,
+                &Default::default(),
+                pages,
+            )
+            .status()
+        };
+        assert_eq!(ask(REGION, "DescribeInstances"), 200);
+        assert_eq!(ask("us-west-2", "DescribeInstances"), 403);
+        assert_eq!(ask(REGION, "DescribeVpcs"), 403);
+    }
+}
