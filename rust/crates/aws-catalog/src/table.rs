@@ -167,6 +167,13 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         {
             Some(mediaconnect::gateway)
         }
+        ("medialive", "tag", "medialive.CreateTags.check", "")
+            if spec["Name"] == "CreateTags"
+                && spec["Lookup"] == "ResourceArn"
+                && spec.as_object().is_some_and(|m| m.len() == 4) =>
+        {
+            Some(medialive::tags)
+        }
         ("medialive", "create", "medialive.CreateNetwork.check", "")
             if spec["Name"] == "CreateNetwork" && spec["Resource"] == "network" =>
         {
@@ -337,6 +344,14 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
             if spec["Name"] == "CreatePackagingGroup" && spec["Resource"] == "packagingGroup" =>
         {
             Some(crate::mediapackage_vod::group)
+        }
+        // Both MediaPackage APIs use mpTagCheck in the Go catalog.
+        ("mediapackage", "tag", "mediapackage.TagResource.check", "")
+            if spec["Name"] == "TagResource"
+                && spec["Lookup"] == "ResourceArn"
+                && spec.as_object().is_some_and(|m| m.len() == 4) =>
+        {
+            Some(crate::mediapackage_vod::tags)
         }
         (model, "tag", _, "") if crate::mediapackage_vod::tag_check(model, spec) => {
             Some(crate::mediapackage_vod::tags)

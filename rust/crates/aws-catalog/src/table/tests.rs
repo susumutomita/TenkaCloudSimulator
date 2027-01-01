@@ -691,3 +691,45 @@ fn media_prefetch_all_shares_a_cursor_with_omitted_schedule_type() {
     assert_eq!(single["Items"].as_array().unwrap().len(), 1);
     assert_eq!(single["Items"][0]["Name"], "one");
 }
+
+#[cfg(feature = "all-services")]
+#[test]
+fn media_tag_checks_match_the_declared_operations() {
+    use crate::raw::Raw;
+    for (model, name, code) in [
+        ("medialive", "CreateTags", "BadRequestException"),
+        (
+            "mediapackage",
+            "TagResource",
+            "UnprocessableEntityException",
+        ),
+    ] {
+        let service = crate::load(model).unwrap();
+        assert!(supported(&service, name), "{model}.{name}");
+        let Route::Declared { spec, .. } = service.route(name) else {
+            panic!("missing {model}.{name}")
+        };
+        let validate = validator(&service, spec).unwrap();
+        let check = |key: &str, text: &str| {
+            let tags = Fields::from([(key.into(), Raw::String(text.into()))]);
+            validate(&Fields::from([("Tags".into(), Raw::Object(tags))]))
+        };
+        assert!(check("team", "blue").is_ok());
+        let reserved = check("AwS:team", "blue").unwrap_err();
+        assert_eq!(reserved.code.as_deref(), Some(code));
+        assert_eq!(check("team", "a\nb").is_err(), model == "mediapackage");
+        if model == "mediapackage" {
+            assert!(check("line\nbreak", "blue").is_err());
+            for count in [50, 51] {
+                let tags = (0..count)
+                    .map(|i| (format!("key{i}"), Raw::String("blue".into())))
+                    .collect();
+                let result = validate(&Fields::from([("Tags".into(), Raw::Object(tags))]));
+                assert_eq!(result.is_ok(), count == 50);
+            }
+        }
+        let mut changed = spec.clone();
+        changed["Lookup"] = json!("Id");
+        assert!(validator(&service, &changed).is_none());
+    }
+}
