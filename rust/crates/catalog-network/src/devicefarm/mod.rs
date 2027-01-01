@@ -11,10 +11,13 @@ use tenka_sim_aws_catalog::{
 };
 use time::{Duration, OffsetDateTime, format_description::well_known::Rfc3339};
 
-pub(super) const HOOKS: &[Attachment] = &[(
-    "devicefarm.DeleteProject.checkInUse",
-    Hook::Stored(check_project),
-)];
+pub(super) const HOOKS: &[Attachment] = &[
+    (
+        "devicefarm.DeleteProject.checkInUse",
+        Hook::Stored(check_project),
+    ),
+    ("devicefarm.Resources.run.at", Hook::At(at)),
+];
 
 fn check_project(
     q: &mut Lookup<'_, '_, '_, '_>,
@@ -54,19 +57,40 @@ fn check_project(
 
 // The local simulator has no devices. Go's dfRunAt projects a waiting
 // run as completed after five minutes without changing the stored row.
+fn expired(doc: &Fields, now: OffsetDateTime) -> Option<OffsetDateTime> {
+    if !matches!(doc.get("status"), Some(Raw::String(status)) if status == "PENDING_DEVICE") {
+        return None;
+    }
+    let Raw::String(created) = doc.get("created")? else {
+        return None;
+    };
+    OffsetDateTime::parse(created, &Rfc3339)
+        .ok()?
+        .checked_add(Duration::minutes(5))
+        .filter(|end| now >= *end)
+}
+
 fn ended(doc: &Fields, now: OffsetDateTime) -> bool {
-    match doc.get("status") {
-        Some(Raw::String(status)) if status == "COMPLETED" => true,
-        Some(Raw::String(status)) if status == "PENDING_DEVICE" => {
-            let Some(Raw::String(created)) = doc.get("created") else {
-                return false;
-            };
-            OffsetDateTime::parse(created, &Rfc3339)
-                .ok()
-                .and_then(|start| start.checked_add(Duration::minutes(5)))
-                .is_some_and(|end| now >= end)
+    matches!(doc.get("status"), Some(Raw::String(status)) if status == "COMPLETED")
+        || expired(doc, now).is_some()
+}
+
+fn at(doc: &mut Fields, now: OffsetDateTime) {
+    if let Some(end) = expired(doc, now) {
+        for (key, value) in [
+            ("status", "COMPLETED"),
+            ("result", "ERRORED"),
+            (
+                "message",
+                "The simulator has no device: the run never started and no test ran.",
+            ),
+        ] {
+            doc.insert(key.into(), Raw::String(value.into()));
         }
-        _ => false,
+        doc.insert(
+            "stopped".into(),
+            Raw::String(tenka_sim_aws_catalog::value::stamp::format(end)),
+        );
     }
 }
 
@@ -83,6 +107,13 @@ mod tests {
         let end = OffsetDateTime::parse(created, &Rfc3339).unwrap() + Duration::minutes(5);
         assert!(!ended(&doc, end - Duration::nanoseconds(1)));
         assert!(ended(&doc, end));
+        at(&mut doc, end + Duration::minutes(1));
+        assert_eq!(doc["status"], Raw::String("COMPLETED".into()));
+        assert_eq!(doc["result"], Raw::String("ERRORED".into()));
+        assert_eq!(
+            doc["stopped"],
+            Raw::String("2026-01-01T00:05:00.123456789Z".into())
+        );
     }
 
     #[test]
