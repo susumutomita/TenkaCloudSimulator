@@ -1,47 +1,46 @@
-//! App Engine administration rules after decoding the request.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ServingStatus {
-    Serving,
-    UserDisabled,
+//! App Engine: what the IDs, the variables and the traffic of an application
+//! may be.
+pub mod firewall;
+pub mod locations;
+pub mod source;
+pub mod traffic;
+use alloc::{collections::BTreeMap, format, string::String};
+
+use locations::{LOCATIONS, Location};
+
+pub fn location(id: &str) -> Option<&'static Location> {
+    LOCATIONS.iter().find(|l| l.id == id)
 }
 
-impl ServingStatus {
-    /// Called after checking the application update mask and body fields.
-    pub fn parse(value: &str) -> Result<Self, &'static str> {
-        match value {
-            "SERVING" => Ok(Self::Serving),
-            "USER_DISABLED" => Ok(Self::UserDisabled),
-            _ => Err("servingStatus must be SERVING or USER_DISABLED."),
+/// The IDs of projects, services and versions.
+pub fn valid_id(id: &str) -> bool {
+    (1..=63).contains(&id.len())
+        && !id.starts_with('-')
+        && !id.ends_with('-')
+        && id
+            .bytes()
+            .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-'))
+}
+
+/// The variables that a version gives to its code. The runtime sets the
+/// reserved ones.
+pub fn environment(variables: &BTreeMap<String, String>) -> Result<(), String> {
+    for (name, value) in variables {
+        let reserved = name.starts_with("GAE_")
+            || name.starts_with("X_GOOGLE_")
+            || matches!(name.as_str(), "GOOGLE_CLOUD_PROJECT" | "PORT");
+        let named = (1..=128).contains(&name.len())
+            && !name.as_bytes()[0].is_ascii_digit()
+            && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+        if reserved || !named || value.contains('\0') {
+            return Err(format!(
+                "Environment variable {name} is invalid or reserved (GAE_*, X_GOOGLE_*, GOOGLE_CLOUD_PROJECT and PORT are set by the runtime)."
+            ));
         }
     }
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Serving => "SERVING",
-            Self::UserDisabled => "USER_DISABLED",
-        }
+    let size: usize = variables.iter().map(|(k, v)| k.len() + v.len()).sum();
+    if variables.len() > 32 || size > 4096 {
+        return Err("envVariables is limited locally to 32 variables and 4 KiB.".into());
     }
-}
-
-pub fn include_extra_data(value: &str) -> Result<(), &'static str> {
-    match value {
-        "" | "INCLUDE_EXTRA_DATA_UNSPECIFIED" | "INCLUDE_EXTRA_DATA_NONE" => Ok(()),
-        _ => Err("includeExtraData is not supported by the local App Engine simulator."),
-    }
-}
-
-pub fn page_size(raw: &str) -> Result<usize, &'static str> {
-    let size = match raw {
-        "" => 0,
-        _ => raw
-            .parse::<i64>()
-            .ok()
-            .filter(|n| *n >= 0)
-            .ok_or("pageSize must be a non-negative integer.")?,
-    };
-    Ok(if size == 0 {
-        50
-    } else {
-        size.min(1000) as usize
-    })
+    Ok(())
 }

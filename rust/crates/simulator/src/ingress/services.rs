@@ -16,8 +16,13 @@ struct Service<H> {
     name: &'static str,
     configure: Option<fn(&Simulator<H>, &mut http::Extensions)>,
     visible: Option<fn(&Principal) -> bool>,
+    /// What goes on after the answers of a Google Cloud service.
+    #[cfg(all(has_gcp, not(target_family = "wasm")))]
+    worker: Option<&'static tenka_sim_gcp::jobs::Worker>,
     /// Who gets the console page of a service that serves the team console only.
     console: Option<fn(&Principal) -> bool>,
+    /// What the capabilities tell only some actors.
+    describe: Option<fn(&Principal, &mut Value)>,
     capabilities: fn(&Simulator<H>, &mut Value),
     before: Option<Probe<H>>,
     handle: Handler<H>,
@@ -44,13 +49,16 @@ impl<'a> Connection<'a> {
 }
 
 macro_rules! service {
-    (name: $name:literal, requires: $requires:expr, owns: $owns:expr,
-     $(catalog: $factory:path,)? $(configure: $configure:expr,)? $(visible: $visible:expr,)? $(console: $console:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
+    (name: $name:literal, requires: $requires:expr, owns: $owns:expr, $(worker: $worker:expr,)?
+     $(catalog: $factory:path,)? $(configure: $configure:expr,)? $(visible: $visible:expr,)? $(console: $console:expr,)? $(describe: $describe:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
         Service::<H> {
             name: $name,
             configure: [ $($configure as fn(&Simulator<H>, &mut http::Extensions))? ].first().copied(),
             visible: [ $($visible as fn(&Principal)->bool)? ].first().copied(),
+            #[cfg(all(has_gcp, not(target_family = "wasm")))]
+            worker: [ $($worker)? ].first().copied(),
             console: [ $($console as fn(&Principal)->bool)? ].first().copied(),
+            describe: [ $($describe as fn(&Principal, &mut Value))? ].first().copied(),
             capabilities: $cap,
             before: $early,
             handle: $handler,
@@ -63,11 +71,12 @@ macro_rules! service {
 #[cfg(has_gcp)]
 #[allow(unused_macros)] // A build may have only services with another form.
 macro_rules! google {
-    (module: $module:ident, name: $name:literal, tables: $($tables:literal)|+, capability: $about:literal $(, state: $state:ident)? $(,)?) => {
+    (module: $module:ident, name: $name:literal, tables: $($tables:literal)|+, capability: $about:literal $(, worker: $worker:expr)? $(, state: $state:ident)? $(,)?) => {
         service! {
             name: $name,
             requires: &[],
             owns: |name: &str| [$($tables),+].iter().any(|t| name.starts_with(t)),
+            $(worker: $worker,)?
             visible: |actor: &Principal| actor.console_scope.is_none()
                 && actor.selected == tenka_sim_gcp::OWNER,
             capabilities: |sim, out| {
@@ -110,6 +119,12 @@ pub(super) fn register<H: Host>(mut registry: Registry<Provider>) -> Registry<Pr
     }
     registry
 }
+/// The workers of the services of this build. Each one needs a thread.
+#[cfg(all(has_gcp, not(target_family = "wasm")))]
+pub(super) fn google_workers<H: Host>() -> Vec<&'static tenka_sim_gcp::jobs::Worker> {
+    services::<H>().filter_map(|(_, s)| s.worker).collect()
+}
+
 impl<H: Host> Simulator<H> {
     pub(super) fn describe_services(&self, actor: &Principal, output: &mut Value) {
         let team = cfg!(all(feature = "console", not(target_family = "wasm")))
@@ -118,6 +133,9 @@ impl<H: Host> Simulator<H> {
         for (_, service) in services() {
             if service.visible.is_none_or(|visible| visible(actor)) {
                 (service.capabilities)(self, output);
+                if let Some(describe) = service.describe {
+                    describe(actor, output);
+                }
                 if let Some(console) = service.console {
                     output["services"][service.name]["console"] = (team && console(actor)).into();
                 }
@@ -216,7 +234,10 @@ fn configured_connection_survives_both_catalog_orders_and_restarts() {
                         name: "catalog",
                         configure: None,
                         visible: None,
+                        #[cfg(has_gcp)]
+                        worker: None,
                         console: None,
+                        describe: None,
                         capabilities: |_, _| {},
                         before: None,
                         handle: |sim, actor, request, db| {

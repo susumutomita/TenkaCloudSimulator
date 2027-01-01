@@ -1,7 +1,10 @@
+#[cfg(unix)]
+mod entra;
+mod identity;
 mod profile;
 mod repair;
 mod server;
-use std::process::ExitCode;
+use std::{io::Write, process::ExitCode};
 use tenkacloud_simulator::{Invocation, parse};
 
 #[expect(
@@ -21,8 +24,13 @@ fn main() -> ExitCode {
     };
     match parse(&args) {
         Ok(Invocation::Help(text)) => {
-            print!("{text}");
-            return ExitCode::SUCCESS;
+            // A reader such as `head` may have left before the end of the text.
+            let mut output = std::io::stdout();
+            let written = output.write_all(text.as_bytes());
+            return match written.and_then(|()| output.flush()) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(_) => ExitCode::FAILURE,
+            };
         }
         Err(error) => {
             print!("{}", error.stdout);
@@ -40,6 +48,10 @@ fn main() -> ExitCode {
                 }
                 Err(e) => eprintln!("{e}"),
             }
+        }
+        #[cfg(unix)]
+        Ok(Invocation::Run(options)) if entra::owns(options.command()) => {
+            return entra::run(options);
         }
         Ok(Invocation::Run(options)) => match server::run(options) {
             Ok(()) => return ExitCode::SUCCESS,

@@ -4,6 +4,7 @@
     feature = "gcp-firebasestorage",
     feature = "gcp-kms",
     feature = "gcp-licensemanager",
+    feature = "gcp-privateca",
     feature = "gcp-profiler",
     feature = "gcp-secretmanager",
     feature = "gcp-storage",
@@ -298,4 +299,50 @@ fn a_parameter_renders_the_secret_that_its_text_names() {
     );
     assert_eq!(read().1["error"]["status"], "FAILED_PRECONDITION");
     assert_eq!(render().0, 400);
+}
+
+#[test]
+fn an_authority_issues_and_revokes_after_a_new_start() {
+    let team = Team::new();
+    let pools = format!("privateca/v1/{PROJECT}/locations/us-east1/caPools");
+    let pool = json!({"tier":"ENTERPRISE","publishingOptions":{"publishCrl":true}});
+    team.ok("POST", &format!("{pools}?caPoolId=web"), pool);
+    let roots = format!("{pools}/web/certificateAuthorities");
+    let usage = json!({"baseKeyUsage":{"certSign":true,"crlSign":true}});
+    let root = json!({"type":"SELF_SIGNED","keySpec":{"algorithm":"EC_P256_SHA256"},
+        "lifetime":"864000s","config":{"subjectConfig":{"subject":{"commonName":"root"}},
+        "x509Config":{"caOptions":{"isCa":true},"keyUsage":usage}}});
+    team.ok(
+        "POST",
+        &format!("{roots}?certificateAuthorityId=root"),
+        root,
+    );
+    let certificates = format!("{pools}/web/certificates");
+    let make = format!("{certificates}?certificateId=shop");
+    let key = "-----BEGIN PUBLIC KEY-----\n\
+        MCowBQYDK2VwAyEAGb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE=\n\
+        -----END PUBLIC KEY-----\n";
+    let asked = json!({"lifetime":"99999999s","config":{
+        "subjectConfig":{"subjectAltName":{"dnsNames":["shop.example.com"]}},"x509Config":{},
+        "publicKey":{"format":"PEM","key":STANDARD.encode(key)}}});
+    let (_, early) = team.call("POST", &make, asked.clone());
+    assert_eq!(early["error"]["status"], "FAILED_PRECONDITION");
+    team.ok("POST", &format!("{roots}/root:enable"), json!({}));
+    let shop = team.ok("POST", &make, asked);
+    let about = &shop["certificateDescription"];
+    assert_eq!(about["subjectDescription"]["notAfterTime"], {
+        let root = team.get(&format!("{roots}/root"));
+        root["caCertificateDescriptions"][0]["subjectDescription"]["notAfterTime"].clone()
+    });
+    assert_eq!(about["authorityKeyId"]["keyId"].as_str().unwrap().len(), 40);
+    assert_eq!(team.get(&format!("{certificates}/shop")), shop);
+    let reason = json!({"reason":"KEY_COMPROMISE"});
+    team.ok("POST", &format!("{certificates}/shop:revoke"), reason);
+    let lists = team.get(&format!("{roots}/root/certificateRevocationLists"));
+    let revoked = &lists["certificateRevocationLists"][0]["revokedCertificates"][0];
+    assert_eq!(revoked["certificate"], shop["name"]);
+    assert_eq!(
+        revoked["hexSerialNumber"],
+        about["subjectDescription"]["hexSerialNumber"]
+    );
 }

@@ -18,6 +18,9 @@ pub struct Options<'a> {
     pub license_products: &'a [String],
     pub firebase_storage: bool,
     pub telco_automation: bool,
+    /// PEM text of the public key of the first platform operator. Only the
+    /// start that creates the Universal Ledger needs it.
+    pub universal_ledger_key: Option<&'a [u8]>,
     pub rosa: Option<&'a str>,
     pub vmware_cloud: Option<&'a str>,
     /// Enabled principal=accessor bindings in command-line order. A binding
@@ -125,6 +128,8 @@ fn setup(
         tenka_sim_gcp::schema::bind(tx, host)?;
         #[cfg(all(feature = "gcp-kms", not(target_family = "wasm")))]
         tenka_sim_gcp::kms::bind(tx, host)?;
+        #[cfg(all(feature = "gcp-privateca", not(target_family = "wasm")))]
+        tenka_sim_gcp::privateca::bind(tx, host)?;
         #[cfg(feature = "gcp-secretmanager")]
         tenka_sim_gcp::secretmanager::bind(tx, host)?;
         #[cfg(feature = "gcp-licensemanager")]
@@ -142,6 +147,8 @@ fn setup(
         if options.telco_automation {
             tenka_sim_gcp::telcoautomation::bind(tx)?;
         }
+        #[cfg(all(feature = "gcp-universalledger", not(target_family = "wasm")))]
+        tenka_sim_gcp::universalledger::bind(tx, options.universal_ledger_key)?;
         #[cfg(feature = "azure")]
         tenka_sim_azure::schema::bind(tx, host)?;
         #[cfg(not(any(feature = "azure", has_gcp, feature = "aws", feature = "aws-lambda")))]
