@@ -1779,7 +1779,9 @@ dependencies = [
 name = "tenka-sim-catalog-business"
 version = "0.1.0"
 dependencies = [
+ "http",
  "rusqlite",
+ "serde_json",
  "tenka-sim-aws-catalog",
  "time",
 ]

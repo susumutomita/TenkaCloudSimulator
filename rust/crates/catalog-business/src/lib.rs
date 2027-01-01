@@ -2,6 +2,7 @@
 pub use tenka_sim_aws_catalog::sector::BUSINESS as SECTOR;
 
 mod chime_identity;
+mod quicksight;
 
 use tenka_sim_aws_catalog::attach::Attachment;
 
@@ -9,6 +10,7 @@ use tenka_sim_aws_catalog::attach::Attachment;
 pub fn hooks(model: &str) -> &'static [Attachment] {
     match model {
         "chime-sdk-identity" => chime_identity::HOOKS,
+        "quicksight" => quicksight::HOOKS,
         _ => &[],
     }
 }

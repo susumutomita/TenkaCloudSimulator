@@ -112,7 +112,8 @@ pub(crate) fn normalize(bytes: &[u8]) -> Cow<'_, [u8]> {
     }
     result
 }
-pub(crate) fn read(v: &RawValue, depth: usize) -> Result<Raw, Fault> {
+/// A JSON value as it was sent, with its numbers and the order of its text kept.
+pub fn read(v: &RawValue, depth: usize) -> Result<Raw, Fault> {
     let s = v.get();
     let err = |_| Fault::serialization();
     if depth > MAX_DEPTH {
