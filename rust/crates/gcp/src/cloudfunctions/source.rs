@@ -1,16 +1,14 @@
 //! The source of a function: an archive in Cloud Storage of which the function
 //! keeps a copy, so that a later change of the object does not change it.
-use crate::{front::Result, front::wrong, jobs, message::quoted};
+use crate::front::{Fault, Result, wrong};
+use crate::storage::{Unread, serve_project_object};
+use crate::{jobs, message::quoted};
 use flate2::read::MultiGzDecoder;
-use rusqlite::{OptionalExtension, Transaction};
 use std::{collections::BTreeMap, io::Read};
 use tenka_sim_python::package::{
     self, Files, MAX_CODE_BYTES, MAX_EXPANDED_BYTES, package_metadata,
 };
-use tenka_sim_rules::gcp::{
-    ENVIRONMENT,
-    cloudfunctions::{File, StorageSource, check_requirements},
-};
+use tenka_sim_rules::gcp::cloudfunctions::{File, StorageSource, check_requirements};
 
 const GUEST: &[u8] = include_bytes!("../../../../../internal/gcp/cloudfunctions/guest.py");
 /// The module of the simulator in the bundle of a function.
@@ -27,19 +25,22 @@ pub fn fetch(call: &jobs::Call<'_>, from: &StorageSource) -> Result<(Vec<u8>, St
             "buildConfig.source.storageSource needs a bucket and an object.",
         ));
     }
-    let (data, generation) = jobs::transact(call.db, |tx| read(tx, from))?;
-    let generation = generation.to_string();
+    let object = jobs::transact(call.db, |tx| {
+        let read = serve_project_object(tx, &from.bucket, &from.object, MAX_CODE_BYTES);
+        read.map_err(|unread| refused(unread, from))
+    })?;
+    let generation = object.generation.to_string();
     if !from.generation.is_empty() && from.generation != generation {
         return Err(wrong(format!(
             "The source object has the generation {generation}. The simulator keeps no older ones."
         )));
     }
-    let files = unpack(&data)?;
+    let files = unpack(&object.data)?;
     if !files.contains_key("main.py") {
         return Err(wrong("The source has no main.py at its root."));
     }
     if let Some(file) = files.get("requirements.txt") {
-        check_requirements(&String::from_utf8_lossy(file), |line| quoted(line, 200))?;
+        check_requirements(file, shown)?;
     }
     let resolved = StorageSource {
         generation,
@@ -48,37 +49,19 @@ pub fn fetch(call: &jobs::Call<'_>, from: &StorageSource) -> Result<(Vec<u8>, St
     Ok((bundle(&files)?, resolved))
 }
 
-fn read(tx: &Transaction<'_>, from: &StorageSource) -> Result<(Vec<u8>, i64)> {
-    let owned = "FROM gcp_storage_buckets b JOIN gcp_storage_objects o
-         ON o.environment=b.environment AND o.bucket=b.name
-         WHERE b.environment=? AND b.name=? AND o.name=? AND b.project=?";
-    let at = [
-        ENVIRONMENT,
-        &from.bucket,
-        &from.object,
-        crate::PROJECT.get(),
-    ];
-    let size: Option<i64> = tx
-        .query_row(&format!("SELECT length(o.data) {owned}"), at, |r| r.get(0))
-        .optional()?;
+fn refused(unread: Unread, from: &StorageSource) -> Fault {
     let first = |text: &str, most: usize| text.chars().take(most).collect::<String>();
-    let size = size.ok_or_else(|| {
-        wrong(format!(
+    match unread {
+        Unread::Missing => wrong(format!(
             "The source gs://{}/{} is not an object in a bucket of the project.",
             first(&from.bucket, 100),
             first(&from.object, 1024)
-        ))
-    })?;
-    if size > MAX_CODE_BYTES as i64 {
-        return Err(wrong(format!(
+        )),
+        Unread::TooLarge => wrong(format!(
             "The source is larger than the limit of the simulator, {MAX_CODE_BYTES} bytes."
-        )));
+        )),
+        Unread::State(error) => error.into(),
     }
-    Ok(
-        tx.query_row(&format!("SELECT o.data, o.generation {owned}"), at, |r| {
-            Ok((r.get(0)?, r.get(1)?))
-        })?,
-    )
 }
 
 /// The files that were read so far.
@@ -87,12 +70,12 @@ struct Unpacked {
     left: usize,
 }
 
-/// A name as a refusal writes it, also one that is not UTF-8.
-fn shown(name: &[u8]) -> String {
+/// A text as a refusal writes it, also one that is not UTF-8.
+fn shown(text: &[u8]) -> String {
     let (mut out, mut left) = (String::from("\""), 200);
-    for chunk in name.utf8_chunks() {
-        let text = quoted(chunk.valid(), left);
-        out.push_str(&text[1..text.len() - 1]);
+    for chunk in text.utf8_chunks() {
+        let valid = quoted(chunk.valid(), left);
+        out.push_str(&valid[1..valid.len() - 1]);
         left = left.saturating_sub(chunk.valid().chars().count());
         for byte in chunk.invalid().iter().take(left) {
             out.push_str(&format!("\\x{byte:02x}"));
@@ -134,7 +117,7 @@ impl Unpacked {
     }
 }
 
-fn unreadable() -> crate::front::Fault {
+fn unreadable() -> Fault {
     wrong("The source is not a readable .zip or .tar.gz file.")
 }
 

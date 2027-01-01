@@ -430,14 +430,17 @@ fn provides(line: &str) -> bool {
         && PROVIDED.contains(&name.replace('_', "-").to_ascii_lowercase().as_str())
 }
 
-/// Refuses a package that no one would install.
+/// Refuses a package that no one would install. quote writes a line as a refusal
+/// does, also one that is not UTF-8.
 pub fn check_requirements(
-    file: &str,
-    quote: impl Fn(&str) -> String,
+    file: &[u8],
+    quote: impl Fn(&[u8]) -> String,
 ) -> Result<(), Refusal<'static>> {
-    for line in file.split('\n') {
-        let line = line.split('#').next().unwrap_or(line).trim();
-        if !line.is_empty() && !provides(line) {
+    for line in file.split(|b| *b == b'\n') {
+        let line = line.split(|b| *b == b'#').next().unwrap_or(line);
+        let text = core::str::from_utf8(line);
+        let line = text.map_or(line.trim_ascii(), |text| text.trim().as_bytes());
+        if !line.is_empty() && !text.is_ok_and(|text| provides(text.trim())) {
             return Err(invalid(format!(
                 "requirements.txt: the simulator installs no packages, so it cannot serve {}. It provides parts of {}.",
                 quote(line),
