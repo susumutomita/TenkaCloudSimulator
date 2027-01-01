@@ -31,8 +31,10 @@ roxmltree = "0.20"
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"
+tar = { version = "0.4.47", default-features = false }
+tempfile.workspace = true
 time = { workspace = true, features = ["formatting", "macros"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "process", "time", "sync", "io-util"] }
 tokio-openssl = "0.6.5"
 tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["aws"] }
 
@@ -41,6 +43,3 @@ openssl = "0.10.83"
 
 [target.'cfg(not(any(target_os = "macos", target_family = "wasm")))'.dependencies]
 openssl = { version = "0.10.83", features = ["vendored"] }
-
-[dev-dependencies]
-tempfile.workspace = true

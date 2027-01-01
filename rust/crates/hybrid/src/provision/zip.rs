@@ -4,8 +4,8 @@
 mod read;
 mod write;
 
-pub(super) use read::Archive;
-pub(super) use write::Writer;
+pub(crate) use read::Archive;
+pub(crate) use write::Writer;
 
 const MAX_16: u64 = 0xffff;
 const MAX_32: u64 = 0xffff_ffff;
@@ -18,7 +18,7 @@ const DEFLATE: u16 = 8;
 /// The sizes of an entry follow its data.
 const DESCRIPTOR: u16 = 0x8;
 
-pub(super) type Result<T = ()> = std::result::Result<T, String>;
+pub(crate) type Result<T = ()> = std::result::Result<T, String>;
 
 fn fail<T>(text: &str) -> Result<T> {
     Err(text.into())
@@ -26,7 +26,7 @@ fn fail<T>(text: &str) -> Result<T> {
 
 /// What the directory of an archive says about a file.
 #[derive(Clone, Default)]
-pub(super) struct Entry {
+pub(crate) struct Entry {
     creator: u16,
     reader: u16,
     pub flags: u16,
