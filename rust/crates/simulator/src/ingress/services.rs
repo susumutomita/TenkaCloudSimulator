@@ -16,6 +16,8 @@ struct Service<H> {
     name: &'static str,
     configure: Option<fn(&Simulator<H>, &mut http::Extensions)>,
     visible: Option<fn(&Principal) -> bool>,
+    /// The name in the capabilities, when it is not the name of the service.
+    listed: Option<&'static str>,
     /// Who gets the console page of a service that serves the team console only.
     console: Option<fn(&Principal) -> bool>,
     capabilities: fn(&Simulator<H>, &mut Value),
@@ -45,11 +47,12 @@ impl<'a> Connection<'a> {
 
 macro_rules! service {
     (name: $name:literal, requires: $requires:expr, owns: $owns:expr,
-     $(catalog: $factory:path,)? $(configure: $configure:expr,)? $(visible: $visible:expr,)? $(console: $console:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
+     $(catalog: $factory:path,)? $(configure: $configure:expr,)? $(visible: $visible:expr,)? $(listed: $listed:literal,)? $(console: $console:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
         Service::<H> {
             name: $name,
             configure: [ $($configure as fn(&Simulator<H>, &mut http::Extensions))? ].first().copied(),
             visible: [ $($visible as fn(&Principal)->bool)? ].first().copied(),
+            listed: [ $($listed)? ].first().copied(),
             console: [ $($console as fn(&Principal)->bool)? ].first().copied(),
             capabilities: $cap,
             before: $early,
@@ -82,7 +85,8 @@ impl<H: Host> Simulator<H> {
             if service.visible.is_none_or(|visible| visible(actor)) {
                 (service.capabilities)(self, output);
                 if let Some(console) = service.console {
-                    output["services"][service.name]["console"] = (team && console(actor)).into();
+                    let name = service.listed.unwrap_or(service.name);
+                    output["services"][name]["console"] = (team && console(actor)).into();
                 }
             }
         }
@@ -179,6 +183,7 @@ fn configured_connection_survives_both_catalog_orders_and_restarts() {
                         name: "catalog",
                         configure: None,
                         visible: None,
+                        listed: None,
                         console: None,
                         capabilities: |_, _| {},
                         before: None,

@@ -4,6 +4,7 @@ pub mod apprunner;
 pub mod autoscaling;
 #[path = "autoscaling-plans/mod.rs"]
 pub mod autoscaling_plans;
+pub mod bedrock_runtime;
 pub mod cloudformation;
 pub mod cloudfront;
 pub mod cloudwatch;

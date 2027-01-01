@@ -1,53 +1,59 @@
 //! Strict request decoding. Keep member order independent and reject duplicate
 //! names before conversion to a map could discard them.
-use super::{Error, Operation};
+use super::{Error, Operation, Prompt, Turn, too_deep};
+use crate::shared::wire::normalize;
 use serde::Deserializer;
 use serde::de::{MapAccess, Visitor};
 use serde_json::value::RawValue;
-use serde_json::{Value, json};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fmt;
+use tenka_sim_rules::policy::quoted_key;
 
 type Fields<'a> = BTreeMap<String, &'a RawValue>;
 type Result<T> = std::result::Result<T, Error>;
 use Error::Invalid;
 
-struct Members;
+// The names so far, and the first one that is repeated. Go stops there and
+// never looks at the rest of the object.
+#[derive(Default)]
+struct Members<'a> {
+    fields: Fields<'a>,
+    repeated: Option<String>,
+}
 
-impl<'de> Visitor<'de> for Members {
-    type Value = std::result::Result<Fields<'de>, String>;
+impl<'de> Visitor<'de> for &mut Members<'de> {
+    type Value = ();
 
     fn expecting(&self, writer: &mut fmt::Formatter<'_>) -> fmt::Result {
         writer.write_str("an object")
     }
 
-    fn visit_map<A: MapAccess<'de>>(
-        self,
-        mut map: A,
-    ) -> std::result::Result<Self::Value, A::Error> {
-        let mut fields = Fields::new();
-        let mut duplicate = None;
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> std::result::Result<(), A::Error> {
         while let Some((name, value)) = map.next_entry::<String, &RawValue>()? {
-            if fields.insert(name.clone(), value).is_some() && duplicate.is_none() {
-                duplicate = Some(name);
+            if self.fields.insert(name.clone(), value).is_some() {
+                self.repeated = Some(name);
+                return Err(serde::de::Error::custom("repeated"));
             }
         }
-        Ok(match duplicate {
-            Some(name) => Err(name),
-            None => Ok(fields),
-        })
+        Ok(())
     }
 }
 
-fn members<'a>(raw: &'a str, at: &str) -> Result<Fields<'a>> {
-    let malformed = || Invalid(format!("{at} must be one JSON object."));
+pub(crate) fn members<'a>(raw: &'a str, at: &str) -> Result<Fields<'a>> {
     let mut decoder = serde_json::Deserializer::from_str(raw);
-    let fields = decoder
-        .deserialize_map(Members)
-        .map_err(|_| malformed())?
-        .map_err(|name| Invalid(format!("{at} member {name:?} is repeated.")))?;
-    decoder.end().map_err(|_| malformed())?;
-    Ok(fields)
+    let mut found = Members::default();
+    let result = decoder
+        .deserialize_map(&mut found)
+        .and_then(|()| decoder.end());
+    if let Some(name) = found.repeated {
+        return Err(Invalid(format!(
+            "{at} member {} is repeated.",
+            quoted_key(&name)
+        )));
+    }
+    result.map_err(|_| Invalid(format!("{at} must be one JSON object.")))?;
+    Ok(found.fields)
 }
 
 fn object<'a>(raw: &'a str, at: &str, allowed: &[&str]) -> Result<Fields<'a>> {
@@ -55,11 +61,15 @@ fn object<'a>(raw: &'a str, at: &str, allowed: &[&str]) -> Result<Fields<'a>> {
     for (name, value) in &fields {
         if !allowed.contains(&name.as_str()) {
             return Err(Invalid(format!(
-                "{at} member {name:?} is not supported by the simulator's local text-only adapter."
+                "{at} member {} is not supported by the simulator's local text-only adapter.",
+                quoted_key(name)
             )));
         }
         if value.get() == "null" {
-            return Err(Invalid(format!("{at} member {name:?} cannot be null.")));
+            return Err(Invalid(format!(
+                "{at} member {} cannot be null.",
+                quoted_key(name)
+            )));
         }
     }
     Ok(fields)
@@ -110,7 +120,8 @@ fn content(raw: &RawValue, at: &str, converse: bool) -> Result<String> {
             if let Some((name, value)) = fields.first_key_value() {
                 if name != "text" {
                     return Err(Invalid(format!(
-                        "{path} member {name:?} is not supported; only text content is available."
+                        "{path} member {} is not supported; only text content is available.",
+                        quoted_key(name)
                     )));
                 }
                 if value.get() == "null" {
@@ -128,7 +139,8 @@ fn content(raw: &RawValue, at: &str, converse: bool) -> Result<String> {
             let kind = string(kind, &format!("{path}.type"))?;
             if kind != "text" {
                 return Err(Invalid(format!(
-                    "{path} content type {kind:?} is not supported; only text content is available."
+                    "{path} content type {} is not supported; only text content is available.",
+                    quoted_key(&kind)
                 )));
             }
             let body = fields
@@ -140,8 +152,8 @@ fn content(raw: &RawValue, at: &str, converse: bool) -> Result<String> {
     Ok(parts.join("\n"))
 }
 
-fn turns(fields: &Fields<'_>, converse: bool) -> Result<Vec<Value>> {
-    let mut turns = Vec::new();
+fn turns(fields: &Fields<'_>, converse: bool) -> Result<Vec<Turn>> {
+    let mut turns = Vec::<Turn>::new();
     for (i, raw) in array(fields["messages"], "messages", 1, 500)?
         .into_iter()
         .enumerate()
@@ -155,36 +167,41 @@ fn turns(fields: &Fields<'_>, converse: bool) -> Result<Vec<Value>> {
         if !matches!(role.as_str(), "user" | "assistant") {
             return Err(Invalid(format!("{at}.role must be user or assistant.")));
         }
-        let body = content(body, &format!("{at}.content"), converse)?;
-        turns.push(json!({"role":role,"content":body}));
+        turns.push(Turn {
+            assistant: role == "assistant",
+            text: content(body, &format!("{at}.content"), converse)?,
+        });
     }
-    if turns[0]["role"] != "user" {
+    if turns[0].assistant {
         return Err(Invalid("The first message must use the user role.".into()));
     }
-    if turns[turns.len() - 1]["role"] != "user" {
+    if turns[turns.len() - 1].assistant {
         return Err(Invalid("The last message must use the user role; assistant prefill is not supported by the local adapter.".into()));
     }
     if converse
         && turns
             .windows(2)
-            .any(|pair| pair[0]["role"] == pair[1]["role"])
+            .any(|pair| pair[0].assistant == pair[1].assistant)
     {
         return Err(Invalid(
             "A conversation must alternate between user and assistant roles.".into(),
         ));
     }
-    if let Some(system) = fields.get("system") {
-        let system = content(system, "system", converse)?;
-        if !system.is_empty() {
-            turns.insert(0, json!({"role":"system","content":system}));
-        }
-    }
     Ok(turns)
 }
 
-pub(super) fn decode<'a>(operation: Operation<'_>, body: &'a [u8]) -> Result<(String, Fields<'a>)> {
-    let raw = std::str::from_utf8(body)
-        .map_err(|_| Invalid("The request body must be valid UTF-8 JSON.".into()))?;
+/// The body as Go reads it: valid UTF-8, with each unpaired surrogate escape
+/// replaced.
+pub(super) fn normal(body: &[u8]) -> Result<Cow<'_, str>> {
+    let invalid = |_| Invalid("The request body must be valid UTF-8 JSON.".into());
+    std::str::from_utf8(body).map_err(invalid)?;
+    Ok(match normalize(body) {
+        Cow::Borrowed(bytes) => Cow::Borrowed(std::str::from_utf8(bytes).map_err(invalid)?),
+        Cow::Owned(bytes) => Cow::Owned(String::from_utf8_lossy(&bytes).into_owned()),
+    })
+}
+
+pub(super) fn decode<'a>(operation: Operation<'_>, raw: &'a str) -> Result<(String, Fields<'a>)> {
     let mut allowed = vec!["system", "messages"];
     let mut required = vec!["messages"];
     let at = if matches!(operation, Operation::Converse(_)) {
@@ -211,6 +228,9 @@ pub(super) fn decode<'a>(operation: Operation<'_>, body: &'a [u8]) -> Result<(St
         }
         "The Anthropic Messages body"
     };
+    if too_deep(raw) {
+        return Err(Invalid(format!("{at} must be one JSON object.")));
+    }
     let fields = object(raw, at, &allowed)?;
     for name in required {
         if !fields.contains_key(name) {
@@ -240,62 +260,54 @@ pub(super) fn decode<'a>(operation: Operation<'_>, body: &'a [u8]) -> Result<(St
     Ok((id, fields))
 }
 
-pub(super) fn chat(fields: Fields<'_>, local: &str, converse: bool) -> Result<Vec<u8>> {
-    let mut limit = if converse {
-        1024
-    } else {
-        integer(fields["max_tokens"], "max_tokens", 8192)?
+/// The conversation and the settings of a body that decode accepted.
+pub(super) fn prompt(fields: &Fields<'_>, converse: bool) -> Result<Prompt> {
+    let mut prompt = Prompt {
+        system: String::new(),
+        turns: Vec::new(),
+        max_tokens: 1024,
+        temperature: None,
+        top_p: None,
+        top_k: None,
     };
-    let messages = turns(&fields, converse)?;
-    let (config, prefix, top_p) = if converse {
-        let config = fields
-            .get("inferenceConfig")
-            .map(|v| {
-                object(
-                    v.get(),
-                    "inferenceConfig",
-                    &["maxTokens", "temperature", "topP"],
-                )
-            })
-            .transpose()?
-            .unwrap_or_default();
-        if let Some(n) = config.get("maxTokens") {
-            limit = integer(n, "inferenceConfig.maxTokens", 8192)?;
-        }
-        (config, "inferenceConfig.", "topP")
+    if !converse {
+        prompt.max_tokens = integer(fields["max_tokens"], "max_tokens", 8192)?;
+    }
+    prompt.turns = turns(fields, converse)?;
+    if let Some(system) = fields.get("system") {
+        prompt.system = content(system, "system", converse)?;
+    }
+    let nested = match fields.get("inferenceConfig") {
+        Some(config) => object(
+            config.get(),
+            "inferenceConfig",
+            &["maxTokens", "temperature", "topP"],
+        )?,
+        None => Fields::new(),
+    };
+    if let Some(n) = nested.get("maxTokens") {
+        prompt.max_tokens = integer(n, "inferenceConfig.maxTokens", 8192)?;
+    }
+    let (settings, prefix, top_p) = if converse {
+        (&nested, "inferenceConfig.", "topP")
     } else {
         (fields, "", "top_p")
     };
-    let mut options = json!({"num_predict":limit});
-    for (name, key) in [("temperature", "temperature"), (top_p, "top_p")] {
-        if let Some(raw) = config.get(name) {
-            let n = serde_json::from_str::<f64>(raw.get())
-                .ok()
-                .filter(|n| (0.0..=1.0).contains(n))
-                .ok_or_else(|| Invalid(format!("{prefix}{name} must be a number from 0 to 1.")))?;
-            options[key] = json!(n);
-        }
-    }
-    if let Some(n) = config.get("top_k") {
-        options["top_k"] = json!(integer(n, "top_k", 500)?);
-    }
-    let encoded = serde_json::to_string(
-        &json!({"model":local,"messages":messages,"stream":false,"options":options}),
-    )
-    .map_err(|_| Error::Backend(0, super::Reason::Encoding))?;
-    // Go's JSON encoder still escapes the line and paragraph separators
-    // with HTML escaping disabled. Apply the transport cap to encoded bytes.
-    let mut bytes = if encoded.contains(['\u{2028}', '\u{2029}']) {
-        encoded
-            .replace('\u{2028}', r"\u2028")
-            .replace('\u{2029}', r"\u2029")
-            .into_bytes()
-    } else {
-        encoded.into_bytes()
+    let unit = |name: &str| {
+        let Some(raw) = settings.get(name) else {
+            return Ok(None);
+        };
+        serde_json::from_str::<f64>(raw.get())
+            .ok()
+            .filter(|n| (0.0..=1.0).contains(n))
+            .map(Some)
+            .ok_or_else(|| Invalid(format!("{prefix}{name} must be a number from 0 to 1.")))
     };
-    bytes.push(b'\n');
-    if bytes.len() > 2 << 20 {
-        return Err(Error::TranslatedTooLarge);
-    }
-    Ok(bytes)
+    prompt.temperature = unit("temperature")?;
+    prompt.top_p = unit(top_p)?;
+    prompt.top_k = settings
+        .get("top_k")
+        .map(|n| integer(n, "top_k", 500))
+        .transpose()?;
+    Ok(prompt)
 }

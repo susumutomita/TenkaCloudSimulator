@@ -92,6 +92,8 @@ pub struct Simulator<H> {
     support_key: std::sync::OnceLock<[u8; 32]>,
     #[cfg(feature = "aws-ssm")]
     ssm_key: Option<[u8; 32]>,
+    #[cfg(feature = "aws-bedrock-runtime")]
+    inference: Option<std::sync::Arc<tenka_sim_aws::bedrock_runtime::Inference>>,
     #[cfg(any(
         all(feature = "aws", feature = "python", not(target_family = "wasm")),
         all(feature = "aws-lambda", target_family = "wasm")
@@ -295,6 +297,8 @@ impl<H: Host> Simulator<H> {
             support_key: Default::default(),
             #[cfg(feature = "aws-ssm")]
             ssm_key: None,
+            #[cfg(feature = "aws-bedrock-runtime")]
+            inference: None,
             #[cfg(any(
                 all(feature = "aws", feature = "python", not(target_family = "wasm")),
                 all(feature = "aws-lambda", target_family = "wasm")
@@ -358,6 +362,8 @@ impl<H: Host> Simulator<H> {
             support_key: Default::default(),
             #[cfg(feature = "aws-ssm")]
             ssm_key: None,
+            #[cfg(feature = "aws-bedrock-runtime")]
+            inference: None,
             #[cfg(any(
                 all(feature = "aws", feature = "python", not(target_family = "wasm")),
                 all(feature = "aws-lambda", target_family = "wasm")
@@ -445,6 +451,30 @@ impl<H: Host> Simulator<H> {
         tenka_sim_aws::parameters::check_key(&db, key.as_ref())?;
         drop(db);
         self.ssm_key = key;
+        Ok(self)
+    }
+
+    /// The local models of the operator. The caller keeps its share to end
+    /// every generation when the process stops.
+    #[cfg(feature = "aws-bedrock-runtime")]
+    pub fn with_inference(
+        mut self,
+        inference: Option<std::sync::Arc<tenka_sim_aws::bedrock_runtime::Inference>>,
+    ) -> Result<Self, &'static str> {
+        if inference.is_some() && self.access.is_none() {
+            return Err(
+                "--bedrock-runtime-backend requires authenticated access; cannot combine with --unsafe-no-auth",
+            );
+        }
+        #[cfg(has_catalog)]
+        {
+            self.catalog.given.bedrock_models = inference
+                .iter()
+                .flat_map(|inference| inference.model_ids())
+                .map(str::to_owned)
+                .collect();
+        }
+        self.inference = inference;
         Ok(self)
     }
 

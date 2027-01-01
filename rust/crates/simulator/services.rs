@@ -14,7 +14,7 @@ pub struct Registration {
 
 macro_rules! service {
     (name: $name:literal, requires: $requires:expr, owns: $owns:expr,
-     $(catalog: $factory:path,)? $(configure: $configure:expr,)? $(visible: $visible:expr,)? $(console: $console:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
+     $(catalog: $factory:path,)? $(configure: $configure:expr,)? $(visible: $visible:expr,)? $(listed: $listed:literal,)? $(console: $console:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
         Registration {
             name: $name,
             requires: $requires,
@@ -62,6 +62,12 @@ pub fn selected() -> Vec<Registration> {
     add!("aws", "aws", "simpledb", aws);
     add!("aws", "aws", "sts", aws);
     add!("aws", "aws", "kms", cfg!(feature = "aws-kms"));
+    add!(
+        "aws",
+        "aws",
+        "claudeplatform",
+        cfg!(feature = "aws-claude-platform")
+    );
     // Model calls share the signing name of the Bedrock catalog.
     add!(
         "aws",

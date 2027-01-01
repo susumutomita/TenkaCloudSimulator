@@ -9,6 +9,7 @@ pub mod apigateway;
 #[path = "autoscaling-plans/mod.rs"]
 pub mod autoscaling_plans;
 pub mod bedrock_runtime;
+pub mod claudeplatform;
 pub mod cloudformation;
 pub mod cloudfront;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
