@@ -8,6 +8,9 @@ mod owned;
 mod policies;
 mod policy;
 pub mod read;
+mod repeat;
+mod stand_in;
 
 pub use calls::RoleCalls;
 pub use policies::RolePolicies;
+pub use stand_in::StandIns;

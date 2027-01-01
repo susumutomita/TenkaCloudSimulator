@@ -614,6 +614,9 @@ pub async fn run(opts: Options) -> Result<()> {
     // Dropping a connection does not interrupt a running synchronous call.
     // Drain those calls as well before removing SDK files and closing state.
     close.closed().await;
+    if let Some(beside) = &beside {
+        beside.closed().await?;
+    }
     sim.close_builds().await;
     if let Some(profile) = profile {
         profile.close()?;

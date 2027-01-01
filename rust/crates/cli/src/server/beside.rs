@@ -9,7 +9,7 @@ use tenka_simulator::{
         failure::plain,
         forward::Forwarding,
         ports::Ports,
-        roles::{RoleCalls, RolePolicies},
+        roles::{RoleCalls, RolePolicies, StandIns},
         routes::{Assignments, Plan},
         start::Start,
     },
@@ -35,6 +35,10 @@ pub struct Beside {
     pub start: Start,
     pub forwarding: Arc<Forwarding>,
     stop: watch::Sender<bool>,
+    /// They evaluate the conditions of roles if the operator chose Tenka for that.
+    /// Otherwise they only remove what an earlier start left. The emulator without
+    /// CloudFormation has none.
+    stand_ins: Option<StandIns>,
 }
 
 impl Beside {
@@ -52,8 +56,12 @@ impl Beside {
             stopped,
         )?;
         let policies = Arc::new(RolePolicies(start.emulator.clone()));
+        let stacks = start.routes.delegated("cloudformation");
+        let stand_ins = stacks.then(|| StandIns::open(&start)).transpose()?;
+        let conditions = stand_ins.clone().filter(|_| start.routes.conditions);
         let ports = Ports {
             calls: Some(RoleCalls::open(&start, policies)),
+            conditions: conditions.map(|own| Arc::new(own) as _),
             ..Ports::default()
         };
         let forwarding = Arc::new(start.forwarding(ports));
@@ -61,6 +69,7 @@ impl Beside {
             start,
             forwarding,
             stop,
+            stand_ins,
         })
     }
 
@@ -72,10 +81,21 @@ impl Beside {
             None => plain(StatusCode::SERVICE_UNAVAILABLE, "The simulator has ended."),
         };
         self.start.own.connect(address.to_string(), token, handler);
+        if let Some(stand_ins) = &self.stand_ins {
+            stand_ins.resume();
+        }
     }
 
     /// Ends every wait and every listener of the parts.
     pub fn close(&self) {
         self.stop.send_replace(true);
+    }
+
+    /// Waits for the work that `close` ends. It needs the runtime of the program.
+    pub async fn closed(&self) -> Result<()> {
+        if let Some(stand_ins) = self.stand_ins.clone() {
+            tokio::task::spawn_blocking(move || stand_ins.close()).await?;
+        }
+        Ok(())
     }
 }
