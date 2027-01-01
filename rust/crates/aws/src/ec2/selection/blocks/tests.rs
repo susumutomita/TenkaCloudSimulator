@@ -44,14 +44,7 @@ fn snapshot_pages_bind_filters_region_owners_and_expiry() {
     )
     .unwrap();
     let token = super::super::cursor(
-        &crate::shared::wire::encode(&[
-            op,
-            "us-east-1",
-            "self",
-            "filter",
-            "status",
-            "completed",
-        ]),
+        &crate::shared::wire::encode(&[op, "us-east-1", "self", "filter", "status", "completed"]),
         1,
         1000,
     );

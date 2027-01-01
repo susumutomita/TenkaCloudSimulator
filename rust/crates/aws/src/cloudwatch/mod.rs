@@ -55,8 +55,7 @@ pub fn matches(r: &Input) -> bool {
         })
 }
 pub fn capabilities() -> serde_json::Value {
-    serde_json::from_str(include_str!("capabilities.json"))
-        .expect("CloudWatch capabilities")
+    serde_json::from_str(include_str!("capabilities.json")).expect("CloudWatch capabilities")
 }
 fn now(host: &dyn Host) -> i64 {
     host.unix_nanos().clamp(i64::MIN.into(), i64::MAX.into()) as i64

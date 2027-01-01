@@ -51,9 +51,7 @@ pub fn begin(context: &Context<'_>, r: &Input) -> crate::lambda::Start {
     use crate::lambda::Start;
     dispatch(context, r, Start::Ready, |t| match prepare(context, r, t) {
         Ok(Prepared::Run(function, event)) => context.begin_proxy(*function, event),
-        Ok(Prepared::Blocked) => {
-            Start::Ready(forbidden(false).unwrap_or_else(control::error))
-        }
+        Ok(Prepared::Blocked) => Start::Ready(forbidden(false).unwrap_or_else(control::error)),
         Err(e) => Start::Ready(control::error(e)),
     })
 }

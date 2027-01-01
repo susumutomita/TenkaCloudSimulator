@@ -127,11 +127,7 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
     } else if parts.uri.path().starts_with("/_elb/")
         || field("x-amz-target").starts_with(tenka_sim_rules::plans::TARGET)
         || selected(tenka_sim_rules::plans::SERVICE)
-        || tenka_sim_rules::waf::matches(
-            field("x-amz-target").as_bytes(),
-            service.as_bytes(),
-            auth,
-        )
+        || tenka_sim_rules::waf::matches(field("x-amz-target").as_bytes(), service.as_bytes(), auth)
     {
         (256 << 10) + 1
     } else if !signed

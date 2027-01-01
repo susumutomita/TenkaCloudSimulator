@@ -580,7 +580,8 @@ impl<H: Host> Simulator<H> {
                                 StatusCode::FORBIDDEN,
                                 "An authenticated local identity is required.",
                             )
-                        } else if let Some(directory) = self.catalog.ports.as_ref().filter(|_| !self.remote)
+                        } else if let Some(directory) =
+                            self.catalog.ports.as_ref().filter(|_| !self.remote)
                         {
                             match self._state.lock().ok().and_then(|db| {
                                 super::catalog::list_ports(

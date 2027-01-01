@@ -1,7 +1,7 @@
 //! Regional Auto Scaling Plans for the simulator's DynamoDB tables.
 use crate::{
-    shared::wire::{Fields, encode, normalize},
     sdk::Verified,
+    shared::wire::{Fields, encode, normalize},
     unique::Unique,
 };
 use http::Response;

@@ -4,7 +4,9 @@
 //! and extract the first enabled instance from the compiled record.
 use super::{BTreeMap, Error, KIND, Record, Result, user_data};
 
-pub(in crate::cloudformation) fn resolve(keys: &BTreeMap<String, String>) -> Result<BTreeMap<String, String>> {
+pub(in crate::cloudformation) fn resolve(
+    keys: &BTreeMap<String, String>,
+) -> Result<BTreeMap<String, String>> {
     keys.iter()
         .map(|(name, key)| {
             if !key.starts_with("/aws/service/ami-") {

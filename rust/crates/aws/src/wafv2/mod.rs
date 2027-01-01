@@ -3,7 +3,7 @@ mod fields;
 mod input;
 mod rate;
 pub(crate) mod store;
-use crate::{shared::wire::encode, sdk::Verified};
+use crate::{sdk::Verified, shared::wire::encode};
 use http::Response;
 pub(crate) use input::{Request, decode};
 use rusqlite::{Connection, Transaction};

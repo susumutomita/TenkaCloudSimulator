@@ -1,6 +1,6 @@
 //! Local ELBv2 Query API. Admission, authorization, network dependencies and
 //! target health transitions share a single SQLite transaction.
-use crate::{shared::wire::encode, roles::xml::escape};
+use crate::{roles::xml::escape, shared::wire::encode};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 use std::{

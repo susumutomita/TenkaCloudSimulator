@@ -11,8 +11,8 @@ use crate::{
         },
         lease::{self, Lease},
     },
-    shared::{Principal, wire::encode},
     sdk::Verified,
+    shared::{Principal, wire::encode},
 };
 use http::{Request, Response};
 use rusqlite::Transaction;
