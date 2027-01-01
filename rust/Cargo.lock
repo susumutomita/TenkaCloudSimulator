@@ -1808,6 +1808,7 @@ dependencies = [
 name = "tenka-sim-catalog-data"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "constant_time_eq 0.4.2",
  "hmac",
  "regex",
@@ -1874,10 +1875,14 @@ name = "tenka-sim-catalog-network"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "http",
  "openssl",
+ "regex",
  "rusqlite",
+ "serde",
  "serde_json",
  "tenka-sim-aws-catalog",
+ "tenka-sim-rules",
  "time",
 ]
 
