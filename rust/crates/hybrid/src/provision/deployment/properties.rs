@@ -245,6 +245,12 @@ impl BucketDeployment {
         Ok(())
     }
 
+    /// The JSON text of the ARN that the template gives its bucket.
+    pub fn bucket_arn(&self) -> Option<String> {
+        let arn = self.destination_bucket_arn.as_ref()?;
+        Some(json::text(arn, json::Html::Keep))
+    }
+
     /// Ends with a slash unless it is empty.
     pub fn prefix(&self) -> String {
         let prefix = &self.destination_bucket_key_prefix;

@@ -3,6 +3,7 @@
 //! each ResponseURL.
 pub mod asks;
 pub mod crew;
+mod deployment;
 mod domain;
 mod policies;
 mod pool;
@@ -119,7 +120,7 @@ pub struct Channel {
     crew: Crew,
     pub(crate) opening: Gate,
     /// Held while the files of a bucket deployment are in memory.
-    pub copying: Gate,
+    copying: Gate,
     pub(crate) state: Mutex<State>,
 }
 

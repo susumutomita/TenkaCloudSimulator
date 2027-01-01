@@ -9,4 +9,4 @@ mod policy;
 pub mod read;
 
 pub use calls::RoleCalls;
-pub use policies::RolePolicies;
+pub use policies::{RolePolicies, SIMULATED_RESOURCES};

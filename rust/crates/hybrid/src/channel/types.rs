@@ -49,8 +49,6 @@ macro_rules! unported {
 }
 // Lane "types".
 unported!(gateway_method function_url web_acl_logging pipeline web_acl_settings table_indexes method_responses waf_id target_tags);
-// Lane "stacks", which has pool_mfa and distribution_domain already.
-unported!(bucket_deployment);
 
 impl Channel {
     /// The rules are in the tables of this simulator, which another part has.
