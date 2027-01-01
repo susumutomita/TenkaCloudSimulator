@@ -10,12 +10,18 @@ mod build;
 mod buildspec;
 mod change;
 pub mod container;
+mod download;
+mod finish;
+mod logs;
 pub mod plan;
 pub mod ports;
 mod project;
 mod read;
 pub mod settings;
+pub mod source;
 pub mod start;
+mod tar;
+mod worker;
 
 pub use build::{Build, Identity, Steps, active, find};
 

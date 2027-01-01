@@ -6,13 +6,14 @@ use http::Extensions;
 use rusqlite::{Connection, Transaction};
 use std::{
     collections::BTreeSet,
-    sync::{Arc, LazyLock, Mutex},
+    sync::{Arc, LazyLock, Mutex, MutexGuard},
 };
 use tenka_sim_aws_catalog::{
-    attach::{Allows, Platform},
+    attach::{Allows, Platform, internal},
     dispatch::Fields,
     value::Failure,
 };
+use tenka_sim_rules::aws::codebuild::source::WORKER;
 
 /// For whom a port works: the Region, the other services of this process, and
 /// what the host put into the request, such as the operator who signed it.
@@ -29,7 +30,9 @@ impl Caller<'_> {
     pub fn policy(&self, tx: &Transaction<'_>, role: &str) -> Result<Option<Allows>, Failure> {
         match &Config::of(self.extensions).roles {
             Some(roles) => roles.policy(*self, tx, role),
-            None => self.platform.service_role(tx, role, "codebuild"),
+            None => self
+                .platform
+                .service_role(tx, role, "codebuild.amazonaws.com"),
         }
     }
 }
@@ -91,12 +94,15 @@ pub trait Roles: Send + Sync {
     ) -> Result<Option<Allows>, Failure>;
 }
 
-/// A build for the isolated worker. The host runs it while no request holds
-/// the database.
+/// A build for the isolated worker. Only the worker may run what the source
+/// holds, and the host calls it while no request holds the database.
+#[derive(Debug)]
 pub struct Job {
     pub region: String,
     pub id: String,
-    /// The script and the source, or none when they do not fit.
+    /// When the build ends unless the worker answers before.
+    pub end: i64,
+    /// The script and the source, or none when they are too much.
     pub archive: Option<Vec<u8>>,
     pub has_install: bool,
 }
@@ -108,11 +114,6 @@ pub enum Exit {
     /// The install commands failed, so the build commands never ran.
     Install(u8),
     Lost,
-}
-
-/// The isolated worker. Only it may run what the source holds.
-pub trait Runner: Send + Sync {
-    fn run(&self, job: &Job) -> Exit;
 }
 
 /// What an action of a pipeline sets for its build. Its artifacts replace the
@@ -184,7 +185,8 @@ pub struct Config {
     pub sources: Option<Arc<dyn Sources>>,
     pub logs: Option<Arc<dyn Logs>>,
     pub roles: Option<Arc<dyn Roles>>,
-    pub runner: Option<Arc<dyn Runner>>,
+    /// Whether the host gives each request a `Handoff` and runs its job.
+    pub worker: bool,
     pub containers: Option<Arc<dyn Containers>>,
     pub repositories: Option<Arc<dyn Repositories>>,
     /// The variables of a request that the history of a build keeps.
@@ -205,16 +207,54 @@ impl Config {
 pub struct Handoff(Arc<Mutex<Option<Job>>>);
 
 impl Handoff {
-    pub fn give(&self, job: Job) {
-        *self.0.lock().unwrap_or_else(|lock| lock.into_inner()) = Some(job);
+    fn slot(&self) -> MutexGuard<'_, Option<Job>> {
+        self.0.lock().unwrap_or_else(|lock| lock.into_inner())
+    }
+    pub(super) fn give(&self, job: Job) {
+        *self.slot() = Some(job);
     }
     pub fn take(&self) -> Option<Job> {
-        self.0
-            .lock()
-            .unwrap_or_else(|lock| lock.into_inner())
-            .take()
+        self.slot().take()
+    }
+    /// Whether the request still has to wait for its build, so that its answer
+    /// is not the last one.
+    pub fn waits(extensions: &Extensions) -> bool {
+        let handoff = extensions.get::<Self>();
+        handoff.is_some_and(|handoff| handoff.slot().is_some())
     }
 }
-/// The build that the host ran for this request. The request only reads it.
+
+/// The job that the host ran for this request, which is served once more to
+/// store the result and to answer.
 #[derive(Clone, Debug)]
-pub struct Ran(pub String);
+pub struct Ran {
+    pub id: String,
+    pub end: i64,
+    pub exit: Exit,
+}
+
+/// The S3 store of this process, read as the service role of the project.
+pub struct LocalSources;
+
+impl Sources for LocalSources {
+    fn object(
+        &self,
+        caller: Caller<'_>,
+        tx: &Transaction<'_>,
+        role: &str,
+        bucket: &str,
+        key: &str,
+    ) -> Result<Option<Vec<u8>>, Failure> {
+        let arn = format!("arn:aws:s3:::{bucket}/{key}");
+        let Some(allows) = caller.policy(tx, role)? else {
+            return Ok(None);
+        };
+        if !allows("s3:GetObject", &arn) {
+            return Ok(None);
+        }
+        let limit = i64::try_from(WORKER.archive).map_err(|_| internal())?;
+        caller
+            .platform
+            .object(tx, caller.region, bucket, key, limit)
+    }
+}
