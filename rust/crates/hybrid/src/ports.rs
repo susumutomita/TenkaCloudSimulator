@@ -3,17 +3,19 @@
 use crate::{
     Input, Reply,
     clock::Ctx,
-    emulator::Call,
+    emulator::{Call, OBJECT_LIMIT},
     form::Form,
     grants::Grant,
     provision::{ImageFunction, Word, new_fault},
     sign::{Signature, Signer},
 };
 use anyhow::{Context, Result};
+use http::{HeaderValue, Method, StatusCode, header::CONTENT_TYPE};
 use std::{
     collections::BTreeMap,
     sync::{Arc, OnceLock},
 };
+use tenka_sim_rules::aws::codebuild::RoleSession;
 
 /// Sends a request with this content once more, or for the first time.
 pub type Send<'a> = &'a dyn Fn(Vec<u8>) -> Result<Reply>;
@@ -85,10 +87,44 @@ pub trait Conditions: Sync + std::marker::Send {
     ) -> Result<Reply>;
 }
 
-/// The services of Tenka for the roles of the emulator.
+/// A request of a role for a service of Tenka.
+#[derive(Clone, Debug, Default)]
+pub struct OwnedCall<'a> {
+    pub region: &'a str,
+    pub service: &'a str,
+    /// The whole X-Amz-Target.
+    pub target: &'a str,
+    /// The name of the role's session, or empty. A build that starts another one is
+    /// known by it.
+    pub session: &'a str,
+    pub body: Vec<u8>,
+}
+
+/// Serves such a request. Its caller has checked that the role may do this.
+pub trait Owned: Sync + std::marker::Send {
+    /// The answer has the content type of the service and no other header.
+    fn serve(&self, ctx: &Ctx, call: OwnedCall<'_>) -> Reply;
+}
+
+/// The services of Tenka for the roles of the emulator. The policies of a role
+/// decide before anything is served.
 pub trait OwnedCalls: Sync + std::marker::Send {
-    fn serves(&self, service: &str) -> bool;
+    /// The services that roles can use.
+    fn services(&self) -> &[&'static str];
+
+    fn serves(&self, service: &str) -> bool {
+        self.services().contains(&service)
+    }
+
+    /// Serves a request that a client signed with the credentials of a role. The
+    /// session is live and the headers are in order.
     fn answer(&self, ctx: &Ctx, request: &Input, signature: &Signature, caller: &Grant) -> Reply;
+
+    /// The role behind the ID of a session, `AROA…:name`.
+    fn caller(&self, ctx: &Ctx, region: &str, session: &str) -> Result<Principal>;
+
+    /// Serves a request of a caller whom somebody else has identified.
+    fn call(&self, ctx: &Ctx, caller: &Principal, method: &Method, call: OwnedCall<'_>) -> Reply;
 }
 
 /// The settings that the operator made once and that outlive the emulator.
@@ -290,6 +326,54 @@ impl Own {
     }
 }
 
+impl Owned for Own {
+    /// The request passes the same checks as one of an SDK.
+    fn serve(&self, ctx: &Ctx, call: OwnedCall<'_>) -> Reply {
+        let sent = || -> Result<Reply> {
+            ctx.check()?;
+            let (host, signer, handler) = self.0.get().context("the simulator is not ready yet")?;
+            let mut request = Call::new(call.region, call.service, Method::POST, "/")
+                .header("content-type", OWNED_MEDIA)
+                .header("x-amz-target", call.target)
+                .body(call.body)
+                .compose(host, signer)?;
+            let session = RoleSession(call.session.into());
+            request.extensions_mut().insert(session);
+            Ok(handler(request))
+        };
+        let answer = sent()
+            .ok()
+            .filter(|answer| answer.body().len() <= OBJECT_LIMIT);
+        let Some(answer) = answer else {
+            return owned_failure(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "InternalFailure",
+                "TenkaCloud Simulator has no answer.",
+            );
+        };
+        let (head, body) = answer.into_parts();
+        let mut reply = Reply::new(body);
+        *reply.status_mut() = head.status;
+        if let Some(media) = head.headers.get(CONTENT_TYPE) {
+            reply.headers_mut().insert(CONTENT_TYPE, media.clone());
+        }
+        reply
+    }
+}
+
+/// The form of the requests and answers of these services.
+pub const OWNED_MEDIA: &str = "application/x-amz-json-1.1";
+
+/// A failure as these services state it.
+pub fn owned_failure(status: StatusCode, code: &str, message: &str) -> Reply {
+    let body = serde_json::json!({"__type": code, "message": message}).to_string();
+    let mut reply = Reply::new(body.into_bytes());
+    *reply.status_mut() = status;
+    let media = HeaderValue::from_static(OWNED_MEDIA);
+    reply.headers_mut().insert(CONTENT_TYPE, media);
+    reply
+}
+
 /// The parts of one start.
 #[derive(Clone, Default)]
 pub struct Ports {
@@ -301,4 +385,31 @@ pub struct Ports {
     pub names: Option<Arc<dyn Names>>,
     pub sign_ins: Option<Arc<dyn SignIns>>,
     pub progress: Option<Arc<dyn Progress>>,
+}
+
+#[test]
+fn a_part_calls_a_service_as_the_operator_with_the_session_of_the_role() {
+    let own = Own::default();
+    let ctx = Ctx::lasting(std::time::Duration::from_secs(5));
+    let call = |target| OwnedCall {
+        region: "eu-west-1",
+        service: "codebuild",
+        target,
+        session: "nightly",
+        body: b"{}".to_vec(),
+    };
+    assert_eq!(own.serve(&ctx, call("x")).status(), 500);
+    own.connect("127.0.0.1:1".into(), "secret", |request| {
+        let header = |name: &str| request.headers()[name].to_str().unwrap().to_owned();
+        assert!(header("authorization").contains("/eu-west-1/codebuild/aws4_request"));
+        let session = request.extensions().get::<RoleSession>().unwrap();
+        let long = header("x-amz-target") == "long";
+        let body = vec![b'x'; if long { OBJECT_LIMIT + 1 } else { 3 }];
+        let reply = http::Response::builder().header("x-private", "1");
+        reply.header("content-type", &session.0).body(body).unwrap()
+    });
+    let reply = own.serve(&ctx, call("x"));
+    assert_eq!(reply.headers().len(), 1);
+    assert_eq!(reply.headers()[CONTENT_TYPE], "nightly");
+    assert_eq!(own.serve(&ctx, call("long")).status(), 500);
 }
