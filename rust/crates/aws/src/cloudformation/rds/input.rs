@@ -216,20 +216,6 @@ fn suffix(s: &str) -> String {
     out
 }
 
-fn generated(record: &Record, key: &str) -> String {
-    let unique = suffix(&format!("{}\0{key}", record.id));
-    let mut name = format!(
-        "{}-{}-{unique}",
-        record.name.chars().take(24).collect::<String>(),
-        key.chars().take(24).collect::<String>()
-    )
-    .to_ascii_lowercase();
-    while name.contains("--") {
-        name = name.replace("--", "-");
-    }
-    name
-}
-
 pub(crate) fn read<'a>(
     record: &Record,
     key: &str,
@@ -269,7 +255,7 @@ pub(crate) fn read_at<'a>(
         )
     };
     if input.get(member).is_none() {
-        input[member] = Value::String(generated(record, key));
+        input[member] = Value::String(record.generated_name(key));
     }
     let prepared = stack::prepare(&record.region, "000000000000", op, &input, now)
         .map_err(|e| Error::validation(e.to_string()))?;

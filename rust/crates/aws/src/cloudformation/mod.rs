@@ -12,6 +12,8 @@ mod custom;
 pub(crate) mod custom_s3;
 #[cfg(all(feature = "python", not(target_family = "wasm")))]
 pub mod driver;
+#[cfg(feature = "stack-ecr")]
+mod ecr;
 mod ecs;
 mod elb;
 mod events;
@@ -424,6 +426,7 @@ pub fn capabilities() -> serde_json::Value {
                 k if k.starts_with("AWS::Lambda::") || k.starts_with("AWS::ApiGateway::") => {
                     cfg!(all(feature = "python", not(target_family = "wasm")))
                 }
+                "AWS::ECR::Repository" => cfg!(feature = "stack-ecr"),
                 _ => declarations::supported(k),
             }
         });

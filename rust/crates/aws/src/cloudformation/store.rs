@@ -33,6 +33,8 @@ pub(super) fn permissions(policy: &Snapshot, record: &Record, deleting: bool) ->
             super::instance::KIND => super::instance::permissions(policy, record, r, deleting)?,
             #[cfg(feature = "stack-rds")]
             k if super::rds::kind(k) => super::rds::permissions(policy, record, r, deleting)?,
+            #[cfg(feature = "stack-ecr")]
+            super::ecr::KIND => super::ecr::permissions(policy, record, r, deleting)?,
             #[cfg(all(
                 feature = "python",
                 any(not(target_family = "wasm"), feature = "browser-stack")
@@ -96,6 +98,8 @@ pub(super) fn namespace(stack: &Record, r: &Resource) -> String {
         super::instance::KIND => return format!("ec2-instance:{}", stack.region),
         #[cfg(feature = "stack-rds")]
         k if super::rds::kind(k) => return format!("rds:{}", stack.region),
+        #[cfg(feature = "stack-ecr")]
+        super::ecr::KIND => return format!("ecr:{}", stack.region),
         super::origin::KIND => "cloudfront-vpc-origin",
         k if super::elb::kind(k) => return format!("elasticloadbalancing:{}", stack.region),
         k if super::waf::kind(k) => return format!("wafv2:{}", stack.region),
@@ -148,6 +152,14 @@ pub(super) fn insert(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) 
         ))]
         if super::api::kind(&r.kind) {
             super::api::create(tx, host, stack, r)?;
+            events::append(tx, host, stack, Some(r), "CREATE_COMPLETE", "")?;
+            continue;
+        }
+        #[cfg(feature = "stack-ecr")]
+        if r.kind == super::ecr::KIND {
+            let parts = super::ecr::create(tx, host, stack, r)?;
+            stack.resources[index].state_parts = parts;
+            let r = &stack.resources[index];
             events::append(tx, host, stack, Some(r), "CREATE_COMPLETE", "")?;
             continue;
         }
@@ -361,6 +373,8 @@ pub(super) fn delete(
             target.retain = true;
         }
         super::waf::free(tx, stack)?;
+        #[cfg(feature = "stack-ecr")]
+        super::ecr::check(tx, stack)?;
         events::save_token(tx, stack, token)?;
         super::driver::begin_delete(tx, host, &mut record)?;
         return Ok(String::new());
@@ -410,6 +424,8 @@ pub(super) fn remove_native(
             k if super::api::kind(k) => super::api::remove(tx, host, stack, r)?,
             #[cfg(feature = "stack-rds")]
             k if super::rds::kind(k) => super::rds::remove(tx, host, stack, r)?,
+            #[cfg(feature = "stack-ecr")]
+            super::ecr::KIND => super::ecr::remove(tx, stack, r)?,
             super::origin::KIND => super::origin::remove(tx, r)?,
             k if super::elb::kind(k) => super::elb::remove(tx, host, stack, r)?,
             k if super::waf::kind(k) => super::waf::remove(tx, stack, r)?,
@@ -479,6 +495,11 @@ pub(super) fn remove_native(
             if super::rds::remaining(tx, stack, r)? != 0 {
                 return Err(internal());
             }
+            continue;
+        }
+        #[cfg(feature = "stack-ecr")]
+        if r.kind == super::ecr::KIND {
+            super::ecr::removed(tx, stack, r)?;
             continue;
         }
         if super::elb::kind(&r.kind) {

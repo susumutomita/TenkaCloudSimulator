@@ -11,7 +11,7 @@ workspace = true
 
 [dependencies]
 barbacane-libinjection = { workspace = true, optional = true }
-tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", optional = true, default-features = false, features = ["service-rds"] }
+tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", optional = true, default-features = false }
 regex = { version = "1", default-features = false, features = ["unicode"] }
 serde.workspace = true
 serde_json = { workspace = true, features = ["unbounded_depth", "float_roundtrip"] }
@@ -45,7 +45,8 @@ default = ["dynamodb"]
 # Only DynamoDB decodes beyond serde_json's default after its own depth check.
 dynamodb = ["serde_json/unbounded_depth", "tenka-sim-rules/dynamodb"]
 browser-stack = ["python"]
-stack-rds = ["dep:tenka-sim-aws-catalog"]
+stack-ecr = ["dep:tenka-sim-aws-catalog", "tenka-sim-aws-catalog/service-ecr"]
+stack-rds = ["dep:tenka-sim-aws-catalog", "tenka-sim-aws-catalog/service-rds"]
 python = ["dep:tenka-sim-python", "dep:barbacane-libinjection"]
 
 [target.'cfg(target_family = "wasm")'.dependencies]

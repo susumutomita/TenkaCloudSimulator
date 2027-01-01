@@ -13,6 +13,7 @@ fn supports(kind: &str, field: &str) -> bool {
         "AWS::WAFv2::WebACL" => matches!(field, "Arn" | "Id" | "Capacity" | "LabelNamespace"),
         "AWS::CloudFront::VpcOrigin" => matches!(field, "Arn" | "Id"),
         "AWS::ECS::TaskDefinition" => field == "TaskDefinitionArn",
+        "AWS::ECR::Repository" => matches!(field, "Arn" | "RepositoryUri"),
         "AWS::IAM::ManagedPolicy" => field == "PolicyArn",
         "AWS::Lambda::Url" => matches!(field, "FunctionUrl" | "FunctionArn"),
         "AWS::EC2::Instance" => field == "PublicDnsName",

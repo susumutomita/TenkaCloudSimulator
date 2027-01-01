@@ -34,6 +34,7 @@ aws = [
     "aws-ssm",
     "aws-support",
     "tenka-sim-aws/dynamodb",
+    "tenka-sim-aws/stack-ecr",
     "tenka-sim-aws/stack-rds",
     "dep:tenka-sim-cognito",
     "dep:tenka-sim-aws-catalog",

@@ -28004,3 +28004,18 @@ for _owners, _files in (
     for _owner in _owners:
         if _owner in REQUIRED_SOURCE_SCOPES:
             REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# ECR repositories of CloudFormation stacks
+for _owners, _files in (
+    (
+        (
+            'RDSStackDatabase',
+        ),
+        (
+            'rust/crates/aws-catalog/src/declared.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)

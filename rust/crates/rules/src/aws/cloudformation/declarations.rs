@@ -21,6 +21,7 @@ pub fn supported(kind: &str) -> bool {
             "AWS::WAFv2::WebACL"
                 | "AWS::WAFv2::WebACLAssociation"
                 | "AWS::ECS::TaskDefinition"
+                | "AWS::ECR::Repository"
                 | "AWS::CloudFront::VpcOrigin"
                 | "AWS::SSM::Parameter"
                 | "AWS::IAM::Role"

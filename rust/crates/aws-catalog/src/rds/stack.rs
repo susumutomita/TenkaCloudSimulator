@@ -3,15 +3,12 @@
 //! readiness report, never the passage of time, marks the instance available.
 use super::{clock, events, input, topology};
 use crate::{
-    Route, Service, admit,
+    Service, admit,
+    declared::{Creation, Declared, plain},
     dispatch::Fields,
-    generate::{Entropy, Environment},
-    prepare::Candidate,
     raw::{self, Raw},
-    references,
     response::sprint,
     store::{self, Row, read, write},
-    validate,
 };
 use anyhow::{Result, anyhow, bail, ensure};
 use rusqlite::Transaction;
@@ -40,21 +37,6 @@ fn binding() -> Result<&'static Service> {
         .as_ref()
         .map_err(|e| anyhow!("{e}"))
 }
-fn error(e: references::Error) -> anyhow::Error {
-    match e {
-        references::Error::Store(e) => e.into(),
-        references::Error::Modeled(e) => e.fault.into(),
-    }
-}
-
-// Both declarations use their validated name as their identity.
-struct Named;
-impl Entropy for Named {
-    fn fill(&mut self, _: &mut [u8]) -> Result<()> {
-        bail!("unexpected generated identity in an RDS stack declaration")
-    }
-}
-
 pub fn prepare(
     region: &str,
     account: &str,
@@ -67,44 +49,16 @@ pub fn prepare(
         "CreateDBInstance" => ("CreateDBInstance", INSTANCE),
         _ => bail!("unsupported RDS stack operation {operation}"),
     };
-    let service = binding()?;
-    let Route::Declared { spec, .. } = service.route(operation) else {
-        bail!("missing RDS declaration for {operation}")
-    };
-    let resource = service
-        .definition()
-        .resources
-        .iter()
-        .find(|r| r["Kind"] == kind)
-        .ok_or_else(|| anyhow!("missing RDS resource {kind}"))?;
-    let raw = Raw::Object(raw::json_object(&serde_json::to_vec(input)?)?);
-    let canonical = validate::input(service, operation, &raw).map_err(|e| e.fault)?;
-    let mut fields = Fields::new();
-    for (key, value) in canonical {
-        fields.insert(key, value.stored()?);
-    }
-    input::check(operation, &mut fields).map_err(|e| e.fault)?;
-    let candidate = Candidate {
-        service,
-        name: operation,
+    let creation = Creation {
+        service: binding()?,
+        operation,
+        kind,
         region,
-        spec,
-        input: &fields,
+        account,
+        now: clock(now),
     };
-    let row = candidate
-        .build(
-            &mut Environment {
-                region,
-                account,
-                principal: "",
-                now: clock(now),
-                entropy: &mut Named,
-            },
-            resource,
-            None,
-            0,
-        )
-        .map_err(error)?;
+    let Declared { resource, row } =
+        creation.read(input, |fields| input::check(operation, fields))?;
     Ok(Prepared {
         operation,
         resource,
@@ -137,7 +91,7 @@ impl Prepared {
             row.document
                 .insert("AvailabilityZone".into(), Raw::String(zone.into()));
         }
-        admit::admit(tx, self.resource, &mut row, None).map_err(error)?;
+        admit::admit(tx, self.resource, &mut row, None).map_err(plain)?;
         let (document, tags) = write::encode_row(&row)?;
         let ordered = placement.initial(&document)?;
         write::insert_encoded(tx, &row, &ordered, &tags)?;
@@ -235,7 +189,7 @@ pub fn available(
         ])),
     );
     write::update_row(tx, &row)?;
-    events::instance_created(tx, &row, clock(now)).map_err(error)
+    events::instance_created(tx, &row, clock(now)).map_err(plain)
 }
 pub fn delete(
     tx: &Transaction<'_>,
@@ -254,7 +208,7 @@ pub fn delete(
     };
     write::delete_row(tx, &row)?;
     if kind == INSTANCE {
-        events::record(tx, &row, "DeleteDBInstance", clock(now)).map_err(error)?;
+        events::record(tx, &row, "DeleteDBInstance", clock(now)).map_err(plain)?;
     }
     Ok(())
 }
