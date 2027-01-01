@@ -5,26 +5,31 @@ const LIMIT: u64 = 1 << 20;
 const FILE: &str = "CodeCatalyst fixture must be a regular file of at most 1 MiB";
 
 /// The bytes of `--codecatalyst-fixture`. The service checks the fields.
+pub fn codecatalyst(option: Option<&str>) -> Result<Option<Vec<u8>>, String> {
+    operator_file(option, FILE)
+}
+
+/// The bytes of a file that an option names. `refusal` tells what it must be.
 #[expect(
     clippy::disallowed_methods,
     clippy::disallowed_types,
     reason = "native operator file"
 )]
-pub fn codecatalyst(option: Option<&str>) -> Result<Option<Vec<u8>>, String> {
+pub fn operator_file(option: Option<&str>, refusal: &str) -> Result<Option<Vec<u8>>, String> {
     let Some(name) = option.filter(|name| !name.is_empty()) else {
         return Ok(None);
     };
     let path = Path::new(name);
     let regular = fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && m.len() <= LIMIT);
     if !regular {
-        return Err(FILE.into());
+        return Err(refusal.into());
     }
     let mut data = Vec::new();
     fs::File::open(path)
         .and_then(|file| file.take(LIMIT + 1).read_to_end(&mut data))
         .map_err(|error| error.to_string())?;
     if data.len() as u64 > LIMIT {
-        return Err(FILE.into());
+        return Err(refusal.into());
     }
     Ok(Some(data))
 }

@@ -43,7 +43,8 @@ fn index() -> &'static Index {
                         .with_service_checks()
                         .with_profiling_group_status()
                         .attach(tenka_sim_catalog_management::hooks(name))
-                        .expect("the sites of the management services");
+                        .and_then(|service| service.attach(tenka_sim_catalog_ml::hooks(name)))
+                        .expect("the sites of the domain crates");
                     selected.push(service);
                 }
             }
@@ -131,6 +132,8 @@ impl Policy for Iam {
 pub struct Runtime {
     quotas: OnceLock<catalog::quota::History>,
     pub validate_topology: bool,
+    /// What the operator gave at the start, before this process has its key.
+    pub given: catalog::attach::Operator,
     operator: OnceLock<catalog::attach::Operator>,
     pub ports: Option<catalog::ports::Directory>,
 }
@@ -178,7 +181,7 @@ pub fn handle(
         host.random(&mut key).ok()?;
         let _ = runtime.operator.set(catalog::attach::Operator {
             key,
-            ..Default::default()
+            ..runtime.given.clone()
         });
     }
     if runtime.quotas.get().is_none() {

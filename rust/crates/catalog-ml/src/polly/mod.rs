@@ -2,8 +2,10 @@
 //! validation, authorization and transaction commit. No synthesis is performed.
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 mod pls;
+pub(crate) mod serve;
 #[cfg(test)]
 mod tests;
+mod voices;
 
 #[derive(Debug)]
 pub enum Error {

@@ -10,4 +10,11 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+roxmltree = "0.20"
+rusqlite.workspace = true
+serde_json.workspace = true
+time.workspace = true
 tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", default-features = false }
+
+[dev-dependencies]
+tempfile.workspace = true

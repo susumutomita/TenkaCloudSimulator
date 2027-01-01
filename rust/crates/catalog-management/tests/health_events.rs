@@ -1,7 +1,6 @@
-#[path = "../src/health_events.rs"]
-mod health;
 use health::{Catalog, Error};
 use serde_json::{Value, json};
+use tenka_sim_catalog_management::health;
 const ACCOUNT: &str = "000000000000";
 const OTHER: &str = "111111111111";
 const ARN: &str = "arn:aws:health:us-east-1::event/EC2/AWS_X/test";

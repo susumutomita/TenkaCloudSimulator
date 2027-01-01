@@ -262,10 +262,12 @@ pub fn plainly<E>(
 }
 
 /// What the operator of this process gives to the services.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Operator {
     /// The model IDs that the operator maps to a local model.
     pub bedrock_models: Vec<String>,
+    /// The checked contents of operator files, by the option that names them.
+    pub files: BTreeMap<&'static str, Vec<u8>>,
     /// Signs the page tokens of this process.
     pub key: [u8; 32],
 }

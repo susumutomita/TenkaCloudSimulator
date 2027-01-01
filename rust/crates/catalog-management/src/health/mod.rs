@@ -1,9 +1,8 @@
 //! Local read-only AWS Health. The shared catalog validates the AWS input
 //! shape and signing region. The host supplies the account, clock and policy.
-#[path = "health_events/fixture.rs"]
 mod fixture;
-#[path = "health_events/query.rs"]
 mod query;
+pub mod serve;
 pub use fixture::Catalog;
 use fixture::{CATEGORIES, Entity, Event, Kind};
 use query::{Filter, page};

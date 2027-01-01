@@ -359,6 +359,16 @@ impl<H: Host> Simulator<H> {
         }
         Ok(self)
     }
+    /// The events that AWS Health describes in this process.
+    #[cfg(feature = "aws")]
+    pub fn with_health_events(mut self, data: Option<Vec<u8>>) -> Result<Self, &'static str> {
+        use tenka_sim_catalog_management::health::serve::{FILE, check};
+        if let Some(data) = data {
+            check(&data)?;
+            self.catalog.given.files.insert(FILE, data);
+        }
+        Ok(self)
+    }
     #[cfg(feature = "aws-ssm")]
     pub fn with_ssm_key(mut self, key: Option<[u8; 32]>) -> Result<Self, &'static str> {
         let db = self._state.lock().map_err(|_| "state unavailable")?;
