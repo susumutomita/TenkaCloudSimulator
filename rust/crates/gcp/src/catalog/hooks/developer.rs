@@ -7,11 +7,11 @@ use tenka_sim_rules::gcp::catalog::network::Range;
 /// `projects/{p}/[locations/{l}/]secrets/{s}/versions/{v}`
 fn secret_version(name: &str) -> bool {
     let parts: Vec<&str> = name.split('/').collect();
-    let named = match parts.as_slice() {
+    let named = matches!(
+        parts.as_slice(),
         ["projects", _, "secrets", _, "versions", _]
-        | ["projects", _, "locations", _, "secrets", _, "versions", _] => true,
-        _ => false,
-    };
+            | ["projects", _, "locations", _, "secrets", _, "versions", _]
+    );
     named && !parts.contains(&"")
 }
 
