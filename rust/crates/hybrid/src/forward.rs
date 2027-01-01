@@ -14,7 +14,7 @@ use crate::{
     form::Form,
     gate::Place,
     grants::{Grant, Grants},
-    ports::Ports,
+    ports::{OWNED_LIMIT, Ports},
     routes::Assignments,
     sign::{Signature, header},
 };
@@ -157,7 +157,15 @@ impl Forwarding {
         let service = signature.service.as_str();
         let target = header(headers, "x-amz-target");
         let leaves = self.routes.delegated(service) || self.routes.group_delegated(service, target);
-        leaves.then(|| (admit::limit(service) + 1, admit::time(service)))
+        let calls = self.ports.calls.as_deref();
+        let most = if leaves {
+            admit::limit(service)
+        } else if role && !text.contains("Credential=TCSIM") && calls?.serves(service) {
+            OWNED_LIMIT
+        } else {
+            return None;
+        };
+        Some((most + 1, admit::time(service)))
     }
 
     fn ctx(&self, service: &str) -> Ctx {
