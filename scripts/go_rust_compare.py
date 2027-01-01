@@ -16,6 +16,9 @@ A word that the client was the first to say must come back as it was, and a list
 may have another order only when each simulator sorts it by a made-up value.
 Times may differ by two minutes. Every other difference is real.
 
+What a client asks a language model and what the model answers is compared but
+never kept: the log has only the operation, the status and the result.
+
 Requests that the client signs with a secret made by Go cannot be compared:
 Rust has another secret. They are logged as "signed". An operation that Rust
 answers with 501 is logged as "missing". A difference that comes after the first
@@ -25,6 +28,7 @@ missing operation of a run is reported as "behind": it may only follow from it.
 that Rust offers and that are not proved equal to Go.
 """
 import collections
+import copy
 import email.utils
 import http.client
 import http.server
@@ -48,6 +52,8 @@ WORD = re.compile(UUID + r'|[A-Za-z0-9_]+')
 REST = re.compile(r'(?<![\w.])\d+\.\d+s\b')
 STAMP = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)|\d{8}T\d{6}Z')
 HEADERS = ('content-type', 'location', 'x-amzn-errortype', 'x-amzn-error-type', 'x-simulator-gcp-permission', 'x-ms-error-code')
+# Bedrock Runtime, the Claude Platform and the chats of Amazon Q Business.
+INFERENCE = re.compile(r'/(?:model|async-invoke|guardrail)(?:/|$)|/v1/(?:messages|complete)(?:/|$)|/conversations(?:/|$)')
 HOPS = {'connection', 'transfer-encoding', 'content-length', 'keep-alive'}
 SLACK = 120
 
@@ -92,6 +98,12 @@ class Pairs:
 
     def save(self):
         self.path.write_text(json.dumps([self.rust, sorted(self.given), sorted(self.answered)]))
+
+    def aside(self):
+        """A copy for one request whose words must not be kept."""
+        other = copy.copy(self)
+        other.rust, other.go, other.given, other.answered = dict(self.rust), dict(self.go), set(self.given), set(self.answered)
+        return other
 
     def pair(self, a, b, unique=True):
         """Two things that Go tells apart need different values in Rust, too."""
@@ -397,13 +409,15 @@ def serve(options, rest):
             body = self.rfile.read(size)
             headers = dict(self.headers.items())
             method, path = self.command, self.path
+            private = INFERENCE.search(path.partition('?')[0])
             with pairs.lock:
+                heard = pairs.aside() if private else pairs
                 try:
                     sent = pairs.translate(body.decode()).encode()
                 except UnicodeDecodeError:
                     sent = body
                 there = method, pairs.translate(path), {k: pairs.translate(v) for k, v in headers.items()}, sent
-                pairs.hear(' '.join([path, body.decode('utf-8', 'replace'), *headers.values()]), pairs.given, pairs.answered)
+                heard.hear(' '.join([path, body.decode('utf-8', 'replace'), *headers.values()]), heard.given, heard.answered)
             # Both wait at the same time when a request waits for a message. Meanwhile others go on.
             with ThreadPoolExecutor(1) as worker:
                 there = worker.submit(rust.send, *there)
@@ -412,7 +426,11 @@ def serve(options, rest):
             a, b = ((status, [(k, v.replace(at, here)) for k, v in head], data.replace(at.encode(), here.encode()))
                     for (status, head, data), at in answers)
             with pairs.lock:
-                found = pairs.answers(a, b)
+                found = heard.answers(a, b)
+                said = body[:400].decode('utf-8', 'replace')
+                if private:
+                    said = '(not kept)'
+                    found = found and (f'status {a[0]} | {b[0]}' if a[0] != b[0] else 'other content (not kept)')
                 own = path.startswith('/_simulator/') and not path.startswith('/_simulator/providers/')
                 if not own:
                     result = 'equal'
@@ -422,8 +440,8 @@ def serve(options, rest):
                         result = 'signed'
                     elif found:
                         result = 'differ'
-                    log.write(json.dumps({**asked(method, path, headers, body), 'status': a[0], 'result': result,
-                                          'difference': found, 'request': f'{method} {path} {body[:400].decode("utf-8", "replace")}'}) + '\n')
+                    log.write(json.dumps({**asked(method, path, headers, b"" if private else body), 'status': a[0], 'result': result,
+                                          'difference': found, 'request': f'{method} {path} {said}'}) + '\n')
                     log.flush()
             self.send_response(a[0])
             for key, value in a[1]:
