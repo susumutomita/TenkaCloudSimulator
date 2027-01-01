@@ -1871,7 +1871,9 @@ dependencies = [
 name = "tenka-sim-catalog-network"
 version = "0.1.0"
 dependencies = [
+ "rusqlite",
  "tenka-sim-aws-catalog",
+ "time",
 ]
 
 [[package]]
