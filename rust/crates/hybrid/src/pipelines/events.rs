@@ -7,10 +7,9 @@ use crate::{
     emulator::{Call, Emulator},
     form::Form,
     roles::grants::{LOCAL_ACCOUNT, ServiceRequest},
-    stacks::{at, text_at, xml},
     start::Start,
 };
-use anyhow::{Result, bail, ensure};
+use anyhow::{Result, ensure};
 use http::Method;
 use serde_json::{Value, json};
 use std::{sync::Arc, time::Duration};
@@ -214,44 +213,6 @@ impl Telegraph {
         Ok(())
     }
 
-    /// Asks a topic for its policy.
-    fn admitted(
-        &self,
-        ctx: &Ctx,
-        region: &str,
-        topic: &str,
-        request: ServiceRequest<'_>,
-    ) -> Result<()> {
-        let form = Form::of([
-            ("Action", "GetTopicAttributes"),
-            ("Version", SNS),
-            ("TopicArn", topic),
-        ]);
-        let (data, status) = self.emulator.query(ctx, region, "sns", &form)?;
-        let request = ServiceRequest {
-            action: "sns:Publish",
-            resource: topic,
-            ..request
-        };
-        let allowed = status == 200
-            && xml(&data, |root| {
-                at(root, "GetTopicAttributesResult>Attributes>entry")
-                    .into_iter()
-                    .any(|entry| {
-                        text_at(entry, "key") == "Policy"
-                            && request.grants(&text_at(entry, "value"))
-                    })
-            })
-            .unwrap_or_default();
-        if !allowed {
-            bail!(
-                "the policy of {topic} does not allow {} to publish",
-                request.service
-            );
-        }
-        Ok(())
-    }
-
     fn to_topic(
         &self,
         ctx: &Ctx,
@@ -260,7 +221,7 @@ impl Telegraph {
         request: ServiceRequest<'_>,
         body: &str,
     ) -> Result<()> {
-        self.admitted(ctx, region, topic, request)?;
+        self.emulator.topic_allows(ctx, region, topic, request)?;
         let form = Form::of([
             ("Action", "Publish"),
             ("Version", SNS),
