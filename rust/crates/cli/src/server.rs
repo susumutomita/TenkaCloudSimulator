@@ -427,7 +427,12 @@ pub async fn run(opts: Options) -> Result<()> {
         anyhow::bail!("unsupported startup option: --battle-runtime-config");
     }
     let plan = beside::plan(&opts)?;
-    let containers = containers::setup(&opts).await?;
+    let beside = plan
+        .as_ref()
+        .map(|plan| beside::Beside::open(&opts, plan))
+        .transpose()?;
+    let roads = beside.as_ref().and_then(|beside| beside.routes.clone());
+    let containers = containers::setup(&opts, roads).await?;
     let listener = match numeric {
         Ok(ip) => TcpListener::bind(std::net::SocketAddr::new(ip, port)).await?,
         Err(_) if name.is_empty() => {
@@ -480,10 +485,6 @@ pub async fn run(opts: Options) -> Result<()> {
     } else {
         Some(operator_token(Path::new(path), &host)?)
     };
-    let beside = plan
-        .as_ref()
-        .map(|plan| beside::Beside::open(&opts, plan))
-        .transpose()?;
     let routes = plan
         .as_ref()
         .map_or(opts.values("aws-route"), |plan| &plan.routes);
@@ -505,10 +506,15 @@ pub async fn run(opts: Options) -> Result<()> {
         .map(|sim| sim.with_local_ports(local_ports.as_ref().map(|p| p.directory())))
         .and_then(|sim| sim.with_ssm_key(key))
         .and_then(|sim| sim.with_code_connections(connections))
-        .and_then(|sim| sim.with_pipelines(repositories.map(|git| git as _), None))
+        .and_then(|sim| {
+            let events = beside.as_ref().map(|beside| beside.events(&sim));
+            let events = events.transpose()?.flatten();
+            sim.with_pipelines(repositories.map(|git| git as _), events)
+        })
         .and_then(|sim| sim.with_local_routes(routes))
         .and_then(|sim| sim.with_emulator(forwarding.cloned().zip(token.as_deref())))
         .map(|sim| sim.with_builds(builds))
+        .map(|sim| sim.with_delegation(beside.as_ref().map(beside::Beside::delegation)))
         .and_then(|sim| sim.with_codecatalyst_fixture(codecatalyst.as_deref()))
         .and_then(|sim| sim.with_health_events(health_events))
         .map(|sim| sim.with_container_builds(containers.clone(), clones))
@@ -615,6 +621,9 @@ pub async fn run(opts: Options) -> Result<()> {
     // Drain those calls as well before removing SDK files and closing state.
     close.closed().await;
     sim.close_builds().await;
+    if let Some(beside) = &beside {
+        beside.ended().await;
+    }
     if let Some(profile) = profile {
         profile.close()?;
     }

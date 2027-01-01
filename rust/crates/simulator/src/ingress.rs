@@ -732,6 +732,12 @@ impl<H: Host> Simulator<H> {
                         );
                         return Self::service_headers(reply);
                     }
+                    #[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
+                    if self.access.is_some()
+                        && let Some(reply) = self.emulator_resources(&principal, &request)
+                    {
+                        return Self::service_headers(reply);
+                    }
                     if let Some(reply) = super::cloudshell::unavailable(&request) {
                         return Self::service_headers(reply);
                     }
@@ -802,6 +808,8 @@ impl<H: Host> Simulator<H> {
                         });
                         #[cfg(has_services)]
                         self.describe_services(&principal, &mut capabilities);
+                        #[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
+                        self.describe_emulator(&principal, &mut capabilities);
                         if let Some(scope) = principal.console_scope {
                             capabilities["consoleScope"] = serde_json::json!(scope);
                         }

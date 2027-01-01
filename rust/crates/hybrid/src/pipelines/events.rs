@@ -73,14 +73,17 @@ fn parcel<'a>(region: &str, target: &'a Value, event: &str) -> Result<Parcel<'a>
 }
 
 impl Telegraph {
-    /// Nothing unless this simulator has the pipelines and the emulator the bus.
-    pub fn new(start: &Start, notices: Notices) -> Option<Self> {
-        let routes = &start.routes;
-        (routes.owned("codepipeline") && routes.delegated("events")).then(|| Self {
+    /// Whether this simulator has the pipelines and the emulator the bus.
+    pub fn wanted(start: &Start) -> bool {
+        start.routes.owned("codepipeline") && start.routes.delegated("events")
+    }
+
+    pub fn new(start: &Start, notices: Notices) -> Self {
+        Self {
             emulator: start.emulator.clone(),
             notices,
             stop: start.stop.clone(),
-        })
+        }
     }
 
     fn ask(&self, ctx: &Ctx, region: &str, operation: &str, input: &Value) -> Result<Value> {

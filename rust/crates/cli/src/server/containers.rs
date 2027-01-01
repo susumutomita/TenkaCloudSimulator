@@ -1,7 +1,7 @@
 //! The options of the operator for builds in local containers.
 use anyhow::{Error, Result, ensure};
 use std::{net::SocketAddr, path::Path, sync::Arc};
-use tenka_simulator::containers::{self, Setup};
+use tenka_simulator::containers::{self, Routes, Setup};
 use tenkacloud_simulator::Options;
 
 fn text(opts: &Options, name: &str) -> String {
@@ -9,7 +9,9 @@ fn text(opts: &Options, name: &str) -> String {
 }
 
 /// Check the engine and its images before the simulator opens its listener.
-pub async fn setup(opts: &Options) -> Result<Option<Arc<Setup>>> {
+/// `routes` reach the IAM, the STS and the sessions of roles that give a build its service
+/// role.
+pub async fn setup(opts: &Options, routes: Option<Arc<dyn Routes>>) -> Result<Option<Arc<Setup>>> {
     let options = containers::Options {
         engine: text(opts, "build-engine"),
         images: opts.values("build-image").to_vec(),
@@ -18,9 +20,9 @@ pub async fn setup(opts: &Options) -> Result<Option<Arc<Setup>>> {
         privileged: opts.get("build-privileged") == Some("true"),
         prepare: None,
     };
-    // No part of this program reaches an AWS Emulator yet. Only its IAM, STS
-    // and role sessions can give a build its service role.
-    let setup = containers::setup(options, None).await.map_err(Error::msg)?;
+    let setup = containers::setup(options, routes)
+        .await
+        .map_err(Error::msg)?;
     ensure!(
         setup.is_none()
             || opts.get("codebuild-worker-fd").is_none_or(|fd| fd == "0")

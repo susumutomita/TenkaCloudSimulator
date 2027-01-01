@@ -1,18 +1,25 @@
 //! The use beside the official AWS Emulator, whose private directory the operator
 //! names.
-use anyhow::{Error, Result};
+use anyhow::{Error, Result, ensure};
 use hyper::StatusCode;
 use std::{net::SocketAddr, path::Path, sync::Arc};
 use tenka_simulator::{
-    NativeHost, Simulator,
+    Host, NativeHost, Simulator, builds,
+    containers::Routes,
+    delegation::{Delegation, natives},
     hybrid::{
+        builds::{Delegated, routes::Roads, tasks::Tasks},
         failure::plain,
         forward::Forwarding,
-        ports::Ports,
+        pipelines::{Stock, Telegraph},
+        ports::{Policies, Ports},
+        progress::{Reporter, Reports},
+        resources::Resources,
         roles::{RoleCalls, RolePolicies},
         routes::{Assignments, Plan},
         start::Start,
     },
+    pipeline_events::Events,
 };
 use tenkacloud_simulator::{Options, startup::SIGNING_NAMES};
 use tokio::{runtime::Handle, sync::watch};
@@ -34,6 +41,12 @@ pub fn plan(opts: &Options) -> Result<Option<Plan>> {
 pub struct Beside {
     pub start: Start,
     pub forwarding: Arc<Forwarding>,
+    /// What a build in a container needs, if this simulator can give it that.
+    pub routes: Option<Arc<dyn Routes>>,
+    policies: Arc<dyn Policies>,
+    /// The builds that state machines of the emulator start.
+    tasks: Option<Arc<Tasks>>,
+    reports: Option<Arc<Reports>>,
     stop: watch::Sender<bool>,
 }
 
@@ -51,17 +64,56 @@ impl Beside {
             certify,
             stopped,
         )?;
-        let policies = Arc::new(RolePolicies(start.emulator.clone()));
+        for action in opts.values("codebuild-allow-action") {
+            let service = action.split_once(':').unwrap_or_default().0;
+            let external = builds::external_action(action);
+            ensure!(
+                start.routes.enabled(service) && start.routes.delegated(service) == external,
+                "no compatible route for {action}"
+            );
+        }
+        let policies: Arc<dyn Policies> = Arc::new(RolePolicies(start.emulator.clone()));
+        let reports = Reports::open(&start, None);
+        let reporter = reports.clone().map(|reports| Arc::new(Reporter(reports)));
+        let course = reporter.clone().map(|reporter| reporter as _);
+        let routes = Roads::new(&start, Some(policies.clone()), None, course);
         let ports = Ports {
-            calls: Some(RoleCalls::open(&start, policies)),
+            calls: Some(RoleCalls::open(&start, policies.clone())),
+            progress: reporter.map(|reporter| reporter as _),
             ..Ports::default()
         };
         let forwarding = Arc::new(start.forwarding(ports));
         Ok(Self {
-            start,
             forwarding,
+            routes: routes.map(|routes| routes as _),
+            tasks: Tasks::open(&start, policies.clone()),
+            policies,
+            reports,
+            start,
             stop,
         })
+    }
+
+    /// What builds and pipelines use in the emulator, and what the console lists of it.
+    pub fn delegation(&self) -> Delegation {
+        Delegation {
+            builds: Delegated::new(&self.start, natives()),
+            stock: Stock::new(&self.start, self.policies.clone()),
+            resources: Resources::new(&self.start, None),
+        }
+    }
+
+    /// Who gets the events of the pipelines of this simulator.
+    pub fn events<H: Host>(
+        &self,
+        sim: &Simulator<H>,
+    ) -> Result<Option<Box<dyn Events>>, &'static str> {
+        if !Telegraph::wanted(&self.start) {
+            return Ok(None);
+        }
+        let rules = sim.notification_rules()?;
+        let notices = Box::new(move |pipeline: &str| rules.of_pipeline(pipeline));
+        Ok(Some(Box::new(Telegraph::new(&self.start, notices))))
     }
 
     /// Serves what the parts ask of this simulator.
@@ -77,5 +129,15 @@ impl Beside {
     /// Ends every wait and every listener of the parts.
     pub fn close(&self) {
         self.stop.send_replace(true);
+    }
+
+    /// Waits for the work of the parts beside the requests. Call `close` first.
+    pub async fn ended(&self) {
+        if let Some(tasks) = &self.tasks {
+            tasks.close().await;
+        }
+        if let Some(reports) = &self.reports {
+            reports.close().await;
+        }
     }
 }

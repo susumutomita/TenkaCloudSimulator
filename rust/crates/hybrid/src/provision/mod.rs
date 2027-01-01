@@ -57,7 +57,7 @@ pub use seal::{asks_tenka, original, request_seal, sealed};
 pub use state_machine::{BUILD_HEARTBEAT, BuildRequest};
 pub use subject::{Subject, UNKNOWN_SERVICE};
 pub use tags::Tags;
-pub use template::{Replacements, Template, parse, prepared};
+pub use template::{Replacements, Template, parse, prepared, template_size};
 pub use types::{
     DEPLOYMENT_TYPE, DOMAIN_SUFFIX, DOMAIN_TYPE, FUNCTION_URL_TYPE, METHOD_RESPONSES_SUFFIX,
     METHOD_RESPONSES_TYPE, METHOD_TYPE, MFA_SUFFIX, MFA_TYPE, NOTIFICATION_RULE_TYPE, PATH_TYPE,

@@ -342,7 +342,7 @@ pub fn validate(root: Node, role: bool) -> Result<Policy> {
 }
 
 #[cfg(feature = "aws")]
-pub(crate) fn is_printable(c: char) -> bool {
+pub fn is_printable(c: char) -> bool {
     printable::printable(c)
 }
 

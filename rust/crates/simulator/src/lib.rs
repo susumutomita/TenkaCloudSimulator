@@ -71,6 +71,10 @@ pub use catalog::owns as catalog_selected;
 #[cfg(all(feature = "aws", not(target_family = "wasm")))]
 pub mod builds {
     pub use crate::ingress::builds::Options;
+    /// Whether the AWS Emulator has to own the service of an action of a build.
+    pub fn external_action(action: &str) -> bool {
+        tenka_sim_aws::worker::Operation::external_action(action)
+    }
     #[cfg(unix)]
     pub use crate::ingress::builds::Worker;
 }
@@ -115,6 +119,8 @@ pub use tenka_sim_guest::battle;
 /// The use beside the official AWS Emulator.
 #[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
 pub use ingress::delegation;
+#[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
+pub use tenka_sim_catalog_integration::codepipeline::events as pipeline_events;
 #[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
 pub use tenka_sim_hybrid as hybrid;
 #[cfg(feature = "official-aws")]

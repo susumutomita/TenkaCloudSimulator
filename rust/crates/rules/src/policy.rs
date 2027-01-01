@@ -122,4 +122,4 @@ pub fn decision(
 }
 
 #[cfg(feature = "aws")]
-pub(crate) use validate::is_printable;
+pub use validate::is_printable;
