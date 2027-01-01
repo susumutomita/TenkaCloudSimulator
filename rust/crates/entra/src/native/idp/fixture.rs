@@ -382,7 +382,7 @@ const UNBOUND: &str = "registration requires an active unbound identity provider
 
 fn reason(unavailable: Unavailable) -> String {
     match unavailable {
-        Unavailable::Authority => "directory signing authority unavailable",
+        Unavailable::Authority => "no active directory signing certificate",
         Unavailable::Failed => "the SAML signing key failed",
     }
     .into()
