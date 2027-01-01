@@ -165,7 +165,7 @@ const TRIGGER: Fields = &[
     ("labels", Kind::Labels),
     ("conditions", Kind::Any),
     ("eventDataContentType", Kind::Text),
-    ("retryPolicy", Kind::Object(&[("maxAttempts", Kind::Int64)])),
+    ("retryPolicy", Kind::Object(&[("maxAttempts", Kind::Int)])),
     ("etag", Kind::Text),
 ];
 const CHANGEABLE: &[&str] = &[

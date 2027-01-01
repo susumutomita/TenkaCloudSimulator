@@ -22,18 +22,18 @@ const FIELDS: Fields = &[
         "rateLimits",
         Kind::Object(&[
             ("maxDispatchesPerSecond", Kind::Decimal),
-            ("maxBurstSize", Kind::Int64),
-            ("maxConcurrentDispatches", Kind::Int64),
+            ("maxBurstSize", Kind::Int),
+            ("maxConcurrentDispatches", Kind::Int),
         ]),
     ),
     (
         "retryConfig",
         Kind::Object(&[
-            ("maxAttempts", Kind::Int64),
+            ("maxAttempts", Kind::Int),
             ("maxRetryDuration", Kind::Duration),
             ("minBackoff", Kind::Duration),
             ("maxBackoff", Kind::Duration),
-            ("maxDoublings", Kind::Int64),
+            ("maxDoublings", Kind::Int),
         ]),
     ),
     ("state", Kind::Any),

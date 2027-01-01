@@ -29,7 +29,7 @@ pub(super) fn pull(
     gone: &dyn Fn() -> bool,
 ) -> Result<Value> {
     const REQUEST: Fields = &[
-        ("maxMessages", Kind::Int64),
+        ("maxMessages", Kind::Int),
         ("returnImmediately", Kind::Flag),
     ];
     const WHY: &str = "a pull has maxMessages and returnImmediately.";

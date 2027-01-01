@@ -407,7 +407,7 @@ impl State<'_> {
     pub fn change_deadline(&self, id: &str, body: &[u8], late: &mut Vec<String>) -> Result<Value> {
         const REQUEST: Fields = &[
             ("ackIds", Kind::List(&Kind::Text)),
-            ("ackDeadlineSeconds", Kind::Int64),
+            ("ackDeadlineSeconds", Kind::Int),
         ];
         const WHY: &str = "a change of the deadline has ackIds and ackDeadlineSeconds.";
         let given = decode(body, "ModifyAckDeadlineRequest", WHY, REQUEST)?;

@@ -48,11 +48,11 @@ const FIELDS: Fields = &[
     (
         "retryConfig",
         Is::Object(&[
-            ("retryCount", Is::Int64),
+            ("retryCount", Is::Int),
             ("maxRetryDuration", Is::Duration),
             ("minBackoffDuration", Is::Duration),
             ("maxBackoffDuration", Is::Duration),
-            ("maxDoublings", Is::Int64),
+            ("maxDoublings", Is::Int),
         ]),
     ),
     ("attemptDeadline", Is::Duration),

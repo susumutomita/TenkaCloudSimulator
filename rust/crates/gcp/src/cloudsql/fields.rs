@@ -53,12 +53,12 @@ const SETTINGS: Fields = &[
             ("startTime", Kind::Text),
             ("binaryLogEnabled", Kind::Flag),
             ("pointInTimeRecoveryEnabled", Kind::Flag),
-            ("transactionLogRetentionDays", Kind::Int64),
+            ("transactionLogRetentionDays", Kind::Int),
             (
                 "backupRetentionSettings",
                 Kind::Object(&[
                     ("retentionUnit", Kind::Text),
-                    ("retainedBackups", Kind::Int64),
+                    ("retainedBackups", Kind::Int),
                 ]),
             ),
         ]),
@@ -91,8 +91,8 @@ const SETTINGS: Fields = &[
         "maintenanceWindow",
         Kind::Object(&[
             ("kind", Kind::Text),
-            ("day", Kind::Int64),
-            ("hour", Kind::Int64),
+            ("day", Kind::Int),
+            ("hour", Kind::Int),
             ("updateTrack", Kind::Text),
         ]),
     ),

@@ -182,11 +182,11 @@ const FUNCTION: Fields = &[
     (
         "serviceConfig",
         Kind::Object(&[
-            ("timeoutSeconds", Kind::Int64),
+            ("timeoutSeconds", Kind::Int),
             ("availableMemory", Kind::Text),
             ("environmentVariables", Kind::Texts),
-            ("maxInstanceCount", Kind::Int64),
-            ("maxInstanceRequestConcurrency", Kind::Int64),
+            ("maxInstanceCount", Kind::Int),
+            ("maxInstanceRequestConcurrency", Kind::Int),
             (
                 "ingressSettings",
                 Kind::Enum(
