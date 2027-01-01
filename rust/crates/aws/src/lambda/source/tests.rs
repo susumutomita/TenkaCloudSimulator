@@ -2,6 +2,7 @@ use super::*;
 use serde_json::json;
 use std::time::Duration;
 use tenka_sim_core::Task;
+use tenka_sim_rules::deflate::{self, Level};
 struct Fixture;
 impl Host for Fixture {
     fn unix_millis(&self) -> i64 {
@@ -63,7 +64,7 @@ fn stack_zip_and_editor() {
 #[test]
 fn bounded_dynamic_blocks_are_readable() {
     let source = "a".repeat(1_048_500);
-    let data = deflate::compress(source.as_bytes());
+    let data = deflate::compress(source.as_bytes(), Level::Zip);
     assert_eq!(
         crate::sdk::digest_text(&data),
         "24949927dc4bd9ed104f30d4ff6865709c397a345bca5556c0250df52b3cff49"
@@ -72,6 +73,22 @@ fn bounded_dynamic_blocks_are_readable() {
     let input = json!({"Source":source,"RevisionId":f.revision});
     edit(&Fixture, &mut f, input.to_string().as_bytes()).unwrap();
     assert_eq!(saved(&f).unwrap().1, source);
+}
+/// Go forgets half of its window at once, so a match that far back is not always there.
+#[test]
+fn a_distant_match_is_found_only_where_go_has_it() {
+    let mut state = 1_u32;
+    let noise = core::iter::repeat_with(|| {
+        state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345) & 0x7fff_ffff;
+        (state >> 16) as u8
+    });
+    let source = noise.take(32_700).collect::<Vec<_>>().repeat(5);
+    for level in [Level::Zip, Level::Gzip] {
+        assert_eq!(
+            crate::sdk::digest_text(&deflate::compress(&source, level)),
+            "5c6a01bb40fdecd78e358e3a7526bb5d11fee7ec9fd980861257f962be27f2e5"
+        );
+    }
 }
 #[test]
 fn rejects_unsupported_stack_values() {
