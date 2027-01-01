@@ -3,10 +3,16 @@ use std::{
     sync::{Arc, Mutex, atomic::AtomicBool},
     time::Duration,
 };
-use tenka_sim_aws::bedrock_runtime::{
-    self, Backend, Error, Inference, Limit, Operation, Prompt, Reason, Text, ollama, prepare,
+use tenka_sim_aws::{
+    bedrock_runtime::{
+        self, Backend, Error, Inference, Limit, Operation, Prompt, Reason, Text, ollama, prepare,
+    },
+    claudeplatform::{self, Caller},
 };
-use tenka_sim_rules::{policy::Decision, startup::Bedrock};
+use tenka_sim_rules::{
+    policy::{ADMINISTRATOR, Decision},
+    startup::Bedrock,
+};
 
 fn settings<'a>(models: &'a [String], claude: &'a [String]) -> Bedrock<'a> {
     Bedrock {
@@ -75,6 +81,19 @@ fn text_routes_send_the_chat_and_give_the_answer_of_go() {
     };
     let inference =
         Inference::with_backend(&settings(&models, &claude), Box::new(backend.clone())).unwrap();
+    let state = tenka_sim_core::schema::initialize(
+        rusqlite::Connection::open_in_memory().unwrap(),
+        |tx| {
+            tx.execute_batch(include_str!("../../../generated/schema/default.sql"))?;
+            tx.execute("INSERT INTO aws_claude_workspaces(id,region,name,color,compartment,tags,created_ms) VALUES('wrkspc_01Demo','us-east-1','Demo','#000000','','{}',1)", [])?;
+            Ok(())
+        },
+    );
+    let state = Mutex::new(state.unwrap());
+    let caller = Caller {
+        principal: ADMINISTRATOR,
+        ordinary: true,
+    };
     // Fixed Go a1349057, with the wire-length IDs used by each gateway. The
     // body, chat, reply and answer are parsed JSON.
     let mut lengths = [245, 188, 169, 234, 232, 273, 215, 262].into_iter();
@@ -96,11 +115,8 @@ fn text_routes_send_the_chat_and_give_the_answer_of_go() {
         let host = Fixed::default();
         let messages = request.uri().path() == "/v1/messages";
         let response = if messages {
-            bedrock_runtime::claude(&host, &request, true, |op, body| {
-                inference.answer(&host, op, body, None)
-            })
-            .unwrap()
-            .unwrap()
+            assert!(claudeplatform::matches(&request));
+            claudeplatform::handle(&state, &host, Some(&inference), &caller, &request).unwrap()
         } else {
             assert!(bedrock_runtime::selected(
                 request.headers(),

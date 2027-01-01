@@ -1,11 +1,15 @@
 #![cfg(any(feature = "aws", feature = "aws-bedrock-runtime"))]
 use tenka_simulator::{NativeHost, Simulator, schema};
 
+const TOKEN: &str = "0123456789012345678901234567890123456789012345678901234567890123";
+
 #[test]
 fn text_operations_remain_disabled_without_inference() {
     let host = NativeHost::default();
-    let db = schema::memory(&Default::default(), &host).unwrap();
-    let sim = Simulator::development(host, "127.0.0.1:9000".parse().unwrap(), db).unwrap();
+    let db = || schema::memory(&Default::default(), &host).unwrap();
+    let sim = Simulator::new(NativeHost::default(), TOKEN, db()).unwrap();
+    let address = "127.0.0.1:9000".parse().unwrap();
+    let open = Simulator::development(NativeHost::default(), address, db()).unwrap();
     let cases: Vec<serde_json::Value> = include_str!("../../aws/tests/bedrock_runtime/turns.jsonl")
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
@@ -23,20 +27,26 @@ fn text_operations_remain_disabled_without_inference() {
             .iter()
             .find(|c| c["operation"] == operation && c.get("answer").is_some())
             .unwrap();
-        let reply = sim.handle(
+        let request = || {
             http::Request::post(path)
                 .header("Host", "127.0.0.1:9000")
+                .header("x-simulator-token", TOKEN)
                 .header("x-simulator-service", hint)
                 .header("anthropic-version", "2023-06-01")
                 .header("anthropic-workspace-id", "wrkspc_01Demo")
                 .header("content-type", "application/json")
                 .body(serde_json::to_vec(&line["body"]).unwrap())
-                .unwrap(),
-        );
+                .unwrap()
+        };
+        // Claude Platform on AWS needs an identity, which an open simulator lacks.
+        let claude = path == "/v1/messages";
+        let expected = if claude { 401 } else { 501 };
+        assert_eq!(open.handle(request()).status(), expected);
+        let reply = sim.handle(request());
         assert_eq!(reply.status(), 501);
         assert_eq!(reply.headers()["x-amzn-requestid"].len(), 36);
         let val: serde_json::Value = serde_json::from_slice(reply.body()).unwrap();
-        if path == "/v1/messages" {
+        if claude {
             assert_eq!(val["error"]["type"], "api_error");
             assert_eq!(
                 val["request_id"],
@@ -58,7 +68,6 @@ fn text_operations_remain_disabled_without_inference() {
 fn a_generation_holds_no_database_lock() {
     use std::sync::{Arc, Mutex, Weak, mpsc};
     use tenka_sim_aws::bedrock_runtime::{Backend, Error, Inference, Limit, Prompt, Stop, Text};
-    const TOKEN: &str = "0123456789012345678901234567890123456789012345678901234567890123";
     const MODEL: &str = "anthropic.demo-v1:0";
     type Sim = Simulator<NativeHost>;
     fn send(sim: &Sim, path: &str, principal: &str) -> http::Response<Vec<u8>> {

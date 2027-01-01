@@ -8,14 +8,6 @@ service! {
     },
     before: None,
     handle: |sim, actor, request, db| {
-        // No workspace can admit a message yet, so none reaches a model.
-        let ordinary = actor.console_scope.is_none()
-            && request.extensions().get::<aws::sdk::Session>().is_none();
-        if let Some(reply) = aws::bedrock_runtime::claude(&sim.host, request, ordinary, |_, _| {
-            Err(aws::bedrock_runtime::Error::Disabled)
-        }).map_err(|_| ())? {
-            return Ok(Some(reply));
-        }
         if !aws::bedrock_runtime::selected(request.headers(), request.uri().path()) {
             return Ok(None);
         }

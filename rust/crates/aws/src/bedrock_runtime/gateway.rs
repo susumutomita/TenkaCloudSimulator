@@ -1,9 +1,6 @@
 //! The HTTP gateway of Bedrock Runtime. It names the operation, checks the
 //! request and IAM in the order of Go, and only then starts a generation.
-use super::{
-    Error, Inference, Operation,
-    failure::{bedrock, response},
-};
+use super::{Error, Inference, Operation, failure::bedrock};
 use http::{HeaderValue, Request, Response, StatusCode, header};
 use serde_json::{Value, json};
 use std::sync::{Arc, atomic::AtomicBool};
@@ -225,63 +222,6 @@ pub fn handle(
             .insert(header::CONNECTION, HeaderValue::from_static("close"));
     }
     wire(host, reply)
-}
-
-/// Claude Platform on AWS before its workspaces: only the messages route.
-pub fn claude(
-    host: &dyn Host,
-    request: &Input,
-    ordinary: bool,
-    answer: impl FnOnce(Operation<'_>, &[u8]) -> Result<Response<Value>, Error>,
-) -> Result<Option<Response<Vec<u8>>>, String> {
-    let version = field(request, "anthropic-version");
-    let workspace = field(request, "anthropic-workspace-id");
-    let hint = field(request, "x-simulator-service");
-    if request.method() != http::Method::POST
-        || request.uri().path() != "/v1/messages"
-        || !(hint == "aws-external-anthropic" || (hint.is_empty() && !version.is_empty()))
-    {
-        return Ok(None);
-    }
-    let text = id::random_text(host)?;
-    let request_id = format!("req_01{}", &text[..22]);
-    let valid_workspace = workspace.strip_prefix("wrkspc_").is_some_and(|s| {
-        (1..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric())
-    });
-    let refuse = |error: Error| {
-        error
-            .claude(&request_id)
-            .ok_or_else(|| "Invalid local inference configuration".to_string())
-    };
-    let mut reply = if !ordinary {
-        response(
-            StatusCode::UNAUTHORIZED,
-            json!({
-                "type":"error", "request_id":request_id,
-                "error":{"type":"authentication_error","message":"An ordinary authenticated local exercise identity is required."}
-            }),
-        )
-    } else if !matches!(version, "2026-10-21" | "2023-06-01") {
-        refuse(Error::Invalid(
-            "anthropic-version must be one of 2026-10-21, 2023-06-01.".into(),
-        ))?
-    } else if !valid_workspace {
-        refuse(Error::Invalid("The anthropic-workspace-id header must select a workspace, such as wrkspc_01AbCdEf23GhIj.".into()))?
-    } else {
-        let mut reply = match answer(Operation::Claude(version), request.body()) {
-            Ok(reply) => reply,
-            Err(error) => refuse(error)?,
-        };
-        reply.headers_mut().insert(
-            "anthropic-workspace-id",
-            request.headers()["anthropic-workspace-id"].clone(),
-        );
-        reply
-    };
-    reply
-        .headers_mut()
-        .insert("request-id", request_id.parse().map_err(|_| "request ID")?);
-    wire(host, reply).map(Some)
 }
 
 // Every reply has its own request ID, its length and one line of JSON.

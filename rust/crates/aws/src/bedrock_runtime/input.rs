@@ -40,7 +40,7 @@ impl<'de> Visitor<'de> for &mut Members<'de> {
     }
 }
 
-fn members<'a>(raw: &'a str, at: &str) -> Result<Fields<'a>> {
+pub(crate) fn members<'a>(raw: &'a str, at: &str) -> Result<Fields<'a>> {
     let mut decoder = serde_json::Deserializer::from_str(raw);
     let mut found = Members::default();
     let result = decoder

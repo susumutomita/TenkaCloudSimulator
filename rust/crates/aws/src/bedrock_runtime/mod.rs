@@ -8,7 +8,8 @@ mod input;
 pub mod ollama;
 mod runtime;
 pub use failure::{Error, Kind, Reason};
-pub use gateway::{capabilities, claude, handle, selected};
+pub use gateway::{capabilities, handle, selected};
+pub(crate) use input::members;
 pub use runtime::{Backend, Inference, Limit, Prompt, Stop, Text, Turn};
 
 use http::{Response, StatusCode};
@@ -149,7 +150,7 @@ fn role(turn: &Turn) -> &'static str {
 }
 
 /// Go reads no JSON value that is nested more than 10,000 levels deep.
-fn too_deep(json: &str) -> bool {
+pub(crate) fn too_deep(json: &str) -> bool {
     let (mut depth, mut inside, mut escaped) = (0_u32, false, false);
     json.bytes().any(|b| {
         match b {

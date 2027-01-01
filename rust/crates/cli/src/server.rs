@@ -105,6 +105,9 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
     };
     let simpledb = service == "sdb" && field("x-amz-target").is_empty();
     let inference = tenka_simulator::bedrock_runtime_selected(&parts.headers, parts.uri.path());
+    let claude = aws_path
+        .as_deref()
+        .and_then(|path| tenka_simulator::claude_platform_limit(&parts.headers, path));
     let limit = if parts
         .uri
         .path()
@@ -118,6 +121,8 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
         (32 << 10) + 1
     } else if parts.uri.path().starts_with("/_simulator/v1/lambda/") {
         6 * (1 << 20) + 1025
+    } else if let Some(limit) = claude {
+        limit + 1
     } else if inference {
         tenka_sim_rules::aws::bedrock_runtime::REQUEST_LIMIT + 1
     } else if !signed
@@ -276,6 +281,7 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
             let _cancel = (simpledb
                 || catalog
                 || inference
+                || claude.is_some()
                 || request
                     .headers()
                     .get("x-amz-target")
