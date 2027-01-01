@@ -63680,6 +63680,7 @@
       ],
       "limits": "The finite model checks which statuses accept assets, that a stored asset never changes, that a disposed version keeps no asset, which statuses serve their bytes, that an Unfinished version only becomes Published and that the revision changes exactly when the set of assets does. It abstracts domains, repositories, several versions and packages, expectedStatus and revision arguments, per-version failure codes, SHA-256 and size checks, simulator limits, authorization, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/codeartifact.rs",
         "internal/aws/catalog/codeartifact_packages.go",
         "internal/aws/catalog/codeartifact_packages_test.go",
         "internal/aws/catalog/services_compute.go",

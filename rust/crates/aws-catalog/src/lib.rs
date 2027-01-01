@@ -31,6 +31,7 @@ pub mod b2bi;
 mod bcm_data_exports;
 mod bedrock;
 mod checks;
+mod codeartifact;
 mod connect;
 pub mod connections;
 pub mod container;

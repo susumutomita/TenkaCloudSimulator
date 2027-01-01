@@ -9100,6 +9100,7 @@ REQUIRED_MUTANTS['CodeArtifactPackages'] = {
 }
 REQUIRED_SOURCE_SCOPES['CodeArtifactPackages'] = {
     'internal/aws/catalog/protocol.go',
+    'rust/crates/aws-catalog/src/codeartifact.rs',
     'internal/aws/catalog/codeartifact_packages.go',
     'internal/aws/catalog/codeartifact_packages_test.go',
     'internal/aws/catalog/services_compute.go',
