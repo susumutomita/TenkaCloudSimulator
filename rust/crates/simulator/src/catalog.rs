@@ -176,6 +176,7 @@ pub struct Runtime {
     operator: OnceLock<catalog::attach::Operator>,
     pub ports: Option<catalog::ports::Directory>,
     /// The Python code of services that runs now.
+    #[cfg(all(feature = "python", not(target_family = "wasm")))]
     pub guests: catalog::guest::Running,
     #[cfg(feature = "aws")]
     pub mqtt: std::sync::Arc<tenka_sim_catalog_network::mqtt::Broker>,

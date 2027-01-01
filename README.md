@@ -861,6 +861,17 @@ With `gcp-cloudscheduler` enabled, the native Rust CLI supports only `projects.l
 
 The Rust CLI lists catalog operations by service in `services.catalog.enabledOperations` and `services.catalog.unavailableOperations` at `/_simulator/v1/capabilities`. Requests that need unavailable service logic return HTTP 501. The SDK reference also documents operations that are unavailable locally.
 
+With AWS enabled, the native Rust CLI serves every operation that the Go CLI serves of these services. The linked guides describe both programs.
+
+- [AWS IoT Core](docs/aws-iot-core.md): `iot` and `iot-data` with MQTT 3.1.1 over WebSocket at `/mqtt`, topic rules and their actions, [Device Management](docs/aws-iot-device-management.md) with `iot-jobs-data` and [Device Defender](docs/aws-iot-device-defender.md). Rules cannot send to AWS IoT Wireless devices yet.
+- [AWS IoT FleetWise](docs/aws-iot-fleetwise.md) with the telemetry that the operator supplies, and [AWS IoT TwinMaker](docs/aws-iot-twinmaker.md).
+- [AWS DevOps Agent](docs/aws-devops-agent.md), [Incident Manager](docs/aws-incident-manager.md) (`ssm-incidents` and `ssm-contacts`) and [AWS Continuum](docs/aws-continuum.md) with `--continuum-package-file`.
+- [Cost and Usage Reports](docs/cost-usage-reports.md) with their delivery to S3, and Recycle Bin (`rbin`).
+- [Amazon WorkMail](docs/aws-workmail.md) and [Amazon Q Business](docs/aws-qbusiness.md). A chat needs `--bedrock-runtime-backend ollama` and the `--bedrock-model` of its guide. The Rust CLI refuses any other model mapping at the start.
+- [Amazon Lightsail](docs/aws-lightsail.md) and [AWS Outposts](docs/aws-outposts.md) records.
+- [Amazon MQ](docs/aws-mq.md), [Amazon Keyspaces](docs/aws-keyspaces.md) with its CQL port, [S3 Glacier](docs/aws-glacier.md), [Aurora DSQL](docs/aws-aurora-dsql.md), the RDS Data API of [Aurora](docs/aws-aurora.md), [AWS Data Exchange](docs/aws-data-exchange.md) and Timestream queries.
+- [AWS HealthLake](docs/aws-healthlake.md) with its FHIR endpoint, [Amazon Personalize](docs/aws-personalize.md) and [Bedrock AgentCore](docs/aws-bedrock-agentcore.md), whose agents run in the pinned Python interpreter.
+
 With AWS enabled, the native Rust CLI stores MediaTailor source locations. `CreateSourceLocation` and `UpdateSourceLocation` reject duplicate segment delivery names. Source and default delivery URLs must start with `http://` or `https://`. Individual segment delivery URLs may also start with `/`. Creation rejects tag keys beginning with `aws:`. Use `DescribeSourceLocation` or `ListSourceLocations` to read the settings. The CLI does not contact these URLs or serve playback sessions.
 
 With AWS enabled, the native Rust CLI stores Network Manager device metadata in an existing global network. Use `CreateDevice`, `UpdateDevice` and `GetDevices` to create, update and list devices. Omit `SiteId`. The simulator rejects site placement and does not connect to devices.

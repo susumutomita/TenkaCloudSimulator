@@ -1,6 +1,6 @@
 //! The native services of this process, as the receivers of messages.
 use super::{Neighbors, catalog, internal};
-use rusqlite::{Connection, Transaction};
+use rusqlite::Transaction;
 use tenka_sim_aws::shared::deliver::{self, Undelivered};
 use tenka_sim_aws_catalog::{
     attach::{Allows, refuse},
@@ -64,7 +64,7 @@ impl catalog::deliver::Deliveries for Neighbors<'_> {
     #[cfg(feature = "python")]
     fn accepts(
         &self,
-        db: &Connection,
+        db: &rusqlite::Connection,
         function: &str,
         source: Option<(&str, &str)>,
     ) -> Result<(), Failure> {
