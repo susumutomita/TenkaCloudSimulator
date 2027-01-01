@@ -30,6 +30,7 @@ KNOWN_VALIDATION = {
     'scripts/verification/upstream.json', 'verification.json',
     'scripts/smithy-contracts.py',
     'scripts/factory_acceptance.py',  # Offline development-only executed acceptance evidence.
+    'scripts/go_rust_compare.py',  # Development-only comparison of both builds, never simulator runtime.
     'scripts/software_factory.py',  # Local development evidence/claim gate, never simulator runtime.
     'scripts/check-sts-formal-candidate.py',
     'scripts/build-release.py', 'scripts/verify-release.py', 'scripts/verify-release-tag.py',
