@@ -5,6 +5,7 @@ pub mod budgets;
 pub mod ce;
 pub mod config;
 pub mod health;
+pub mod servicecatalog;
 pub mod wellarchitected;
 
 use tenka_sim_aws_catalog::attach::Attachment;
@@ -16,6 +17,7 @@ pub fn hooks(model: &str) -> &'static [Attachment] {
         "ce" => ce::serve::HOOKS,
         "config" => config::serve::HOOKS,
         "health" => health::serve::HOOKS,
+        "servicecatalog" => servicecatalog::serve::HOOKS,
         "wellarchitected" => wellarchitected::serve::HOOKS,
         _ => &[],
     }

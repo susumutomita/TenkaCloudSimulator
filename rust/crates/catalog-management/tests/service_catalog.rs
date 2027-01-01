@@ -1,9 +1,8 @@
-#[path = "../src/service_catalog.rs"]
-mod sc;
 use rusqlite::{Connection, Transaction};
 use sc::{Error, LocalTemplates, Request};
 use serde_json::{Value, json};
 use std::cell::Cell;
+use tenka_sim_catalog_management::servicecatalog as sc;
 
 const REGION: &str = "us-east-1";
 const PORT: &str = "port-0000000000001";
@@ -51,7 +50,10 @@ fn product(name: &str) -> Value {
  "ProvisioningArtifactParameters":{"Name":"v1","Info":{"LoadTemplateFromURL":"https://templates.s3.amazonaws.com/practice.json"}}})
 }
 fn run(q: &mut Request<'_>, db: &mut Connection, op: &str, input: Value) -> Result<Value, Error> {
-    q.run(db, op, &input, || false)
+    let tx = db.transaction()?;
+    let out = q.run(&tx, op, &input)?;
+    tx.commit()?;
+    Ok(out)
 }
 fn generator() -> impl FnMut() -> Result<[u8; 13], Error> {
     let mut n = 0;
@@ -240,10 +242,9 @@ fn rejected_or_interrupted_changes_leave_no_partial_product() -> Result<(), Erro
         valid: true,
     };
     let mut q = request(&mut random, &valid);
-    assert_eq!(
-        q.run(&mut db, "CreateProduct", &product("Demo"), || true),
-        Err(Error::Cancelled)
-    );
+    let abandoned = db.transaction()?;
+    q.run(&abandoned, "CreateProduct", &product("Demo"))?;
+    drop(abandoned);
     db.execute_batch("CREATE TRIGGER stop_token BEFORE INSERT ON aws_sc_tokens BEGIN SELECT RAISE(ABORT,'interrupted'); END;")?;
     assert_eq!(
         run(&mut q, &mut db, "CreateProduct", product("Demo")),
@@ -464,10 +465,9 @@ fn grants_are_authorized_and_bounded() -> Result<(), Error> {
         run(&mut denied, &mut db, ADD, grant(0, true)),
         Err(Error::AccessDeniedException)
     );
-    assert_eq!(
-        q.run(&mut db, ADD, &grant(0, true), || true),
-        Err(Error::Cancelled)
-    );
+    let abandoned = db.transaction()?;
+    q.run(&abandoned, ADD, &grant(0, true))?;
+    drop(abandoned);
     assert_eq!(
         run(&mut q, &mut db, LIST, json!({"PortfolioId":PORT}))?,
         json!({"Principals":[]})

@@ -1,17 +1,13 @@
 //! Native administration of local products, their versions and portfolio links.
 //! The catalog supplies validated model input and trusted per-request context.
 //! Generic portfolio CRUD (except guarded deletion) stays in the catalog.
-#[path = "service_catalog/access.rs"]
 mod access;
-#[path = "service_catalog/artifact.rs"]
 mod artifact;
-#[path = "service_catalog/history.rs"]
 mod history;
-#[path = "service_catalog/portfolio.rs"]
 mod portfolio;
-#[path = "service_catalog/product.rs"]
 mod product;
-use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
+pub(crate) mod serve;
+use rusqlite::{OptionalExtension, Transaction, params};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -24,7 +20,8 @@ pub enum Error {
     ResourceInUseException,
     UnknownOperationException,
     Internal,
-    Cancelled,
+    /// A refused template or language, with the reason.
+    Refused(String),
 }
 type Result<T> = std::result::Result<T, Error>;
 const INVALID: Error = Error::InvalidParametersException;
@@ -160,13 +157,8 @@ impl Request<'_> {
         }
         Ok(())
     }
-    pub fn run(
-        &mut self,
-        db: &mut Connection,
-        op: &str,
-        input: &Value,
-        cancelled: impl FnOnce() -> bool,
-    ) -> Result<Value> {
+    /// Everything that it reads and writes is in the transaction of the caller.
+    pub fn run(&mut self, tx: &Transaction<'_>, op: &str, input: &Value) -> Result<Value> {
         if !input.is_object()
             || input.get("AcceptLanguage").is_some_and(|s| s != "en")
             || input.get("SourceConnection").is_some()
@@ -174,34 +166,28 @@ impl Request<'_> {
         {
             return Err(INVALID);
         }
-        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let result = match op {
+        match op {
             "AssociatePrincipalWithPortfolio"
             | "DisassociatePrincipalFromPortfolio"
-            | "ListPrincipalsForPortfolio" => self.principals(&tx, op, input)?,
-            "DescribeProduct" | "ListLaunchPaths" => self.visible(&tx, op, input)?,
+            | "ListPrincipalsForPortfolio" => self.principals(tx, op, input),
+            "DescribeProduct" | "ListLaunchPaths" => self.visible(tx, op, input),
             "DescribeProvisionedProduct" | "ScanProvisionedProducts" | "DescribeRecord" => {
-                self.history(&tx, op, input)?
+                self.history(tx, op, input)
             }
-            "CreateProduct" | "CreateProvisioningArtifact" => self.create(&tx, op, input)?,
-            "SearchProductsAsAdmin" => self.search(&tx, op, input)?,
+            "CreateProduct" | "CreateProvisioningArtifact" => self.create(tx, op, input),
+            "SearchProductsAsAdmin" => self.search(tx, op, input),
             "DescribeProductAsAdmin" | "UpdateProduct" | "DeleteProduct" => {
-                self.product(&tx, op, input)?
+                self.product(tx, op, input)
             }
             "ListProvisioningArtifacts"
             | "DescribeProvisioningArtifact"
             | "UpdateProvisioningArtifact"
-            | "DeleteProvisioningArtifact" => self.artifact(&tx, op, input)?,
+            | "DeleteProvisioningArtifact" => self.artifact(tx, op, input),
             "DeletePortfolio"
             | "AssociateProductWithPortfolio"
             | "DisassociateProductFromPortfolio"
-            | "ListPortfoliosForProduct" => self.portfolios(&tx, op, input)?,
-            _ => return Err(Error::UnknownOperationException),
-        };
-        if cancelled() {
-            return Err(Error::Cancelled);
+            | "ListPortfoliosForProduct" => self.portfolios(tx, op, input),
+            _ => Err(Error::UnknownOperationException),
         }
-        tx.commit()?;
-        Ok(result)
     }
 }

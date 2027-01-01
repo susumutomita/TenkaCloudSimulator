@@ -261,6 +261,25 @@ impl catalog::attach::Platform for Neighbors {
                 )
             })
     }
+
+    fn object(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        region: &str,
+        bucket: &str,
+        key: &str,
+        limit: i64,
+    ) -> Result<Option<Vec<u8>>, Failure> {
+        match crate::store::read_object_snapshot(tx, region, bucket, key, limit) {
+            Ok(data) => Ok(Some(data)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(_) => Err(internal()),
+        }
+    }
+
+    fn template(&self, body: &str) -> Result<(), String> {
+        tenka_sim_aws::cloudformation::check_declarations(body)
+    }
 }
 
 struct Objects<'a>(&'a dyn Host);
