@@ -76,6 +76,7 @@ mod resource_explorer;
 pub mod response;
 pub mod rest;
 pub mod route;
+mod security_ir;
 mod spec;
 pub mod store;
 pub mod table;

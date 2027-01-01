@@ -63026,6 +63026,7 @@
         "internal/aws/catalog/models/security-ir.json",
         "internal/aws/catalog/protocol.go",
         "internal/aws/catalog/securityir.go",
+        "rust/crates/aws-catalog/src/security_ir.rs",
         "internal/aws/catalog/securityir_test.go",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/semantics.go",
