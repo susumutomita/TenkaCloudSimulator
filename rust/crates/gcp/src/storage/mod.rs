@@ -12,6 +12,8 @@ use tenka_sim_core::Host;
 use tenka_sim_rules::gcp::{ENVIRONMENT as ENV, storage::*};
 use tenka_sim_wire::google_azure_json::{Protocol, Shape};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+mod source;
+pub use source::{Served, Unread, read_project_object, serve_project_object};
 
 type Reply = Response<Vec<u8>>;
 type Input = Request<Vec<u8>>;
