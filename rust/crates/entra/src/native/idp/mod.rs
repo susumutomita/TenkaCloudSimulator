@@ -1,11 +1,13 @@
 //! A disposable SAML identity provider on this computer for synthetic users.
 //! It depends neither on another cloud provider nor on a login of the host.
-#![expect(dead_code, reason = "the tenant will use the rest")]
 mod address;
 mod answer;
 mod certificate;
 mod document;
 mod fixture;
+mod forms;
+mod member;
+mod message;
 mod moment;
 mod page;
 mod redirect;
@@ -14,15 +16,17 @@ mod secret;
 mod service_provider;
 mod sign_in;
 mod sign_out;
+mod tenant;
 mod web;
 mod xml;
 
-use super::{Applications, DirectoryAccess, Host, Reply, Request};
+use super::{Applications, DirectoryAccess};
 pub use address::LocalReply;
 pub use fixture::Fixture;
-use serde::Serialize;
+pub use member::Member;
 pub use service_provider::ServiceProvider;
 use std::{sync::Arc, time::Duration};
+pub use tenant::Tenant;
 
 /// The longest run of an interactive fixture. Requests, assertions and
 /// sign-out sessions keep their own, much shorter periods.
@@ -92,17 +96,6 @@ pub struct TenantConfig {
     pub code_file: String,
 }
 
-/// The user of a directory as a program knows them that signs in like a
-/// person: with the address, the password and an authenticator app.
-#[derive(Clone, Serialize)]
-pub struct Member {
-    pub email: String,
-    pub password: String,
-    /// Base32 of RFC 4648 without padding.
-    #[serde(rename = "totpSecret")]
-    pub totp_secret: String,
-}
-
 #[derive(Clone, Debug)]
 pub struct TenantPublication {
     pub tenant_id: String,
@@ -113,23 +106,5 @@ pub struct TenantPublication {
     pub metadata_url: String,
 }
 
-pub struct Tenant(Member, TenantPublication);
-
-impl Tenant {
-    pub fn new(_config: TenantConfig, _host: Host) -> Result<Self, String> {
-        Err("the identity provider is not available yet".into())
-    }
-    pub fn member(&self) -> Member {
-        self.0.clone()
-    }
-    pub fn public(&self) -> TenantPublication {
-        self.1.clone()
-    }
-    pub fn handles(&self, _path: &str) -> bool {
-        false
-    }
-    pub fn handle(&self, _request: &Request) -> Reply {
-        Reply::default()
-    }
-    pub fn close(&self) {}
-}
+#[cfg(test)]
+mod tests;

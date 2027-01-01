@@ -209,3 +209,42 @@ fn escape(out: &mut String, text: &str, place: Place) {
         *out += escaped;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_signed_form_differs_from_the_sent_one() {
+        let text = "a&<>\"'\t\r\u{1}é";
+        let inner = Element::new("saml:Issuer")
+            .with("b", text)
+            .with("a", "")
+            .containing(text);
+        let outer = Element::new("samlp:Response")
+            .declaring("xmlns:xs")
+            .declaring("xmlns:saml")
+            .declaring("xmlns:samlp")
+            .holding(inner)
+            .holding(Element::new("saml:Subject"));
+        let assertion = format!("xmlns:saml=\"{ASSERTION}\"");
+        assert_eq!(
+            outer.serialized(),
+            format!(
+                "<samlp:Response xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" {assertion} \
+                 xmlns:samlp=\"{PROTOCOL}\">\
+                 <saml:Issuer b=\"a&amp;&lt;&gt;&quot;&apos;\t\r\u{fffd}é\" a=\"\">\
+                 a&amp;&lt;&gt;&quot;&apos;\t\r\u{fffd}é</saml:Issuer><saml:Subject/></samlp:Response>"
+            )
+        );
+        assert_eq!(
+            outer.canonical(),
+            format!(
+                "<samlp:Response xmlns:samlp=\"{PROTOCOL}\">\
+                 <saml:Issuer {assertion} a=\"\" b=\"a&amp;&lt;>&quot;'&#x9;&#xD;\u{fffd}é\">\
+                 a&amp;&lt;&gt;\"'\t&#xD;\u{fffd}é</saml:Issuer>\
+                 <saml:Subject {assertion}></saml:Subject></samlp:Response>"
+            )
+        );
+    }
+}
