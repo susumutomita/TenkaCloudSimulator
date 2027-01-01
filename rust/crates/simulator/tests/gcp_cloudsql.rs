@@ -57,6 +57,14 @@ impl Team {
         let reason = value["error"]["errors"][0]["reason"].as_str();
         (status, reason.unwrap().to_owned())
     }
+    /// All that the state directory holds.
+    #[allow(clippy::disallowed_methods)] // A password must not be in the files either.
+    fn files(&self) -> Vec<u8> {
+        let files = std::fs::read_dir(self.0.path()).unwrap();
+        files
+            .flat_map(|file| std::fs::read(file.unwrap().path()).unwrap())
+            .collect()
+    }
     fn operation(&self, reply: &Value) -> Value {
         let id = reply["name"].as_str().unwrap();
         self.get(&format!("sqladmin/v1/projects/shop-team-a/operations/{id}"))
@@ -95,10 +103,7 @@ fn an_instance_and_what_it_holds_wait_for_a_server() {
         "en_US.UTF8"
     );
     assert!(team.get(&format!("{users}/web")).get("password").is_none());
-    for file in std::fs::read_dir(team.0.path()).unwrap() {
-        let content = std::fs::read(file.unwrap().path()).unwrap();
-        assert!(!content.windows(7).any(|part| part == b"-secret"));
-    }
+    assert!(!team.files().windows(7).any(|part| part == b"-secret"));
 
     // A deletion ends what waited for it, and the one of the instance the rest.
     team.ok("DELETE", &format!("{databases}/app%2Fone"), Value::Null);
