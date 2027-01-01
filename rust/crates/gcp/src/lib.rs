@@ -31,6 +31,8 @@ pub mod licensemanager;
 pub mod material;
 pub mod message;
 pub mod moment;
+#[cfg(not(target_family = "wasm"))]
+pub mod privateca;
 pub mod profiler;
 pub mod protowire;
 pub mod pubsub;

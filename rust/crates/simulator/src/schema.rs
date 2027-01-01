@@ -125,6 +125,8 @@ fn setup(
         tenka_sim_gcp::schema::bind(tx, host)?;
         #[cfg(all(feature = "gcp-kms", not(target_family = "wasm")))]
         tenka_sim_gcp::kms::bind(tx, host)?;
+        #[cfg(all(feature = "gcp-privateca", not(target_family = "wasm")))]
+        tenka_sim_gcp::privateca::bind(tx, host)?;
         #[cfg(feature = "gcp-secretmanager")]
         tenka_sim_gcp::secretmanager::bind(tx, host)?;
         #[cfg(feature = "gcp-licensemanager")]
