@@ -16,6 +16,7 @@ impl Policy for Caller {
         Ok(if self.0 { "allowed" } else { "explicit-deny" }.into())
     }
 }
+#[cfg(any(feature = "all-services", feature = "service-textract"))]
 #[test]
 fn adapter_lifecycle_through_dispatch() {
     let index = Index::new(vec![crate::load("textract").unwrap()]).unwrap();
@@ -289,6 +290,122 @@ fn ses_template_list_keeps_metadata_separate_from_replaced_content() {
         send("GET", templates, Value::Null, 200)["TemplatesMetadata"],
         json!([])
     );
+}
+
+#[cfg(any(feature = "all-services", feature = "service-sesv2"))]
+#[test]
+fn ses_template_pages_resume_after_the_previous_template_is_deleted() {
+    let db = store::testing::db();
+    let mut send = rest("sesv2", &db);
+    let templates = "/v2/email/templates";
+    for name in ["weekly", "daily"] {
+        send(
+            "POST",
+            templates,
+            json!({"TemplateName":name,"TemplateContent":{"Subject":name,"Text":"Example"}}),
+            200,
+        );
+    }
+    let page = "/v2/email/templates?PageSize=1";
+    let first = send("GET", page, Value::Null, 200);
+    assert_eq!(
+        first["TemplatesMetadata"],
+        json!([{"TemplateName":"weekly","CreatedTimestamp":1}])
+    );
+    let token = first["NextToken"].as_str().unwrap();
+    send("DELETE", "/v2/email/templates/weekly", Value::Null, 200);
+    let last = send(
+        "GET",
+        &format!("{page}&NextToken={token}"),
+        Value::Null,
+        200,
+    );
+    assert_eq!(
+        last["TemplatesMetadata"],
+        json!([{"TemplateName":"daily","CreatedTimestamp":2}])
+    );
+    assert!(last.get("NextToken").is_none());
+    send("DELETE", "/v2/email/templates/daily", Value::Null, 200);
+}
+
+#[cfg(any(feature = "all-services", feature = "service-sesv2"))]
+#[test]
+fn ses_contact_list_replaces_omitted_fields_and_releases_the_single_slot() {
+    let db = store::testing::db();
+    let mut send = rest("sesv2", &db);
+    let lists = "/v2/email/contact-lists";
+    let detail = "/v2/email/contact-lists/news";
+    let topics = json!([{"TopicName":"weekly","DisplayName":"Weekly","DefaultSubscriptionStatus":"OPT_OUT"}]);
+    send(
+        "POST",
+        lists,
+        json!({"ContactListName":"news","Description":"first","Topics":topics}),
+        200,
+    );
+    let other = json!({"ContactListName":"other"});
+    send("POST", lists, other.clone(), 400);
+    let initial = send("GET", detail, Value::Null, 200);
+    assert_eq!(initial["Topics"], topics);
+    assert_eq!(initial["Description"], "first");
+    send("PUT", detail, json!({"Description":"second"}), 200);
+    let changed = send("GET", detail, Value::Null, 200);
+    assert!(changed.get("Topics").is_none());
+    assert_eq!(changed["Description"], "second");
+    assert_eq!(changed["CreatedTimestamp"], initial["CreatedTimestamp"]);
+    assert!(
+        changed["LastUpdatedTimestamp"].as_i64().unwrap()
+            > initial["LastUpdatedTimestamp"].as_i64().unwrap()
+    );
+    assert_eq!(
+        send("GET", lists, Value::Null, 200)["ContactLists"],
+        json!([{"ContactListName":"news","LastUpdatedTimestamp":changed["LastUpdatedTimestamp"]}])
+    );
+    send("PUT", detail, json!({"Topics":topics}), 200);
+    let replaced = send("GET", detail, Value::Null, 200);
+    assert!(replaced.get("Description").is_none());
+    assert_eq!(replaced["Topics"], topics);
+    send("DELETE", detail, Value::Null, 200);
+    send("POST", lists, other, 200);
+    send("DELETE", "/v2/email/contact-lists/other", Value::Null, 200);
+    assert_eq!(
+        send("GET", lists, Value::Null, 200)["ContactLists"],
+        json!([])
+    );
+}
+
+#[cfg(any(feature = "all-services", feature = "service-sesv2"))]
+#[test]
+fn ses_configuration_sets_list_names_and_keep_options_on_duplicate_create() {
+    let db = store::testing::db();
+    let mut send = rest("sesv2", &db);
+    let sets = "/v2/email/configuration-sets";
+    let detail = "/v2/email/configuration-sets/demo";
+    let options = json!({"ReputationMetricsEnabled":false});
+    let name = json!({"ConfigurationSetName":"demo"});
+    send(
+        "POST",
+        sets,
+        json!({"ConfigurationSetName":"demo","ReputationOptions":options}),
+        200,
+    );
+    send("POST", sets, name.clone(), 400);
+    assert_eq!(
+        send("GET", detail, Value::Null, 200)["ReputationOptions"],
+        options
+    );
+    assert_eq!(
+        send("GET", sets, Value::Null, 200)["ConfigurationSets"],
+        json!(["demo"])
+    );
+    send("DELETE", detail, Value::Null, 200);
+    send("GET", detail, Value::Null, 404);
+    send("POST", sets, name, 200);
+    assert!(
+        send("GET", detail, Value::Null, 200)
+            .get("ReputationOptions")
+            .is_none()
+    );
+    send("DELETE", detail, Value::Null, 200);
 }
 
 #[cfg(any(feature = "all-services", feature = "service-schemas"))]
