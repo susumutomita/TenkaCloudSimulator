@@ -238,6 +238,11 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "bedrock" => hooks.extend_from_slice(crate::bedrock::HOOKS),
         "codeartifact" => hooks.extend_from_slice(crate::codeartifact::HOOKS),
         "connect" => hooks.extend_from_slice(crate::connect::HOOKS),
+        "elementalinference" => hooks.extend_from_slice(crate::table::inventory::ELEMENTAL),
+        "eks" => hooks.push((
+            "eks.ListClusters.handle",
+            Hook::Handle(crate::table::inventory::clusters),
+        )),
         "forecast" => hooks.extend_from_slice(crate::forecast::HOOKS),
         "mediatailor" => hooks.extend_from_slice(crate::table::mediatailor::HOOKS),
         "personalize" => hooks.extend_from_slice(crate::personalize::HOOKS),

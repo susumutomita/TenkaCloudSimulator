@@ -41,6 +41,7 @@ pub(crate) use change::{stored, unchanged};
 pub(crate) mod events;
 #[path = "checks/events_pattern.rs"]
 mod events_pattern;
+pub(crate) mod inventory;
 #[path = "checks/iotsitewise.rs"]
 mod iotsitewise;
 pub(crate) mod ivs;
@@ -528,12 +529,11 @@ pub fn supported(service: &Service, name: &str) -> bool {
                 | ("AddTagsToResource", "tag")
                 | ("ListTagsForResource", "list-tags")
         );
-    if !d.questions.is_empty()
-        || ((d.resources.iter().any(|res| res.get("BuiltIn").is_some())
-            || d.attributes
-                .get("Preflight")
-                .is_some_and(|site| service.is_callback(site)))
-            && !media)
+    let inventory = inventory::read_only(service, spec);
+    if (!d.questions.is_empty() && !(inventory && d.model == "globalaccelerator"))
+        || (d.resources.iter().any(|res| res.get("BuiltIn").is_some()) && !media)
+        || (d.attributes.get("Preflight").is_some_and(|site| service.is_callback(site))
+            && !media && !inventory)
         // The records of a keyspace do not depend on its CQL port.
         || (d.attributes.contains_key("Ports") && d.model != "keyspaces" && !gateway_metadata)
     {
@@ -673,7 +673,11 @@ pub fn supported(service: &Service, name: &str) -> bool {
         let Some(res) = d.resources.iter().find(|res| text(res, "Kind") == kind) else {
             return false;
         };
-        if !(ready(service, res) || (media && mediaconvert::queue_resource(service, res)))
+        if !(ready(service, res)
+            || (media && mediaconvert::queue_resource(service, res))
+            || (inventory
+                && model == "elementalinference"
+                && complete_but(service, res, "InitDocument")))
             || (d.model == "serverlessrepo" && kind == "policy")
         {
             return false;

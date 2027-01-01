@@ -1,13 +1,16 @@
 use super::*;
 
-fn fixture<'a>(model: &str, db: &'a Connection) -> impl FnMut(Request<Vec<u8>>, u16) -> Value + 'a {
+pub(super) fn fixture<'a>(
+    model: &str,
+    db: &'a Connection,
+) -> impl FnMut(Request<Vec<u8>>, u16) -> Value + 'a {
     let service = crate::load(model).unwrap().with_service_checks();
     let index = Index::new(vec![service]).unwrap();
     let mut random = Random(0);
     move |req, status| {
         let dispatcher = Dispatcher {
             index: &index,
-            regions: &["us-east-1".into()],
+            regions: &["us-east-1".into(), "us-west-2".into()],
             default_principal: "user",
         };
         let reply = dispatcher.serve(

@@ -3,6 +3,8 @@ use crate::{dispatch::Dispatcher, route::Index};
 use http::Request;
 use serde_json::json;
 #[cfg(feature = "all-services")]
+mod inventory;
+#[cfg(feature = "all-services")]
 mod storage;
 
 struct Random(u8);
