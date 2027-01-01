@@ -1,12 +1,97 @@
 //! Read metadata from one project's dataset snapshot.
 use super::{Collection, Error, Names, Record, Result, Syntax, Value, describe, list_page};
+use crate::{OWNER, PROJECT};
 use crate::{
     front::{first, parameters},
     rest,
     text::{clip, quote},
 };
 use http::{Method, Request, Response};
+use rusqlite::{Connection, params};
 use serde_json::json;
+use tenka_sim_rules::gcp::rest::{Method as Operation, Project};
+
+const PREFIX: &str = "/bigquery/v2/projects/";
+const GET: Operation<'static> = Operation {
+    permission: "bigquery.datasets.get",
+    query: &[],
+    body_limit: 0,
+};
+
+fn route(path: &str) -> Option<(&str, Option<&str>)> {
+    let (project, resource) = path.strip_prefix(PREFIX)?.split_once('/')?;
+    match resource.split_once('/') {
+        None if resource == "datasets" => Some((project, None)),
+        Some(("datasets", raw)) if !raw.contains('/') => Some((project, Some(raw))),
+        _ => None,
+    }
+}
+
+pub fn owns(path: &str) -> bool {
+    route(path).is_some()
+}
+
+pub fn capabilities(_: &Connection) -> rusqlite::Result<Option<Value>> {
+    Ok(Some(json!({
+        "console":false, "project":PROJECT, "endpoint":"/_simulator/providers/gcp/bigquery/v2",
+        "methods":["datasets.get","datasets.list"]
+    })))
+}
+
+pub fn handle(
+    db: &Connection,
+    _: &dyn tenka_sim_core::Host,
+    subject: &str,
+    request: &Request<Vec<u8>>,
+) -> Response<Vec<u8>> {
+    let unsupported = || {
+        refusal(Error::new(
+            501,
+            "notImplemented",
+            "The simulator does not serve this BigQuery method.",
+        ))
+    };
+    let Some((requested, raw)) = route(request.uri().path()) else {
+        return unsupported();
+    };
+    if request.method() != Method::GET || requested.is_empty() {
+        return unsupported();
+    }
+    let context = Project {
+        service: "BigQuery",
+        project: PROJECT.get(),
+        owner: OWNER.get(),
+        locations: &[],
+    };
+    if let Err(denied) = context.authorize(Some(subject), requested, "", Some(&GET), None) {
+        let name = clip(requested);
+        let message = format!(
+            "Access Denied: Project {name}: User does not have {} permission in project {name}.",
+            GET.permission
+        );
+        let mut response = refusal(Error::new(denied.code, "accessDenied", message));
+        response.headers_mut().insert(
+            "x-simulator-gcp-permission",
+            http::HeaderValue::from_static(GET.permission),
+        );
+        return response;
+    }
+    answer(context.project, Source::Stored(db), raw, request)
+}
+
+enum Selection<'a> {
+    Get(&'a str),
+    List {
+        all: bool,
+        after: String,
+        size: usize,
+    },
+}
+
+enum Source<'a> {
+    Snapshot(&'a [Record]),
+    Stored(&'a Connection),
+}
 
 /// Handle only the two dataset GET paths for an already admitted request.
 /// The caller provides the project and matching snapshot. All other paths
@@ -19,39 +104,43 @@ pub fn dataset_response(
     if request.method() != Method::GET {
         return None;
     }
-    let path = request
-        .uri()
-        .path()
-        .strip_prefix("/bigquery/v2/projects/")?;
-    let (requested, resource) = path.split_once('/')?;
+    let (requested, raw) = route(request.uri().path())?;
     if requested != project {
         return None;
     }
-    let id = match resource.split_once('/') {
-        None if resource == "datasets" => None,
-        Some(("datasets", raw)) if !raw.contains('/') => {
+    Some(answer(project, Source::Snapshot(records), raw, request))
+}
+
+fn answer(
+    project: &str,
+    source: Source<'_>,
+    raw: Option<&str>,
+    request: &Request<Vec<u8>>,
+) -> Response<Vec<u8>> {
+    let id = match raw {
+        None => None,
+        Some(raw) => {
             let Some(decoded) =
                 rest::decode(raw, false).filter(|name| name.len() <= 1024 && Names.table(name))
             else {
-                return Some(refusal(Error::invalid("Invalid ID in the path.")));
+                return refusal(Error::invalid("Invalid ID in the path."));
             };
             Some(decoded)
         }
-        _ => return None,
     };
     let query = request.uri().query().unwrap_or_default();
-    Some(
-        match read(project, records, id.as_deref(), query, request.body()) {
-            Ok(value) => rest::reply(200, &value),
-            Err(error) => refusal(error),
-        },
-    )
+    match read(project, source, id.as_deref(), query, request.body()) {
+        Ok(value) => rest::reply(200, &value),
+        Err(error) => refusal(error),
+    }
 }
 
 fn refusal(error: Error) -> Response<Vec<u8>> {
     let status = match error.status {
         400 => "INVALID_ARGUMENT",
+        403 => "PERMISSION_DENIED",
         404 => "NOT_FOUND",
+        501 => "UNIMPLEMENTED",
         _ => "INTERNAL",
     };
     rest::reply(
@@ -71,12 +160,12 @@ pub fn read_datasets(
     id: Option<&str>,
     raw_query: &str,
 ) -> Result<Value> {
-    read(project, records, id, raw_query, &[])
+    read(project, Source::Snapshot(records), id, raw_query, &[])
 }
 
 fn read(
     project: &str,
-    records: &[Record],
+    source: Source<'_>,
     id: Option<&str>,
     raw_query: &str,
     body: &[u8],
@@ -121,13 +210,8 @@ fn read(
     if !matches!(body, [] | [b' ' | b'\t'..=b'\r']) {
         return Err(Error::invalid("The request body must be empty."));
     }
-    let datasets = Collection {
-        project,
-        dataset: None,
-        records,
-    };
-    let mut reply = if let Some(id) = id {
-        describe(&datasets, datasets.get(id)?, true)
+    let selection = if let Some(id) = id {
+        Selection::Get(id)
     } else {
         let all = match first(&params, "all").to_ascii_lowercase().as_str() {
             "true" => true,
@@ -138,8 +222,30 @@ fn read(
                 ));
             }
         };
-        let size = page_size(first(&params, "maxResults"));
-        list_page(&datasets, all, first(&params, "pageToken"), size)?
+        let after = super::page_after(first(&params, "pageToken"), "datasets\n")?;
+        let size = page_size(first(&params, "maxResults"))?
+            .unwrap_or(50)
+            .min(1000);
+        Selection::List { all, after, size }
+    };
+    let stored;
+    let records = match source {
+        Source::Snapshot(records) => records,
+        Source::Stored(db) => {
+            stored = load(db, project, &selection)?;
+            &stored
+        }
+    };
+    let datasets = Collection {
+        project,
+        dataset: None,
+        records,
+    };
+    let mut reply = match selection {
+        Selection::List { all, after, size } => {
+            list_page(&datasets, all, &after, Some(size), "datasets\n")
+        }
+        Selection::Get(id) => describe(&datasets, datasets.get(id)?, true),
     };
     if select_fields && let Value::Object(object) = &mut reply {
         object.retain(|key, _| fields.split(',').any(|field| field == key));
@@ -157,4 +263,52 @@ fn page_size(text: &str) -> Result<Option<usize>> {
         .filter(|n| *n >= 0)
         .ok_or_else(|| Error::invalid("Invalid value for maxResults."))?;
     Ok(Some(usize::try_from(n).unwrap_or(usize::MAX)))
+}
+
+// A single statement reads the requested dataset or one page plus the
+// lookahead row used by the shared pagination code.
+fn load(db: &Connection, project: &str, selection: &Selection<'_>) -> Result<Vec<Record>> {
+    fn internal<T>(_: T) -> Error {
+        Error::new(
+            500,
+            "internalError",
+            "The local BigQuery operation did not complete.",
+        )
+    }
+    let mut statement;
+    let mut rows = match selection {
+        Selection::List { all, after, size } => {
+            let limit = i64::try_from(*size).map_err(internal)? + 1;
+            statement = db.prepare(
+                "SELECT seq,id,location,body,revision,created,modified FROM gcp_bigquery_datasets
+                 WHERE project=? AND (? OR substr(id,1,1)<>'_') AND id>? ORDER BY id LIMIT ?"
+            ).map_err(internal)?;
+            statement.query(params![project, all, after, limit])
+        }
+        Selection::Get(id) => {
+            statement = db.prepare(
+                "SELECT seq,id,location,body,revision,created,modified FROM gcp_bigquery_datasets
+                 WHERE project=? AND id=?"
+            ).map_err(internal)?;
+            statement.query(params![project, id])
+        }
+    }
+    .map_err(internal)?;
+    let mut records = Vec::new();
+    while let Some(row) = rows.next().map_err(internal)? {
+        let body: String = row.get(3).map_err(internal)?;
+        records.push(Record {
+            seq: row.get(0).map_err(internal)?,
+            id: row.get(1).map_err(internal)?,
+            location: row.get(2).map_err(internal)?,
+            body: serde_json::from_str(&body).map_err(internal)?,
+            revision: row.get(4).map_err(internal)?,
+            created: row.get(5).map_err(internal)?,
+            modified: row.get(6).map_err(internal)?,
+            rows: 0,
+            stored: 0,
+            logical: 0,
+        });
+    }
+    Ok(records)
 }

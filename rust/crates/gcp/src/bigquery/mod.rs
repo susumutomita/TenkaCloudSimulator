@@ -1,7 +1,6 @@
-//! Metadata adapter for already authenticated, duplicate-checked BigQuery
-//! requests. Storage, the configured project and host time belong to the caller.
+//! BigQuery metadata. Only dataset reads are registered for HTTP dispatch.
 mod datasets;
-pub use datasets::{dataset_response, read_datasets};
+pub use datasets::{capabilities, dataset_response, handle, owns, read_datasets};
 pub mod parse;
 pub mod value;
 
@@ -229,49 +228,50 @@ pub fn describe(c: &Collection<'_>, r: &Record, detail: bool) -> Value {
 }
 
 pub fn list(c: &Collection<'_>, all: bool, token: &str, size: Option<usize>) -> Result<Value> {
-    list_page(c, all, token, Ok(size))
+    let prefix = c
+        .dataset
+        .map_or_else(|| "datasets\n".to_owned(), |d| format!("tables/{}\n", d.id));
+    let after = page_after(token, &prefix)?;
+    Ok(list_page(c, all, &after, size, &prefix))
 }
 
-// The Go adapter reports an invalid token before an invalid page size.
+fn page_after(token: &str, prefix: &str) -> Result<String> {
+    if token.is_empty() {
+        return Ok(String::new());
+    }
+    let invalid = || Error::invalid("Invalid page token for this list.");
+    let decoded = BASE64_URL_SAFE_NO_PAD
+        .decode(token)
+        .map_err(|_| invalid())?;
+    str::from_utf8(&decoded)
+        .ok()
+        .and_then(|s| s.strip_prefix(prefix))
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .ok_or_else(invalid)
+}
+
 fn list_page(
     c: &Collection<'_>,
     all: bool,
-    token: &str,
-    size: Result<Option<usize>>,
-) -> Result<Value> {
-    let (key, prefix, mut out) = if let Some(d) = c.dataset {
+    after: &str,
+    size: Option<usize>,
+    prefix: &str,
+) -> Value {
+    let (key, mut out) = if c.dataset.is_some() {
         (
             "tables",
-            format!("tables/{}\n", d.id),
             json!({"kind":"bigquery#tableList","totalItems":c.records.len()}),
         )
     } else {
-        (
-            "datasets",
-            "datasets\n".to_owned(),
-            json!({"kind":"bigquery#datasetList"}),
-        )
+        ("datasets", json!({"kind":"bigquery#datasetList"}))
     };
-    let decoded;
-    let after = if token.is_empty() {
-        ""
-    } else {
-        let invalid = || Error::invalid("Invalid page token for this list.");
-        decoded = BASE64_URL_SAFE_NO_PAD
-            .decode(token)
-            .map_err(|_| invalid())?;
-        str::from_utf8(&decoded)
-            .ok()
-            .and_then(|s| s.strip_prefix(&prefix))
-            .filter(|s| !s.is_empty())
-            .ok_or_else(invalid)?
-    };
-    let (page, next) = c.list(all, after, size?);
+    let (page, next) = c.list(all, after, size);
     if !page.is_empty() {
         out[key] = Value::Array(page.into_iter().map(|r| describe(c, r, false)).collect())
     }
     if let Some(last) = next {
         out["nextPageToken"] = json!(BASE64_URL_SAFE_NO_PAD.encode(format!("{prefix}{last}")))
     }
-    Ok(out)
+    out
 }
