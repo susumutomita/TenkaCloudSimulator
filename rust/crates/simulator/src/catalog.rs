@@ -264,6 +264,23 @@ impl catalog::attach::Platform for Neighbors {
             })
     }
 
+    fn service_role(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        role: &str,
+        service: &str,
+    ) -> Result<Option<catalog::attach::Allows>, Failure> {
+        let Some(name) =
+            tenka_sim_aws::roles::trusted_by(tx, role, service).map_err(|_| internal())?
+        else {
+            return Ok(None);
+        };
+        let policy = Identities::snapshot_in(tx, &name).map_err(|_| internal())?;
+        Ok(Some(Box::new(move |action, resource| {
+            policy.decision(action, resource).as_str() == "allowed"
+        })))
+    }
+
     fn object(
         &self,
         tx: &rusqlite::Transaction<'_>,

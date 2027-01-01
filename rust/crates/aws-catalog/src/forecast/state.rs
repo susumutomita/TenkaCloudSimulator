@@ -1,63 +1,17 @@
 //! Read persisted Forecast records without invoking an importer or predictor.
-use super::{invalid, load, text};
+use super::{invalid, load};
 use crate::{
+    attach::{Input, text},
     dispatch::Fields,
     lookup::Lookup,
+    project::Projection,
     raw::{Fault, Raw},
     references::Result,
     store::{self, page, read},
     value::{Canonical, project},
 };
-use serde_json::Value;
 use std::collections::BTreeMap;
 
-pub(crate) enum Read {
-    Describe(&'static str, &'static str),
-    List(&'static str, &'static str, &'static [&'static str]),
-}
-pub(crate) fn route(model: &str, name: &str, spec: &Value) -> Option<Read> {
-    if model != "forecast" || spec["Name"] != name {
-        return None;
-    }
-    let len = spec.as_object()?.len();
-    let native = spec["Kind"] == "native" && len == 3;
-    let handler = || spec["Handle"] == format!("forecast.{name}.handle");
-    let describe = |kind: &str, key: &str| {
-        len == 4 && spec["Kind"] == "read" && spec["Lookup"] == key && spec["Resource"] == kind
-    };
-    let list = |kind: &str| {
-        len == 5
-            && spec["Kind"] == "list"
-            && spec["Resource"] == kind
-            && spec["Described"] == true
-            && handler()
-    };
-    Some(match name {
-        "DescribeDatasetImportJob" if native && handler() => {
-            Read::Describe("datasetImportJob", "DatasetImportJobArn")
-        }
-        "DescribePredictor" if describe("predictor", "PredictorArn") => {
-            Read::Describe("predictor", "PredictorArn")
-        }
-        "DescribeForecast" if describe("forecast", "ForecastArn") => {
-            Read::Describe("forecast", "ForecastArn")
-        }
-        "ListDatasetImportJobs" if native && handler() => Read::List(
-            "datasetImportJob",
-            "DatasetImportJobs",
-            &["DatasetArn", "Status"],
-        ),
-        "ListPredictors" if list("predictor") => {
-            Read::List("predictor", "Predictors", &["DatasetGroupArn", "Status"])
-        }
-        "ListForecasts" if list("forecast") => Read::List(
-            "forecast",
-            "Forecasts",
-            &["DatasetGroupArn", "PredictorArn", "Status"],
-        ),
-        _ => return None,
-    })
-}
 const STATUSES: &[&str] = &[
     "ACTIVE",
     "CREATE_PENDING",
@@ -70,13 +24,25 @@ const STATUSES: &[&str] = &[
     "CREATE_STOPPED",
 ];
 
-fn list(
+/// The jobs, predictors and forecasts of a Region in the order of their creation.
+pub(super) fn list(
     q: &mut Lookup<'_, '_, '_, '_>,
-    input: &BTreeMap<String, Canonical>,
-    kind: &str,
-    member: &str,
-    keys: &[&str],
+    input: &Input,
+    _: &mut Projection<'_, '_>,
 ) -> Result<Fields> {
+    let (kind, member, keys): (_, _, &[&str]) = match q.call.name {
+        "ListDatasetImportJobs" => (
+            "datasetImportJob",
+            "DatasetImportJobs",
+            &["DatasetArn", "Status"],
+        ),
+        "ListPredictors" => ("predictor", "Predictors", &["DatasetGroupArn", "Status"]),
+        _ => (
+            "forecast",
+            "Forecasts",
+            &["DatasetGroupArn", "PredictorArn", "Status"],
+        ),
+    };
     let mut filters = Vec::new();
     if let Some(Raw::Array(items)) = q.input.get("Filters") {
         for item in items {
@@ -148,30 +114,28 @@ fn list(
         items.push(Raw::Object(row.document));
     }
     out.insert(member.into(), Raw::Array(items));
-    Ok(out)
+    shaped(q, out)
 }
-impl Read {
-    pub(crate) fn run(
-        self,
-        q: &mut Lookup<'_, '_, '_, '_>,
-        input: &BTreeMap<String, Canonical>,
-    ) -> Result<Fields> {
-        let fields = match self {
-            Self::Describe(kind, key) => {
-                let arn = text(q.input, key);
-                q.auth.authorize(arn)?;
-                load(q.db, &q.call.region, kind, arn)?.document
-            }
-            Self::List(kind, member, keys) => list(q, input, kind, member, keys)?,
-        };
-        let model = q.call.service.model();
-        let output = model.operations[q.call.name]
-            .output
-            .as_deref()
-            .ok_or(store::Error::Invalid("Forecast output shape"))?;
-        match project(model, output, &Raw::Object(fields), 0) {
-            Some(Raw::Object(fields)) => Ok(fields),
-            _ => Err(store::Error::Invalid("Forecast state projection").into()),
-        }
+
+pub(super) fn job(
+    q: &mut Lookup<'_, '_, '_, '_>,
+    _: &Input,
+    _: &mut Projection<'_, '_>,
+) -> Result<Fields> {
+    let arn = text(q.input, "DatasetImportJobArn");
+    q.auth.authorize(arn)?;
+    let row = load(q.db, &q.call.region, "datasetImportJob", arn)?;
+    shaped(q, row.document)
+}
+
+fn shaped(q: &Lookup<'_, '_, '_, '_>, fields: Fields) -> Result<Fields> {
+    let model = q.call.service.model();
+    let output = model.operations[q.call.name]
+        .output
+        .as_deref()
+        .ok_or(store::Error::Invalid("Forecast output shape"))?;
+    match project(model, output, &Raw::Object(fields), 0) {
+        Some(Raw::Object(fields)) => Ok(fields),
+        _ => Err(store::Error::Invalid("Forecast state projection").into()),
     }
 }

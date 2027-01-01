@@ -179,8 +179,8 @@ impl Column {
             let spread = self.squares.times(n).sub(&sum.square());
             out["Min"] = json!(lo.text());
             out["Max"] = json!(hi.text());
-            out["Avg"] = super::super::number(sign * sum.rounded(n, false));
-            out["Stddev"] = super::super::number(spread.rounded(n, true));
+            out["Avg"] = super::number(sign * sum.rounded(n, false));
+            out["Stddev"] = super::number(spread.rounded(n, true));
         }
         out
     }

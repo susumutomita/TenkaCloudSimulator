@@ -1,8 +1,7 @@
-#[path = "../src/forecast_baseline.rs"]
-mod baseline;
+use crate::forecast::baseline;
 #[test]
 fn seasonal_samples_and_short_history() {
-    use baseline::*;
+    use baseline::{Error, forecast};
     let mut values = vec![0.0; 21];
     for (i, value) in [2., 3., 101.].into_iter().enumerate() {
         values[i * 7] = value;

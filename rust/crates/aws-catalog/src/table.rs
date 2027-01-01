@@ -284,22 +284,6 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         (model, "tag", _, "") if crate::mediapackage_vod::tag_check(model, spec) => {
             Some(crate::mediapackage_vod::tags)
         }
-        ("forecast", "create", "forecast.CreateDataset.check", "")
-            if spec["Name"] == "CreateDataset" && spec["Resource"] == "dataset" =>
-        {
-            Some(crate::forecast::dataset)
-        }
-        ("forecast", "create", "forecast.CreateDatasetGroup.check", "")
-            if spec["Name"] == "CreateDatasetGroup" && spec["Resource"] == "datasetGroup" =>
-        {
-            Some(crate::forecast::tags)
-        }
-        ("forecast", "tag", _, "") if crate::forecast::tag_spec("forecast", spec) => {
-            Some(crate::forecast::tags)
-        }
-        ("forecast", "untag", _, "") if crate::forecast::tag_spec("forecast", spec) => {
-            Some(crate::forecast::untag)
-        }
         (m, "native", _, "") if crate::frauddetector::event::handles(m, spec) => {
             Some(crate::frauddetector::event::validate)
         }
@@ -399,15 +383,11 @@ pub fn supported(service: &Service, name: &str) -> bool {
     if d.model == "account" && spec["Resource"] == "account" {
         return account::handles(service, spec);
     }
-    if crate::forecast::state::route(&d.model, name, spec).is_some() {
-        return true;
-    }
     let odb_hook = odb::handles(service, spec);
     if kind == OperationKind::Handler && !rtb_operation && !schema_hook {
         return crate::deadline::jobs::handles(&d.model, name, spec)
             || crate::mediapackage_vod::handles(&d.model, name, spec)
             || ivs::channel_read(&d.model, name, spec)
-            || crate::forecast::update_spec(&d.model, name, spec)
             || (name == "PutEventType" && crate::frauddetector::event::handles(&d.model, spec))
             || timestream::writer(&d.model, spec)
             || (odb_hook && !spec["Handle"].is_null());
@@ -420,7 +400,6 @@ pub fn supported(service: &Service, name: &str) -> bool {
     let history_check = athena::delete_hook(&d.model, spec);
     if kind == OperationKind::Hooks
         && !crate::mediapackagev2::handles(service, name, spec)
-        && !crate::forecast::delete_spec(&d.model, spec)
         && crate::frauddetector::dependency(&d.model, spec).is_none()
         && !(media && matches!(name, "DeleteQueue" | "UpdateQueue"))
         && !profiler::list(service, spec)
@@ -506,10 +485,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
                 "pcs" | "billingconductor" | "guardduty" | "fis" | "backup"
             )
             && d.resources.iter().all(|res| {
-                complete_but(service, res, "CheckCreate")
-                    || ivs::tag_target(service, res)
-                    || (crate::forecast::tag_spec(model, spec)
-                        && crate::forecast::tag_resource(service, res))
+                complete_but(service, res, "CheckCreate") || ivs::tag_target(service, res)
             });
     }
     if !(matches!(action, "read" | "create" | "list" | "update" | "delete")
@@ -538,9 +514,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
         let Some(res) = d.resources.iter().find(|res| text(res, "Kind") == kind) else {
             return false;
         };
-        if !(ready(service, res)
-            || crate::forecast::group_resource(service, spec, res)
-            || (media && mediaconvert::queue_resource(service, res)))
+        if !(ready(service, res) || (media && mediaconvert::queue_resource(service, res)))
             || (d.model == "serverlessrepo" && kind == "policy")
         {
             return false;
@@ -773,14 +747,6 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
     }
     if odb::handles(call.service, call.spec) && !call.spec["Handle"].is_null() {
         return odb::run(q, input);
-    }
-    if let Some(read) =
-        crate::forecast::state::route(&call.service.definition().model, call.name, call.spec)
-    {
-        return read.run(q, input);
-    }
-    if crate::forecast::update_spec(&call.service.definition().model, call.name, call.spec) {
-        return crate::forecast::update(q);
     }
     if crate::frauddetector::event::handles(&call.service.definition().model, call.spec) {
         return crate::frauddetector::event::put(q);

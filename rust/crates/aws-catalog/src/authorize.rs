@@ -112,6 +112,10 @@ impl<'a> Checks<'a> {
         )
     }
 
+    pub fn input(&self) -> &Fields {
+        self.input
+    }
+
     pub fn action(&mut self, action: &str, resource: &str) -> Result<(), Failure> {
         let decision = self.policy.decide(self.call.principal, action, resource)?;
         self.check(decision)

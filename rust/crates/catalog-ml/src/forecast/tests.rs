@@ -1,11 +1,9 @@
-//! Compile the exact service modules while catalog dependencies await registration.
-#[path = "../../aws-catalog/src/forecast_baseline.rs"]
-mod forecast_baseline;
-#[path = "../../aws-catalog/src/forecast_values.rs"]
-mod forecast_values;
-use forecast_values::{Fault, generate, query};
-use rusqlite::{Connection, params};
+//! The stored bytes are those of the reference implementation in Go.
+use super::{Fault, generate, jobs, query, training};
+use rusqlite::{Connection, Transaction, params};
 use serde_json::{Value, json};
+mod seasons;
+
 const REGION: &str = "us-east-1";
 const P: &str = "arn:aws:forecast:us-east-1:000000000000:predictor/demo";
 const F: &str = "arn:aws:forecast:us-east-1:000000000000:forecast/demo";
@@ -16,11 +14,39 @@ fn owner(db: &Connection, kind: &str, arn: &str, doc: Value) {
     )
     .unwrap();
 }
+/// The error code of a refusal.
+fn code<T>(result: super::Result<T>) -> &'static str {
+    match result {
+        Err(Fault::Refused(code, _)) => code,
+        Err(Fault::Denied) => "denied",
+        Err(Fault::Storage) => "storage",
+        Ok(_) => "accepted",
+    }
+}
+const INVALID: &str = "InvalidInputException";
+const MISSING: &str = "ResourceNotFoundException";
+
+/// Keep an object in its dataset, as an import job does.
+fn import(
+    tx: &Transaction<'_>,
+    region: &str,
+    dataset: &str,
+    job: &str,
+    incremental: bool,
+    data: &[u8],
+) -> super::Result<f64> {
+    let format = "yyyy-MM-dd";
+    let doc = super::document(tx, region, "dataset", dataset)?;
+    let (count, _) = jobs::statistics(&doc, format, data).map_err(super::invalid)?;
+    let size = training::save_import(tx, &doc, job, format, incremental, data, (dataset, count))?;
+    size.ok_or(Fault::Storage)
+}
+
 #[test]
 fn deferred_owner_rollback_reopen_and_query() {
     let file = tempfile::NamedTempFile::new().unwrap();
     let mut db = Connection::open(file.path()).unwrap();
-    db.execute_batch(include_str!("../../../generated/schema/default.sql"))
+    db.execute_batch(include_str!("../../../../generated/schema/default.sql"))
         .unwrap();
     owner(
         &db,
@@ -61,11 +87,8 @@ fn deferred_owner_rollback_reopen_and_query() {
         br#"{"frequency":"D","start":6,"values":{"mean":[3.5,3.5],"p50":[3,3]}}"#
     );
     let mut q = json!({"ForecastArn":F,"Filters":{"item_id":"demo"},"StartDate":"1970-01-07T00:00:00","EndDate":"1970-01-07T00:00:00"});
-    assert_eq!(query(&tx, REGION, &q, |_, _| false), Err(Fault::Denied));
-    assert_eq!(
-        query(&tx, "us-west-2", &q, |_, _| true),
-        Err(Fault::NotFound)
-    );
+    assert_eq!(code(query(&tx, REGION, &q, |_, _| false)), "denied");
+    assert_eq!(code(query(&tx, "us-west-2", &q, |_, _| true)), MISSING);
     let result = query(&tx, REGION, &q, |action, arn| {
         action == "forecast:QueryForecast" && arn == F
     })
@@ -75,14 +98,11 @@ fn deferred_owner_rollback_reopen_and_query() {
         json!([{"Timestamp":"1970-01-07T00:00:00","Value":3.5}])
     );
     q["EndDate"] = json!("1970-02-30T00:00:00");
-    assert_eq!(
-        query(&tx, REGION, &q, |_, _| panic!()),
-        Err(Fault::InvalidInput)
-    );
+    assert_eq!(code(query(&tx, REGION, &q, |_, _| panic!())), INVALID);
     q["NextToken"] = json!("extra");
     assert_eq!(
-        query(&tx, REGION, &q, |_, _| panic!()),
-        Err(Fault::InvalidNextToken)
+        code(query(&tx, REGION, &q, |_, _| panic!())),
+        "InvalidNextTokenException"
     );
     tx.execute("DELETE FROM aws_catalog_resources WHERE arn=?", [F])
         .unwrap();
@@ -99,10 +119,10 @@ fn deferred_owner_rollback_reopen_and_query() {
 
 #[test]
 fn import_replace_and_train_after_restart() {
-    use forecast_values::training::{import, train};
+    use training::train;
     let file = tempfile::NamedTempFile::new().unwrap();
     let mut db = Connection::open(file.path()).unwrap();
-    db.execute_batch(include_str!("../../../generated/schema/default.sql"))
+    db.execute_batch(include_str!("../../../../generated/schema/default.sql"))
         .unwrap();
     owner(&db, "datasetGroup", "g", json!({"DatasetArns":["d"]}));
     owner(
@@ -113,11 +133,10 @@ fn import_replace_and_train_after_restart() {
  {"AttributeName":"timestamp","AttributeType":"timestamp"},{"AttributeName":"item_id","AttributeType":"string"},
  {"AttributeName":"demand","AttributeType":"float"},{"AttributeName":"store","AttributeType":"string"}]}}),
     );
-    let format = "yyyy-MM-dd";
     let tx = db.transaction().unwrap();
     let data = b"1969-12-31,\"a,b\",1,x\r\n1970-01-02,\"a,b\",5,x\n";
     assert_eq!(
-        import(&tx, REGION, "d", "one", format, false, data).unwrap(),
+        import(&tx, REGION, "d", "one", false, data).unwrap(),
         data.len() as f64 / 1e9
     );
     import(
@@ -125,41 +144,40 @@ fn import_replace_and_train_after_restart() {
         REGION,
         "d",
         "two",
-        format,
         true,
         b"1969-12-31,\"a,b\",3,x\n1969-12-31,\"a,b\",4,y",
     )
     .unwrap();
     assert_eq!(
-        import(
+        code(import(
             &tx,
             REGION,
             "d",
             "bad",
-            format,
             false,
             b"1970-01-01,a,inf,x"
-        ),
-        Err(Fault::InvalidInput)
+        )),
+        INVALID
     );
     assert_eq!(
-        import(&tx, "us-west-1", "d", "bad", format, false, data),
-        Err(Fault::NotFound)
+        code(import(&tx, "us-west-1", "d", "bad", false, data)),
+        MISSING
     );
     tx.commit().unwrap();
     db.execute_batch("CREATE TRIGGER reject_replace BEFORE INSERT ON aws_forecast_data BEGIN SELECT RAISE(ABORT,'write failed'); END;").unwrap();
     let tx = db.transaction().unwrap();
     assert_eq!(
-        import(&tx, REGION, "d", "replace", format, false, data),
-        Err(Fault::Storage)
+        code(import(&tx, REGION, "d", "replace", false, data)),
+        "storage"
     );
     tx.rollback().unwrap();
     drop(db);
     let mut db = Connection::open(file.path()).unwrap();
     let tx = db.transaction().unwrap();
     let mut req = json!({"AlgorithmArn":"arn:aws:forecast:::algorithm/TenkaCloudSimulator-Seasonal-Empirical-Baseline","ForecastHorizon":2,"InputDataConfig":{"DatasetGroupArn":"g"},"FeaturizationConfig":{"ForecastFrequency":"D"}});
-    assert_eq!(train(&tx, REGION, P, &mut req), Err(Fault::InvalidInput));
+    assert_eq!(code(train(&tx, REGION, P, &mut req)), INVALID);
     req["ForecastHorizon"] = json!(1);
+    assert_eq!(code(super::input::predictor(&req)), "accepted");
     for (path, value) in [
         ("ForecastTypes", json!(["0.5", "0.50"])),
         ("TrainingParameters", json!({"x":"1"})),
@@ -174,7 +192,7 @@ fn import_replace_and_train_after_restart() {
     ] {
         let mut bad = req.clone();
         bad[path] = value;
-        assert_eq!(train(&tx, REGION, P, &mut bad), Err(Fault::InvalidInput));
+        assert_eq!(code(super::input::predictor(&bad)), INVALID);
     }
     train(&tx, REGION, P, &mut req).unwrap();
     assert_eq!(req["DatasetImportJobArns"], json!(["one", "two"]));
@@ -206,10 +224,10 @@ fn import_replace_and_train_after_restart() {
 
 #[test]
 fn failure_jobs_survive_restart_without_replacing_data() {
-    use forecast_values::training::jobs::{Scope, Source, create};
+    use jobs::{Scope, Source, create};
     let file = tempfile::NamedTempFile::new().unwrap();
     let mut db = Connection::open(file.path()).unwrap();
-    db.execute_batch(include_str!("../../../generated/schema/default.sql"))
+    db.execute_batch(include_str!("../../../../generated/schema/default.sql"))
         .unwrap();
     db.execute("INSERT INTO aws_catalog_sequence VALUES(1,2)", [])
         .unwrap();
@@ -233,21 +251,21 @@ fn failure_jobs_survive_restart_without_replacing_data() {
         "forecast:CreateDatasetImportJob",
     ] {
         assert_eq!(
-            create(
+            code(create(
                 &tx,
                 &scope,
                 &input("blocked"),
                 |a, _| a != deny,
                 |_, _| panic!("unauthorized read")
-            ),
-            Err(Fault::Denied)
+            )),
+            "denied"
         );
     }
     let mut reserved = input("reserved");
     reserved["Tags"][0]["Key"] = json!("aWs:team");
     assert_eq!(
-        create(&tx, &scope, &reserved, |_, _| true, |_, _| panic!()),
-        Err(Fault::InvalidInput)
+        code(create(&tx, &scope, &reserved, |_, _| true, |_, _| panic!())),
+        INVALID
     );
     let original = b"1,9007199254740992\n3,9007199254740993\nNaN,\n";
     for (name, src) in [
@@ -261,21 +279,27 @@ fn failure_jobs_survive_restart_without_replacing_data() {
         create(&tx, &scope, &input(name), |_, _| true, |_, _| Ok(src)).unwrap();
     }
     assert_eq!(
-        create(&tx, &scope, &input("valid"), |_, _| true, |_, _| panic!()),
-        Err(Fault::AlreadyExists)
+        code(create(
+            &tx,
+            &scope,
+            &input("valid"),
+            |_, _| true,
+            |_, _| panic!()
+        )),
+        "ResourceAlreadyExistsException"
     );
     tx.commit().unwrap();
     db.execute_batch("CREATE TRIGGER refuse_job BEFORE INSERT ON aws_catalog_resources BEGIN SELECT RAISE(ABORT,'failed'); END;").unwrap();
     let tx = db.transaction().unwrap();
     assert_eq!(
-        create(
+        code(create(
             &tx,
             &scope,
             &input("rollback"),
             |_, _| true,
             |_, _| Ok(Source::Bytes(b"9,1".to_vec()))
-        ),
-        Err(Fault::Storage)
+        )),
+        "storage"
     );
     tx.rollback().unwrap();
     drop(db);

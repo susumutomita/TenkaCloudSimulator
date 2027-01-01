@@ -1,15 +1,15 @@
 //! Seasonal empirical baseline for a single already aggregated target series.
-//! Training, timestamps and SQLite ownership stay with the catalog adapter.
+//! Training, timestamps and storage stay with the callers.
 use std::collections::BTreeMap;
 #[derive(PartialEq, Debug)]
-pub enum Error {
+pub(super) enum Error {
     Frequency,
     Types,
     Series,
     Horizon,
     Limit,
 }
-pub(crate) fn season(frequency: &str) -> Result<usize, Error> {
+pub(super) fn season(frequency: &str) -> Result<usize, Error> {
     let split = frequency.bytes().take_while(u8::is_ascii_digit).count();
     let (digits, unit) = frequency.split_at(split);
     if digits.starts_with('0') || digits.len() > 2 {
@@ -30,7 +30,7 @@ pub(crate) fn season(frequency: &str) -> Result<usize, Error> {
         _ => Err(Error::Frequency),
     }
 }
-pub(crate) fn quantile(kind: &str) -> Result<(String, usize), Error> {
+pub(super) fn quantile(kind: &str) -> Result<(String, usize), Error> {
     if kind == "mean" {
         return Ok(("mean".into(), 0));
     }
@@ -50,7 +50,7 @@ pub(crate) fn quantile(kind: &str) -> Result<(String, usize), Error> {
     }
     Ok((format!("p{percent}"), percent))
 }
-pub fn forecast(
+pub(super) fn forecast(
     observed: &[f64],
     frequency: &str,
     horizon: usize,

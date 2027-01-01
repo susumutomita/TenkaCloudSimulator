@@ -154,9 +154,6 @@ pub(super) fn create(
     {
         return Err(store::Error::Invalid("record hook required").into());
     }
-    if row.service == "forecast" && row.kind == "datasetGroup" {
-        crate::forecast::check_group(&tx, &row)?;
-    }
     match res["CheckCreate"].as_str() {
         Some("elasticache.Resources.cacheCluster.checkCreate") => {
             crate::elasticache::lifecycle::node_budget(&tx, &row)?

@@ -229,6 +229,7 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
     let mut hooks = crate::checks::attached(model);
     match model {
         "bedrock" => hooks.extend_from_slice(crate::bedrock::HOOKS),
+        "forecast" => hooks.extend_from_slice(crate::forecast::HOOKS),
         "personalize" => hooks.extend_from_slice(crate::personalize::HOOKS),
         "redshift" => hooks.extend(
             crate::redshift::CHECKS
@@ -241,6 +242,9 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
     }
     hooks
 }
+
+/// Whether a policy allows an action on a resource.
+pub type Allows = Box<dyn Fn(&str, &str) -> bool>;
 
 /// What the other services of the same process answer to a catalog service.
 /// Each default is the answer of a process that does not have that service.
@@ -258,6 +262,18 @@ pub trait Platform {
             "InvalidParameterException",
             "The local IAM proposal target resolver is unavailable.",
         ))
+    }
+
+    /// What the identity policy of a local IAM role allows, as an action and
+    /// a resource. None when the role does not exist or does not trust the
+    /// service.
+    fn service_role(
+        &self,
+        _: &Transaction<'_>,
+        _role: &str,
+        _service: &str,
+    ) -> std::result::Result<Option<Allows>, Failure> {
+        Ok(None)
     }
 
     /// An object of a local bucket of the Region, or none when it does not
