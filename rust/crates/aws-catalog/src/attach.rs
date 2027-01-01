@@ -257,6 +257,34 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
                 generic(q, input, out)
             }),
         )),
+        "pcs" => hooks.extend_from_slice(crate::pcs::HOOKS),
+        "signer" => hooks.extend([
+            ("signer.GetSigningProfile", Hook::Handle(generic)),
+            ("signer.ListSigningProfiles", Hook::Handle(generic)),
+            ("signer.ListTagsForResource", Hook::Handle(generic)),
+        ]),
+        "nova-act" => hooks.extend([
+            ("nova-act.GetWorkflowDefinition", Hook::Handle(generic)),
+            ("nova-act.ListWorkflowDefinitions", Hook::Handle(generic)),
+        ]),
+        "connecthealth" => hooks.extend([
+            ("connecthealth.ListDomains", Hook::Handle(generic)),
+            (
+                "connecthealth.ListTagsForResource",
+                Hook::Handle(|q, input, out| {
+                    if text(q.input, "resourceArn")
+                        .split_once(":domain/")
+                        .is_some_and(|(_, below)| below.contains('/'))
+                    {
+                        return Err(Failure::from(Fault::invalid(
+                            "resourceArn: only a domain has tags.",
+                        ))
+                        .into());
+                    }
+                    generic(q, input, out)
+                }),
+            ),
+        ]),
         "managedblockchain" => hooks.extend_from_slice(crate::managedblockchain::HOOKS),
         // Only stored metadata. No reads of servers, live ports or workflow steps.
         "transfer" => hooks.extend([

@@ -646,6 +646,7 @@ fn published_baselines_are_regional_and_page_in_catalog_order() {
 
 fn metadata(db: &Connection, service: &str, operation: &str, body: Value, status: u16) -> Value {
     let model = crate::load(service).unwrap().with_service_checks();
+    let signing = model.model().signing_name().to_owned();
     let index = Index::new(vec![model]).unwrap();
     let dispatcher = Dispatcher {
         index: &index,
@@ -653,14 +654,22 @@ fn metadata(db: &Connection, service: &str, operation: &str, body: Value, status
         default_principal: "user",
     };
     let request = if operation.starts_with('/') {
-        Request::get(operation)
-            .header("x-simulator-service", service)
-            .body(vec![])
+        Request::builder()
+            .method(if body.is_null() { "GET" } else { "POST" })
+            .uri(operation)
+            .header("x-simulator-service", signing)
+            .header("content-type", "application/json")
+            .body(if body.is_null() {
+                vec![]
+            } else {
+                body.to_string().into_bytes()
+            })
             .unwrap()
     } else {
+        let version = if service == "pcs" { "1.0" } else { "1.1" };
         Request::post("/")
             .header("x-amz-target", operation)
-            .header("content-type", "application/x-amz-json-1.1")
+            .header("content-type", format!("application/x-amz-json-{version}"))
             .body(body.to_string().into_bytes())
             .unwrap()
     };
@@ -867,4 +876,175 @@ fn regional_network_metadata_pages_and_projects_details() {
     assert_eq!(get("/networks?status=DELETING", 200)["Networks"], json!([]));
     get("/networks?maxResults=11", 400);
     get("/networks/n-other", 404);
+}
+
+fn stored_inventory(service: &str, docs: &[(&str, &str, &str, Value)]) -> Connection {
+    let mut db = store::testing::db();
+    let tx = db.transaction().unwrap();
+    for (i, (kind, id, parent, doc)) in docs.iter().enumerate() {
+        write::insert_row(
+            &tx,
+            &Row {
+                service: service.into(),
+                kind: (*kind).into(),
+                id: (*id).into(),
+                parent: (*parent).into(),
+                region: "us-east-1".into(),
+                seq: i as i64 + 1,
+                arn: doc["arn"].as_str().unwrap().into(),
+                name: doc["name"].as_str().unwrap_or(id).into(),
+                document: crate::attach::document(doc).unwrap(),
+                tags: [("team".into(), "blue".into())].into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    }
+    tx.commit().unwrap();
+    db
+}
+
+#[test]
+fn pcs_summary_clock_and_cluster_scope() {
+    let cluster = "pcs_1234567890";
+    let arn = "arn:aws:pcs:us-east-1:000000000000:cluster/pcs_1234567890";
+    let db = stored_inventory(
+        "pcs",
+        &[
+            (
+                "cluster",
+                cluster,
+                "",
+                json!({"id":cluster,"arn":arn,"name":"demo","status":"CREATING","createdAt":"1969-12-31T23:59:58Z","simulatorLifecycle":true}),
+            ),
+            (
+                "cluster",
+                "pcs_2222222222",
+                "",
+                json!({"id":"pcs_2222222222","arn":"arn:aws:pcs:us-east-1:000000000000:cluster/pcs_2222222222","name":"legacy","status":"CREATING","createdAt":"1969-12-31T23:59:00Z"}),
+            ),
+            (
+                "queue",
+                "pcs_3333333333",
+                cluster,
+                json!({"arn":format!("{arn}/queue/pcs_3333333333"),"clusterId":cluster,"name":"queued","status":"CREATING","createdAt":"1969-12-31T23:59:59Z","simulatorLifecycle":true}),
+            ),
+            (
+                "computeNodeGroup",
+                "pcs_4444444444",
+                cluster,
+                json!({"arn":format!("{arn}/computenodegroup/pcs_4444444444"),"clusterId":cluster,"name":"group","status":"ACTIVE"}),
+            ),
+        ],
+    );
+    let send = |op: &str, body| {
+        metadata(
+            &db,
+            "pcs",
+            &format!("AWSParallelComputingService.{op}"),
+            body,
+            200,
+        )
+    };
+    let list = send("ListClusters", json!({}));
+    assert_eq!(list["clusters"][0]["status"], "ACTIVE", "{list}");
+    assert_eq!(list["clusters"][1]["status"], "CREATING");
+    assert!(list["clusters"][0].get("simulatorLifecycle").is_none());
+    let queues = send("ListQueues", json!({"clusterIdentifier":cluster}));
+    assert_eq!(queues["queues"][0]["status"], "CREATING");
+    assert_eq!(
+        send("ListQueues", json!({"clusterIdentifier":"legacy"}))["queues"],
+        json!([])
+    );
+    let groups = send("ListComputeNodeGroups", json!({"clusterIdentifier":"demo"}));
+    assert_eq!(groups["computeNodeGroups"][0]["name"], "group");
+}
+
+#[test]
+fn signer_profile_metadata_and_tags() {
+    let arn = "arn:aws:signer:us-east-1:000000000000:/signing-profiles/demo";
+    let db = stored_inventory(
+        "signer",
+        &[(
+            "signingProfile",
+            "1234567890",
+            "",
+            json!({"arn":arn,"name":"demo","profileName":"demo","platformId":"AWSLambda-SHA384-ECDSA","status":"Canceled"}),
+        )],
+    );
+    let get = |path: &str, status| metadata(&db, "signer", path, Value::Null, status);
+    assert_eq!(
+        get("/signing-profiles", 200)["profiles"][0]["status"],
+        "Canceled"
+    );
+    assert_eq!(
+        get(
+            "/signing-profiles?platformId=Notation-OCI-SHA384-ECDSA",
+            200
+        )["profiles"],
+        json!([])
+    );
+    assert_eq!(get("/signing-profiles/demo", 200)["profileName"], "demo");
+    get("/signing-profiles?includeCanceled=true", 400);
+    assert_eq!(
+        get(
+            "/tags/arn%3Aaws%3Asigner%3Aus-east-1%3A000000000000%3A%2Fsigning-profiles%2Fdemo",
+            200
+        )["tags"]["team"],
+        "blue"
+    );
+}
+
+#[test]
+fn nova_definition_inventory_is_separate_from_runs() {
+    let db = stored_inventory(
+        "nova-act",
+        &[(
+            "workflowDefinition",
+            "demo",
+            "",
+            json!({"arn":"arn:aws:nova-act:us-east-1:000000000000:workflow-definition/demo","workflowDefinitionName":"demo","name":"demo","status":"ACTIVE","description":"sample"}),
+        )],
+    );
+    let list = metadata(
+        &db,
+        "nova-act",
+        "/workflow-definitions",
+        json!({"sortOrder":"Ascending"}),
+        200,
+    );
+    let item = &list["workflowDefinitionSummaries"][0];
+    assert_eq!(item["workflowDefinitionName"], "demo", "{list}");
+    assert!(item.get("description").is_none());
+    let detail = metadata(
+        &db,
+        "nova-act",
+        "/workflow-definitions/demo",
+        Value::Null,
+        200,
+    );
+    assert_eq!(detail["description"], "sample");
+}
+
+#[test]
+fn connect_health_only_domain_summaries_and_tags() {
+    let arn = "arn:aws:health-agent:us-east-1:000000000000:domain/dom-12345678901234567";
+    let db = stored_inventory(
+        "connecthealth",
+        &[(
+            "domain",
+            "dom-12345678901234567",
+            "",
+            json!({"arn":arn,"domainId":"dom-12345678901234567","name":"demo","status":"ACTIVE"}),
+        )],
+    );
+    let get = |path: &str, status| metadata(&db, "connecthealth", path, Value::Null, status);
+    assert_eq!(
+        get("/domain?status=ACTIVE", 200)["domains"][0]["name"],
+        "demo"
+    );
+    assert_eq!(get("/domain?status=DELETED", 200)["domains"], json!([]));
+    let path = "/tags/arn%3Aaws%3Ahealth-agent%3Aus-east-1%3A000000000000%3Adomain%2Fdom-12345678901234567";
+    assert_eq!(get(path, 200)["tags"]["team"], "blue");
+    get(&format!("{path}%2Fsubscription%2Fdemo"), 400);
 }
