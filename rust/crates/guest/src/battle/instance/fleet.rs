@@ -7,9 +7,7 @@ mod machine;
 mod tests;
 use super::{Images, LEASE, Plan};
 use crate::{
-    battle::capabilities::registry::Source,
-    lease,
-    probe::{attachment::Opened, passive::MAX_PASSIVE_LIFETIME},
+    battle::capabilities::registry::Source, lease, probe::passive::MAX_PASSIVE_LIFETIME,
     qga::Context,
 };
 use anyhow::{Context as _, Result, bail, ensure};
@@ -49,17 +47,14 @@ struct Resources<M: Machine> {
 }
 
 impl<M: Machine> Entry<M> {
-    fn available(&self) -> Result<(Arc<M>, Arc<M::Receipt>)> {
-        let (machine, receipt) = {
+    fn available(&self) -> Result<Arc<M::Receipt>> {
+        let receipt = {
             let state = self.state.lock().unwrap();
             ensure!(!state.sealed && state.active, PENDING);
-            (
-                state.machine.clone().context(PENDING)?,
-                state.receipt.clone().context(PENDING)?,
-            )
+            state.receipt.clone().context(PENDING)?
         };
         ensure!(receipt.ready(), PENDING);
-        Ok((machine, receipt))
+        Ok(receipt)
     }
     // Fence synchronously, even when a launch future is dropped. No backend
     // callback or wait is performed with a fleet or resource lock held.
@@ -102,6 +97,10 @@ impl<M: Machine> Entry<M> {
         if let Some(m) = machine {
             m.wait_cleanup(ctx, receipt.as_deref()).await?;
         }
+        // The end is final. Its stack may now remove the records that the
+        // proof needs, so nobody may ask for the proof again.
+        let mut state = self.state.lock().unwrap();
+        (state.machine, state.receipt) = (None, None);
         Ok(())
     }
 }
@@ -200,6 +199,20 @@ impl<M: Machine> Fleet<M> {
         self.entry(region, Some(stack), instance)?
             .wait_cleanup(ctx)
             .await
+    }
+    /// Ends the reservation of a machine whose cleanup is complete. An ID that
+    /// is used again would not be noticed, so only random IDs may come here.
+    pub fn forget(&self, region: &str, stack: &str, instance: &str) -> Result<()> {
+        let entry = self.entry(region, Some(stack), instance)?;
+        {
+            let state = entry.state.lock().unwrap();
+            ensure!(
+                *entry.done.borrow() && state.sealed && state.machine.is_none(),
+                PENDING
+            );
+        }
+        self.state.lock().unwrap().retained.remove(instance);
+        Ok(())
     }
     /// Never certify shutdown from an early snapshot. An insert may already
     /// be in flight when we close admission. Re-snapshot after all attempts.

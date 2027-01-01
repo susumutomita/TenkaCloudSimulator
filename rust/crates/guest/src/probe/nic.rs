@@ -161,14 +161,19 @@ impl<R: Resource> Nic<R> {
                 if !self.stack().claims(frame) {
                     continue;
                 }
-                self.owner
+                let received = self
+                    .owner
                     .commit_frame(&self.lifetime, TcpDirection::FromPeer, frame, || {
                         self.stack().receive(self.now(), frame);
                         Ok(())
                     })
-                    .await
-                    .map_err(first)?;
-                self.wake.notify_one();
+                    .await;
+                match received {
+                    Ok(()) => self.wake.notify_one(),
+                    // Its connection ended meanwhile, and its authority too.
+                    Err(_) if !self.stack().claims(frame) => {}
+                    Err(e) => return Err(first(e)),
+                }
             }
             let used = held.len() - rest.len();
             held.drain(..used);
@@ -214,20 +219,7 @@ impl<R: Resource> Nic<R> {
     fn open_probe(self: &Arc<Self>, ctx: &Context, port: u16) -> Result<Probe<R>> {
         check(&self.lifetime)?;
         let tuple = self.tuples.open(ctx, port).map_err(tuple_error)?;
-        let now = self.now();
-        let opened = self
-            .stack()
-            .dial(tuple.route(), now + MAX_PROBE_SESSION_LIFETIME);
-        match opened {
-            Ok(id) => {
-                self.wake.notify_one();
-                Ok(Probe::new(self.clone(), id, tuple))
-            }
-            Err(e) => {
-                tuple.revoke();
-                Err(stack_error(e))
-            }
-        }
+        Ok(Probe::new(self.clone(), tuple))
     }
 }
 
@@ -289,11 +281,12 @@ impl<R: Resource> Persistent for Nic<R> {
     }
 }
 
-/// An observer ends its exchange by dropping this.
-pub struct Admitted(Option<Permit>);
+/// The owner admits the connection while an observer or the connection itself
+/// still holds this.
+pub struct Admitted(Mutex<Option<Permit>>);
 impl Drop for Admitted {
     fn drop(&mut self) {
-        if let Some(closed) = self.0.take() {
+        if let Some(closed) = self.0.get_mut().unwrap_or_else(|e| e.into_inner()).take() {
             closed();
         }
     }
@@ -301,7 +294,7 @@ impl Drop for Admitted {
 
 impl<R: Resource> observer::Transport for Nic<R> {
     type Probe = Probe<R>;
-    type Permit = Admitted;
+    type Permit = Arc<Admitted>;
     #[expect(clippy::disallowed_methods, reason = "native pair of clocks")]
     fn now(&self) -> Time {
         Time {
@@ -321,9 +314,14 @@ impl<R: Resource> observer::Transport for Nic<R> {
     async fn open(self: Arc<Self>, ctx: &Context, port: u16) -> Result<Probe<R>> {
         self.open_probe(ctx, port)
     }
-    async fn admit(&self, ctx: &Context, source: u16, port: u16) -> Result<Admitted> {
-        let permit = self.owner.admit_exchange(ctx, source, port)?;
-        Ok(Admitted(Some(permit)))
+    async fn admit(&self, ctx: &Context, probe: &Probe<R>) -> Result<Arc<Admitted>> {
+        let route = observer::Child::route(probe);
+        let permit = self
+            .owner
+            .admit_exchange(ctx, route.local_port, route.peer_port)?;
+        let admitted = Arc::new(Admitted(Mutex::new(Some(permit))));
+        probe.hold(admitted.clone());
+        Ok(admitted)
     }
     async fn commit(&self, ctx: &Context, observation: &Observation) -> Result<()> {
         self.owner

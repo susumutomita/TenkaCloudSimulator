@@ -47,6 +47,16 @@ pub(super) struct Binding {
     pub(super) expires: i64,
     session_expires: i64,
     revalidate: Revalidate,
+    /// The connections that pages of this sign-in hold open.
+    #[cfg(has_machines)]
+    pub(super) pages: super::terminal::bound::Pages,
+}
+impl Binding {
+    /// Ends what the sign-in still holds open.
+    pub(super) fn end(&self) {
+        #[cfg(has_machines)]
+        self.pages.end();
+    }
 }
 
 /// Name the service that no route gives an owner, in the error format that its
@@ -214,6 +224,8 @@ impl Access {
                 expires,
                 session_expires: identity.expires,
                 revalidate,
+                #[cfg(has_machines)]
+                pages: Default::default(),
             },
         );
         drop(state);
@@ -270,6 +282,12 @@ impl Access {
         if browser_key == key || browser_key == self.operator || state.occupied(&browser_key) {
             return internal();
         }
+        #[cfg(has_machines)]
+        binding.pages.open(
+            binding.expires.saturating_sub(now),
+            old.and_then(|key| state.bound.remove(&key))
+                .map(|b| b.pages),
+        );
         if let Some(old) = old {
             state.revoke(&old)
         }
@@ -310,7 +328,7 @@ impl Access {
                 return Ok(None);
             };
             if !super::rules::active(now, binding.expires) {
-                state.bound.remove(&key);
+                state.revoke(&key);
                 return Err(unauthorized(r));
             }
             binding.clone()

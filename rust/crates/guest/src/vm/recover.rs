@@ -1,4 +1,5 @@
 //! Read-only inspection. A receipt alone cannot authorize replay of a start.
+mod exit;
 mod storage;
 #[cfg(test)]
 pub(super) mod tests;
@@ -6,6 +7,7 @@ pub(super) mod tests;
 use super::prepare::{Record, valid_private_endpoints};
 use crate::{lease::Action, qga::Context};
 use anyhow::{Context as _, Result, ensure};
+pub use exit::check_exited;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 

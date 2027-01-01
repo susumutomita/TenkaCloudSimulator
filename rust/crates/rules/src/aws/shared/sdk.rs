@@ -1,5 +1,5 @@
 //! Admission rules for the simulator's local SDK credential surface.
-use alloc::collections::BTreeMap;
+use alloc::{collections::BTreeMap, format, string::String};
 
 pub mod routes;
 
@@ -9,6 +9,27 @@ pub use crate::aws::sts::{Assume, DENIED, assume, duration_allowed, sts_action};
 /// Go sts_signature.go limits reserved SDK requests before service dispatch.
 /// This includes CloudFormation even though its Query parser accepts 1 MiB.
 pub const SIGNED_BODY_LIMIT: usize = 256 << 10;
+
+/// The address that the connection of a request arrived on, and whether it
+/// speaks TLS. No header can change either.
+#[derive(Clone, Copy, Debug)]
+pub struct Arrived {
+    pub address: core::net::SocketAddr,
+    pub secure: bool,
+}
+impl Arrived {
+    /// The address when it is a numeric loopback one.
+    pub fn loopback(&self) -> Option<core::net::SocketAddr> {
+        (self.address.ip().is_loopback() && self.address.port() != 0).then_some(self.address)
+    }
+
+    /// Where this process serves its data planes to the same client.
+    pub fn origin(&self) -> Option<String> {
+        let scheme = if self.secure { "https" } else { "http" };
+        self.loopback()
+            .map(|address| format!("{scheme}://{address}"))
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Service {
@@ -24,6 +45,8 @@ pub enum Service {
     S3,
     /// A service that only a route of the operator admits.
     Routed(&'static routes::Routed),
+    /// The data channel of a session of Systems Manager.
+    Messages,
 }
 impl Service {
     pub fn as_str(self) -> &'static str {
@@ -39,10 +62,11 @@ impl Service {
             Self::Kms => "kms",
             Self::S3 => "s3",
             Self::Routed(service) => service.name,
+            Self::Messages => "ssmmessages",
         }
     }
     pub fn matches(self, method: &str, path: &str, mime: &str, target: &str) -> bool {
-        if self != Self::Lambda && method != "POST" {
+        if !matches!(self, Self::Lambda | Self::Messages) && method != "POST" {
             return false;
         }
         match self {
@@ -71,6 +95,8 @@ impl Service {
                     )
             }
             Self::S3 | Self::Routed(_) => false,
+            // The path and its query have one exact form. The caller checks it.
+            Self::Messages => method == "GET" && target.is_empty(),
             Self::Waf => {
                 path == "/"
                     && target.starts_with(crate::waf::TARGET)
@@ -164,6 +190,7 @@ fn parse_parts(header: &str) -> Option<(Option<Signature<'_>>, &str)> {
         "sts" => Some(Service::Sts),
         "ssm" => Some(Service::Ssm),
         "kms" => Some(Service::Kms),
+        "ssmmessages" => Some(Service::Messages),
         name => routes::routed(name).map(Service::Routed),
     };
     if !key.starts_with("TCSIM")

@@ -51,6 +51,15 @@ fn selected(db: &Connection, region: &str, arn: &str, stage: &str) -> ResultOf<O
 fn current(db: &Connection, region: &str, arn: &str) -> ResultOf<String> {
     selected(db, region, arn, CURRENT)?.ok_or(Error::Internal)
 }
+pub(super) fn current_value(db: &Connection, region: &str, arn: &str) -> ResultOf<String> {
+    let version = current(db, region, arn)?;
+    let value: Vec<u8> = db.query_row(
+        "SELECT value FROM aws_secret_versions WHERE region=? AND arn=? AND version_id=?",
+        [region, arn, &version],
+        |row| row.get(0),
+    )?;
+    String::from_utf8(value).map_err(|_| Error::Internal)
+}
 fn move_current(
     db: &Connection,
     region: &str,

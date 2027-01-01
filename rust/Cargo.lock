@@ -1781,8 +1781,11 @@ name = "tenka-sim-catalog-business"
 version = "0.1.0"
 dependencies = [
  "http",
+ "regex",
  "rusqlite",
+ "serde",
  "serde_json",
+ "sha2 0.11.3",
  "tenka-sim-aws-catalog",
  "time",
 ]
@@ -1810,6 +1813,7 @@ dependencies = [
 name = "tenka-sim-catalog-data"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "constant_time_eq 0.4.2",
  "hmac",
  "regex",
@@ -1843,8 +1847,11 @@ dependencies = [
 name = "tenka-sim-catalog-management"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "base64",
+ "flate2",
  "hmac",
+ "http",
  "md-5",
  "percent-encoding",
  "regex",
@@ -1856,6 +1863,7 @@ dependencies = [
  "tenka-sim-aws-catalog",
  "tenka-sim-rules",
  "time",
+ "yaml-rust2",
 ]
 
 [[package]]
@@ -1869,12 +1877,15 @@ dependencies = [
 name = "tenka-sim-catalog-ml"
 version = "0.1.0"
 dependencies = [
+ "http",
  "roxmltree",
  "rusqlite",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "tempfile",
  "tenka-sim-aws-catalog",
+ "tenka-sim-rules",
  "time",
 ]
 
@@ -1882,9 +1893,20 @@ dependencies = [
 name = "tenka-sim-catalog-network"
 version = "0.1.0"
 dependencies = [
+ "base64",
+ "flate2",
+ "form_urlencoded",
+ "http",
+ "openssl",
+ "percent-encoding",
+ "regex",
  "rusqlite",
+ "serde",
+ "serde_json",
  "tenka-sim-aws-catalog",
+ "tenka-sim-rules",
  "time",
+ "tokio",
 ]
 
 [[package]]
@@ -1951,11 +1973,14 @@ dependencies = [
  "openssl",
  "percent-encoding",
  "regex",
+ "regex-syntax",
  "rusqlite",
  "serde",
  "serde_json",
+ "sha1",
  "sha2 0.11.3",
  "tenka-sim-core",
+ "tenka-sim-python",
  "tenka-sim-rules",
  "tenka-sim-wire",
  "time",
@@ -2092,6 +2117,7 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "http",
+ "http-body-util",
  "hyper",
  "hyper-util",
  "serde",
@@ -2137,6 +2163,7 @@ dependencies = [
 name = "tenka-simulator"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "base64",
  "constant_time_eq 0.4.2",
  "form_urlencoded",
@@ -2185,6 +2212,7 @@ dependencies = [
  "base64",
  "form_urlencoded",
  "http-body-util",
+ "httparse",
  "hyper",
  "hyper-util",
  "nix",
@@ -2198,6 +2226,7 @@ dependencies = [
  "tenka-sim-entra",
  "tenka-sim-guest",
  "tenka-sim-rules",
+ "tenka-sim-wire",
  "tenka-simulator",
  "time",
  "tokio",

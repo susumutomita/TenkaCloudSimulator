@@ -72,6 +72,14 @@ opt-level = 1
 [profile.release.package.miniz_oxide]
 opt-level = 1
 
+# An image of a virtual machine is unpacked and hashed when the simulator
+# starts: almost two gigabytes.
+[profile.release.package.sha2]
+opt-level = 3
+
+[profile.release.package.zlib-rs]
+opt-level = 3
+
 [profile.release.package.libsqlite3-sys]
 opt-level = 1
 

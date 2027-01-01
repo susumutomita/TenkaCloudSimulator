@@ -36,6 +36,21 @@ struct Target<'a> {
     target_group_arn: &'a str,
 }
 
+pub(super) fn host<B>(r: &Request<B>) -> &str {
+    let sent = || r.headers().get("host").and_then(|v| v.to_str().ok());
+    let authority = r.uri().authority().map(|a| a.as_str());
+    authority.or_else(sent).unwrap_or_default()
+}
+/// Adds the client to those that earlier proxies have named.
+pub(super) fn forward<B>(named: &mut String, r: &Request<B>) {
+    if !named.is_empty() {
+        named.push_str(", ");
+    }
+    if let Some(client) = r.extensions().get::<SocketAddr>() {
+        named.push_str(&client.ip().to_string());
+    }
+}
+
 pub(super) fn event(
     r: &Request<Vec<u8>>,
     group: &str,
@@ -54,20 +69,9 @@ pub(super) fn event(
             headers.insert(name.into(), value.into());
         }
     }
-    let host = r
-        .uri()
-        .authority()
-        .map(|a| a.as_str())
-        .or_else(|| r.headers().get("host").and_then(|v| v.to_str().ok()))
-        .unwrap_or_default();
-    headers.insert("host".into(), host.to_owned());
+    headers.insert("host".into(), host(r).to_owned());
     let forwarded = headers.entry("x-forwarded-for".into()).or_default();
-    if !forwarded.is_empty() {
-        forwarded.push_str(", ");
-    }
-    if let Some(client) = r.extensions().get::<SocketAddr>() {
-        forwarded.push_str(&client.ip().to_string());
-    }
+    forward(forwarded, r);
     headers.insert("x-forwarded-port".into(), port.to_string());
     headers.insert("x-forwarded-proto".into(), "http".into());
 

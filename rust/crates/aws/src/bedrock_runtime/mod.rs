@@ -109,6 +109,72 @@ struct Message {
     images: Option<Vec<serde::de::IgnoredAny>>,
 }
 
+/// Text that the local backend really generated, with its own token counts.
+pub struct Answer {
+    pub text: String,
+    /// Whether the model ended by itself and was not cut.
+    pub complete: bool,
+    pub input: u64,
+    pub output: u64,
+}
+
+/// Read what the backend returned.
+pub fn answer(status: u16, media: &str, body: &[u8]) -> Result<Answer, Error> {
+    let failure = |reason| Error::Backend(status, reason);
+    if body.len() > 1 << 20 {
+        return Err(failure(Reason::Oversize));
+    }
+    match status {
+        404 => return Err(Error::LocalModelMissing),
+        429 | 503 => return Err(Error::Busy),
+        200..=299 => {}
+        _ => return Err(failure(Reason::Http)),
+    }
+    if !media.is_empty() && !media.to_ascii_lowercase().starts_with("application/json") {
+        return Err(failure(Reason::Media));
+    }
+    let result: Chat = serde_json::from_slice(body).map_err(|_| failure(Reason::Malformed))?;
+    let present = |s: Option<String>| s.is_some_and(|v| !v.is_empty());
+    if present(result.error) {
+        return Err(failure(Reason::Reported));
+    }
+    if present(result.remote_model) || present(result.remote_host) {
+        return Err(failure(Reason::Remote));
+    }
+    let message = result
+        .message
+        .filter(|m| result.done == Some(true) && m.role.as_deref() == Some("assistant"))
+        .ok_or_else(|| failure(Reason::Incomplete))?;
+    let text = message.content.ok_or_else(|| failure(Reason::Incomplete))?;
+    if present(message.thinking)
+        || message.tool_calls.is_some_and(|v| !v.is_empty())
+        || message.images.is_some_and(|v| !v.is_empty())
+    {
+        return Err(failure(Reason::NonText));
+    }
+    let complete = match result.done_reason.as_deref() {
+        Some("stop") => true,
+        Some("length") => false,
+        _ => return Err(failure(Reason::Completion)),
+    };
+    Ok(Answer {
+        text,
+        complete,
+        input: result.prompt_eval_count.unwrap_or_default().max(0) as u64,
+        output: result.eval_count.unwrap_or_default().max(0) as u64,
+    })
+}
+
+/// The body of one question without an earlier conversation, for a service
+/// whose API names no model and no options.
+pub fn question(model: &str, system: &str, text: &str, limit: u32) -> Result<Vec<u8>, Error> {
+    let turns = json!([
+        {"role":"system","content":system},
+        {"role":"user","content":text},
+    ]);
+    input::encode(model, turns, json!({"num_predict":limit}))
+}
+
 impl Call {
     /// Body for the operator-selected loopback POST /api/chat only.
     pub fn payload(&self) -> &[u8] {
@@ -125,45 +191,13 @@ impl Call {
         id: &str,
         latency_ms: u64,
     ) -> Result<Response<Value>, Error> {
-        let failure = |reason| Error::Backend(status, reason);
-        if body.len() > 1 << 20 {
-            return Err(failure(Reason::Oversize));
-        }
-        match status {
-            404 => return Err(Error::LocalModelMissing),
-            429 | 503 => return Err(Error::Busy),
-            200..=299 => {}
-            _ => return Err(failure(Reason::Http)),
-        }
-        if !media.is_empty() && !media.to_ascii_lowercase().starts_with("application/json") {
-            return Err(failure(Reason::Media));
-        }
-        let result: Chat = serde_json::from_slice(body).map_err(|_| failure(Reason::Malformed))?;
-        let present = |s: Option<String>| s.is_some_and(|v| !v.is_empty());
-        if present(result.error) {
-            return Err(failure(Reason::Reported));
-        }
-        if present(result.remote_model) || present(result.remote_host) {
-            return Err(failure(Reason::Remote));
-        }
-        let message = result
-            .message
-            .filter(|m| result.done == Some(true) && m.role.as_deref() == Some("assistant"))
-            .ok_or_else(|| failure(Reason::Incomplete))?;
-        let text = message.content.ok_or_else(|| failure(Reason::Incomplete))?;
-        if present(message.thinking)
-            || message.tool_calls.is_some_and(|v| !v.is_empty())
-            || message.images.is_some_and(|v| !v.is_empty())
-        {
-            return Err(failure(Reason::NonText));
-        }
-        let stop = match result.done_reason.as_deref() {
-            Some("stop") => "end_turn",
-            Some("length") => "max_tokens",
-            _ => return Err(failure(Reason::Completion)),
+        let answer = answer(status, media, body)?;
+        let (text, input, output) = (answer.text, answer.input, answer.output);
+        let stop = if answer.complete {
+            "end_turn"
+        } else {
+            "max_tokens"
         };
-        let input = result.prompt_eval_count.unwrap_or_default().max(0) as u64;
-        let output = result.eval_count.unwrap_or_default().max(0) as u64;
         let mut content = Vec::new();
         if !text.is_empty() {
             let mut part = json!({"text":text});

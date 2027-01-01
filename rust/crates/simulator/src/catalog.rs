@@ -1,5 +1,9 @@
 //! Route only after admission. Use the selected identity for both IAM and history.
 #[cfg(feature = "aws")]
+mod deliver;
+#[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
+pub mod guest;
+#[cfg(feature = "aws")]
 pub(crate) mod pipelines;
 #[cfg(all(
     feature = "containers",
@@ -7,6 +11,7 @@ pub(crate) mod pipelines;
     not(target_family = "wasm")
 ))]
 pub mod program;
+mod role;
 #[cfg(all(feature = "containers", not(target_family = "wasm")))]
 pub mod worker;
 use crate::{
@@ -15,13 +20,17 @@ use crate::{
 };
 use http::{Request, Response};
 use rusqlite::Connection;
-use std::sync::OnceLock;
+use std::sync::{
+    Arc, OnceLock,
+    atomic::{AtomicBool, Ordering},
+};
 use tenka_sim_aws_catalog::{
     self as catalog,
     authorize::{Policy, internal},
     dispatch::Dispatcher,
     generate::Generator,
     history::{self, Event},
+    inference::Turn,
     route::Index,
     table::Tables,
     value::Failure,
@@ -73,7 +82,27 @@ pub fn owns(request: &Request<Vec<u8>>) -> bool {
         Some(service) if !service.is_empty() => service == "ec2",
         _ => catalog::route::credential_service(request) == "ec2",
     };
-    !native_ec2 && !tenka_sim_aws::sns::matches(request) && index().owns(request)
+    !native_ec2
+        && !tenka_sim_aws::sns::matches(request)
+        && (index().owns(request) || traffic(request).is_some())
+}
+
+/// The data plane outside the official models that this request addresses.
+#[cfg(feature = "aws")]
+fn traffic(request: &Request<Vec<u8>>) -> Option<&'static catalog::traffic::Traffic> {
+    [tenka_sim_catalog_ml::TRAFFIC]
+        .into_iter()
+        .flatten()
+        .find(|traffic| traffic.finds(request))
+}
+#[cfg(not(feature = "aws"))]
+fn traffic(_: &Request<Vec<u8>>) -> Option<&'static catalog::traffic::Traffic> {
+    None
+}
+
+/// The bytes of a body that the catalog reads for this request, if it owns it.
+pub fn body_limit(request: &Request<Vec<u8>>) -> Option<usize> {
+    owns(request).then(|| index().body_limit(request))
 }
 pub fn capabilities() -> serde_json::Value {
     catalog::describe::capabilities(index())
@@ -162,17 +191,19 @@ pub struct Runtime {
     /// What builds and pipelines use in the AWS Emulator.
     #[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
     pub delegation: Option<crate::ingress::delegation::Delegation>,
+    /// The Python code of services that runs now.
+    #[cfg(all(feature = "python", not(target_family = "wasm")))]
+    pub guests: catalog::guest::Running,
+    #[cfg(feature = "aws")]
+    pub mqtt: std::sync::Arc<tenka_sim_catalog_network::mqtt::Broker>,
 }
 impl Runtime {
     #[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
-    fn elsewhere(&self) -> pipelines::Elsewhere<'_> {
+    fn elsewhere(&self) -> Elsewhere<'_> {
         self.delegation.as_ref().map(|parts| &parts.stock)
     }
-    #[cfg(all(
-        feature = "aws",
-        not(all(feature = "official-aws", not(target_family = "wasm")))
-    ))]
-    fn elsewhere(&self) -> pipelines::Elsewhere<'_> {
+    #[cfg(not(all(feature = "official-aws", not(target_family = "wasm"))))]
+    fn elsewhere(&self) -> Elsewhere<'_> {
         std::marker::PhantomData
     }
 
@@ -186,6 +217,43 @@ impl Runtime {
         extensions.insert(self.pipelines.clone());
         #[cfg(feature = "aws")]
         extensions.insert(self.codebuild.clone());
+        #[cfg(feature = "aws")]
+        extensions.insert(self.mqtt.clone());
+    }
+}
+
+/// Refuse a request that opens a connection in the way of an operation.
+#[cfg(feature = "aws")]
+pub fn refuse(
+    host: &dyn Host,
+    model: &str,
+    operation: &str,
+    failure: Failure,
+) -> Option<Response<Vec<u8>>> {
+    let service = index()
+        .services()
+        .iter()
+        .find(|service| service.definition().model == model)?;
+    let uuid = Generator::parse("uuid").ok()?;
+    let id = uuid.issue("", &mut |b: &mut [u8]| host.random(b)).ok()?;
+    Some(catalog::dispatch::refuse(service, operation, failure, &id))
+}
+
+/// A turn of the local model for this request. None when the operator gave none.
+pub fn turn(request: &mut Request<Vec<u8>>, runtime: &Runtime) -> Option<Turn> {
+    runtime.given.chat.as_ref()?;
+    let turn = Turn::default();
+    request.extensions_mut().insert(turn.clone());
+    Some(turn)
+}
+
+/// Generate what a service asked for, before it serves its request again.
+pub fn generate(turn: &Turn, request: &Request<Vec<u8>>, runtime: &Runtime) {
+    let left = request.extensions().get::<Arc<AtomicBool>>();
+    if let Some(model) = &runtime.given.chat {
+        turn.generate(model.as_ref(), &|| {
+            left.is_some_and(|left| left.load(Ordering::Acquire))
+        });
     }
 }
 
@@ -225,6 +293,21 @@ pub fn handle(
         Some(_) => None,
         None => Identities::snapshot_in(db, principal).ok(),
     };
+    if let Some(traffic) = traffic(request) {
+        return Some((traffic.serve)(&mut catalog::traffic::Visit {
+            request,
+            services: index(),
+            model: traffic.model,
+            db,
+            regions: &regions,
+            account: ACCOUNT,
+            principal,
+            now,
+            entropy: &mut |bytes: &mut [u8]| host.random(bytes),
+            policy: &mut Iam(policy),
+            platform: &Neighbors(host, runtime.elsewhere()),
+        }));
+    }
     if runtime.operator.get().is_none() {
         let mut key = [0; 32];
         host.random(&mut key).ok()?;
@@ -240,10 +323,6 @@ pub fn handle(
             .quotas
             .set(catalog::quota::History::new(index(), key));
     }
-    #[cfg(feature = "aws")]
-    let neighbors = Neighbors(pipelines::Local(host, runtime.elsewhere()));
-    #[cfg(not(feature = "aws"))]
-    let neighbors = Neighbors(Default::default());
     let mut iam = Iam(policy);
     let policy: &mut dyn Policy = &mut iam;
     #[cfg(all(feature = "aws", unix))]
@@ -260,7 +339,7 @@ pub fn handle(
         rds: catalog::rds::Runtime {
             validate_topology: runtime.validate_topology,
             operator: runtime.operator.get(),
-            platform: Some(&neighbors),
+            platform: Some(&Neighbors(host, runtime.elsewhere())),
             owns: None,
         },
         quota: runtime.quotas.get(),
@@ -311,15 +390,159 @@ pub fn handle(
     Some(router.serve(request, &id, &mut tables))
 }
 
+/// Run one operation for the client of a local port. The checks and the
+/// authorization are those of the same request to the API.
+#[cfg(feature = "aws")]
+pub fn operate_for(
+    (principal, policy): (&str, Snapshot),
+    (service, region, name): (&str, &str, &str),
+    input: catalog::dispatch::Fields,
+    db: &Connection,
+    host: &dyn Host,
+    runtime: &Runtime,
+) -> Result<(), Failure> {
+    use catalog::dispatch::{Context, Executor};
+    let service = index()
+        .services()
+        .iter()
+        .find(|known| known.definition().model == service)
+        .ok_or_else(internal)?;
+    let catalog::Route::Declared { spec, .. } = service.route(name) else {
+        return Err(internal());
+    };
+    let input = catalog::validate::input(service, name, &catalog::raw::Raw::Object(input))?;
+    let now =
+        OffsetDateTime::from_unix_timestamp_nanos(host.unix_nanos()).map_err(|_| internal())?;
+    Tables {
+        rds: catalog::rds::Runtime {
+            validate_topology: runtime.validate_topology,
+            operator: runtime.operator.get(),
+            platform: Some(&Neighbors(host, runtime.elsewhere())),
+            owns: None,
+        },
+        quota: runtime.quotas.get(),
+        objects: Some(&Objects(host)),
+        db,
+        account: ACCOUNT,
+        now,
+        entropy: &mut |bytes: &mut [u8]| host.random(bytes),
+        policy: &mut Iam(Some(policy)),
+        audit: &mut |_, _| {},
+    }
+    .execute(
+        &Context {
+            service,
+            name,
+            spec,
+            request: &Request::default(),
+            principal,
+            endpoint: region,
+            region: region.into(),
+            caller_region: region.into(),
+            request_id: "",
+        },
+        input,
+        &mut None,
+    )
+    .ok_or_else(internal)?
+    .map(|_| ())
+}
+
+/// The controls of the operator, by path.
+#[cfg(feature = "aws")]
+pub fn control(path: &str) -> Option<&'static catalog::control::Control> {
+    [tenka_sim_catalog_network::CONTROLS]
+        .into_iter()
+        .flatten()
+        .find(|control| control.path == path)
+}
+
+/// The largest body that a control of the operator takes.
+pub fn control_limit(path: &str) -> Option<usize> {
+    #[cfg(feature = "aws")]
+    return control(path).map(|control| control.limit);
+    #[cfg(not(feature = "aws"))]
+    {
+        let _ = path;
+        None
+    }
+}
+
+/// What a service keeps for the operator in place of sending it, by path.
+#[cfg(feature = "aws")]
+pub fn sink(path: &str) -> Option<&'static catalog::control::Sink> {
+    [tenka_sim_catalog_management::SINKS]
+        .into_iter()
+        .flatten()
+        .find(|sink| path.starts_with(sink.prefix))
+}
+
+/// Serve a control. The caller has checked that its operator asks.
+#[cfg(feature = "aws")]
+pub fn operate(
+    control: &catalog::control::Control,
+    db: &Connection,
+    host: &dyn Host,
+    body: &[u8],
+) -> Result<Vec<u8>, catalog::control::Stop> {
+    desk(db, host, |desk| {
+        catalog::control::serve(control, desk, body)
+    })
+}
+
+/// Read a sink. The caller has checked that its operator asks.
+#[cfg(feature = "aws")]
+pub fn inspect(
+    sink: &catalog::control::Sink,
+    db: &Connection,
+    host: &dyn Host,
+    region: &str,
+) -> Result<Vec<u8>, catalog::control::Stop> {
+    desk(db, host, |desk| (sink.serve)(desk, region))
+}
+
+#[cfg(feature = "aws")]
+fn desk(
+    db: &Connection,
+    host: &dyn Host,
+    serve: impl FnOnce(&mut catalog::control::Desk<'_>) -> Result<Vec<u8>, catalog::control::Stop>,
+) -> Result<Vec<u8>, catalog::control::Stop> {
+    use catalog::control::{Desk, Stop};
+    let regions = REGIONS
+        .iter()
+        .map(|region| region.to_string())
+        .collect::<Vec<_>>();
+    let now =
+        OffsetDateTime::from_unix_timestamp_nanos(host.unix_nanos()).map_err(|_| Stop::Internal)?;
+    serve(&mut Desk {
+        db,
+        account: ACCOUNT,
+        regions: &regions,
+        services: index(),
+        now,
+        entropy: &mut |bytes: &mut [u8]| host.random(bytes),
+        platform: &Neighbors::of(host),
+    })
+}
+
+/// What the pipelines of this process use in the AWS Emulator, if it has one.
+#[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
+type Elsewhere<'a> = Option<&'a std::sync::Arc<tenka_sim_hybrid::pipelines::Stock>>;
+#[cfg(not(all(feature = "official-aws", not(target_family = "wasm"))))]
+type Elsewhere<'a> = std::marker::PhantomData<&'a ()>;
+
 /// The native services of this process that catalog services look up.
-struct Neighbors<'a>(
-    #[cfg(feature = "aws")] pipelines::Local<'a>,
-    #[cfg(not(feature = "aws"))] std::marker::PhantomData<&'a ()>,
-);
+pub(crate) struct Neighbors<'a>(pub &'a dyn Host, Elsewhere<'a>);
+impl<'a> Neighbors<'a> {
+    /// For work that no pipeline does.
+    pub fn of(host: &'a dyn Host) -> Self {
+        Self(host, Elsewhere::default())
+    }
+}
 impl catalog::attach::Platform for Neighbors<'_> {
     #[cfg(feature = "aws")]
     fn pipelines(&self) -> Option<&dyn catalog::attach::PipelineStore> {
-        Some(&self.0)
+        Some(self)
     }
 
     fn budget_targets(
@@ -356,6 +579,25 @@ impl catalog::attach::Platform for Neighbors<'_> {
         })))
     }
 
+    fn job_role(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        service: &str,
+        role: &str,
+        region: &str,
+        bucket: &str,
+    ) -> Result<catalog::attach::Allows, Failure> {
+        role::access(tx, service, "role", role, region, bucket)
+    }
+
+    fn role_objects(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        read: &catalog::attach::RoleRead<'_>,
+    ) -> Result<Vec<(String, Vec<u8>)>, Failure> {
+        role::objects(tx, read)
+    }
+
     fn object(
         &self,
         tx: &rusqlite::Transaction<'_>,
@@ -371,8 +613,119 @@ impl catalog::attach::Platform for Neighbors<'_> {
         }
     }
 
+    fn bucket(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        region: &str,
+        bucket: &str,
+    ) -> Result<bool, Failure> {
+        match buckets::check_bucket(tx, region, bucket) {
+            Ok(()) => Ok(true),
+            Err(buckets::ObjectError::Refused(_)) => Ok(false),
+            Err(buckets::ObjectError::Internal) => Err(internal()),
+        }
+    }
+
+    fn object_version(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        region: &str,
+        object: (&str, &str, &str),
+        limit: i64,
+    ) -> Result<catalog::guest::Stored, Failure> {
+        use catalog::guest::Stored;
+        Ok(
+            match buckets::version(tx, region, object, limit).map_err(|_| internal())? {
+                buckets::Found::Missing => Stored::Missing,
+                buckets::Found::TooLarge => Stored::TooLarge,
+                buckets::Found::Data(data) => Stored::Data(data),
+            },
+        )
+    }
+
+    #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
+    fn interpreter(&self) -> Option<&dyn catalog::guest::Interpreter> {
+        Some(&guest::Sandbox)
+    }
+
+    fn store(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        region: &str,
+        bucket: &str,
+        key: &str,
+        content_type: &str,
+        data: &[u8],
+    ) -> Result<(), Failure> {
+        buckets::write(tx, self.0, region, bucket, key, content_type, data).map_err(object_error)
+    }
+
+    fn objects(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        bucket: &str,
+        prefix: &str,
+        limit: usize,
+    ) -> Result<Vec<(String, Vec<u8>)>, Failure> {
+        buckets::with_prefix(tx, bucket, prefix, limit).map_err(|_| internal())
+    }
+
+    fn kms_key(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        region: &str,
+        key: &str,
+    ) -> Result<Option<(String, bool)>, Failure> {
+        tenka_sim_aws::kms::customer_key(tx, region, key).map_err(|_| internal())
+    }
+
     fn template(&self, body: &str) -> Result<(), String> {
         tenka_sim_aws::cloudformation::check_declarations(body)
+    }
+
+    fn announce(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        service: &str,
+        topic: &str,
+        message: &str,
+    ) -> Result<String, Failure> {
+        tenka_sim_aws::sns::announce(tx, self.0, service, topic, message)
+            .map_err(|_| internal())?
+            .map_err(|reason| catalog::attach::fault("unsupported", "", reason))
+    }
+
+    fn evaluate_alarms(&self, tx: &rusqlite::Transaction<'_>) -> Result<(), Failure> {
+        tenka_sim_aws::cloudwatch::evaluate_actions(tx, self.0).map_err(|_| internal())
+    }
+
+    fn alarm(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        region: &str,
+        name: &str,
+        now: OffsetDateTime,
+    ) -> Result<Option<catalog::attach::AlarmObservation>, Failure> {
+        let now = i64::try_from(now.unix_timestamp_nanos()).map_err(|_| internal())?;
+        match tenka_sim_aws::cloudwatch::observe_alarm(tx, region, name, now) {
+            Ok(observed) => Ok(Some(observed)),
+            Err(error) if error.0 == "ResourceNotFound" => Ok(None),
+            Err(_) => Err(internal()),
+        }
+    }
+
+    #[cfg(feature = "aws")]
+    fn deliveries(&self) -> &dyn catalog::deliver::Deliveries {
+        self
+    }
+
+    fn secret(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        region: &str,
+        arn: &str,
+    ) -> Result<Option<String>, Failure> {
+        tenka_sim_aws::secretsmanager::current_value(tx, region, arn).map_err(|_| internal())
     }
 }
 

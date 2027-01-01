@@ -1,5 +1,5 @@
 //! The registered operations of Cost Explorer. Reports answer
-//! DataUnavailableException until this process can record local costs.
+//! DataUnavailableException unless the operator gave local S3 bytes a price.
 use super::{Fault, ReportError, Reports, Session};
 
 use tenka_sim_aws_catalog::{
@@ -51,7 +51,7 @@ fn report(
                 now: OffsetDateTime::parse(call.now, &Rfc3339)
                     .map_err(|_| Fault::Storage)?
                     .unix_timestamp(),
-                enabled: false,
+                enabled: call.operator.byte_day_price > 0,
                 session: Some(Session {
                     principal: call.principal,
                     page_key: &call.operator.key,

@@ -12,6 +12,7 @@ use serde_json::Value;
 mod json;
 mod media;
 pub use json::unique_group_json;
+pub use media::is_media;
 #[cfg(test)]
 mod tests;
 

@@ -303,11 +303,13 @@ mod health;
 #[cfg(all(feature = "python", not(target_family = "wasm")))]
 mod traffic;
 #[cfg(all(feature = "python", not(target_family = "wasm")))]
-pub use traffic::traffic;
+pub use traffic::{Targets, traffic};
 #[cfg(all(feature = "python", not(target_family = "wasm")))]
-pub fn check_targets(ctx: &crate::lambda::Context<'_>, stopping: impl Fn() -> bool) {
-    if traffic::sweep(ctx, stopping).is_err() {
-        ctx.host
+pub fn check_targets(targets: Targets<'_>, stopping: impl Fn() -> bool) {
+    if traffic::sweep(targets, stopping).is_err() {
+        targets
+            .functions
+            .host
             .log("Load balancer health checks could not be applied");
     }
 }

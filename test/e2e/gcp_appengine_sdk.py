@@ -71,9 +71,9 @@ def serve(team, host, path='/', token=None, cookie=None):
     request = urllib.request.Request(team.endpoint + '/_simulator/providers/gcp/appspot/' + host + path, headers=headers)
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
-            return response.status, response.read().decode(), dict(response.headers)
+            return response.status, response.read().decode(), response.headers
     except urllib.error.HTTPError as error:
-        return error.code, error.read().decode(), dict(error.headers)
+        return error.code, error.read().decode(), error.headers
 
 
 def state(team):

@@ -5,12 +5,12 @@ mod tests;
 use super::{
     coordinator,
     lease::{
-        self, Database, Error, Owner, Result, State,
+        self, Database, Error, Lease, Owner, Result, State,
         attachment::{self, Issuance},
     },
     network::{self, Snapshot},
 };
-use rusqlite::params;
+use rusqlite::{Transaction, params};
 use sha2::{Digest, Sha256};
 use std::{
     net::Ipv4Addr,
@@ -129,6 +129,22 @@ pub fn verify<S: Receipt>(
     require(checked)
 }
 
+/// The machine of this plan still runs under this lease.
+pub(super) fn held(tx: &Transaction<'_>, lease: &Lease, canonical: &str) -> Result<()> {
+    let owner = &lease.owner;
+    let (state, plan): (String, String) = tx.query_row(
+        "SELECT state,plan FROM aws_ec2_instance_runtime WHERE region=? AND stack_id=? AND instance=?",
+        params![owner.region, owner.deployment, owner.instance],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    require(
+        state == "ready"
+            && plan == canonical
+            && lease.state == State::Held
+            && lease::read(tx, owner)?.0 == *lease,
+    )
+}
+
 fn readback(
     ctx: &Context,
     db: &Database,
@@ -141,15 +157,7 @@ fn readback(
         let mut conn = db.lock().map_err(|_| Error::invalid())?;
         require(!ctx.is_cancelled())?;
         let tx = conn.transaction()?;
-        let (state,plan):(String,String)=tx.query_row(
- "SELECT state,plan FROM aws_ec2_instance_runtime WHERE region=? AND stack_id=? AND instance=?",
- params![owner.region,owner.deployment,owner.instance],|row|Ok((row.get(0)?,row.get(1)?)))?;
-        require(
-            state == "ready"
-                && plan == canonical
-                && issued.lease.state == State::Held
-                && lease::read(&tx, owner)?.0 == issued.lease,
-        )?;
+        held(&tx, &issued.lease, canonical)?;
         tx.commit()?;
         conn.query_row(
             "SELECT s.document FROM aws_cfn_stacks s
@@ -182,7 +190,7 @@ fn readback(
     )
 }
 
-fn digest(d: &attachment::Descriptor) -> Result<String> {
+pub(super) fn digest(d: &attachment::Descriptor) -> Result<String> {
     use std::fmt::Write;
     let mut hex = String::with_capacity(64);
     for byte in Sha256::digest(lease::canonical(d)?) {

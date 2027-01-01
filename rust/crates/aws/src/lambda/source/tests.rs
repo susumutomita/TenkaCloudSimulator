@@ -2,7 +2,7 @@ use super::*;
 use serde_json::json;
 use std::time::Duration;
 use tenka_sim_core::Task;
-use tenka_sim_rules::deflate::{self, Level};
+use tenka_sim_rules::aws::deflate::{Level, compress};
 struct Fixture;
 impl Host for Fixture {
     fn unix_millis(&self) -> i64 {
@@ -64,7 +64,7 @@ fn stack_zip_and_editor() {
 #[test]
 fn bounded_dynamic_blocks_are_readable() {
     let source = "a".repeat(1_048_500);
-    let data = deflate::compress(source.as_bytes(), Level::Zip);
+    let data = compress(source.as_bytes(), Level::Archive);
     assert_eq!(
         crate::sdk::digest_text(&data),
         "24949927dc4bd9ed104f30d4ff6865709c397a345bca5556c0250df52b3cff49"
@@ -83,9 +83,9 @@ fn a_distant_match_is_found_only_where_go_has_it() {
         (state >> 16) as u8
     });
     let source = noise.take(32_700).collect::<Vec<_>>().repeat(5);
-    for level in [Level::Zip, Level::Gzip] {
+    for level in [Level::Archive, Level::Default] {
         assert_eq!(
-            crate::sdk::digest_text(&deflate::compress(&source, level)),
+            crate::sdk::digest_text(&compress(&source, level)),
             "5c6a01bb40fdecd78e358e3a7526bb5d11fee7ec9fd980861257f962be27f2e5"
         );
     }

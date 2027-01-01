@@ -1,5 +1,5 @@
 //! The state of the process for the work beside the requests.
-use super::{super::Runtime, Local};
+use super::super::Runtime;
 use crate::{Host, catalog::Neighbors, schema};
 use std::{sync::Mutex, time::Duration};
 use tenka_sim_aws_catalog::{authorize::internal, rds::clock, references::Result};
@@ -23,7 +23,7 @@ impl Desk for Beside<'_> {
         let db = self.state.lock().map_err(|_| internal())?;
         let now = OffsetDateTime::from_unix_timestamp_nanos(self.host.unix_nanos())
             .map_err(|_| internal())?;
-        let platform = Neighbors(Local(self.host, self.runtime.elsewhere()));
+        let platform = Neighbors(self.host, self.runtime.elsewhere());
         let mut extensions = http::Extensions::new();
         self.runtime.extend(&mut extensions);
         extensions.insert(PipelineRegion(region.into()));

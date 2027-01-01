@@ -1,6 +1,8 @@
 //! Per-team access authority. The caller checks transport, host, origin and
 //! public assets first. Only the returned actor can authorize provider calls.
 pub(crate) mod handoff;
+#[cfg(feature = "aws")]
+pub(crate) mod lasting;
 #[cfg(feature = "vmware-cloud")]
 pub(crate) mod vmware;
 
@@ -47,6 +49,12 @@ struct Browser {
     parent: Key,
 }
 
+/// The secret that a request carries, as its digest.
+pub(crate) enum Bearer {
+    Token(Key),
+    Browser(Key),
+}
+
 #[derive(Default)]
 struct Sessions {
     participants: BTreeMap<Key, Session>,
@@ -55,12 +63,20 @@ struct Sessions {
     bound: BTreeMap<Key, handoff::Binding>,
     #[cfg(feature = "vmware-cloud")]
     vmware: vmware::Tokens,
+    #[cfg(has_machines)]
+    terminals: terminal::bound::Terminals,
 }
 
 impl Sessions {
     fn prune(&mut self, now: i64) {
         self.pending.retain(|_, b| rules::active(now, b.expires));
-        self.bound.retain(|_, b| rules::active(now, b.expires));
+        self.bound.retain(|_, b| {
+            let keep = rules::active(now, b.expires);
+            if !keep {
+                b.end();
+            }
+            keep
+        });
         self.browsers
             .retain(|_, b| rules::active(now, b.session.expires));
     }
@@ -84,7 +100,9 @@ impl Sessions {
 
     fn revoke(&mut self, key: &Key) {
         self.browsers.remove(key);
-        self.bound.remove(key);
+        if let Some(binding) = self.bound.remove(key) {
+            binding.end();
+        }
     }
 }
 
@@ -92,6 +110,8 @@ pub struct Access {
     operator: Key,
     #[cfg(has_aws)]
     pub(crate) authority: tenka_sim_aws::sdk::Authority,
+    #[cfg(has_machines)]
+    pub(crate) instances: tenka_sim_aws::sdk::instances::Instances,
     cookie: String,
     /// VMware Cloud has an owner, so its token service exists.
     #[cfg(feature = "vmware-cloud")]
@@ -262,6 +282,8 @@ impl Access {
             operator,
             #[cfg(has_aws)]
             authority: tenka_sim_aws::sdk::Authority::new(operator_token),
+            #[cfg(has_machines)]
+            instances: Default::default(),
             cookie: format!("tcsim_{}", hex(&operator[..6])),
             #[cfg(feature = "vmware-cloud")]
             vmware_cloud: false,
@@ -334,17 +356,23 @@ impl Access {
     }
 
     fn identify(&self, state: &mut Sessions, request: &Input, now: i64) -> Option<String> {
-        if let Some(token) = request
-            .headers()
-            .get("x-simulator-token")
-            .filter(|t| !t.is_empty())
-        {
-            return self
-                .credential(state, digest(token.as_bytes()), now)
-                .map(|s| s.name);
+        self.name(state, &self.bearer(request)?, now)
+    }
+
+    fn bearer(&self, request: &Input) -> Option<Bearer> {
+        let token = request.headers().get("x-simulator-token");
+        match token.filter(|t| !t.is_empty()) {
+            Some(token) => Some(Bearer::Token(digest(token.as_bytes()))),
+            None => self.browser_key(request).map(Bearer::Browser),
         }
-        let key = self.browser_key(request)?;
-        let browser = state.browsers.get(&key)?;
+    }
+
+    fn name(&self, state: &mut Sessions, bearer: &Bearer, now: i64) -> Option<String> {
+        let key = match bearer {
+            Bearer::Token(key) => return self.credential(state, *key, now).map(|s| s.name),
+            Bearer::Browser(key) => key,
+        };
+        let browser = state.browsers.get(key)?;
         let session = browser.session.clone();
         let parent = browser.parent;
         if rules::active(now, session.expires) {
@@ -355,7 +383,7 @@ impl Access {
                 return Some(name);
             }
         }
-        state.browsers.remove(&key);
+        state.browsers.remove(key);
         None
     }
 
@@ -380,11 +408,17 @@ impl Access {
                 .insert(header::ALLOW, "POST".parse().unwrap());
             return response;
         }
-        if let Some(key) = self.browser_key(request) {
+        {
             let Ok(mut state) = self.sessions.lock() else {
                 return internal();
             };
-            state.revoke(&key);
+            if let Some(key) = self.browser_key(request) {
+                state.revoke(&key);
+            }
+            #[cfg(has_machines)]
+            if let Some(cookie) = self.cookie_value(request, true) {
+                state.terminals.revoke(&digest(cookie.as_bytes()));
+            }
         }
         let mut response = empty(204);
         for suffix in ["", "_terminal"] {
@@ -576,6 +610,10 @@ impl Access {
         use tenka_sim_aws::sdk::{Session as RoleSession, Verified};
         request.extensions_mut().remove::<Verified>();
         request.extensions_mut().remove::<RoleSession>();
+        #[cfg(feature = "aws")]
+        if tenka_sim_aws::sdk::presigned(request) {
+            return self.admit_mqtt(host, request, state);
+        }
         let header = |name: &str| {
             request
                 .headers()
@@ -593,14 +631,23 @@ impl Access {
                 let key = self
                     .browser_key(request)
                     .ok_or_else(|| unauthorized(request))?;
-                let session = self
+                let binding = self
                     .sessions
                     .lock()
                     .map_err(|_| internal())?
                     .bound
                     .get(&key)
-                    .and_then(|v| v.session.clone())
+                    .cloned()
                     .ok_or_else(|| unauthorized(request))?;
+                #[cfg(has_machines)]
+                if let Some(page) = binding.page(request) {
+                    request.extensions_mut().insert(page);
+                }
+                #[cfg(has_machines)]
+                if let Some(visitor) = binding.visitor(request) {
+                    request.extensions_mut().insert(visitor);
+                }
+                let session = binding.session.ok_or_else(|| unauthorized(request))?;
                 if session.name() != actor.authenticated {
                     return Err(unauthorized(request));
                 }
@@ -658,11 +705,12 @@ impl Access {
                     expires: s.expires(),
                     inventory_available: false,
                     bind: Arc::new(move |scope| {
-                        if !matches!(
-                            scope.target,
-                            tenka_sim_rules::handoff::Target::ParameterName(_)
-                        ) {
-                            return None;
+                        use tenka_sim_rules::handoff::Target;
+                        match &scope.target {
+                            Target::ParameterName(_) | Target::CloudShell(_) => {}
+                            Target::InstanceId(instance)
+                                if terminal::may_start(&s, &state, &scope.region, instance) => {}
+                            _ => return None,
                         }
                         let state = state.clone();
                         let session = s.clone();
@@ -673,6 +721,10 @@ impl Access {
                 }
             });
             return Err(self.issue_handoff(host, request, participant.as_ref()));
+        }
+        #[cfg(has_machines)]
+        if let Some(reply) = self.issue_terminal(host, request, session.as_ref(), state) {
+            return Err(reply);
         }
         if let Some(reply) = self.terminal_issue(request) {
             return Err(reply);

@@ -1,6 +1,6 @@
 //! Preserve document numbers and Query tokens until shape validation.
 mod encode;
-pub use encode::encode;
+pub use encode::{encode, encode_text, escape};
 use serde_json::value::RawValue;
 use std::{borrow::Cow, collections::BTreeMap};
 pub const MAX_DEPTH: usize = 24;
@@ -67,7 +67,7 @@ pub fn bounded_json(data: &[u8]) -> bool {
     true
 }
 // Go replaces each malformed UTF-8 byte and each unpaired surrogate.
-pub(crate) fn normalize(bytes: &[u8]) -> Cow<'_, [u8]> {
+pub fn normalize(bytes: &[u8]) -> Cow<'_, [u8]> {
     fn unit(s: &[u8]) -> Option<u16> {
         let digits = s.strip_prefix(b"\\u")?.get(..4)?;
         if !digits.iter().all(u8::is_ascii_hexdigit) {
@@ -184,6 +184,67 @@ pub fn json_object(data: &[u8]) -> Result<BTreeMap<String, Raw>, Fault> {
     };
     Ok(map)
 }
+/// Exactly one object in valid UTF-8, no deeper than the modeled decoder and
+/// without a repeated member. Data planes refuse what a client would lose.
+pub fn unique_object(data: &[u8]) -> Option<BTreeMap<String, Raw>> {
+    std::str::from_utf8(data).ok()?;
+    let data = normalize(data);
+    let root = serde_json::from_slice::<&RawValue>(&data).ok()?;
+    match unique(root, 0)? {
+        Raw::Object(fields) => Some(fields),
+        _ => None,
+    }
+}
+fn unique(value: &RawValue, depth: usize) -> Option<Raw> {
+    if depth > MAX_DEPTH {
+        return None;
+    }
+    let text = value.get();
+    Some(match text.as_bytes().first()? {
+        b'{' => {
+            let members = serde_json::from_str::<Members<'_>>(text).ok()?.0;
+            let mut fields = BTreeMap::new();
+            for (name, value) in members {
+                if fields.insert(name, unique(value, depth + 1)?).is_some() {
+                    return None;
+                }
+            }
+            Raw::Object(fields)
+        }
+        b'[' => Raw::Array(
+            serde_json::from_str::<Vec<&RawValue>>(text)
+                .ok()?
+                .into_iter()
+                .map(|item| unique(item, depth + 1))
+                .collect::<Option<_>>()?,
+        ),
+        _ => read(value, 0).ok()?,
+    })
+}
+/// The members of an object as they stand in the text, repeated ones too.
+struct Members<'a>(Vec<(String, &'a RawValue)>);
+impl<'de: 'a, 'a> serde::Deserialize<'de> for Members<'a> {
+    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        struct Visitor;
+        impl<'de> serde::de::Visitor<'de> for Visitor {
+            type Value = Members<'de>;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("an object")
+            }
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                mut map: A,
+            ) -> Result<Self::Value, A::Error> {
+                let mut out = Vec::new();
+                while let Some(member) = map.next_entry()? {
+                    out.push(member);
+                }
+                Ok(Members(out))
+            }
+        }
+        from.deserialize_map(Visitor)
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -195,6 +256,26 @@ mod tests {
             json_object(nested(10000).as_bytes()).unwrap_err().kind,
             "serialization"
         );
+    }
+    #[test]
+    fn a_unique_object_has_no_repeated_member_at_any_depth() {
+        let found = unique_object(br#" {"n":72.50,"s":"<\ud800>"} "#).unwrap();
+        let text = String::from_utf8(encode_text(&Raw::Object(found)).unwrap()).unwrap();
+        assert_eq!(text, "{\"n\":72.50,\"s\":\"<\u{fffd}>\"}");
+        let nested = |n| format!(r#"{{"a":{}1{}}}"#, "[".repeat(n), "]".repeat(n));
+        assert!(unique_object(nested(MAX_DEPTH - 1).as_bytes()).is_some());
+        for refused in [
+            r#"{"a":1,"a":1}"#,
+            r#"{"a":[{"b":1,"\u0062":2}]}"#,
+            "[]",
+            "null",
+            "{} {}",
+            "",
+            &nested(MAX_DEPTH),
+        ] {
+            assert!(unique_object(refused.as_bytes()).is_none(), "{refused}");
+        }
+        assert!(unique_object(b"{\"a\":\"\xff\"}").is_none());
     }
     #[test]
     fn exact_numbers_and_go_replacement() {

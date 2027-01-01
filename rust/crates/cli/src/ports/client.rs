@@ -93,6 +93,10 @@ impl Client {
         )
         .await?
     }
+    /// Read while the rest of a message has to arrive at a time.
+    pub(super) async fn read_by(&mut self, at: Instant, buf: &mut [u8]) -> io::Result<usize> {
+        timeout_at(at, self.stream.read(buf)).await?
+    }
     pub async fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         timeout_at(self.permit.write_deadline(), self.stream.write(buf)).await?
     }

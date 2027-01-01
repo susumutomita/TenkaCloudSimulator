@@ -53,8 +53,7 @@ pub trait Transport: Send + Sync + 'static {
     fn admit(
         &self,
         ctx: &Context,
-        source: u16,
-        port: u16,
+        probe: &Self::Probe,
     ) -> impl Future<Output = Result<Self::Permit>> + Send;
     fn commit(
         &self,
@@ -178,7 +177,7 @@ async fn exchange<T: Transport>(
     record(route);
     let mut permit = None;
     let received = async {
-        permit = Some(owner.admit(ctx, route.local_port, port).await?);
+        permit = Some(owner.admit(ctx, &probe).await?);
         let mut stream = probe.dial(ctx).await?;
         let response = async {
             check(ctx)?;

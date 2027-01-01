@@ -3,7 +3,7 @@
 //! Only in-memory offsets are used; no archive path touches the host.
 use std::borrow::Cow;
 use tenka_sim_python::package::MAX_CODE_BYTES;
-use tenka_sim_rules::deflate::{self, Level};
+use tenka_sim_rules::aws::deflate::{Level, compress};
 use time::{Date, Duration, Month};
 
 const INVALID: &str = "zip: not a valid zip file";
@@ -114,7 +114,7 @@ impl Writer {
             header[8] |= 8;
             content = match word(&header, 10) {
                 0 => Cow::Borrowed(source),
-                8 => Cow::Owned(deflate::compress(source, Level::Zip)),
+                8 => Cow::Owned(compress(source, Level::Archive)),
                 _ => return Err("zip: unsupported compression algorithm"),
             };
             put32(&mut header, 16, crc32fast::hash(source) as usize);

@@ -235,8 +235,10 @@ pub(super) fn update(
         if (update.is_some() || replacement.is_some())
             && let Some(previous) = unchanged(&tx, res, q, &row)?
         {
-            if let Some(Hook::Update(check)) = update {
-                check(q, &tx, &previous, &row)?;
+            match update {
+                Some(Hook::Update(check)) => check(q, &tx, &previous, &row)?,
+                Some(Hook::Amend(check)) => check(q, &tx, &previous, &mut row)?,
+                _ => {}
             }
             if let Some(Hook::Replacement(check)) = replacement {
                 check(&previous.document, &row.document)?;

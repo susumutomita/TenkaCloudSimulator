@@ -1,6 +1,6 @@
 //! A new archive.
 use super::{Archive, DEFLATE, DESCRIPTOR, Entry, MAX_16, MAX_32, Result, fail, read::section};
-use tenka_sim_rules::deflate::{self, Level};
+use tenka_sim_rules::aws::deflate::{self, Level};
 
 #[derive(Default)]
 pub struct Writer {
@@ -86,7 +86,7 @@ impl Writer {
             },
             false,
         )?;
-        let data = deflate::compress(content, Level::Zip);
+        let data = deflate::compress(content, Level::Archive);
         self.output.extend_from_slice(&data);
         file.crc32 = crc32fast::hash(content);
         file.compressed = data.len() as u64;

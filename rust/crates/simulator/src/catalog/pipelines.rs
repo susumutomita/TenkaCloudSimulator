@@ -1,21 +1,11 @@
 //! AWS CodePipeline between its catalog service and this process: the local
 //! roles and objects of its actions, and its work beside the requests.
-use crate::Host;
 use tenka_sim_aws::buckets::pipeline::{self as buckets, Refused};
 use tenka_sim_aws_catalog::{
     attach::{Allows, ObjectFault, PipelineObject, PipelineStore, Platform},
     authorize::internal,
     value::Failure,
 };
-
-#[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
-pub(super) type Elsewhere<'a> = Option<&'a std::sync::Arc<tenka_sim_hybrid::pipelines::Stock>>;
-#[cfg(not(all(feature = "official-aws", not(target_family = "wasm"))))]
-pub(super) type Elsewhere<'a> = std::marker::PhantomData<&'a ()>;
-
-/// The native IAM and S3 stores of this process, and the AWS Emulator for those that
-/// it owns instead.
-pub(super) struct Local<'a>(pub &'a dyn Host, pub Elsewhere<'a>);
 
 /// Answer from the AWS Emulator if it has the roles or the objects.
 macro_rules! elsewhere {
@@ -37,7 +27,8 @@ fn fault(refused: Refused) -> ObjectFault {
     }
 }
 
-impl PipelineStore for Local<'_> {
+/// The native IAM and S3 stores of this process.
+impl PipelineStore for super::Neighbors<'_> {
     fn role(
         &self,
         tx: &rusqlite::Transaction<'_>,
@@ -46,7 +37,7 @@ impl PipelineStore for Local<'_> {
     ) -> std::result::Result<Option<Allows>, Failure> {
         elsewhere!(self, roles, |stock| Ok(stock.role(pipeline, role)));
         let _ = pipeline;
-        super::Neighbors(Self(self.0, self.1)).service_role(tx, role, "codepipeline.amazonaws.com")
+        self.service_role(tx, role, "codepipeline.amazonaws.com")
     }
 
     fn versioned(

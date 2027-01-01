@@ -418,13 +418,14 @@ TOKEN = ''
 
 
 def raw_http(method, path, body=None, headers=None, timeout=30):
+    # The returned headers ignore case, as HTTP does.
     request = urllib.request.Request(ENDPOINT + path, method=method, data=body, headers=headers or {})
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     try:
         with opener.open(request, timeout=timeout) as response:
-            return response.status, dict(response.headers), response.read()
+            return response.status, response.headers, response.read()
     except urllib.error.HTTPError as error:
-        return error.code, dict(error.headers), error.read()
+        return error.code, error.headers, error.read()
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):

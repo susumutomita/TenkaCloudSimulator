@@ -47,6 +47,10 @@ fn media_type(endpoint: &str, value: &Raw) -> Option<&'static str> {
     }
 }
 
+/// Marks a header of the simulator among the members of a reply. No official
+/// member starts with this sign.
+pub(crate) const HEADER: &str = "$header ";
+
 fn set_header(headers: &mut HeaderMap, key: &str, text: &str) {
     // net/http replaces embedded line endings and removes HTTP whitespace.
     let clean = text.replace(['\r', '\n'], " ");
@@ -80,6 +84,10 @@ pub fn output(
     let mut blob = false;
     if let Some(shape) = op.output.as_ref().and_then(|key| model.shapes.get(key)) {
         for (key, value) in output {
+            if let (Some(name), Raw::String(text)) = (key.strip_prefix(HEADER), value) {
+                set_header(&mut headers, name, text);
+                continue;
+            }
             let member = shape.members.get(key);
             let location = member
                 .and_then(|m| m.location.as_deref())

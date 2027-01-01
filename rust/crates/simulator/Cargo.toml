@@ -49,16 +49,21 @@ aws = [
     "dep:tenka-sim-catalog-security",
     "tenka-sim-web?/aws",
 ]
-gcp-appengine = ["dep:tenka-sim-gcp"]
+gcp-appengine = ["gcp-storage", "python"]
+gcp-bigtable = ["dep:tenka-sim-gcp"]
 gcp-catalog = ["dep:tenka-sim-gcp"]
 gcp-cloudscheduler = ["dep:tenka-sim-gcp"]
 gcp-cloudsql = ["dep:tenka-sim-gcp"]
+# Its jobs read and write the objects of Cloud Storage.
+gcp-dataflow = ["gcp-storage"]
 gcp-dns = ["dep:tenka-sim-gcp"]
+gcp-earthengine = ["gcp-storage"]
 gcp-errorreporting = ["dep:tenka-sim-gcp"]
 # Its tables refer to those of Cloud Storage.
 gcp-firebasestorage = ["gcp-storage"]
 gcp-kms = ["dep:tenka-sim-gcp"]
 gcp-licensemanager = ["dep:tenka-sim-gcp"]
+gcp-mediacdn = ["dep:tenka-sim-gcp", "gcp-catalog", "gcp-storage"]
 gcp-privateca = ["dep:tenka-sim-gcp"]
 gcp-profiler = ["dep:tenka-sim-gcp"]
 gcp-pubsub = ["dep:tenka-sim-gcp"]
@@ -66,16 +71,22 @@ gcp-secretmanager = ["dep:tenka-sim-gcp"]
 gcp-storage = ["dep:tenka-sim-gcp"]
 gcp-telcoautomation = ["dep:tenka-sim-gcp"]
 gcp-trace = ["dep:tenka-sim-gcp"]
+gcp-universalledger = ["dep:tenka-sim-gcp"]
+gcp-workflows = ["dep:tenka-sim-gcp"]
 gcp = [
     "gcp-appengine",
+    "gcp-bigtable",
     "gcp-catalog",
     "gcp-cloudscheduler",
     "gcp-cloudsql",
+    "gcp-dataflow",
     "gcp-dns",
+    "gcp-earthengine",
     "gcp-errorreporting",
     "gcp-firebasestorage",
     "gcp-kms",
     "gcp-licensemanager",
+    "gcp-mediacdn",
     "gcp-privateca",
     "gcp-profiler",
     "gcp-pubsub",
@@ -83,6 +94,8 @@ gcp = [
     "gcp-storage",
     "gcp-telcoautomation",
     "gcp-trace",
+    "gcp-universalledger",
+    "gcp-workflows",
     "tenka-sim-web?/gcp",
 ]
 azure = ["dep:tenka-sim-azure", "tenka-sim-web?/azure"]
@@ -98,7 +111,7 @@ sakura = ["dep:tenka-sim-sakura", "tenka-sim-web?/sakura"]
 partners = ["dep:tenka-sim-partners", "tenka-sim-web?/partners"]
 vmware-cloud = ["partners"]
 console = ["dep:tenka-sim-web"]
-python = ["dep:tenka-sim-python", "tenka-sim-aws?/python"]
+python = ["dep:tenka-sim-python", "tenka-sim-aws?/python", "tenka-sim-gcp?/python"]
 containers = ["dep:tenka-sim-workload"]
 vm = ["dep:tenka-sim-guest"]
 official-aws = ["aws", "dep:tenka-sim-hybrid"]
@@ -121,7 +134,7 @@ tenka-sim-catalog-media = { version = "0.1.0", path = "../catalog-media", option
 tenka-sim-catalog-ml = { version = "0.1.0", path = "../catalog-ml", optional = true }
 tenka-sim-catalog-network = { version = "0.1.0", path = "../catalog-network", optional = true }
 tenka-sim-catalog-security = { version = "0.1.0", path = "../catalog-security", optional = true }
-tenka-sim-gcp = { version = "0.1.0", path = "../gcp", optional = true }
+tenka-sim-gcp = { version = "0.1.0", path = "../gcp", optional = true, default-features = false }
 tenka-sim-azure = { version = "0.1.0", path = "../azure", optional = true }
 tenka-sim-entra = { version = "0.1.0", path = "../entra", optional = true }
 tenka-sim-sakura = { version = "0.1.0", path = "../sakura", optional = true }
@@ -142,6 +155,10 @@ time = { workspace = true, features = ["formatting"] }
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 getrandom.workspace = true
 tokio = { version = "1", features = ["rt", "time"] }
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+anyhow.workspace = true
+base64.workspace = true
 
 [build-dependencies]
 serde_json.workspace = true

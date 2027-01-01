@@ -81,6 +81,8 @@ pub mod builds {
     #[cfg(unix)]
     pub use crate::ingress::builds::Worker;
 }
+#[cfg(feature = "aws")]
+pub mod inference;
 #[cfg(all(
     feature = "aws",
     feature = "containers",
@@ -90,14 +92,24 @@ pub mod builds {
 pub use catalog::program as container_program;
 #[cfg(all(feature = "aws", feature = "containers", not(target_family = "wasm")))]
 pub use catalog::worker as container_worker;
+#[cfg(has_catalog)]
+pub use catalog::{body_limit as catalog_body_limit, control_limit};
 #[cfg(all(feature = "aws", feature = "containers", not(target_family = "wasm")))]
 pub use ingress::containers;
 #[cfg(feature = "aws")]
 pub use ingress::ports::docdb;
 #[cfg(feature = "aws")]
+pub use ingress::ports::keyspaces;
+#[cfg(feature = "aws")]
 pub use ingress::ports::redis;
 #[cfg(feature = "aws")]
 pub use ingress::ports::{PortIdentity, Signature as PortSignature};
+/// The MQTT connections of AWS IoT, whose bytes the server moves.
+#[cfg(feature = "aws")]
+pub mod mqtt {
+    pub use crate::ingress::mqtt::{Line, Opened};
+    pub use tenka_sim_catalog_network::mqtt::*;
+}
 #[cfg(feature = "aws")]
 pub use tenka_sim_aws_catalog::docdb as catalog_docdb;
 #[cfg(feature = "aws")]
@@ -107,6 +119,8 @@ pub use tenka_sim_aws_catalog::ports as catalog_ports;
 #[cfg(feature = "aws")]
 pub use tenka_sim_aws_catalog::redis as catalog_redis;
 mod ingress;
+#[cfg(has_machines)]
+pub mod vm;
 #[cfg(feature = "sakura")]
 pub use tenka_sim_sakura::directory::literal_query as sakura_directory_query;
 pub mod schema;

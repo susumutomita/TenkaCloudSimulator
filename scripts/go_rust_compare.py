@@ -47,8 +47,12 @@ import xml.etree.ElementTree as ElementTree
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
+# What the operator of a team supplies to one service. AWS has no operation for it.
+CONTROL = re.compile(r'/_simulator/v1/(?!iam/)[\w-]+/[\w-]+')
 UUID = r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
-WORD = re.compile(UUID + r'|[A-Za-z0-9_]+')
+REVISION = r'\b\d{6}-[0-9a-f]{3}\b'  # of a workflow: its number and three made-up digits
+WORD = re.compile(UUID + '|' + REVISION + r'|[A-Za-z0-9_]+')
+OPAQUE = re.compile(r'(?<![\w-])(?=[\w-]*\d)(?=[\w-]*[a-z])(?=[\w-]*[A-Z])[A-Za-z0-9_-]{64,}')
 REST = re.compile(r'(?<![\w.])\d+\.\d+s\b')
 STAMP = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)|\d{8}T\d{6}Z')
 HEADERS = ('content-type', 'location', 'x-amzn-errortype', 'x-amzn-error-type', 'x-simulator-gcp-permission', 'x-ms-error-code',
@@ -82,6 +86,8 @@ def made_up(a, b):
     """Whether two different words look like values that a server makes up."""
     if len(a) != len(b) or len(a) < 5:
         return False
+    if re.fullmatch(REVISION, a):
+        return a[:7] == b[:7]
     if a.isdigit() and b.isdigit():
         return len(a) >= 8 or 32768 <= int(a) < 61000 and 32768 <= int(b) < 61000  # an ID or a local port
     if len(a) == 5:
@@ -112,6 +118,8 @@ class Pairs:
 
     def pair(self, a, b, unique=True):
         """Two things that Go tells apart need different values in Rust, too."""
+        if a != b and self.rust.get(a.lower()) == b.lower():
+            return True
         if a in self.given:
             return a == b
         if self.rust.get(a, b) != b or unique and self.go.get(b, a) != a:
@@ -129,14 +137,23 @@ class Pairs:
         first.update(word for word in WORD.findall(urllib.parse.unquote(text)) if word not in other)
 
     def translate(self, text):
+        # The lines of a certificate or key are escaped in a JSON body.
+        for go in [go for go in self.rust if '\n' in go]:
+            text = text.replace(json.dumps(go.strip())[1:-1], json.dumps(self.rust[go].strip())[1:-1])
         for go in sorted((go for go in self.rust if go in text or urllib.parse.quote(go, safe='') in text), key=len, reverse=True):
             rust = self.rust[go]
             text = text.replace(go, rust).replace(urllib.parse.quote(go, safe=''), urllib.parse.quote(rust, safe=''))
+        # A client can write a long hexadecimal ID in capitals.
+        for go in set(re.findall(r'(?<![0-9A-Za-z])[0-9A-F]{32,}(?![0-9A-Za-z])', text)):
+            text = text.replace(go, self.rust.get(go.lower(), go).upper())
         return text
 
     def text(self, a, b):
         if a == b:
             return True
+        # Each simulator makes its own keys and certificates.
+        if a.startswith('-----BEGIN ') and b.startswith('-----BEGIN '):
+            return a.split('\n')[0] == b.split('\n')[0] and self.pair(a, b)
         x, y = STAMP.findall(a), STAMP.findall(b)
         if x or y:
             if len(x) != len(y) or any(abs(seconds(p) - seconds(q)) > SLACK for p, q in zip(x, y)):
@@ -154,6 +171,10 @@ class Pairs:
         if len(a) == len(b) >= 11 and re.fullmatch(r'[A-Za-z0-9+/_-]+={0,2}', a) and re.fullmatch(r'[A-Za-z0-9+/_-]+={0,2}', b) and not re.search('[/_-].*[/_-].*[/_-]', a):
             if WORD.sub('', a) != WORD.sub('', b) or a.endswith('='):
                 return self.pair(a, b)
+        # A long URL-safe base64 ID has other word borders, also inside a path or a message.
+        x, y = OPAQUE.findall(a), OPAQUE.findall(b)
+        if x and [len(p) for p in x] == [len(q) for q in y]:
+            return all(p == q or self.pair(p, q) for p, q in zip(x, y)) and self.text(OPAQUE.sub('', a), OPAQUE.sub('', b))
         x, y = SIGNED.fullmatch(a), SIGNED.fullmatch(b)
         if x and y and x.group(1) == y.group(1) or CHANGED.fullmatch(a) and CHANGED.fullmatch(b):
             return self.pair(a, b)
@@ -186,6 +207,9 @@ class Pairs:
                 # The position in a list is the business of each simulator.
                 texts = isinstance(a[key], str) and isinstance(b[other], str) and min(len(a[key]), len(b[other])) >= 20
                 if texts and key.lower().endswith('token') and self.pair(a[key], b[other], unique=False):
+                    continue
+                # The codes of Incident Manager have six digits, and only its operator sees them.
+                if key == 'code' and all(re.fullmatch(r'\d{6}', str(code)) for code in (a[key], b[other])) and self.pair(a[key], b[other], unique=False):
                     continue
                 found = self.differ(a[key], b[other], f'{at}.{key}')
                 if found:
@@ -439,7 +463,7 @@ def serve(options, rest):
                 if private:
                     said = '(not kept)'
                     found = found and (f'status {a[0]} | {b[0]}' if a[0] != b[0] else 'other content (not kept)')
-                own = path.startswith('/_simulator/') and not path.startswith('/_simulator/providers/')
+                own = path.startswith('/_simulator/') and not path.startswith('/_simulator/providers/') and not CONTROL.fullmatch(path)
                 if not own:
                     result = 'equal'
                     if found and b[0] == 501:

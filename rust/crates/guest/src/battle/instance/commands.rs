@@ -220,6 +220,9 @@ impl<P: Provider> Backend<P> {
             calls: watch::channel(0).0,
         }
     }
+    pub fn provider(&self) -> &P {
+        &self.provider
+    }
     fn jobs(&self) -> Vec<Arc<Job>> {
         self.registry
             .lock()

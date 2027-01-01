@@ -92,7 +92,7 @@ impl Transport for Memory {
             self,
         ))
     }
-    async fn admit(&self, _: &Context, _: u16, _: u16) -> Result<()> {
+    async fn admit(&self, _: &Context, _: &Session) -> Result<()> {
         Ok(())
     }
     async fn commit(&self, c: &Context, o: &Observation) -> Result<()> {

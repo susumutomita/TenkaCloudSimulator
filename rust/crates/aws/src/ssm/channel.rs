@@ -101,6 +101,20 @@ impl Connection<'_> {
     pub fn listening(&self) -> bool {
         self.heard
     }
+    /// Whether [`Self::begin_resume`] can go on. The client drops output until
+    /// it can show it.
+    pub fn resumable(&self) -> bool {
+        let owed = !self.stream.pending.is_empty() && self.stream.sent != self.oldest;
+        self.phase == Phase::Resume && (self.heard || !owed)
+    }
+    /// Whether the client has not answered the greeting yet.
+    pub fn greeting(&self) -> bool {
+        self.phase == Phase::Handshake
+    }
+    /// Whether the client still has to confirm what was sent.
+    pub fn confirming(&self) -> bool {
+        self.phase == Phase::Confirming
+    }
     pub fn begin_resume(&mut self, host: &dyn Host) -> Result<Vec<Vec<u8>>> {
         ensure!(self.phase == Phase::Resume, INVALID);
         if self.stream.pending.is_empty() || self.stream.sent == self.oldest {

@@ -14,8 +14,10 @@ pub mod codepipeline;
 #[path = "codestar-notifications/mod.rs"]
 pub mod codestar_notifications;
 pub mod config;
+pub mod deflate;
 #[cfg(feature = "dynamodb")]
 pub mod dynamodb;
+pub mod ec2;
 pub mod iam;
 pub mod kms;
 pub mod lambda;
