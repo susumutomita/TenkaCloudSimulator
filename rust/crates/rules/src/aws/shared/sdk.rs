@@ -8,6 +8,10 @@ pub use crate::aws::sts::{Assume, DENIED, assume, duration_allowed, sts_action};
 /// This includes CloudFormation even though its Query parser accepts 1 MiB.
 pub const SIGNED_BODY_LIMIT: usize = 256 << 10;
 
+/// The address that the connection of a request arrived on.
+#[derive(Clone, Copy, Debug)]
+pub struct Arrived(pub core::net::SocketAddr);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Service {
     Sts,

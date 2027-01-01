@@ -69,7 +69,7 @@ pub(crate) mod schemas;
 mod stepfunctions;
 #[cfg(all(test, any(feature = "all-services", feature = "service-textract")))]
 mod tests;
-mod timestream;
+pub mod timestream;
 
 type Input = BTreeMap<String, Canonical>;
 type Audit<'a> = dyn FnMut(&Context<'_>, &Response<Vec<u8>>) + 'a;

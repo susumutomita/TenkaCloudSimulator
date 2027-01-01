@@ -2,6 +2,7 @@
 mod records;
 use super::{Failure, Fault, Fields, Row, store};
 use crate::raw::Raw;
+pub use records::table_arn;
 pub(super) use records::write;
 use serde_json::Value;
 
@@ -47,7 +48,9 @@ fn memory_window(row: &Row) -> store::Result<i64> {
     }
 }
 
-fn prune(
+/// Remove what has left the memory store. Gives the clock and the retention
+/// of this table in nanoseconds.
+pub fn prune(
     tx: &rusqlite::Transaction<'_>,
     row: &Row,
     clock: time::OffsetDateTime,

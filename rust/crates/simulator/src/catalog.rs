@@ -351,6 +351,19 @@ impl catalog::attach::Platform for Neighbors<'_> {
         }
     }
 
+    fn bucket(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        region: &str,
+        bucket: &str,
+    ) -> Result<bool, Failure> {
+        match buckets::check_bucket(tx, region, bucket) {
+            Ok(()) => Ok(true),
+            Err(buckets::ObjectError::Refused(_)) => Ok(false),
+            Err(buckets::ObjectError::Internal) => Err(internal()),
+        }
+    }
+
     fn store(
         &self,
         tx: &rusqlite::Transaction<'_>,

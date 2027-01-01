@@ -291,6 +291,16 @@ pub trait Platform {
         Ok(None)
     }
 
+    /// Whether the Region has a local bucket of this name.
+    fn bucket(
+        &self,
+        _: &Transaction<'_>,
+        _region: &str,
+        _bucket: &str,
+    ) -> std::result::Result<bool, Failure> {
+        Ok(false)
+    }
+
     /// Store an object in a local bucket of the Region. A refusal that is not
     /// internal says what its owner can correct.
     fn store(
@@ -401,6 +411,11 @@ pub fn within<E>(
 /// What the operator of this process gave.
 pub fn operator<'a>(q: &Lookup<'a, '_, '_, '_>) -> &'a Operator {
     q.rds.operator.unwrap_or_else(|| Operator::none())
+}
+
+/// The other services of this process.
+pub fn platform<'a>(q: &Lookup<'a, '_, '_, '_>) -> &'a dyn Platform {
+    q.rds.platform.unwrap_or(&Alone)
 }
 
 /// A new identifier of a declared format such as `hex:32`.

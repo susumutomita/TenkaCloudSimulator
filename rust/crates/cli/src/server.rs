@@ -520,6 +520,7 @@ pub async fn run(opts: Options) -> Result<()> {
             _=workers.join_next(),if !workers.is_empty()=>{}
             socket=listener.accept(),if workers.len()<1024=>{
                 let (socket,peer)=match socket { Ok(pair)=>pair, Err(e)=>break Err(e.into()) };
+                let arrived=socket.local_addr().map(tenka_sim_rules::sdk::Arrived);
                 let sim=sim.clone();
                 let sakura_zone = startup.sakura.map(|s| s.zone.to_owned());
                 let tls=profile.as_ref().map(|p|p.acceptor.clone());
@@ -533,7 +534,13 @@ pub async fn run(opts: Options) -> Result<()> {
                     let active = closing.clone();
                     let service = service_fn(move |req: Request<Incoming>| {
                         let sim = sim.clone();
-                        dispatch(secure, peer, active.clone(), req, move |request| sim.handle(request))
+                        let arrived = arrived.as_ref().ok().copied();
+                        dispatch(secure, peer, active.clone(), req, move |mut request| {
+                            if let Some(arrived) = arrived {
+                                request.extensions_mut().insert(arrived);
+                            }
+                            sim.handle(request)
+                        })
                     });
                     let connection=server.serve_connection(TokioIo::new(socket),service).with_upgrades();
                     tokio::pin!(connection);
