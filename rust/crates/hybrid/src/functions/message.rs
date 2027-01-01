@@ -227,6 +227,15 @@ fn escaped(path: &str) -> Option<String> {
     Some(text)
 }
 
+/// The spelling of a header in the messages: `Content-Type`.
+fn title(name: &str) -> String {
+    let parts = name.split('-').map(|part| {
+        let (first, rest) = part.split_at(part.len().min(1));
+        first.to_ascii_uppercase() + rest
+    });
+    parts.collect::<Vec<_>>().join("-")
+}
+
 /// The headers of a function that go to a host. The address and the body decide about
 /// the others.
 pub fn outbound(headers: &[(String, String)]) -> Result<http::HeaderMap, String> {
@@ -240,8 +249,11 @@ pub fn outbound(headers: &[(String, String)]) -> Result<http::HeaderMap, String>
         }
         let field = HeaderName::from_bytes(lower.as_bytes())
             .map_err(|_| format!("net/http: invalid header field name {name:?}"))?;
-        let value = HeaderValue::from_bytes(value.trim_matches([' ', '\t']).as_bytes())
-            .map_err(|_| format!("net/http: invalid header field value for {name:?}"))?;
+        let value =
+            HeaderValue::from_bytes(value.trim_matches([' ', '\t']).as_bytes()).map_err(|_| {
+                let shown = title(&lower);
+                format!("net/http: invalid header field value for {shown:?}")
+            })?;
         if field == http::header::USER_AGENT {
             sent.insert(field, value);
         } else {
