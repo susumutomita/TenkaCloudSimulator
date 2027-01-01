@@ -191,22 +191,32 @@ fn timestream_settings_through_dispatch() {
     assert_eq!(saved, ("8".into(), 2, 43_200_000_000_000));
 }
 
-#[cfg(any(feature = "all-services", feature = "service-schemas"))]
-#[test]
-fn schema_versions_keep_their_numbers_after_removal() {
-    let index = Index::new(vec![crate::load("schemas").unwrap()]).unwrap();
-    let d = Dispatcher {
-        index: &index,
-        regions: &["us-east-1".into()],
-        default_principal: "user",
-    };
-    let db = store::testing::db();
+#[cfg(any(
+    feature = "all-services",
+    feature = "service-schemas",
+    feature = "service-sesv2"
+))]
+fn rest<'a>(
+    service: &'static str,
+    db: &'a rusqlite::Connection,
+) -> impl FnMut(&str, &str, Value, u16) -> Value + 'a {
+    let model = crate::load(service).unwrap();
+    let signing = model.model().signing_name().to_owned();
+    let index = Index::new(vec![model]).unwrap();
+    let regions = ["us-east-1".into()];
+    let mut now = OffsetDateTime::UNIX_EPOCH;
     let mut rng = Random(0);
-    let mut send = |method: &str, path: &str, body: Value, status: u16| {
+    move |method: &str, path: &str, body: Value, status: u16| {
+        now += time::Duration::SECOND;
+        let d = Dispatcher {
+            index: &index,
+            regions: &regions,
+            default_principal: "user",
+        };
         let req = Request::builder()
             .method(method)
             .uri(path)
-            .header("x-simulator-service", "schemas")
+            .header("x-simulator-service", &signing)
             .header("content-type", "application/json")
             .body(if body.is_null() {
                 Vec::new()
@@ -221,9 +231,9 @@ fn schema_versions_keep_their_numbers_after_removal() {
                 rds: Default::default(),
                 quota: None,
                 objects: None,
-                db: &db,
+                db,
                 account: "000000000000",
-                now: OffsetDateTime::UNIX_EPOCH,
+                now,
                 entropy: &mut rng,
                 policy: &mut Caller(true),
                 audit: &mut |_, _| {},
@@ -240,7 +250,52 @@ fn schema_versions_keep_their_numbers_after_removal() {
         } else {
             serde_json::from_slice::<Value>(rep.body()).unwrap()
         }
-    };
+    }
+}
+
+#[cfg(any(feature = "all-services", feature = "service-sesv2"))]
+#[test]
+fn ses_template_list_keeps_metadata_separate_from_replaced_content() {
+    let db = store::testing::db();
+    let mut send = rest("sesv2", &db);
+    let templates = "/v2/email/templates";
+    let detail = "/v2/email/templates/welcome";
+    let first = json!({"Subject":"Welcome","Text":"First version"});
+    send(
+        "POST",
+        templates,
+        json!({"TemplateName":"welcome","TemplateContent":first}),
+        200,
+    );
+    assert_eq!(
+        send("GET", detail, Value::Null, 200)["TemplateContent"],
+        first
+    );
+    let list = send("GET", templates, Value::Null, 200);
+    assert_eq!(
+        list["TemplatesMetadata"],
+        json!([{"TemplateName":"welcome","CreatedTimestamp":1}])
+    );
+    let updated = json!({"Subject":"Updated","Html":"<p>Second version</p>"});
+    send("PUT", detail, json!({"TemplateContent":updated}), 200);
+    assert_eq!(
+        send("GET", detail, Value::Null, 200)["TemplateContent"],
+        updated
+    );
+    assert_eq!(send("GET", templates, Value::Null, 200), list);
+    send("DELETE", detail, Value::Null, 200);
+    send("GET", detail, Value::Null, 404);
+    assert_eq!(
+        send("GET", templates, Value::Null, 200)["TemplatesMetadata"],
+        json!([])
+    );
+}
+
+#[cfg(any(feature = "all-services", feature = "service-schemas"))]
+#[test]
+fn schema_versions_keep_their_numbers_after_removal() {
+    let db = store::testing::db();
+    let mut send = rest("schemas", &db);
     let registry = "/v1/registries/name/shop";
     let path = "/v1/registries/name/shop/schemas/name/order";
     let content = |title: &str| json!({"Type":"JSONSchemaDraft4","Content":json!({"title":title}).to_string()});
