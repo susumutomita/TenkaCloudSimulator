@@ -24882,8 +24882,6 @@ for _owners, _files in (
             'RDSStackDatabase',
         ),
         (
-            'rust/crates/aws/src/ec2/adapter.rs',
-            'rust/crates/aws/src/ec2/adapter/tests.rs',
             'rust/crates/aws/src/ec2/completed.rs',
             'rust/crates/aws/src/ec2/completed/tests.rs',
             'rust/crates/aws/src/ec2/completed/tests/fixture.rs',
@@ -26942,6 +26940,25 @@ for _owners, _files in (
         (
             'rust/crates/aws/src/ssm/sessions/native.rs',
             'rust/crates/simulator/src/vm/terminal/plugin.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Processes that an earlier run left, on Linux and macOS.
+for _owners, _files in (
+    (
+        (
+            'CanonicalVMComposition',
+            'CloudShellEnvironment',
+            'DurableGuestLease',
+            'ParticipantSessionLifecycle',
+        ),
+        (
+            'rust/crates/guest/src/vm/recover/exit/darwin.rs',
+            'rust/crates/guest/src/vm/recover/exit/linux.rs',
         ),
     ),
 ):
