@@ -12,7 +12,7 @@ mod rbin;
 mod seal;
 pub mod servicecatalog;
 mod ssm_contacts;
-pub mod ssm_incidents;
+mod ssm_incidents;
 pub mod wellarchitected;
 
 use tenka_sim_aws_catalog::{attach::Attachment, control::Sink};
@@ -29,7 +29,7 @@ pub fn hooks(model: &str) -> &'static [Attachment] {
         "rbin" => rbin::HOOKS,
         "servicecatalog" => servicecatalog::serve::HOOKS,
         "ssm-contacts" => ssm_contacts::HOOKS,
-        "ssm-incidents" => ssm_incidents::serve::HOOKS,
+        "ssm-incidents" => ssm_incidents::HOOKS,
         "wellarchitected" => wellarchitected::serve::HOOKS,
         _ => &[],
     }

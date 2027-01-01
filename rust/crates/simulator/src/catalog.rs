@@ -397,6 +397,22 @@ impl catalog::attach::Platform for Neighbors<'_> {
     fn template(&self, body: &str) -> Result<(), String> {
         tenka_sim_aws::cloudformation::check_declarations(body)
     }
+
+    fn announce(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        service: &str,
+        topic: &str,
+        message: &str,
+    ) -> Result<String, Failure> {
+        tenka_sim_aws::sns::announce(tx, self.0, service, topic, message)
+            .map_err(|_| internal())?
+            .map_err(|reason| catalog::attach::fault("unsupported", "", reason))
+    }
+
+    fn evaluate_alarms(&self, tx: &rusqlite::Transaction<'_>) -> Result<(), Failure> {
+        tenka_sim_aws::cloudwatch::evaluate_actions(tx, self.0).map_err(|_| internal())
+    }
 }
 
 struct Objects<'a>(&'a dyn Host);

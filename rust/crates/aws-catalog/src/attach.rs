@@ -313,6 +313,25 @@ pub trait Platform {
     fn template(&self, _body: &str) -> std::result::Result<(), String> {
         Err("This provider has no local CloudFormation engine to validate templates.".into())
     }
+
+    /// Publish a message of a service on a topic whose policy lets that
+    /// service publish, and return its ID. A refusal that is not internal says
+    /// why it was not published.
+    fn announce(
+        &self,
+        _: &Transaction<'_>,
+        _service: &str,
+        _topic: &str,
+        _message: &str,
+    ) -> std::result::Result<String, Failure> {
+        let reason = "Amazon SNS is not served by this simulator process.";
+        Err(fault("unsupported", "", reason))
+    }
+
+    /// Evaluate the alarms that start incidents.
+    fn evaluate_alarms(&self, _: &Transaction<'_>) -> std::result::Result<(), Failure> {
+        Ok(())
+    }
 }
 /// A process with the catalog alone.
 pub struct Alone;
