@@ -675,7 +675,21 @@ pub fn supported(service: &Service, name: &str) -> bool {
         let Some(res) = d.resources.iter().find(|res| text(res, "Kind") == kind) else {
             return false;
         };
-        if !(ready(service, res) || (media && mediaconvert::queue_resource(service, res)))
+        // These SageMaker reads project the persisted status. The missing
+        // creation check belongs only to the target, never its references.
+        let saved_status = model == "sagemaker"
+            && kind == resource
+            && matches!(
+                (name, action, resource),
+                ("DescribeTrainingJob", "read", "trainingJob")
+                    | ("ListTrainingJobs", "list", "trainingJob")
+                    | ("DescribeEndpoint", "read", "endpoint")
+                    | ("ListEndpoints", "list", "endpoint")
+            )
+            && complete_but(service, res, "CheckCreate");
+        if !(ready(service, res)
+            || saved_status
+            || (media && mediaconvert::queue_resource(service, res)))
             || (d.model == "serverlessrepo" && kind == "policy")
         {
             return false;

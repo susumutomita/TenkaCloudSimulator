@@ -58,6 +58,7 @@ pub mod handover;
 pub mod history;
 pub mod inference;
 mod ivs_realtime;
+mod kinesisanalyticsv2;
 mod kinesisvideo;
 pub mod list;
 pub mod lookup;

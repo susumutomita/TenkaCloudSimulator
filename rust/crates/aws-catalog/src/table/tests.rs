@@ -572,43 +572,8 @@ fn migration_hub_reads_saved_streams_and_scopes_tasks_to_their_parent() {
             "{name}"
         );
     }
-    let index = Index::new(vec![service]).unwrap();
-    let d = Dispatcher {
-        index: &index,
-        regions: &["us-east-1".into()],
-        default_principal: "user",
-    };
     let db = store::testing::db();
-    let mut rng = Random(0);
-    let mut send = |op: &str, body: Value, status: u16| {
-        let req = Request::post("/")
-            .header("x-amz-target", format!("AWSMigrationHub.{op}"))
-            .header("content-type", "application/x-amz-json-1.1")
-            .body(body.to_string().into_bytes())
-            .unwrap();
-        let rep = d.serve(
-            &req,
-            "rid",
-            &mut Tables {
-                rds: Default::default(),
-                quota: None,
-                objects: None,
-                db: &db,
-                account: "000000000000",
-                now: OffsetDateTime::UNIX_EPOCH,
-                entropy: &mut rng,
-                policy: &mut Caller(true),
-                audit: &mut |_, _| {},
-            },
-        );
-        assert_eq!(
-            rep.status(),
-            status,
-            "{op}: {}",
-            String::from_utf8_lossy(rep.body())
-        );
-        serde_json::from_slice::<Value>(rep.body()).unwrap()
-    };
+    let mut send = inventory_dispatch(&db, service, "AWSMigrationHub");
     let list = "ListProgressUpdateStreams";
     let get = "DescribeMigrationTask";
     let tx = db.unchecked_transaction().unwrap();
@@ -674,4 +639,185 @@ fn migration_hub_reads_saved_streams_and_scopes_tasks_to_their_parent() {
     );
     send(get, task("bad/name"), 400);
     send(list, json!({"MaxResults":0}), 400);
+}
+
+#[cfg(feature = "all-services")]
+fn inventory_dispatch(
+    db: &Connection,
+    service: Service,
+    target: &'static str,
+) -> impl FnMut(&str, Value, u16) -> Value {
+    let index = Index::new(vec![service]).unwrap();
+    let mut rng = Random(0);
+    move |op: &str, body: Value, status: u16| {
+        let d = Dispatcher {
+            index: &index,
+            regions: &["us-east-1".into()],
+            default_principal: "user",
+        };
+
+        let req = Request::post("/")
+            .header("x-amz-target", format!("{target}.{op}"))
+            .header("content-type", "application/x-amz-json-1.1")
+            .body(body.to_string().into_bytes())
+            .unwrap();
+        let rep = d.serve(
+            &req,
+            "rid",
+            &mut Tables {
+                rds: Default::default(),
+                quota: None,
+                objects: None,
+                db,
+                account: "000000000000",
+                now: OffsetDateTime::UNIX_EPOCH,
+                entropy: &mut rng,
+                policy: &mut Caller(true),
+                audit: &mut |_, _| {},
+            },
+        );
+        assert_eq!(
+            rep.status(),
+            status,
+            "{op}: {}",
+            String::from_utf8_lossy(rep.body())
+        );
+        serde_json::from_slice::<Value>(rep.body()).unwrap()
+    }
+}
+
+#[cfg(feature = "all-services")]
+#[test]
+fn sagemaker_reads_saved_status_without_starting_jobs_or_endpoints() {
+    use crate::raw::Raw;
+    let service = crate::load("sagemaker").unwrap().with_service_checks();
+    for name in [
+        "CreateTrainingJob",
+        "CreateEndpoint",
+        "UpdateEndpoint",
+        "StopTrainingJob",
+    ] {
+        assert!(!supported(&service, name), "{name}");
+    }
+    let db = store::testing::db();
+    let mut send = inventory_dispatch(&db, service, "SageMaker");
+    for (kind, path, prefix, status, list, result, detail) in [
+        (
+            "trainingJob",
+            "training-job",
+            "TrainingJob",
+            "Completed",
+            "ListTrainingJobs",
+            "TrainingJobSummaries",
+            "DescribeTrainingJob",
+        ),
+        (
+            "endpoint",
+            "endpoint",
+            "Endpoint",
+            "InService",
+            "ListEndpoints",
+            "Endpoints",
+            "DescribeEndpoint",
+        ),
+    ] {
+        let name_key = format!("{prefix}Name");
+        let status_key = format!("{prefix}Status");
+        let arn_key = format!("{prefix}Arn");
+        let tx = db.unchecked_transaction().unwrap();
+        for name in ["sample-a", "other"] {
+            let arn = format!("arn:aws:sagemaker:us-east-1:000000000000:{path}/{name}");
+            let date = Raw::String("2026-01-01T00:00:00Z".into());
+            let row = Row {
+                service: "sagemaker".into(),
+                region: "us-east-1".into(),
+                kind: kind.into(),
+                id: name.into(),
+                name: name.into(),
+                arn: arn.clone(),
+                document: [
+                    (name_key.clone(), Raw::String(name.into())),
+                    (status_key.clone(), Raw::String(status.into())),
+                    (arn_key.clone(), Raw::String(arn)),
+                    ("CreationTime".into(), date.clone()),
+                    ("LastModifiedTime".into(), date),
+                ]
+                .into(),
+                seq: write::next_seq(&tx).unwrap(),
+                generation: 1,
+                ..Row::default()
+            };
+            write::insert_row(&tx, &row).unwrap();
+        }
+        tx.commit().unwrap();
+        let page = send(
+            list,
+            json!({"NameContains":"sample","StatusEquals":status}),
+            200,
+        );
+        let rows = page[result].as_array().unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0][&name_key], "sample-a");
+        let saved = send(detail, json!({(name_key.clone()):"sample-a"}), 200);
+        assert_eq!(saved[&status_key], status);
+        assert_eq!(saved[&arn_key], rows[0][&arn_key]);
+        assert_eq!(
+            send(list, json!({"StatusEquals":"Failed"}), 200)[result],
+            json!([])
+        );
+        let edge = send(list, json!({"CreationTimeAfter":1767225600}), 200);
+        assert_eq!(
+            edge[result].as_array().unwrap().len(),
+            if kind == "endpoint" { 2 } else { 0 }
+        );
+        send(detail, json!({(name_key):"bad/name"}), 400);
+    }
+}
+
+#[cfg(feature = "all-services")]
+#[test]
+fn application_inventory_pages_by_stored_sequence_in_one_region() {
+    let service = crate::load("kinesisanalyticsv2")
+        .unwrap()
+        .with_service_checks();
+    assert!(!supported(&service, "StartApplication"));
+    let db = store::testing::db();
+    let mut send = inventory_dispatch(&db, service, "KinesisAnalytics_20180523");
+    for (seq, region, name, mode) in [
+        (7, "us-east-1", "zulu", None),
+        (8, "us-west-2", "west", None),
+        (20, "us-east-1", "alpha", Some("STREAMING")),
+    ] {
+        let arn = format!("arn:aws:kinesisanalytics:{region}:000000000000:application/{name}");
+        db.execute(
+            "INSERT INTO aws_flink_applications(arn,region,name,runtime,mode,version,created_ms,tags,seq)
+             VALUES(?,?,?,'FLINK-1_18',?,3,0,'{}',?)",
+            rusqlite::params![arn,region,name,mode,seq],
+        ).unwrap();
+    }
+    let op = "ListApplications";
+    let first = send(op, json!({"Limit":1}), 200);
+    assert_eq!(
+        first["ApplicationSummaries"],
+        json!([{
+            "ApplicationARN":"arn:aws:kinesisanalytics:us-east-1:000000000000:application/zulu",
+            "ApplicationName":"zulu","ApplicationVersionId":3,"RuntimeEnvironment":"FLINK-1_18",
+            "ApplicationStatus":"READY"
+        }])
+    );
+    assert_eq!(
+        first["NextToken"],
+        store::page::page_token(op, "us-east-1", "", 7)
+    );
+    let last = send(op, json!({"NextToken":first["NextToken"]}), 200);
+    let items = last["ApplicationSummaries"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["ApplicationName"], "alpha");
+    assert_eq!(items[0]["ApplicationMode"], "STREAMING");
+    assert!(last.get("NextToken").is_none());
+    assert_eq!(
+        send(op, json!({"NextToken":"wrong"}), 400)["__type"],
+        "InvalidRequestException"
+    );
+    send(op, json!({"Limit":51}), 400);
 }

@@ -239,6 +239,7 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "codeartifact" => hooks.extend_from_slice(crate::codeartifact::HOOKS),
         "connect" => hooks.extend_from_slice(crate::connect::HOOKS),
         "forecast" => hooks.extend_from_slice(crate::forecast::HOOKS),
+        "kinesisanalyticsv2" => hooks.extend_from_slice(crate::kinesisanalyticsv2::HOOKS),
         "mediatailor" => hooks.extend_from_slice(crate::table::mediatailor::HOOKS),
         "personalize" => hooks.extend_from_slice(crate::personalize::HOOKS),
         "resource-explorer-2" => hooks.extend_from_slice(crate::resource_explorer::HOOKS),
