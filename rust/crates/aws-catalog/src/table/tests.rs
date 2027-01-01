@@ -556,3 +556,90 @@ fn project_auto_update_requires_an_explicit_moderation_feature() {
     fields.insert("Feature".into(), Raw::String("CONTENT_MODERATION".into()));
     assert!(project_updates(&fields).is_ok());
 }
+
+#[test]
+fn published_baselines_are_regional_and_page_in_catalog_order() {
+    let service = crate::load("controltower").unwrap().with_service_checks();
+    for name in [
+        "ListEnabledBaselines",
+        "GetEnabledBaseline",
+        "EnableBaseline",
+        "ListLandingZones",
+    ] {
+        assert!(!supported(&service, name), "{name}");
+    }
+    let index = Index::new(vec![service]).unwrap();
+    let dispatcher = Dispatcher {
+        index: &index,
+        regions: &["us-east-1".into()],
+        default_principal: "user",
+    };
+    let db = store::testing::db();
+    let send = |path: &str, body: Value, status: u16| {
+        let request = Request::post(path)
+            .header("x-simulator-service", "controltower")
+            .header("content-type", "application/json")
+            .body(body.to_string().into_bytes())
+            .unwrap();
+        let reply = dispatcher.serve(
+            &request,
+            "rid",
+            &mut Tables {
+                rds: Default::default(),
+                quota: None,
+                objects: None,
+                db: &db,
+                account: "000000000000",
+                now: OffsetDateTime::UNIX_EPOCH,
+                entropy: &mut Random(0),
+                policy: &mut Caller(true),
+                audit: &mut |_, _| {},
+            },
+        );
+        assert_eq!(
+            reply.status(),
+            status,
+            "{path}: {}",
+            String::from_utf8_lossy(reply.body())
+        );
+        serde_json::from_slice::<Value>(reply.body()).unwrap()
+    };
+    let first = send("/list-baselines", json!({"maxResults":4}), 200);
+    let rows = first["baselines"].as_array().unwrap();
+    assert_eq!(rows.len(), 4);
+    assert_eq!(
+        rows[0]["arn"],
+        "arn:aws:controltower:us-east-1::baseline/4T4HA1KMO10S6311"
+    );
+    assert_eq!(rows[3]["name"], "AWSControlTowerBaseline");
+    let last = send(
+        "/list-baselines",
+        json!({"nextToken":first["nextToken"]}),
+        200,
+    );
+    assert_eq!(last["baselines"].as_array().unwrap().len(), 3);
+    assert_eq!(last["baselines"][2]["name"], "BackupBaseline");
+    assert!(last.get("nextToken").is_none());
+    for row in rows.iter().chain(last["baselines"].as_array().unwrap()) {
+        let read = send(
+            "/get-baseline",
+            json!({"baselineIdentifier":row["arn"]}),
+            200,
+        );
+        assert_eq!(&read, row);
+        assert!(read.get("id").is_none());
+    }
+    send(
+        "/get-baseline",
+        json!({"baselineIdentifier":"arn:aws:controltower:us-west-2::baseline/4T4HA1KMO10S6311"}),
+        404,
+    );
+    send(
+        "/get-baseline",
+        json!({"baselineIdentifier":"missing"}),
+        400,
+    );
+    send("/list-baselines", json!({"maxResults":3}), 400);
+    send("/list-baselines", json!({"maxResults":101}), 400);
+    send("/list-baselines", json!({"nextToken":"unknown"}), 400);
+}
