@@ -71,6 +71,8 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
             "listen"
                 | "aws-route"
                 | "aws-emulator-dir"
+                | "aws-lambda-host"
+                | "aws-lambda-host-ca"
                 | "unsafe-no-auth"
                 | "allow-remote"
                 | "state"

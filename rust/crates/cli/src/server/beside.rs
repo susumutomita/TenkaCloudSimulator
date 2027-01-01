@@ -8,6 +8,7 @@ use tenka_simulator::{
     hybrid::{
         failure::plain,
         forward::Forwarding,
+        functions::{self, egress::Egress},
         ports::Ports,
         roles::{RoleCalls, RolePolicies},
         routes::{Assignments, Plan},
@@ -19,6 +20,17 @@ use tokio::{runtime::Handle, sync::watch};
 
 /// The owners of the AWS services, if the operator gave any to the emulator.
 pub fn plan(opts: &Options) -> Result<Option<Plan>> {
+    let plan = owners(opts)?;
+    if plan.is_none() {
+        // Nobody prepares functions then.
+        let authority = opts.get("aws-lambda-host-ca").unwrap_or_default();
+        functions::hosts::admissible(opts.values("aws-lambda-host"), !authority.is_empty(), false)
+            .map_err(Error::msg)?;
+    }
+    Ok(plan)
+}
+
+fn owners(opts: &Options) -> Result<Option<Plan>> {
     let routes = opts.values("aws-route");
     let directory = opts.get("aws-emulator-dir").unwrap_or_default();
     if routes.is_empty() && directory.is_empty() {
@@ -34,6 +46,7 @@ pub fn plan(opts: &Options) -> Result<Option<Plan>> {
 pub struct Beside {
     pub start: Start,
     pub forwarding: Arc<Forwarding>,
+    egress: Option<Arc<Egress>>,
     stop: watch::Sender<bool>,
 }
 
@@ -52,14 +65,22 @@ impl Beside {
             stopped,
         )?;
         let policies = Arc::new(RolePolicies(start.emulator.clone()));
+        let calls = RoleCalls::open(&start, policies);
+        let hosts = functions::select(
+            &start,
+            opts.values("aws-lambda-host"),
+            opts.get("aws-lambda-host-ca").unwrap_or_default(),
+        )?;
+        let egress = Egress::open(&start, hosts, calls.clone(), None);
         let ports = Ports {
-            calls: Some(RoleCalls::open(&start, policies)),
+            calls: Some(calls),
             ..Ports::default()
         };
         let forwarding = Arc::new(start.forwarding(ports));
         Ok(Self {
             start,
             forwarding,
+            egress,
             stop,
         })
     }
@@ -75,7 +96,10 @@ impl Beside {
     }
 
     /// Ends every wait and every listener of the parts.
-    pub fn close(&self) {
+    pub async fn close(&self) {
         self.stop.send_replace(true);
+        if let Some(egress) = self.egress.clone() {
+            let _ = tokio::task::spawn_blocking(move || egress.close()).await;
+        }
     }
 }
