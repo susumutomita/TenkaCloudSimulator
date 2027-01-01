@@ -111,6 +111,8 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
     {
         // Retain a sentinel byte so the admitted provider can enforce its 64 KiB limit.
         65536 + 1
+    } else if tenka_sim_rules::registry::bounds_itself(parts.uri.path()) {
+        tenka_sim_rules::registry::PROVIDER_LIMIT + 1
     } else if tenka_simulator::management::iam_path(parts.uri.path()) {
         (32 << 10) + 1
     } else if parts.uri.path().starts_with("/_simulator/v1/lambda/") {
@@ -806,6 +808,18 @@ mod tests {
                 "",
                 limit,
                 4097,
+            ),
+            (
+                "/_simulator/providers/gcp/pubsub/v1/projects/p/topics/t:publish",
+                "",
+                limit,
+                limit,
+            ),
+            (
+                "/_simulator/providers/azure-arm/subscriptions",
+                "",
+                limit,
+                limit,
             ),
             (
                 "/_execute-api/stage",

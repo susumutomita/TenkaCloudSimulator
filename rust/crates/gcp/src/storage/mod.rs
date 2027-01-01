@@ -309,24 +309,9 @@ fn digests(bytes: &[u8]) -> (String, String) {
 }
 
 fn mime(value: &str) -> bool {
-    let token = |s: &str| {
-        !s.is_empty()
-            && s.bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"!#$&^_.+-".contains(&b))
-    };
-    let mut parts = value.split(';');
     value.len() <= 256
-        && parts
-            .next()
-            .unwrap_or("")
-            .split_once('/')
-            .is_some_and(|(a, b)| token(a) && token(b))
-        && parts.all(|s| {
-            s.trim()
-                .split_once('=')
-                .is_some_and(|(k, v)| k.eq_ignore_ascii_case("charset") && token(v))
-        })
         && !value.contains(['\r', '\n'])
+        && tenka_sim_wire::local::content_type(value).is_some()
 }
 
 struct Object {
@@ -476,79 +461,112 @@ fn read(req: &Input, o: &Object) -> Result<Reply> {
         .map_err(|_| INTERNAL)
 }
 
-// Keep the media part opaque. Only the envelope is parsed as UTF-8.
-fn multipart<'a>(body: &'a [u8], ty: &str) -> Result<(Value, &'a [u8], String)> {
-    let (kind, params) = ty.split_once(';').ok_or(INVALID)?;
-    if !kind.eq_ignore_ascii_case("multipart/related") {
-        return Err(INVALID);
+struct Piece<'a> {
+    headers: Vec<(String, String)>,
+    data: &'a [u8],
+}
+
+impl Piece<'_> {
+    fn header(&self, name: &str) -> &str {
+        self.headers
+            .iter()
+            .find(|(k, _)| k == name)
+            .map_or("", |(_, v)| v)
     }
-    let boundary = params
-        .trim()
-        .strip_prefix("boundary=")
-        .ok_or(INVALID)?
-        .trim_matches('"');
-    if boundary.is_empty()
-        || boundary.len() > 70
-        || !boundary
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"_.=-".contains(&b))
-    {
-        return Err(INVALID);
-    }
-    let marker = format!("--{boundary}");
-    let body = body.strip_prefix(marker.as_bytes()).ok_or(INVALID)?;
-    let eol = if body.starts_with(b"\r\n") {
-        "\r\n"
-    } else {
-        "\n"
+}
+
+/// Split a multipart body. A line of the data that only begins like the
+/// delimiter stays data, and only the headers of a part are read as text.
+fn parts<'a>(body: &'a [u8], boundary: &[u8], most: usize) -> Result<Vec<Piece<'a>>> {
+    let marker = [b"--", boundary].concat();
+    let blanks = |bytes: &'a [u8]| {
+        let n = bytes
+            .iter()
+            .take_while(|b| matches!(b, b' ' | b'\t'))
+            .count();
+        &bytes[n..]
     };
-    let blank = format!("{eol}{eol}");
-    let body = body.strip_prefix(eol.as_bytes()).ok_or(INVALID)?;
-    let split = |bytes: &'a [u8], sep: &[u8]| -> Result<(&'a [u8], &'a [u8])> {
-        let pos = bytes
-            .windows(sep.len())
-            .position(|w| w == sep)
-            .ok_or(INVALID)?;
-        Ok((&bytes[..pos], &bytes[pos + sep.len()..]))
-    };
-    let (headers, rest) = split(body, blank.as_bytes())?;
-    let content = |headers: &[u8]| -> Result<String> {
-        let mut found = None;
-        for line in std::str::from_utf8(headers)
-            .map_err(|_| INVALID)?
-            .split(eol)
-        {
-            let (name, value) = line.split_once(':').ok_or(INVALID)?;
-            if name.eq_ignore_ascii_case("content-type") && found.is_none() {
-                found = Some(value.trim().to_string())
-            } else if name.eq_ignore_ascii_case("mime-version") && value.trim() == "1.0" {
-                continue;
-            } else if !name.eq_ignore_ascii_case("content-transfer-encoding")
-                || value.trim() != "binary"
-            {
-                return Err(INVALID);
-            }
+    // What comes before the first delimiter does not belong to a part.
+    let mut lines = body.split_inclusive(|b| *b == b'\n');
+    let mut at = 0;
+    let eol: &[u8] = loop {
+        let line = lines.next().ok_or(INVALID)?;
+        at += line.len();
+        match line.strip_prefix(marker.as_slice()).map(blanks) {
+            Some(b"\r\n") => break b"\r\n",
+            Some(b"\n") => break b"\n",
+            _ => {}
         }
-        found.ok_or(INVALID)
     };
-    if !content(headers)?
-        .split(';')
-        .next()
-        .is_some_and(|s| s == "application/json")
+    let mut rest = &body[at..];
+    let mut found = vec![];
+    loop {
+        let mut headers: Vec<(String, String)> = vec![];
+        loop {
+            let end = rest.iter().position(|b| *b == b'\n').ok_or(INVALID)?;
+            let line = std::str::from_utf8(&rest[..end]).map_err(|_| INVALID)?;
+            let line = line.strip_suffix('\r').unwrap_or(line);
+            rest = &rest[end + 1..];
+            if line.is_empty() {
+                break;
+            }
+            let (name, value) = line.split_once(':').ok_or(INVALID)?;
+            headers.push((name.to_ascii_lowercase(), value.trim().to_owned()));
+        }
+        let after = |from: usize| {
+            let tail = rest[from..].strip_prefix(marker.as_slice())?;
+            (tail.is_empty() || tail.starts_with(b"--") || b" \t\r\n".contains(&tail[0]))
+                .then_some(tail)
+        };
+        let (data, tail) = match after(0) {
+            Some(tail) => (&rest[..0], tail),
+            None => (0..rest.len())
+                .filter(|i| rest[*i..].starts_with(eol))
+                .find_map(|i| Some((&rest[..i], after(i + eol.len())?)))
+                .ok_or(INVALID)?,
+        };
+        found.push(Piece { headers, data });
+        if let Some(end) = tail.strip_prefix(b"--").map(blanks) {
+            return if end.is_empty() || end.starts_with(eol) {
+                Ok(found)
+            } else {
+                Err(INVALID)
+            };
+        }
+        rest = blanks(tail).strip_prefix(eol).ok_or(INVALID)?;
+        if found.len() == most {
+            return Err(INVALID);
+        }
+    }
+}
+
+// The media part stays opaque.
+fn multipart<'a>(body: &'a [u8], ty: &str) -> Result<(Value, &'a [u8], String)> {
+    let (kind, params) = tenka_sim_wire::local::content_type(ty).ok_or(INVALID)?;
+    let boundary = params
+        .get("boundary")
+        .filter(|b| kind == "multipart/related" && !b.is_empty())
+        .ok_or(INVALID)?;
+    let parts = parts(body, boundary, 2)?;
+    let [document, media] = parts.as_slice() else {
+        return Err(INVALID);
+    };
+    if parts
+        .iter()
+        .any(|p| !matches!(p.header("content-transfer-encoding"), "" | "binary"))
+        || tenka_sim_wire::local::content_type(document.header("content-type"))
+            .is_none_or(|(kind, _)| kind != "application/json")
     {
         return Err(INVALID);
     }
-    let (raw, part) = split(rest, format!("{eol}{marker}{eol}").as_bytes())?;
-    if raw.len() > 65536 {
-        return Err(INVALID);
+    if document.data.len() > 65536 {
+        return Err(TOO_LARGE);
     }
-    let doc = object_input(raw)?;
-    let (headers, rest) = split(part, blank.as_bytes())?;
-    let (data, end) = split(rest, format!("{eol}{marker}").as_bytes())?;
-    if end != b"--" && end != format!("--{eol}").as_bytes() {
-        return Err(INVALID);
-    }
-    Ok((doc, data, content(headers)?))
+    let content = match media.header("content-type") {
+        "" => "application/octet-stream",
+        content => content,
+    };
+    Ok((object_input(document.data)?, media.data, content.to_owned()))
 }
 
 fn object_input(raw: &[u8]) -> Result<Value> {
@@ -926,7 +944,7 @@ fn upload(tx: &Transaction<'_>, host: &dyn Host, req: &Input, b: &str, q: &Query
         .transpose()?
         .unwrap_or("application/octet-stream");
     if req.body().len() > (1 << 20) + 65536 {
-        return Err(QUOTA);
+        return Err(TOO_LARGE);
     }
     let (doc, bytes, content) = match q.get("uploadType") {
         "media" => (json!({}), req.body().as_slice(), ty.to_owned()),
@@ -949,7 +967,7 @@ fn upload(tx: &Transaction<'_>, host: &dyn Host, req: &Input, b: &str, q: &Query
         return Err(INVALID);
     }
     if bytes.len() > 1 << 20 {
-        return Err(QUOTA);
+        return Err(TOO_LARGE);
     }
     let (crc, md) = digests(bytes);
     if doc.get("crc32c").is_some_and(|c| *c != crc)
@@ -992,11 +1010,7 @@ struct Payload<'a> {
 fn object_changes(body: &[u8], patch: bool) -> Result<Value> {
     use Shape::*;
     if body.len() > 65536 {
-        return Err(Error(
-            413,
-            "uploadTooLarge",
-            "The object is larger than the limit of the local store.",
-        ));
+        return Err(TOO_LARGE);
     }
     if body.is_empty() {
         return Ok(json!({}));
@@ -1565,6 +1579,17 @@ mod tests {
         db
     }
 
+    #[test]
+    fn media_keeps_lines_that_only_begin_like_the_delimiter() {
+        let body = b"--b\r\nContent-Type: application/json\r\n\r\n{}\r\n--b\r\nContent-Type: text/plain; charset=\"utf-8\"\r\n\r\nx\r\n--b-suffix\r\ny\r\n--b--\r\n";
+        let (_, data, content) = multipart(body, "multipart/related; boundary=\"b\"")
+            .ok()
+            .unwrap();
+        assert_eq!(data, b"x\r\n--b-suffix\r\ny");
+        assert_eq!(content, "text/plain; charset=\"utf-8\"");
+        assert!(mime(&content) && mime("application/pdf; version=1.7"));
+        assert!(!mime("text/plain; a=1; a=2") && !mime(""));
+    }
     #[test]
     fn patch_round_trip_keeps_unselected_state_and_checks_versions() {
         let mut db = storage_db();

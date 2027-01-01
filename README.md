@@ -823,6 +823,13 @@ Read the [security boundaries](SECURITY.md) before hosting participants.
 
 ## Development
 
+The native Rust CLI also serves four parts of Google Cloud and Azure for the configured owner. Each part is a Cargo feature, and a build without it answers 501.
+
+- `gcp-storage`: 11 Cloud Storage operations on buckets and objects below `/_simulator/providers/gcp/storage/v1`. Uploads can be `media`, `multipart` or `resumable`, up to 1 MiB for each object. Batch requests, Google credentials and IAM are not supported.
+- `gcp-pubsub`: 18 Pub/Sub operations on topics, subscriptions and snapshots, with publish, pull, acknowledge and seek. Labels are refused. Unlike the Go CLI, it cannot change a topic or a snapshot, detach a subscription, or list the subscriptions or snapshots of a topic.
+- `gcp-alloydb`: AlloyDB clusters, instances and operations as metadata. No database runs.
+- `azure-resource-groups`: list, get, create, tag and delete resource groups. Only an empty group can be deleted. The Rust CLI answers 501 for a group that still holds resources, while the Go CLI deletes them too.
+
 With `gcp-cloudscheduler` enabled, the native Rust CLI supports only `projects.locations.list` and `projects.locations.get` for the configured project owner. Send `GET` to `/_simulator/providers/gcp/cloudscheduler/v1/projects/{project}/locations` to list locations or append `/{locationId}` to fetch one. The five IDs are `asia-northeast1`, `europe-west1`, `us-central1`, `us-east1` and `us-west1`. Lists are ordered by ID and accept `pageSize` (maximum 500) and `pageToken`. Job management, job execution and console access are unsupported.
 
 The Rust CLI lists catalog operations by service in `services.catalog.enabledOperations` and `services.catalog.unavailableOperations` at `/_simulator/v1/capabilities`. Requests that need unavailable service logic return HTTP 501. The SDK reference also documents operations that are unavailable locally.
