@@ -1,3 +1,6 @@
+#[cfg(unix)]
+mod entra;
+mod identity;
 mod profile;
 mod repair;
 mod server;
@@ -40,6 +43,10 @@ fn main() -> ExitCode {
                 }
                 Err(e) => eprintln!("{e}"),
             }
+        }
+        #[cfg(unix)]
+        Ok(Invocation::Run(options)) if entra::owns(options.command()) => {
+            return entra::run(options);
         }
         Ok(Invocation::Run(options)) => match server::run(options) {
             Ok(()) => return ExitCode::SUCCESS,

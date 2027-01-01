@@ -20,7 +20,7 @@ use tokio::{net::TcpListener, task::JoinSet};
 
 // net/http rejects a malformed path before the handler can observe it.
 // Hyper permits literal '%' bytes. Leave query validation to each protocol.
-fn malformed_path(uri: &hyper::Uri) -> bool {
+pub(crate) fn malformed_path(uri: &hyper::Uri) -> bool {
     uri.path().split('%').skip(1).any(|suffix| {
         !suffix
             .as_bytes()
@@ -31,7 +31,7 @@ fn malformed_path(uri: &hyper::Uri) -> bool {
 
 // A disconnected connection can drop dispatch before the blocking pool
 // starts its work. Cancel a queued request rather than executing it later.
-struct AbortOnDrop(tokio::task::AbortHandle);
+pub(crate) struct AbortOnDrop(pub(crate) tokio::task::AbortHandle);
 impl Drop for AbortOnDrop {
     fn drop(&mut self) {
         self.0.abort();
