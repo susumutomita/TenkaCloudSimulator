@@ -1,13 +1,13 @@
 //! Cost Explorer reports over native local CUR observations.
 //! The caller holds one transaction and one policy snapshot throughout.
-use super::budgets::{Fault, Policy, Result, SERVICE, USAGE, measure, require};
+use crate::budgets::{Fault, Policy, Result, SERVICE, USAGE, measure, require};
 use rusqlite::{OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use time::{Date, OffsetDateTime, macros::format_description};
-#[path = "cost_explorer_pages.rs"]
 mod pages;
+pub(crate) mod serve;
 pub use pages::Session;
 #[derive(Debug, PartialEq)]
 pub enum ReportError {
@@ -591,5 +591,4 @@ impl Reports<'_> {
 }
 
 #[cfg(test)]
-#[path = "cost_explorer_storage.rs"]
 mod storage_tests;

@@ -2,10 +2,9 @@
 //! timestamp conversion. The caller supplies one immutable policy snapshot,
 //! the owner sequence observed before policy lookup, and a transaction which
 //! must roll back on every error. Local notices never send email.
-#[path = "budget_notifications.rs"]
 mod notifications;
-#[path = "budget_pages.rs"]
 mod pages;
+pub(crate) mod serve;
 use rusqlite::{OptionalExtension, Transaction, params};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;

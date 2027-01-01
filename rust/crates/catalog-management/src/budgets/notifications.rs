@@ -3,9 +3,7 @@ use super::{Context, Fault, Policy, Result, eligible, encode, pages, require};
 use rusqlite::{OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-#[path = "budget_actions.rs"]
 mod actions;
-#[path = "budget_threshold.rs"]
 mod threshold;
 use super::{Identity, Resolver};
 type Targets<'a> = dyn Fn(&str, &str, &str) -> Result<Identity> + 'a;

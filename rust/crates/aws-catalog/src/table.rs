@@ -377,7 +377,9 @@ pub fn supported(service: &Service, name: &str) -> bool {
         return false;
     };
     let d = service.definition();
-    if complete(service) || (kind == OperationKind::Table && service.handler(name, spec).is_some())
+    if complete(service)
+        || service.whole(name).is_some()
+        || (kind == OperationKind::Table && service.handler(name, spec).is_some())
     {
         return true;
     }
@@ -646,8 +648,10 @@ impl Executor for Tables<'_> {
             {
                 crate::elasticache::checks::list_input(&mut input, &fields);
             }
+        } else if call.service.whole(call.name).is_some() {
+            // The function of the operation checks the request itself.
         } else if call.service.attached(call.spec, "Check").is_some() {
-            if let Err(err) = call.service.checked(call.spec, &mut fields) {
+            if let Err(err) = call.service.checked(call.spec, &mut fields, self.now) {
                 return Some(Err(err));
             }
         } else if crate::ivs_realtime::handles(call.service, call.name, call.spec) {

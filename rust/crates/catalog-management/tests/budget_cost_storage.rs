@@ -1,12 +1,10 @@
 //! Actual service sources pending shared catalog registration.
-#[path = "../../aws-catalog/src/budgets.rs"]
-mod budgets;
-#[path = "../../aws-catalog/src/cost_explorer.rs"]
-mod cost_explorer;
 use budgets::{Context, Fault, execute};
 use cost_explorer::{record, report};
 use rusqlite::Connection;
 use serde_json::{Value, json};
+use tenka_sim_catalog_management::budgets;
+use tenka_sim_catalog_management::ce as cost_explorer;
 const ACCOUNT: &str = "000000000000";
 const NOW: i64 = 1767225600;
 const CTX: Context = Context {

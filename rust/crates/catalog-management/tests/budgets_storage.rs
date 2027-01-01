@@ -1,9 +1,8 @@
 //! Actual service sources pending shared catalog registration.
-#[path = "../../aws-catalog/src/budgets.rs"]
-mod budgets;
 use budgets::{Context, Fault, execute};
 use rusqlite::Connection;
 use serde_json::{Value, json};
+use tenka_sim_catalog_management::budgets;
 const ACCOUNT: &str = "000000000000";
 const CTX: Context = Context {
     account: ACCOUNT,

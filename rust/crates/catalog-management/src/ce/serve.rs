@@ -1,0 +1,238 @@
+//! The registered operations of Cost Explorer. Reports answer
+//! DataUnavailableException until this process can record local costs.
+use super::{Fault, ReportError, Reports, Session};
+
+use tenka_sim_aws_catalog::{
+    attach::{self, Attachment, Hook, Input, refuse, text},
+    dispatch::Fields,
+    lookup::Lookup,
+    project::Projection,
+    raw::{Fault as Refusal, Raw},
+    references::Result,
+    value::{Failure, stamp},
+};
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+
+pub(crate) const HOOKS: &[Attachment] = &[
+    ("ce.GetCostAndUsage.handle", Hook::Handle(report)),
+    ("ce.GetCostForecast.handle", Hook::Handle(report)),
+    ("ce.GetDimensionValues.handle", Hook::Handle(report)),
+    ("ce.GetTags.handle", Hook::Handle(report)),
+    (
+        "ce.CreateCostCategoryDefinition.check",
+        Hook::Timed(|input, now| Ok(category(input, now)?)),
+    ),
+    (
+        "ce.UpdateCostCategoryDefinition.check",
+        Hook::Timed(|input, now| Ok(category(input, now)?)),
+    ),
+    ("ce.CreateAnomalyMonitor.check", Hook::Listed(monitor, None)),
+    (
+        "ce.CreateAnomalySubscription.check",
+        Hook::Listed(subscription, None),
+    ),
+    (
+        "ce.UpdateAnomalySubscription.check",
+        Hook::Listed(subscription, None),
+    ),
+];
+
+fn report(
+    q: &mut Lookup<'_, '_, '_, '_>,
+    input: &Input,
+    _: &mut Projection<'_, '_>,
+) -> Result<Fields> {
+    attach::plainly(
+        q,
+        input,
+        |call| {
+            Reports {
+                account: call.account,
+                now: OffsetDateTime::parse(call.now, &Rfc3339)
+                    .map_err(|_| Fault::Storage)?
+                    .unix_timestamp(),
+                enabled: false,
+                session: Some(Session {
+                    principal: call.principal,
+                    page_key: &call.operator.key,
+                }),
+                allow: call.allow,
+            }
+            .query(call.tx, call.operation, call.input)
+        },
+        refusal,
+    )
+}
+
+fn refusal(error: ReportError) -> Option<Failure> {
+    let (code, message) = match error {
+        ReportError::RequestChanged => (
+            "RequestChangedException",
+            "The Cost Explorer query or its measured data changed between pages.",
+        ),
+        ReportError::Service(Fault::Missing) => (
+            "ResourceNotFoundException",
+            "The specified local billing view does not exist.",
+        ),
+        ReportError::Service(Fault::InvalidToken) => (
+            "InvalidNextTokenException",
+            "The Cost Explorer page token is not valid for this query.",
+        ),
+        ReportError::Service(Fault::Unavailable) => (
+            "DataUnavailableException",
+            "The requested local Cost Explorer observations are unavailable.",
+        ),
+        ReportError::Service(Fault::Invalid | Fault::Unsupported | Fault::Limit) => (
+            "ValidationException",
+            "The simulator answers daily reports of its own S3 usage only. Check the period, metrics, filters and groups.",
+        ),
+        ReportError::Service(Fault::Denied | Fault::Duplicate | Fault::Storage) => return None,
+    };
+    Some(refuse(code, message))
+}
+
+type Checked = std::result::Result<(), Refusal>;
+
+fn category(input: &mut Fields, now: OffsetDateTime) -> Checked {
+    match input.get("EffectiveStart") {
+        Some(Raw::String(start)) => {
+            let first = (start.ends_with("-01T00:00:00Z") || start.ends_with("-01T00:00:00.000Z"))
+                && OffsetDateTime::parse(start, &Rfc3339).is_ok();
+            if !first {
+                return Err(Refusal::invalid(
+                    "EffectiveStart must be the first day of a month at 00:00:00 UTC.",
+                ));
+            }
+        }
+        _ => {
+            let month = &stamp::format(now)[..7];
+            input.insert(
+                "EffectiveStart".into(),
+                Raw::String(format!("{month}-01T00:00:00Z")),
+            );
+        }
+    }
+    if input.contains_key("Name") && !(1..=50).contains(&text(input, "Name").len()) {
+        return Err(Refusal::invalid("Name must be 1 to 50 characters."));
+    }
+    let rules = match input.get("Rules") {
+        Some(Raw::Array(rules)) if !rules.is_empty() => rules,
+        _ => {
+            return Err(Refusal::invalid("A cost category needs at least one rule."));
+        }
+    };
+    for rule in rules {
+        let Raw::Object(rule) = rule else { continue };
+        let (value, inherited) = (
+            rule.contains_key("Value"),
+            rule.contains_key("InheritedValue"),
+        );
+        if text(rule, "Type") == "INHERITED_VALUE" {
+            if !inherited || value {
+                return Err(Refusal::invalid(
+                    "An INHERITED_VALUE rule needs InheritedValue and no Value.",
+                ));
+            }
+        } else if !value || inherited {
+            return Err(Refusal::invalid(
+                "A REGULAR rule needs Value and no InheritedValue.",
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Pair the monitor type with the members that it documents.
+fn monitor(input: &mut Fields) -> Checked {
+    let Some(Raw::Object(monitor)) = input.get("AnomalyMonitor") else {
+        return Ok(());
+    };
+    let dimension = monitor.contains_key("MonitorDimension");
+    match text(monitor, "MonitorType") {
+        "DIMENSIONAL" if !dimension => Err(Refusal::invalid(
+            "A DIMENSIONAL monitor needs MonitorDimension.",
+        )),
+        "CUSTOM" if dimension || !monitor.contains_key("MonitorSpecification") => {
+            Err(Refusal::invalid(
+                "A CUSTOM monitor needs MonitorSpecification and no MonitorDimension.",
+            ))
+        }
+        _ => Ok(()),
+    }
+}
+
+fn subscription(input: &mut Fields) -> Checked {
+    match input.get("AnomalySubscription") {
+        Some(Raw::Object(nested)) => members(nested),
+        _ => members(input),
+    }
+}
+
+/// `arn:<partition>:ce::<12 digits>:anomalymonitor/<UUID>`.
+fn monitor_arn(arn: &str) -> bool {
+    let parts = arn.strip_prefix("arn:").and_then(|rest| {
+        let (partition, rest) = rest.split_once(":ce::")?;
+        let (account, id) = rest.split_once(":anomalymonitor/")?;
+        Some((partition, account, id))
+    });
+    parts.is_some_and(|(partition, account, id)| {
+        !partition.is_empty()
+            && partition
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b == b'-')
+            && account.len() == 12
+            && account.bytes().all(|b| b.is_ascii_digit())
+            && id.len() == 36
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b) || b == b'-')
+    })
+}
+
+fn members(members: &Fields) -> Checked {
+    if let Some(Raw::Array(monitors)) = members.get("MonitorArnList") {
+        if monitors.is_empty() {
+            return Err(Refusal::invalid(
+                "A subscription needs at least one monitor.",
+            ));
+        }
+        if !monitors
+            .iter()
+            .all(|m| matches!(m, Raw::String(arn) if monitor_arn(arn)))
+        {
+            return Err(Refusal::invalid(
+                "MonitorArnList must hold anomaly monitor ARNs.",
+            ));
+        }
+    }
+    if let Some(Raw::Array(subscribers)) = members.get("Subscribers") {
+        if subscribers.is_empty() {
+            return Err(Refusal::invalid(
+                "A subscription needs at least one subscriber.",
+            ));
+        }
+        for subscriber in subscribers {
+            let Raw::Object(subscriber) = subscriber else {
+                continue;
+            };
+            let address = text(subscriber, "Address");
+            match text(subscriber, "Type") {
+                "EMAIL" if !address.contains('@') => {
+                    return Err(Refusal::invalid(
+                        "An EMAIL subscriber needs an email address.",
+                    ));
+                }
+                "SNS" if !address.starts_with("arn:") => {
+                    return Err(Refusal::invalid("An SNS subscriber needs a topic ARN."));
+                }
+                _ => {}
+            }
+        }
+    }
+    if members.contains_key("Threshold") && members.contains_key("ThresholdExpression") {
+        return Err(Refusal::invalid(
+            "Specify only one of Threshold and ThresholdExpression.",
+        ));
+    }
+    Ok(())
+}

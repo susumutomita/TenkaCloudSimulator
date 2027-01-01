@@ -39,7 +39,12 @@ fn index() -> &'static Index {
             for name in catalog::names() {
                 if !selected.iter().any(|s| s.definition().model == name) {
                     let service = catalog::load(name).expect("embedded catalog declaration");
-                    selected.push(service.with_service_checks().with_profiling_group_status());
+                    let service = service
+                        .with_service_checks()
+                        .with_profiling_group_status()
+                        .attach(tenka_sim_catalog_management::hooks(name))
+                        .expect("the sites of the management services");
+                    selected.push(service);
                 }
             }
             selected
@@ -187,6 +192,7 @@ pub fn handle(
         rds: catalog::rds::Runtime {
             validate_topology: runtime.validate_topology,
             operator: runtime.operator.get(),
+            platform: Some(&Neighbors),
             owns: None,
         },
         quota: runtime.quotas.get(),
@@ -228,6 +234,27 @@ pub fn handle(
         },
     };
     Some(router.serve(request, &id, &mut tables))
+}
+
+/// The native services of this process that catalog services look up.
+struct Neighbors;
+impl catalog::attach::Platform for Neighbors {
+    fn budget_targets(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        execution: &str,
+        role: &str,
+        policy: &str,
+    ) -> Result<[String; 3], Failure> {
+        tenka_sim_aws::roles::budget_targets(tx, execution, role, policy)
+            .map_err(|_| internal())?
+            .ok_or_else(|| {
+                catalog::attach::refuse(
+                    "InvalidParameterException",
+                    "Select a live local execution role trusted by Budgets, one target role, and a customer-managed policy.",
+                )
+            })
+    }
 }
 
 struct Objects<'a>(&'a dyn Host);

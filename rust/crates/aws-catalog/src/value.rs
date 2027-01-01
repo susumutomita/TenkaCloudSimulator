@@ -2,7 +2,7 @@
 mod pattern;
 mod project;
 pub(crate) mod scalar;
-pub(crate) mod stamp;
+pub mod stamp;
 #[cfg(test)]
 mod tests;
 use crate::{

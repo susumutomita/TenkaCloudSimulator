@@ -337,6 +337,39 @@ fn dispatch(
     Ok(response)
 }
 
+/// The current generations of the roles and the customer-managed policy that
+/// a budget proposal names. None when one of them is absent, or when the
+/// execution role does not trust AWS Budgets without a condition.
+pub fn budget_targets(
+    tx: &rusqlite::Transaction<'_>,
+    execution: &str,
+    role: &str,
+    policy: &str,
+) -> Result<Option<[String; 3]>> {
+    let found = |role: Result<Role>| match role {
+        Ok(role) => Ok(Some(role)),
+        Err(error) if error.code == "NoSuchEntity" => Ok(None),
+        Err(error) => Err(error),
+    };
+    let Some(name) = execution.strip_prefix(rules::PREFIX) else {
+        return Ok(None);
+    };
+    if !policy.starts_with("arn:aws:iam::000000000000:policy/") {
+        return Ok(None);
+    }
+    let (Some(execution), Some(target)) = (found(get(tx, name))?, found(get(tx, role))?) else {
+        return Ok(None);
+    };
+    if !document::trust(&execution.trust)?.allows_service_outright("budgets.amazonaws.com") {
+        return Ok(None);
+    }
+    match store::policies::get(tx, policy) {
+        Ok(policy) => Ok(Some([execution.id, target.id, policy.id])),
+        Err(error) if error.code == "NoSuchEntity" => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
 /// Read the live profile generation in the same transaction as the lease.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) fn guest_profile(

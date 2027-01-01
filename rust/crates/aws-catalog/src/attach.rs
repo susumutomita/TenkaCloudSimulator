@@ -33,6 +33,8 @@ pub enum Hook {
         fn(&mut Fields) -> std::result::Result<(), Fault>,
         Option<&'static str>,
     ),
+    /// The same, for a check that needs the clock of the request.
+    Timed(fn(&mut Fields, OffsetDateTime) -> Checked),
     /// The request before the roles it passes, with the database at hand.
     Preflight(fn(&mut Lookup<'_, '_, '_, '_>) -> Result<()>),
     /// The found row and its parent, after authorization.
@@ -71,7 +73,7 @@ pub type Attachment = (&'static str, Hook);
 fn fits(hook: Hook, key: &str) -> bool {
     match hook {
         Hook::Handle(_) => key == "handle",
-        Hook::Check(_) | Hook::Listed(..) => key == "check",
+        Hook::Check(_) | Hook::Listed(..) | Hook::Timed(_) => key == "check",
         Hook::Preflight(_) => key == "preflight",
         Hook::Guard(_) => key == "guard",
         Hook::Patch(_) => key == "patch",
@@ -121,9 +123,11 @@ impl Service {
         &self,
         spec: &Value,
         fields: &mut Fields,
+        now: OffsetDateTime,
     ) -> std::result::Result<bool, Failure> {
         match self.attached(spec, "Check") {
             Some(Hook::Check(check)) => check(fields)?,
+            Some(Hook::Timed(check)) => check(fields, now)?,
             Some(Hook::Listed(check, code)) => check(fields).map_err(|fault| Failure {
                 fault,
                 code: code.map(String::from),
@@ -136,14 +140,17 @@ impl Service {
 
     /// The function that serves the whole operation, if it has one.
     pub(crate) fn handler(&self, name: &str, spec: &Value) -> Option<Hook> {
+        self.whole(name).or_else(|| self.attached(spec, "Handle"))
+    }
+
+    /// The function that serves the operation in place of everything that its
+    /// declaration names.
+    pub(crate) fn whole(&self, name: &str) -> Option<Hook> {
         if self.attached.is_empty() {
             return None;
         }
         let own = format!("{}.{name}", self.definition().model);
-        self.attached
-            .get(own.as_str())
-            .copied()
-            .or_else(|| self.attached(spec, "Handle"))
+        self.attached.get(own.as_str()).copied()
     }
 }
 
@@ -163,6 +170,95 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         _ => {}
     }
     hooks
+}
+
+/// What the other services of the same process answer to a catalog service.
+/// Each default is the answer of a process that does not have that service.
+pub trait Platform {
+    /// The execution role, target role and policy of a budget proposal, as
+    /// the identifiers of their current generations.
+    fn budget_targets(
+        &self,
+        _: &Transaction<'_>,
+        _execution: &str,
+        _role: &str,
+        _policy: &str,
+    ) -> std::result::Result<[String; 3], Failure> {
+        Err(refuse(
+            "InvalidParameterException",
+            "The local IAM proposal target resolver is unavailable.",
+        ))
+    }
+}
+/// A process with the catalog alone.
+pub struct Alone;
+impl Platform for Alone {}
+
+/// What a function on plain JSON works with. Times are RFC 3339 text.
+pub struct Plain<'a, 'd> {
+    pub tx: &'a Transaction<'d>,
+    pub operation: &'a str,
+    pub input: &'a Value,
+    pub region: &'a str,
+    pub account: &'a str,
+    pub principal: &'a str,
+    pub now: &'a str,
+    pub allow: &'a dyn Fn(&str, &str) -> bool,
+    pub platform: &'a dyn Platform,
+    pub operator: &'a Operator,
+}
+
+/// Run a function on plain JSON in the transaction of its request. `failure`
+/// gives the service's own refusal, or nothing when IAM denied the request.
+pub fn plainly<E>(
+    q: &mut Lookup<'_, '_, '_, '_>,
+    input: &Input,
+    run: impl FnOnce(&Plain<'_, '_>) -> std::result::Result<Value, E>,
+    failure: impl FnOnce(E) -> Option<Failure>,
+) -> Result<Fields> {
+    let stored = Canonical::Object(input.clone())
+        .stored()
+        .map_err(Failure::from)?;
+    let Raw::Object(stored) = stored else {
+        return Err(crate::authorize::internal().into());
+    };
+    let value = plain(&stored)?;
+    let now = crate::value::stamp::format(q.env.now);
+    let tx = crate::mutation::begin(q.call.request, q.db)?;
+    let denied = std::cell::RefCell::new(None);
+    let platform = q.rds.platform.unwrap_or(&Alone);
+    let operator = q.rds.operator.unwrap_or_else(|| Operator::none());
+    let result = {
+        let auth = std::cell::RefCell::new(&mut *q.auth);
+        run(&Plain {
+            tx: &tx,
+            operation: q.call.name,
+            input: &value,
+            region: &q.call.region,
+            account: q.env.account,
+            principal: q.call.principal,
+            now: &now,
+            allow: &|action, resource| match auth.borrow_mut().action(action, resource) {
+                Ok(()) => true,
+                Err(refusal) => {
+                    denied.replace(Some(refusal));
+                    false
+                }
+            },
+            platform,
+            operator,
+        })
+    };
+    match result {
+        Ok(value) => {
+            crate::mutation::commit(q.call.request, tx)?;
+            reply(q, &value)
+        }
+        Err(error) => Err(failure(error)
+            .or_else(|| denied.into_inner())
+            .unwrap_or_else(crate::authorize::internal)
+            .into()),
+    }
 }
 
 /// What the operator of this process gives to the services.

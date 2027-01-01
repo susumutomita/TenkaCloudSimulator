@@ -25,10 +25,12 @@ fn history() -> Value {
 fn daily_pages_bind_every_selected_observation_and_recheck_permissions() {
     let file = tempfile::NamedTempFile::new().unwrap();
     let mut db = Connection::open(file.path()).unwrap();
-    db.execute_batch(include_str!("../../../generated/schema/default.sql"))
+    db.execute_batch(include_str!("../../../../generated/schema/default.sql"))
         .unwrap();
-    db.execute_batch(include_str!("../../../generated/schema/cost-explorer.sql"))
-        .unwrap();
+    db.execute_batch(include_str!(
+        "../../../../generated/schema/cost-explorer.sql"
+    ))
+    .unwrap();
     let tx = db.transaction().unwrap();
     tx.execute_batch(
         "INSERT INTO buckets VALUES('alpha','us-east-1','today');
@@ -97,8 +99,10 @@ fn daily_pages_bind_every_selected_observation_and_recheck_permissions() {
 #[test]
 fn metadata_pages_are_sorted_filtered_and_scoped() {
     let mut db = Connection::open_in_memory().unwrap();
-    db.execute_batch(include_str!("../../../generated/schema/cost-explorer.sql"))
-        .unwrap();
+    db.execute_batch(include_str!(
+        "../../../../generated/schema/cost-explorer.sql"
+    ))
+    .unwrap();
     let tx = db.transaction().unwrap();
     let buckets:Vec<_>=(0..19).rev().map(|i|json!({"Bucket":format!("local-{i}"),"Region":format!("region-{i:02}"),"Bytes":1,"Tags":{"team":format!("Blue-{i:02}")}})).collect();
     tx.execute(
