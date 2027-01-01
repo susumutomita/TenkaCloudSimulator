@@ -563,7 +563,11 @@ fn media_tag_checks_match_the_declared_operations() {
     use crate::raw::Raw;
     for (model, name, code) in [
         ("medialive", "CreateTags", "BadRequestException"),
-        ("mediapackage", "TagResource", "UnprocessableEntityException"),
+        (
+            "mediapackage",
+            "TagResource",
+            "UnprocessableEntityException",
+        ),
     ] {
         let service = crate::load(model).unwrap();
         assert!(supported(&service, name), "{model}.{name}");
@@ -579,6 +583,16 @@ fn media_tag_checks_match_the_declared_operations() {
         let reserved = check("AwS:team", "blue").unwrap_err();
         assert_eq!(reserved.code.as_deref(), Some(code));
         assert_eq!(check("team", "a\nb").is_err(), model == "mediapackage");
+        if model == "mediapackage" {
+            assert!(check("line\nbreak", "blue").is_err());
+            for count in [50, 51] {
+                let tags = (0..count)
+                    .map(|i| (format!("key{i}"), Raw::String("blue".into())))
+                    .collect();
+                let result = validate(&Fields::from([("Tags".into(), Raw::Object(tags))]));
+                assert_eq!(result.is_ok(), count == 50);
+            }
+        }
         let mut changed = spec.clone();
         changed["Lookup"] = json!("Id");
         assert!(validator(&service, &changed).is_none());
