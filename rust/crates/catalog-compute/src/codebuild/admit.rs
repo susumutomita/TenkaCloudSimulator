@@ -202,7 +202,7 @@ pub fn admit(scope: &mut Scope<'_>, tx: &Transaction<'_>, start: &Start<'_>) -> 
                 now + minutes * 60_000,
             )
         }
-        Work::Interpreted(plan) => interpreted(plan, start, now, limits.timeout)?,
+        Work::Interpreted(plan) => interpreted(*plan, start, now, limits.timeout)?,
         Work::Download => return Err(internal().into()),
     };
     let number = tx
