@@ -199,7 +199,8 @@ fn resolve(root: &Fields, input: &Fields) -> Result<(String, BTreeMap<String, Va
                 None => field(p, "default").to_owned(),
                 _ => return Err(unsupported()),
             };
-            if value.is_empty() || value.len() > 1024 || value.contains(['{', '}']) {
+            if value.is_empty() || value.chars().count() > 1024 || value.contains(['{', '}', '\0'])
+            {
                 return Err(unsupported());
             }
             title = title.replace(&format!("{{{{Param.{id}}}}}"), &value);
@@ -230,4 +231,27 @@ fn japanese_punctuation_in_static_names() {
     let text = "【月次・集計】「東京」『大阪』［確定］（報告、完了。）";
     let input = Fields::from([("name".into(), Raw::String(text.into()))]);
     assert_eq!(name(&input, 64).unwrap(), text);
+}
+
+#[test]
+fn string_parameter_limit_counts_unicode_scalars_separately_from_the_title() {
+    let root = raw::json_object(
+        br#"{"name":"fixed","parameterDefinitions":[{"name":"Label","type":"STRING"}]}"#,
+    )
+    .unwrap();
+    let resolve_label = |text: &str| {
+        let fields = raw::json_object(
+            json!({"parameters":{"Label":{"string":text}}})
+                .to_string()
+                .as_bytes(),
+        )
+        .unwrap();
+        resolve(&root, &fields)
+    };
+    let label = "月".repeat(1024);
+    let (name, values) = resolve_label(&label).unwrap();
+    assert_eq!(name, "fixed");
+    assert_eq!(values["Label"]["string"], label);
+    assert!(resolve_label(&"月".repeat(1025)).is_err());
+    assert!(resolve_label("a\0b").is_err());
 }

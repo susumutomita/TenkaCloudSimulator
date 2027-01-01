@@ -353,7 +353,7 @@ impl State {
                 let status = &mut task["runStatus"];
                 if dead && (*status == "PENDING" || *status == "READY" || *status == "SUSPENDED") {
                     *status = json!("CANCELED");
-                } else if ready && *status == "PENDING" {
+                } else if !step.parents.is_empty() && ready && *status == "PENDING" {
                     *status = json!("READY");
                 } else if !ready && requeue && reset.is_none_or(|n| n == i) && *status == "READY" {
                     *status = json!("PENDING");
@@ -717,6 +717,11 @@ mod tests {
             )
         };
         assert!(update(&mut state, None, None, "lifecycleStatus", "ARCHIVED").is_err());
+        // Explicitly pending independent tasks are not waiting for a parent.
+        update(&mut state, Some(0), Some(0), "targetRunStatus", "PENDING").unwrap();
+        assert_eq!(state.steps[0].tasks[0]["runStatus"], "PENDING");
+        assert_eq!(state.steps[0].tasks[0]["targetRunStatus"], "PENDING");
+        assert_eq!(state.job_view()["taskRunStatusCounts"]["PENDING"], 2);
         update(&mut state, Some(0), Some(0), "targetRunStatus", "FAILED").unwrap();
         assert_eq!(state.step_views()[1]["taskRunStatus"], "PENDING");
         update(
