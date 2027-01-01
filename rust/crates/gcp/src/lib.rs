@@ -25,6 +25,7 @@ pub mod dns;
 pub mod errorreporting;
 pub mod firebasestorage;
 pub mod front;
+pub mod jobs;
 pub mod licensemanager;
 pub mod material;
 pub mod message;
