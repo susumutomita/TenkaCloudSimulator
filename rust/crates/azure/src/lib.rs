@@ -9,8 +9,10 @@ pub mod queue;
 #[cfg(feature = "resource-groups")]
 pub mod resource_groups;
 pub mod schema;
-#[cfg(any(feature = "queue", feature = "table"))]
+#[cfg(any(feature = "blob", feature = "queue", feature = "table"))]
 mod storage;
+#[cfg(any(feature = "blob", feature = "queue", feature = "table"))]
+pub use storage::Error as StorageError;
 #[cfg(feature = "table")]
 pub mod table;
 
