@@ -17,12 +17,20 @@ aws-lambda = ["aws-ssm", "tenka-sim-aws/python"]
 aws-route53 = ["dep:tenka-sim-aws"]
 aws-ssm = ["dep:tenka-sim-aws"]
 aws-cloudfront = ["dep:tenka-sim-aws"]
+aws-codecatalyst = ["aws-ssm"]
+aws-kms = ["aws-ssm"]
+aws-secretsmanager = ["aws-ssm"]
+aws-support = ["aws-ssm"]
 aws-codeconnections = ["dep:tenka-sim-aws", "dep:tenka-sim-aws-catalog", "tenka-sim-aws-catalog/service-codeconnections", "dep:tenka-sim-catalog-integration"]
 aws = [
     "aws-cloudfront",
+    "aws-codecatalyst",
     "aws-codeconnections",
+    "aws-kms",
     "aws-route53",
+    "aws-secretsmanager",
     "aws-ssm",
+    "aws-support",
     "tenka-sim-aws/dynamodb",
     "dep:tenka-sim-cognito",
     "dep:tenka-sim-aws-catalog",

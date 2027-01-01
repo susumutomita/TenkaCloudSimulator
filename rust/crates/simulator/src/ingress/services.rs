@@ -13,8 +13,11 @@ type Handler<H> =
     fn(&Simulator<H>, &Principal, &mut Incoming, &mut Connection<'_>) -> Result<Option<Reply>, ()>;
 
 struct Service<H> {
+    name: &'static str,
     configure: Option<fn(&Simulator<H>, &mut http::Extensions)>,
     visible: Option<fn(&Principal) -> bool>,
+    /// Who gets the console page of a service that serves the team console only.
+    console: Option<fn(&Principal) -> bool>,
     capabilities: fn(&Simulator<H>, &mut Value),
     before: Option<Probe<H>>,
     handle: Handler<H>,
@@ -36,10 +39,12 @@ impl Connection<'_> {
 
 macro_rules! service {
     (name: $name:literal, requires: $requires:expr, owns: $owns:expr,
-     $(catalog: $factory:path,)? $(configure: $configure:expr,)? $(visible: $visible:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
+     $(catalog: $factory:path,)? $(configure: $configure:expr,)? $(visible: $visible:expr,)? $(console: $console:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
         Service::<H> {
+            name: $name,
             configure: [ $($configure as fn(&Simulator<H>, &mut http::Extensions))? ].first().copied(),
             visible: [ $($visible as fn(&Principal)->bool)? ].first().copied(),
+            console: [ $($console as fn(&Principal)->bool)? ].first().copied(),
             capabilities: $cap,
             before: $early,
             handle: $handler,
@@ -64,9 +69,15 @@ pub(super) fn register<H: Host>(mut registry: Registry<Provider>) -> Registry<Pr
 }
 impl<H: Host> Simulator<H> {
     pub(super) fn describe_services(&self, actor: &Principal, output: &mut Value) {
+        let team = cfg!(all(feature = "console", not(target_family = "wasm")))
+            && self.access.is_some()
+            && actor.console_scope.is_none();
         for (_, service) in services() {
             if service.visible.is_none_or(|visible| visible(actor)) {
                 (service.capabilities)(self, output);
+                if let Some(console) = service.console {
+                    output["services"][service.name]["console"] = (team && console(actor)).into();
+                }
             }
         }
     }
@@ -159,8 +170,10 @@ fn configured_connection_survives_both_catalog_orders_and_restarts() {
             let reply = sim
                 .dispatch_selected("aws", &actor, &mut request, || {
                     let other = Service::<NativeHost> {
+                        name: "catalog",
                         configure: None,
                         visible: None,
+                        console: None,
                         capabilities: |_, _| {},
                         before: None,
                         handle: |sim, actor, request, db| {
@@ -207,4 +220,41 @@ fn configured_connection_survives_both_catalog_orders_and_restarts() {
         check(&sim);
         call(&sim, "DeleteConnection", input);
     }
+}
+
+#[cfg(all(
+    test,
+    feature = "aws-support",
+    feature = "aws-codecatalyst",
+    feature = "console",
+    not(target_family = "wasm")
+))]
+#[test]
+fn a_team_console_page_needs_authentication_and_codecatalyst_the_operator() {
+    use crate::NativeHost;
+    let open = || schema::memory(&Default::default(), &NativeHost::default()).unwrap();
+    let pages = |sim: &Simulator<NativeHost>, name: &str| {
+        let actor = Principal {
+            authenticated: name.into(),
+            selected: name.into(),
+            console_scope: None,
+        };
+        let mut out = serde_json::json!({"services": {}});
+        sim.describe_services(&actor, &mut out);
+        ["support", "codecatalyst", "kms"].map(|id| out["services"][id]["console"].clone())
+    };
+    let admin = tenka_sim_rules::policy::ADMINISTRATOR;
+    let token = "0".repeat(64);
+    let team = Simulator::new(NativeHost::default(), &token, open()).unwrap();
+    assert_eq!(pages(&team, admin), [true.into(), true.into(), Value::Null]);
+    assert_eq!(
+        pages(&team, "participant"),
+        [true.into(), false.into(), Value::Null]
+    );
+    let bound = "127.0.0.1:9000".parse().unwrap();
+    let local = Simulator::development(NativeHost::default(), bound, open()).unwrap();
+    assert_eq!(
+        pages(&local, admin),
+        [false.into(), false.into(), Value::Null]
+    );
 }

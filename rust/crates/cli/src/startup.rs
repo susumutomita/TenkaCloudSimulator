@@ -5,8 +5,10 @@ use tenka_simulator::schema;
 
 use crate::Options;
 mod connections;
+mod fixtures;
 mod validation;
 pub use connections::connections;
+pub use fixtures::codecatalyst;
 pub use validation::listen_host;
 
 use tenka_sim_rules::startup::standalone;
@@ -61,6 +63,7 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
                 | "allow-remote"
                 | "state"
                 | "code-connection"
+                | "codecatalyst-fixture"
                 | "token-file"
                 | "ssm-key-file"
                 | "aws-sdk-dir"

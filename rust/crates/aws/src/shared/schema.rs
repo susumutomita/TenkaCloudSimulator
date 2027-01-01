@@ -15,6 +15,7 @@ pub fn bind_origin(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
 }
 
 pub fn bind(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
+    bind_kms(tx, host)?;
     #[cfg(feature = "dynamodb")]
     crate::dynamodb::store::check(tx).map_err(|e| e.1)?;
     crate::sqs::store::check(tx).map_err(|e| e.1)?;
@@ -51,7 +52,6 @@ pub fn bind(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
     // Go uses randomblob(32) for these tables. Keep the entropy boundary
     // common to native and wasm, and never replace an existing authority.
     for table in [
-        "aws_kms_grant_signer",
         "aws_org_key",
         "aws_guardduty_page_key",
         "aws_cloud9_cursor_key",
@@ -87,6 +87,12 @@ pub fn bind(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
         )?;
     }
     Ok(())
+}
+
+/// Finish the deletions that became due while the Simulator was stopped.
+pub fn bind_kms(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
+    crate::kms::store::reap(tx, host.unix_millis()).map_err(|_| "invalid KMS state")?;
+    insert_key(tx, host, "aws_kms_grant_signer")
 }
 
 /// Narrow profiles need the same pagination authority as the full Logs service.

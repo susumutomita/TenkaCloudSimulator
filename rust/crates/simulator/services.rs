@@ -14,7 +14,7 @@ pub struct Registration {
 
 macro_rules! service {
     (name: $name:literal, requires: $requires:expr, owns: $owns:expr,
-     $(catalog: $factory:path,)? $(configure: $configure:expr,)? $(visible: $visible:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
+     $(catalog: $factory:path,)? $(configure: $configure:expr,)? $(visible: $visible:expr,)? $(console: $console:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
         Registration {
             name: $name,
             requires: $requires,
@@ -51,8 +51,17 @@ pub fn selected() -> Vec<Registration> {
             }
         }};
     }
+    add!("aws", "aws", "codestar-notifications", aws);
+    add!("aws", "aws", "support", cfg!(feature = "aws-support"));
+    add!(
+        "aws",
+        "aws",
+        "codecatalyst",
+        cfg!(feature = "aws-codecatalyst")
+    );
     add!("aws", "aws", "simpledb", aws);
     add!("aws", "aws", "sts", aws);
+    add!("aws", "aws", "kms", cfg!(feature = "aws-kms"));
     add!(
         "aws",
         "catalog-integration",
@@ -135,6 +144,12 @@ pub fn selected() -> Vec<Registration> {
         "azure",
         "resource_groups",
         cfg!(feature = "azure-resource-groups")
+    );
+    add!(
+        "aws",
+        "aws",
+        "secretsmanager",
+        cfg!(feature = "aws-secretsmanager")
     );
     add!("aws", "aws", "s3", aws, cfg!(feature = "aws-lambda"));
     for (i, entry) in entries.iter().enumerate() {

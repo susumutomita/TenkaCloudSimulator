@@ -38,6 +38,10 @@ pub struct Simulator<H> {
     persistent: bool,
     #[cfg(feature = "aws")]
     simpledb_key: std::sync::OnceLock<[u8; 32]>,
+    #[cfg(feature = "aws")]
+    notification_key: std::sync::OnceLock<[u8; 32]>,
+    #[cfg(feature = "aws-support")]
+    support_key: std::sync::OnceLock<[u8; 32]>,
     #[cfg(feature = "aws-ssm")]
     ssm_key: Option<[u8; 32]>,
     #[cfg(any(
@@ -203,6 +207,10 @@ impl<H: Host> Simulator<H> {
             persistent: state.path().is_some_and(|path| !path.is_empty()),
             #[cfg(feature = "aws")]
             simpledb_key: Default::default(),
+            #[cfg(feature = "aws")]
+            notification_key: Default::default(),
+            #[cfg(feature = "aws-support")]
+            support_key: Default::default(),
             #[cfg(feature = "aws-ssm")]
             ssm_key: None,
             #[cfg(any(
@@ -250,6 +258,10 @@ impl<H: Host> Simulator<H> {
             persistent: state.path().is_some_and(|path| !path.is_empty()),
             #[cfg(feature = "aws")]
             simpledb_key: Default::default(),
+            #[cfg(feature = "aws")]
+            notification_key: Default::default(),
+            #[cfg(feature = "aws-support")]
+            support_key: Default::default(),
             #[cfg(feature = "aws-ssm")]
             ssm_key: None,
             #[cfg(any(
@@ -278,6 +290,25 @@ impl<H: Host> Simulator<H> {
                 .map_err(|_| "cannot complete CodeConnections handshakes")?;
         }
         self.connections = std::sync::Arc::new(connections);
+        Ok(self)
+    }
+    /// Import the spaces of a team once. The same file again changes nothing.
+    #[cfg(feature = "aws-codecatalyst")]
+    pub fn with_codecatalyst_fixture(self, data: Option<&[u8]>) -> Result<Self, &'static str> {
+        use tenka_sim_aws::codecatalyst::{Error, fixture::import};
+        if let Some(data) = data {
+            let mut db = self._state.lock().map_err(|_| "state unavailable")?;
+            import(&mut db, data, self.host.unix_millis(), || {
+                tenka_sim_core::id::random_text(&self.host).map_err(|_| Error::Internal)
+            })
+            .map_err(|error| match error {
+                Error::Invalid => "invalid CodeCatalyst fixture fields",
+                Error::Conflict => {
+                    "CodeCatalyst fixture differs from the database's original import"
+                }
+                _ => "cannot import the CodeCatalyst fixture",
+            })?;
+        }
         Ok(self)
     }
     #[cfg(feature = "aws-ssm")]

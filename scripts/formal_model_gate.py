@@ -22452,3 +22452,73 @@ for _elb_control in (
             'rust/crates/aws/src/elb/tests.rs',
             'rust/crates/aws/src/elb/xml.rs',
         })
+
+# KMS, Secrets Manager, Support, CodeStar Notifications, CodeCatalyst and the
+# Connect practices. Each model names the files that hold its state.
+for _owner, _files in {
+    'SecretVersionListing': {
+        'rust/crates/aws/src/secretsmanager/list.rs',
+    },
+    'KMSAliasCatalog': {
+        'rust/crates/aws/src/kms/aliases.rs',
+        'rust/crates/aws/src/kms/aliases/page.rs',
+        'rust/crates/aws/src/kms/aliases/tests.rs',
+    },
+    'SecretMetadataUpdate': {
+        'rust/crates/aws/src/secretsmanager/mod.rs',
+        'rust/crates/aws/tests/secrets_metadata.rs',
+    },
+    'SupportCaseLifecycle': {
+        'rust/crates/aws/src/support/files.rs',
+        'rust/crates/aws/src/support/mod.rs',
+        'rust/crates/aws/src/support/read.rs',
+        'rust/crates/aws/src/support/service.rs',
+        'rust/crates/aws/src/support/store.rs',
+        'rust/crates/aws/tests/support_notifications.rs',
+        'rust/crates/rules/src/aws/support/mod.rs',
+    },
+    'KMSRoleGrantLifecycle': {
+        'rust/crates/aws/src/kms/grants.rs',
+        'rust/crates/aws/src/kms/grants/page.rs',
+        'rust/crates/aws/src/kms/grants/tests.rs',
+        'rust/crates/aws/src/kms/grants/token.rs',
+        'rust/crates/aws/src/shared/sdk/mod.rs',
+        'rust/crates/aws/src/shared/sdk/sessions.rs',
+    },
+    'KMSScheduledDeletion': {
+        'rust/crates/aws/src/kms/store/deletion.rs',
+        'rust/crates/aws/src/kms/store/list.rs',
+        'rust/crates/aws/src/kms/store/tests.rs',
+    },
+    'CodeStarBranchNotificationDelivery': {
+        'rust/crates/aws/src/codestar-notifications/list.rs',
+        'rust/crates/aws/src/codestar-notifications/mod.rs',
+        'rust/crates/aws/src/codestar-notifications/service.rs',
+        'rust/crates/aws/src/codestar-notifications/store.rs',
+        'rust/crates/aws/src/codestar-notifications/write.rs',
+        'rust/crates/aws/tests/support_notifications.rs',
+        'rust/crates/rules/src/aws/codestar-notifications/mod.rs',
+    },
+    'CodeCatalystProjects': {
+        'rust/crates/aws/src/codecatalyst/fixture.rs',
+        'rust/crates/aws/src/codecatalyst/http_api.rs',
+        'rust/crates/aws/src/codecatalyst/mod.rs',
+        'rust/crates/aws/src/codecatalyst/service.rs',
+        'rust/crates/aws/src/codecatalyst/store.rs',
+        'rust/crates/aws/src/codecatalyst/tests.rs',
+        'rust/crates/aws/tests/codecatalyst_projects.rs',
+        'rust/crates/cli/src/startup/fixtures.rs',
+        'rust/crates/rules/src/aws/codecatalyst/mod.rs',
+    },
+    'ConnectDecisions': {
+        'rust/crates/aws/src/connect_practice.rs',
+        'rust/crates/aws/src/connect_practice/stock.rs',
+        'rust/crates/aws/tests/connect_practice.rs',
+    },
+    'HealthAppointments': {
+        'rust/crates/aws/src/connect_practice.rs',
+        'rust/crates/aws/tests/connect_practice.rs',
+    },
+}.items():
+    if _owner in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_owner].update(_files)
