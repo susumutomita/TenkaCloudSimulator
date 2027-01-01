@@ -309,6 +309,11 @@ pub trait Platform {
     fn template(&self, _body: &str) -> std::result::Result<(), String> {
         Err("This provider has no local CloudFormation engine to validate templates.".into())
     }
+
+    /// The services that take a message from another one.
+    fn deliveries(&self) -> &dyn crate::deliver::Deliveries {
+        &Alone
+    }
 }
 /// A process with the catalog alone.
 pub struct Alone;

@@ -1,4 +1,6 @@
 //! Route only after admission. Use the selected identity for both IAM and history.
+#[cfg(feature = "aws")]
+mod deliver;
 #[cfg(all(
     feature = "containers",
     feature = "python",
@@ -300,7 +302,7 @@ pub fn operate(
 }
 
 /// The native services of this process that catalog services look up.
-struct Neighbors<'a>(&'a dyn Host);
+pub(crate) struct Neighbors<'a>(pub &'a dyn Host);
 impl catalog::attach::Platform for Neighbors<'_> {
     fn budget_targets(
         &self,
@@ -365,6 +367,11 @@ impl catalog::attach::Platform for Neighbors<'_> {
 
     fn template(&self, body: &str) -> Result<(), String> {
         tenka_sim_aws::cloudformation::check_declarations(body)
+    }
+
+    #[cfg(feature = "aws")]
+    fn deliveries(&self) -> &dyn catalog::deliver::Deliveries {
+        self
     }
 }
 

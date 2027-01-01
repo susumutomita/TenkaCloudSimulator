@@ -14,6 +14,7 @@ use tenka_sim_core::{
 };
 use tenka_sim_rules::dynamodb::{canonical_number, condition};
 use value::item_size;
+pub(crate) use value::validate;
 const TARGET: &str = "DynamoDB_20120810.";
 type Input = Request<Vec<u8>>;
 #[derive(Debug)]

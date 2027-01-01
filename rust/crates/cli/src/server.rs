@@ -513,6 +513,7 @@ pub async fn run(opts: Options) -> Result<()> {
     let port_worker = local_ports.map(|p| tokio::spawn(p.run(sim.clone(), closing.clone())));
     let stacks = tokio::spawn(stack_worker(sim.clone(), closing.clone()));
     let health = tokio::spawn(health_worker(sim.clone(), closing.clone()));
+    let iot = tokio::spawn(iot_worker(sim.clone(), closing.clone()));
     let lifecycle = tokio::spawn(lifecycle_worker(sim.clone(), closing));
     let result = loop {
         tokio::select! {
@@ -567,6 +568,7 @@ pub async fn run(opts: Options) -> Result<()> {
     }
     stacks.await??;
     health.await??;
+    iot.await??;
     worker_result??;
     result?;
     drained.map_err(|_| anyhow::anyhow!("context deadline exceeded"))?;
@@ -591,6 +593,42 @@ async fn health_worker(
             }
         }
     }
+}
+
+// Functions run beside the rules, so a slow one delays no other action.
+async fn iot_worker(
+    sim: Arc<Simulator<NativeHost>>,
+    mut closing: tokio::sync::watch::Receiver<bool>,
+) -> Result<()> {
+    let mut timer = tokio::time::interval(Duration::from_secs(1));
+    timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    timer.tick().await;
+    let mut counted = false;
+    let runner = sim.event_runner().map_err(anyhow::Error::msg)?;
+    let mut functions = JoinSet::new();
+    loop {
+        tokio::select! {
+            biased;
+            _=closing.changed()=>break,
+            _=timer.tick()=>{
+                let (rules,stop)=(sim.clone(),closing.clone());
+                counted=tokio::task::spawn_blocking(move||{
+                    let counted=counted||rules.count_iot_start();
+                    rules.run_iot_rules(&||*stop.borrow());
+                    counted
+                }).await?;
+                while functions.try_join_next().is_some() {}
+                if functions.is_empty() {
+                    let (events,stop)=(sim.clone(),closing.clone());
+                    functions.spawn_blocking(move||events.run_iot_functions(runner,&||*stop.borrow()));
+                }
+            }
+        }
+    }
+    while let Some(ended) = functions.join_next().await {
+        ended?;
+    }
+    Ok(())
 }
 
 // The first tick is immediate. Wait for each blocking sweep to finish before

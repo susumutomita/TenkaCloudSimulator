@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 base64.workspace = true
+http = "1"
 regex.workspace = true
 rusqlite.workspace = true
 serde_json.workspace = true

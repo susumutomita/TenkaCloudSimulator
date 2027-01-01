@@ -18,32 +18,20 @@ pub(super) mod jobs;
 mod message;
 mod principals;
 mod registry;
-mod rules;
+pub(super) mod rules;
 mod x509;
 
 const PARTS: &[&[Attachment]] = &[
-    &[("iot.preflight", Hook::Preflight(preflight))],
+    &[("iot.preflight", Hook::Preflight(rules::preflight))],
     registry::HOOKS,
     groups::HOOKS,
     jobs::HOOKS,
+    rules::HOOKS,
     certificates::HOOKS,
     principals::HOOKS,
 ];
 
 pub(super) static HOOKS: LazyLock<Vec<Attachment>> = LazyLock::new(|| PARTS.concat());
-
-/// Only a topic rule is checked against its targets before it is stored.
-fn preflight(q: &mut Lookup<'_, '_, '_, '_>) -> Result<()> {
-    if !matches!(q.call.name, "CreateTopicRule" | "ReplaceTopicRule") {
-        return Ok(());
-    }
-    Err(fault(
-        "unimplemented",
-        "",
-        "The simulator does not implement the actions of AWS IoT topic rules.",
-    )
-    .into())
-}
 
 fn refuse(message: impl Into<String>) -> Failure {
     fault("validation", "InvalidRequestException", message)
