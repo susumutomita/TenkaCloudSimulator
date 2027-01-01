@@ -3,10 +3,10 @@
 use super::{
     Scope,
     build::{Build, Steps, object, retire},
-    container::course::Course,
-    limited, not_found,
+    container::course::{Course, IN_PROGRESS},
+    download, limited, logs, not_found,
     plan::{self, Plan},
-    ports::{Container, Containers, Done, Pipeline},
+    ports::{Container, Containers, Done, Emit, Job, Pipeline},
     settings::{self, Abilities, Settings, Work},
 };
 use rusqlite::Transaction;
@@ -37,6 +37,10 @@ pub struct Admission {
     pub build: Build,
     region: String,
     container: Option<(Place, Box<dyn Container>)>,
+    /// What the host has to run before the request is answered.
+    pub(super) job: Option<Job>,
+    /// The first event of the default log.
+    pub(super) log: Option<Emit>,
 }
 
 /// A place among the containers that a build took.
@@ -125,7 +129,7 @@ fn settle(scope: &Scope<'_>, project: &Fields, start: &Start<'_>) -> Result<Sett
     if let Some(containers) = &config.containers {
         return Ok(containers.settle(project, start.input, start.pipeline)?);
     }
-    if start.input.contains_key("environmentVariablesOverride") && config.runner.is_none() {
+    if start.input.contains_key("environmentVariablesOverride") && !config.worker {
         return Err(super::invalid(
             "environmentVariablesOverride is not supported without a configured worker.",
         )
@@ -133,7 +137,7 @@ fn settle(scope: &Scope<'_>, project: &Fields, start: &Start<'_>) -> Result<Sett
     }
     let can = Abilities {
         sources: config.sources.is_some(),
-        worker_logs: config.runner.is_some() && config.logs.is_some(),
+        worker_logs: config.worker && config.logs.is_some(),
     };
     Ok(settings::interpreted(project, start.input, can)?)
 }
@@ -183,7 +187,7 @@ pub fn admit(scope: &mut Scope<'_>, tx: &Transaction<'_>, start: &Start<'_>) -> 
         .and_then(|format| format.issue("", &mut *scope.entropy))
         .map_err(|_| internal())?;
     let id = format!("{name}:{uuid}");
-    let mut container = None;
+    let (mut container, mut guest, mut log) = (None, None, None);
     let (steps, end) = match work {
         Work::Contained(job) => {
             let containers = scope.config().containers.clone().ok_or_else(internal)?;
@@ -203,8 +207,37 @@ pub fn admit(scope: &mut Scope<'_>, tx: &Transaction<'_>, start: &Start<'_>) -> 
             )
         }
         Work::Interpreted(plan) => interpreted(*plan, start, now, limits.timeout)?,
-        Work::Download => return Err(internal().into()),
+        Work::Download => {
+            let (plan, work) = download::read(scope, tx, start, &mut snapshot)?;
+            guest = work;
+            match guest {
+                Some(_) => {
+                    let end = plan::natural_end(now, &plan, limits.timeout);
+                    (Steps::Interpreted(plan), end)
+                }
+                None => interpreted(plan, start, now, limits.timeout)?,
+            }
+        }
     };
+    if let Steps::Interpreted(plan) = &steps
+        && !snapshot.contains_key("logs")
+    {
+        if guest.is_some() {
+            snapshot.insert("logs".into(), default_logs(name, &uuid));
+            let event = logs::event(&snapshot, IN_PROGRESS);
+            log = match (&scope.config().logs, event) {
+                (Some(logs), Some(event)) => logs.prepare(scope.caller(), tx, event)?,
+                _ => None,
+            };
+            if log.is_none() {
+                return Err(super::invalid("The service role cannot deliver the default build log to local CloudWatch Logs.").into());
+            }
+        } else if plan[0].source_error.is_empty() {
+            return Err(
+                super::invalid("Default build logs require an isolated worker build.").into(),
+            );
+        }
+    }
     let number = tx
         .query_row(
             "INSERT INTO aws_codebuild_numbers(region, project_seq, next) VALUES(?,?,2) \
@@ -228,10 +261,19 @@ pub fn admit(scope: &mut Scope<'_>, tx: &Transaction<'_>, start: &Start<'_>) -> 
         fingerprint: start.fingerprint.into(),
     };
     build.insert(tx, scope.region)?;
+    let job = guest.map(|work| Job {
+        region: scope.region.into(),
+        id: build.id.clone(),
+        end: build.end,
+        archive: work.archive(scope.region, &scope.arn("build", &build.id), &build),
+        has_install: work.installs(),
+    });
     Ok(Admission {
         build,
         region: scope.region.into(),
         container,
+        job,
+        log,
     })
 }
 
@@ -244,6 +286,12 @@ fn interpreted(plan: Plan, start: &Start<'_>, now: i64, timeout: i64) -> Result<
     }
     let end = plan::natural_end(now, &plan, timeout);
     Ok((Steps::Interpreted(plan), end))
+}
+
+/// Where the log of a build is whose project does not say it: the documented
+/// default group, and a stream of its own.
+fn default_logs(name: &str, uuid: &str) -> Raw {
+    Raw::Object(contained_logs(None, name, uuid))
 }
 
 /// Where the log of a container build is: the documented default group and

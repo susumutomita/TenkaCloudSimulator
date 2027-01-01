@@ -2,7 +2,8 @@
 use super::{
     Scope, answer,
     build::{Steps, find},
-    invalid, millis, not_found,
+    container::course::STOPPED,
+    invalid, logs, millis, not_found,
     read::{authorize_ids, strings},
     stored,
 };
@@ -48,10 +49,16 @@ pub fn stop(
         ))?;
     }
     mutation::commit(q.call.request, tx)?;
-    if stopped && matches!(build.steps, Steps::Contained(_)) {
-        // The containers of an earlier start of the program are gone.
-        if let Some(containers) = &Scope::of(q).config().containers {
-            containers.stop(id);
+    if stopped {
+        let db = q.db;
+        match &build.steps {
+            // The containers of an earlier start of the program are gone.
+            Steps::Contained(_) => {
+                if let Some(containers) = &Scope::of(q).config().containers {
+                    containers.stop(id);
+                }
+            }
+            Steps::Interpreted(_) => logs::end(&Scope::of(q), db, &build, STOPPED),
         }
     }
     answer(
