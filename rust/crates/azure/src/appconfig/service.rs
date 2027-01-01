@@ -5,16 +5,14 @@ service! {
     visible: |actor: &Principal| actor.console_scope.is_none()
         && actor.selected == tenka_sim_rules::azure::OWNER,
     capabilities: |_, out| {
-        out["azureData"]["services"]["azure-appconfig"] = serde_json::json!({
-            "endpoint": "/_simulator/providers/azure-appconfig/{store}",
-            "apiVersion": "2026-04-01", "operations": ["GetKeys", "GetLabels"]
-        });
+        let data = &mut out["azureData"];
+        data["services"]["azure-appconfig"] = tenka_sim_azure::appconfig::capabilities();
+        tenka_sim_azure::dataplane::about(data);
     },
     before: None,
     handle: |sim, actor, request, db| {
-        if actor.console_scope.is_some() || actor.selected != tenka_sim_rules::azure::OWNER {
-            return Ok(Some(tenka_sim_azure::appconfig::owner_refused(&sim.host)));
-        }
-        Ok(Some(tenka_sim_azure::appconfig::handle(db.get()?, &sim.host, request)))
+        // A console scope never is the owner of a store.
+        let subject = if actor.console_scope.is_some() { "console" } else { &actor.selected };
+        Ok(Some(tenka_sim_azure::appconfig::handle(db.get()?, &sim.host, subject, request)))
     },
 }

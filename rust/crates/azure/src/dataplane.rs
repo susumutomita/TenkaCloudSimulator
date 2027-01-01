@@ -88,6 +88,14 @@ pub fn encode(value: &Value) -> String {
         .replace('\u{2029}', "\\u2029")
 }
 
+/// Complete the object azureData of the capabilities, which every data plane
+/// of the owner writes its own entry of.
+#[cfg(feature = "dataplane")]
+pub fn about(data: &mut Value) {
+    data["reference"] = "/_simulator/docs/azure-data.html".into();
+    data["authorization"] = "Local configured Azure owner only (--cloud-storage-owner); no key, signature, SAS, Entra token or role is checked".into();
+}
+
 #[derive(Debug)]
 pub enum BodyError {
     TooLarge,
