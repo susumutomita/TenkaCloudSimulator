@@ -34,7 +34,10 @@ pattern!(
     r"^/([a-z0-9][a-z0-9.-]{1,61}[a-z0-9](/[a-zA-Z0-9._/-]*)?)?$"
 );
 pattern!(ACCOUNT, "^[0-9]{12}$");
-pattern!(ROLE, r"^arn:aws:iam::[0-9]{12}:role/[\w+=,.@/-]{1,512}$");
+pattern!(
+    ROLE,
+    r"^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9_+=,.@/-]{1,512}$"
+);
 
 pub fn is_role(arn: &str) -> bool {
     ROLE.is_match(arn)
@@ -463,4 +466,13 @@ pub fn iam_form(action: &str) -> Form {
 
 fn caller_question() -> Form {
     Form::of([("Action", "GetCallerIdentity"), ("Version", "2011-06-15")])
+}
+
+#[test]
+fn a_role_has_a_name_of_ascii() {
+    assert!(is_role(
+        "arn:aws:iam::000000000000:role/team/re_ports+=,.@-"
+    ));
+    assert!(!is_role("arn:aws:iam::000000000000:user/reports"));
+    assert!(!is_role("arn:aws:iam::000000000000:role/é"));
 }
