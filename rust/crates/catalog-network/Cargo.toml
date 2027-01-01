@@ -11,3 +11,5 @@ workspace = true
 
 [dependencies]
 tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", default-features = false }
+rusqlite.workspace = true
+time.workspace = true
