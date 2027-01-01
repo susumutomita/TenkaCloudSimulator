@@ -13,6 +13,8 @@ use tenka_sim_rules::gcp::{ENVIRONMENT as ENV, storage::*};
 use tenka_sim_wire::google_azure_json::{Protocol, Shape};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
+pub mod source;
+
 type Reply = Response<Vec<u8>>;
 type Input = Request<Vec<u8>>;
 #[derive(Clone, Copy)]
@@ -1636,6 +1638,57 @@ mod tests {
         assert_eq!(result["metadata"], json!({"a":"second"}));
         assert_eq!(result["generation"], doc["generation"]);
         assert_eq!(result["metageneration"], "3");
+    }
+
+    #[test]
+    fn another_service_reads_and_writes_only_in_buckets_of_the_project() {
+        use source::{Trouble, list_objects, read_object, write_text};
+        let mut db = storage_db();
+        let tx = db.transaction().unwrap();
+        tx.execute(
+            "INSERT INTO gcp_storage_projects VALUES(?,'other','2')",
+            [ENV],
+        )
+        .unwrap();
+        for (name, project) in [("ours", PROJECT.get()), ("theirs", "other")] {
+            tx.execute(
+                "INSERT INTO gcp_storage_buckets VALUES(?,?,?,'US','2026-01-01T00:00:00Z')",
+                [ENV, name, project],
+            )
+            .unwrap();
+        }
+        let put = |bucket, name: &str, text: &[u8]| write_text(&tx, &Clock, bucket, name, text);
+        for (name, text) in [("a/2", "two"), ("a/1", "one"), ("b", "no"), ("a/1", "ein")] {
+            put("ours", name, text.as_bytes()).unwrap();
+        }
+        assert_eq!(
+            list_objects(&tx, "ours", "a/").unwrap(),
+            [("a/1".to_owned(), 3), ("a/2".to_owned(), 3)]
+        );
+        let read = read_object(&tx, "ours", "a/1", 3).unwrap();
+        assert_eq!((&read.data[..], read.generation), (&b"ein"[..], 4));
+        assert_eq!(read.content_type, "text/plain");
+        assert_eq!(read.etag, "ffef75ef03094771fb011905bf579fdb");
+        assert_eq!(read.updated, Clock.unix_nanos());
+        let refused = [
+            read_object(&tx, "ours", "a/1", 2).err(),
+            read_object(&tx, "theirs", "a/1", 9).err(),
+            list_objects(&tx, "theirs", "").err(),
+            put("theirs", "a", b"").err(),
+            put("ours", "..", b"").err(),
+            put("ours", "long", &vec![b'a'; OBJECT_BYTES + 1]).err(),
+        ];
+        assert!(matches!(
+            refused,
+            [
+                Some(Trouble::TooLarge),
+                Some(Trouble::NoObject),
+                Some(Trouble::NoBucket),
+                Some(Trouble::NoBucket),
+                Some(Trouble::Refused),
+                Some(Trouble::Refused),
+            ]
+        ));
     }
 
     #[test]
