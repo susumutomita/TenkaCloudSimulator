@@ -28,7 +28,7 @@ impl Call<'_> {
                 other => format!("{key}:{other}"),
             })
             .collect();
-        let body = Value::Object(self.body.clone());
+        let body = crate::rest::go_json(&self.body).map_err(|_| internal())?;
         let print: String = Sha256::digest(format!("{}map[{}]{body}", self.path, params.join(" ")))
             .iter()
             .map(|byte| format!("{byte:02x}"))

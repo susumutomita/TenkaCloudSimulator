@@ -45,6 +45,7 @@ from datetime import datetime, timezone
 
 UUID = r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 WORD = re.compile(UUID + r'|[A-Za-z0-9_]+')
+REST = re.compile(r'(?<![\w.])\d+\.\d+s\b')
 STAMP = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)|\d{8}T\d{6}Z')
 HEADERS = ('content-type', 'location', 'x-amzn-errortype', 'x-amzn-error-type', 'x-simulator-gcp-permission', 'x-ms-error-code')
 HOPS = {'connection', 'transfer-encoding', 'content-length', 'keep-alive'}
@@ -85,16 +86,27 @@ class Pairs:
     def __init__(self, path):
         self.path, self.lock = path, threading.Lock()
         self.rust, given, answered = json.loads(path.read_text()) if path.exists() else ({}, [], [])
+        self.go = {rust: go for go, rust in self.rust.items()}
         # The words that the client made up, and those that Go was the first to say.
         self.given, self.answered = set(given), set(answered)
 
     def save(self):
         self.path.write_text(json.dumps([self.rust, sorted(self.given), sorted(self.answered)]))
 
-    def pair(self, a, b):
+    def pair(self, a, b, unique=True):
+        """Two things that Go tells apart need different values in Rust, too."""
         if a in self.given:
             return a == b
-        return self.rust.setdefault(a, b) == b
+        if self.rust.get(a, b) != b or unique and self.go.get(b, a) != a:
+            return False
+        self.rust[a], self.go[b] = b, a
+        return True
+
+    def mark(self):
+        return dict(self.rust), dict(self.go)
+
+    def reset(self, mark):
+        self.rust, self.go = mark
 
     def hear(self, text, first, other):
         first.update(word for word in WORD.findall(urllib.parse.unquote(text)) if word not in other)
@@ -113,6 +125,9 @@ class Pairs:
             if len(x) != len(y) or any(abs(seconds(p) - seconds(q)) > SLACK for p, q in zip(x, y)):
                 return False
             return self.text(STAMP.sub('', a), STAMP.sub('', b))
+        x, y = REST.findall(a), REST.findall(b)
+        if x and len(x) == len(y) and all(abs(float(p[:-1]) - float(q[:-1])) <= 2 for p, q in zip(x, y)):
+            a, b = REST.sub('', a), REST.sub('', b)
         for parse in (email.utils.parsedate_to_datetime,):
             try:
                 return abs((parse(a) - parse(b)).total_seconds()) <= SLACK
@@ -150,7 +165,7 @@ class Pairs:
                     return f'{at}.{key}: only in Go: {json.dumps(a[key])[:200]}'
                 # The position in a list is the business of each simulator.
                 texts = isinstance(a[key], str) and isinstance(b[other], str) and min(len(a[key]), len(b[other])) >= 20
-                if texts and key.lower().endswith('token') and self.pair(a[key], b[other]):
+                if texts and key.lower().endswith('token') and self.pair(a[key], b[other], unique=False):
                     continue
                 found = self.differ(a[key], b[other], f'{at}.{key}')
                 if found:
@@ -161,26 +176,26 @@ class Pairs:
                 return f'{at}: {len(a)} items | {len(b)} items'
             first = None
             for i, (x, y) in enumerate(zip(a, b)):
-                before = dict(self.rust)
+                before = self.mark()
                 first = self.differ(x, y, f'{at}[{i}]')
                 if first:
-                    self.rust = before
+                    self.reset(before)
                     break
             if first is None:
                 return None
             # A list that each simulator sorts by a value that it made up has another order.
-            rest, before = list(b), dict(self.rust)
+            rest, before = list(b), self.mark()
             for x in a:
                 for y in rest:
-                    last = dict(self.rust)
+                    last = self.mark()
                     if self.differ(x, y) is None:
                         rest.remove(y)
                         break
-                    self.rust = last
+                    self.reset(last)
                 else:
                     break
             if rest or not self.sorted(a, b):
-                self.rust = before
+                self.reset(before)
                 return first
             return None
         return None if self.text(a, b) else f'{at}: {a[:300]} | {b[:300]}'
@@ -197,6 +212,19 @@ class Pairs:
                 if any(sorted(x, reverse=way) == x and sorted(y, reverse=way) == y for way in (False, True)):
                     return True
         return False
+
+    def answers(self, a, b):
+        """The first difference between the answer of Go and that of Rust."""
+        self.hear(' '.join([a[2].decode('utf-8', 'replace'), *(v for _, v in a[1])]), self.answered, self.given)
+        # A browser sends the session of Go, which Rust knows by its own name.
+        for x, y in zip(*([v.split(';')[0].split('=', 1) for k, v in head if k.lower() == 'set-cookie'] for _, head, _ in (a, b))):
+            for go_has, rust_has in zip(x, y):
+                if min(len(go_has), len(rust_has)) >= 16:
+                    self.pair(go_has, rust_has)
+        if a[0] != b[0]:
+            return f'status {a[0]} {a[2][:300].decode("utf-8", "replace")} | {b[0]} {b[2][:300].decode("utf-8", "replace")}'
+        x, y = ({k.lower(): v for k, v in side[1] if k.lower() in HEADERS} for side in (a, b))
+        return self.differ(parsed(a[2]), parsed(b[2])) or self.differ(x, y, 'header')
 
 
 def leaves(value, at=()):
@@ -287,7 +315,9 @@ class Child:
             self.port = listener.getsockname()[1]
         self.address = f'127.0.0.1:{self.port}'
         said = Path(f'{state}.{name}.stderr')
-        command = [binary, '--listen', f'127.0.0.1:{self.port}', '--state', f'{state}.{name}', '--token-file', str(self.token_file)]
+        # A script that reads the database finds that of Go.
+        kept = state if name == 'go' else f'{state}.{name}'
+        command = [binary, '--listen', f'127.0.0.1:{self.port}', '--state', kept, '--token-file', str(self.token_file)]
         self.process = subprocess.Popen([*command, *rest], stderr=said.open('wb'))
         deadline = time.monotonic() + 30
         gaps = False
@@ -351,10 +381,10 @@ def serve(options, rest):
         go.stop()
         raise
     pairs = Pairs(Path(f'{state}.pairs'))
-    pairs.rust[go.token] = rust.token
+    pairs.pair(go.token, rust.token)
     offered = json.loads(rust.send('GET', '/_simulator/v1/capabilities', {'Host': 'localhost', 'X-Simulator-Token': rust.token}, b'')[2])
     log.write(json.dumps({'registered': offered.get('services', {}).get('catalog', {}).get('enabledOperations', {})}) + '\n')
-    workers, here = ThreadPoolExecutor(2), f'{host}:{port}'
+    here = f'{host}:{port}'
 
     class Handler(http.server.BaseHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
@@ -372,20 +402,17 @@ def serve(options, rest):
                     sent = pairs.translate(body.decode()).encode()
                 except UnicodeDecodeError:
                     sent = body
-                moved = {k: pairs.translate(v) for k, v in headers.items()}
+                there = method, pairs.translate(path), {k: pairs.translate(v) for k, v in headers.items()}, sent
                 pairs.hear(' '.join([path, body.decode('utf-8', 'replace'), *headers.values()]), pairs.given, pairs.answered)
-                # Both wait at the same time when a request waits for a message.
-                there = workers.submit(rust.send, method, pairs.translate(path), moved, sent)
-                # Each puts its own address into the URLs that it gives out.
-                a, b = ((status, [(k, v.replace(at, here)) for k, v in head], data.replace(at.encode(), here.encode()))
-                        for (status, head, data), at in ((go.send(method, path, headers, body), go.address), (there.result(), rust.address)))
-                pairs.hear(' '.join([a[2].decode('utf-8', 'replace'), *(v for _, v in a[1])]), pairs.answered, pairs.given)
-                found = None
-                if a[0] != b[0]:
-                    found = f'status {a[0]} {a[2][:300].decode("utf-8", "replace")} | {b[0]} {b[2][:300].decode("utf-8", "replace")}'
-                else:
-                    x, y = ({k.lower(): v for k, v in side[1] if k.lower() in HEADERS} for side in (a, b))
-                    found = pairs.differ(parsed(a[2]), parsed(b[2])) or pairs.differ(x, y, 'header')
+            # Both wait at the same time when a request waits for a message. Meanwhile others go on.
+            with ThreadPoolExecutor(1) as worker:
+                there = worker.submit(rust.send, *there)
+                answers = [(go.send(method, path, headers, body), go.address), (there.result(), rust.address)]
+            # Each puts its own address into the URLs that it gives out.
+            a, b = ((status, [(k, v.replace(at, here)) for k, v in head], data.replace(at.encode(), here.encode()))
+                    for (status, head, data), at in answers)
+            with pairs.lock:
+                found = pairs.answers(a, b)
                 own = path.startswith('/_simulator/') and not path.startswith('/_simulator/providers/')
                 if not own:
                     result = 'equal'
