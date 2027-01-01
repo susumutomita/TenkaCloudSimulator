@@ -8,13 +8,13 @@ use crate::{
     front::{Result, exhausted, missing},
     message::{seconds_text, uuid},
     moment,
-    regional::{hex, resource},
+    regional::resource,
     rest::go_json,
 };
 use rusqlite::{Connection, Transaction, params, types::ToSql};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
-use tenka_sim_core::Host;
+use tenka_sim_core::{Host, id::random_hex};
 
 pub const MOST_ACTIVE: i64 = 10;
 const MOST_QUEUED: i64 = 100;
@@ -146,7 +146,7 @@ pub fn revise(
     ordinal: u64,
     (source, environment, created): (&str, &str, &str),
 ) -> Result<()> {
-    let revision = format!("{ordinal:06}-{}", hex(host, 3)?);
+    let revision = format!("{ordinal:06}-{}", &random_hex::<2>(host)?[..3]);
     let project = PROJECT.get();
     tx.execute(
         "INSERT INTO gcp_workflows_revisions(project,location,workflow,id,source,environment,created) VALUES(?,?,?,?,?,?,?)",

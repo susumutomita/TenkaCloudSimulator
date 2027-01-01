@@ -16,9 +16,8 @@ pub enum History {
 }
 
 impl History {
-    /// The middle of the name of the table, gcp_{service}_operations.
-    pub fn service(self) -> &'static str {
-        match self {
+    pub fn newest(self, tx: &Transaction<'_>, project: &str, keep: u32) -> rusqlite::Result<()> {
+        let service = match self {
             Self::AppEngine => "appengine",
             Self::Batch => "batch",
             Self::Bigtable => "bigtable",
@@ -28,10 +27,7 @@ impl History {
             Self::CloudFunctions => "cloudfunctions",
             Self::Eventarc => "eventarc",
             Self::Workflows => "workflows",
-        }
-    }
-    pub fn newest(self, tx: &Transaction<'_>, project: &str, keep: u32) -> rusqlite::Result<()> {
-        let service = self.service();
+        };
         let done = match self {
             Self::Batch | Self::CloudSql => "ended<>''",
             _ => "1",

@@ -8,8 +8,8 @@ use crate::{
         wrong,
     },
     jobs::{Bell, Runs, Worker},
-    message::{self, Fields, Kind},
-    regional::{self, Change, Regional, newest_first, trimmed, valid_operation},
+    message::{self, Fields, Kind, trimmed},
+    regional::{Change, PAGING, Regional, is_operation, newest_first},
     rest::Checked,
     retention::History,
 };
@@ -17,6 +17,7 @@ use http::{Request, Response};
 use rusqlite::{Connection, Transaction, params};
 use serde_json::{Map, Value, json};
 use tenka_sim_core::Host;
+use tenka_sim_rules::gcp::scheduler_locations::REGIONS;
 
 mod language;
 mod store;
@@ -47,60 +48,62 @@ pub static WORKER: Worker = Worker {
 };
 
 const REGIONAL: Regional = Regional {
+    name: "workflows",
     history: History::Workflows,
     metadata: "google.cloud.workflows.v1.OperationMetadata",
-    locations: regional::REGIONS,
+    locations: &REGIONS,
 };
-const PAGING: &[&str] = regional::PAGING;
 
 static DEPLOY: Service = Service {
     name: "Workflows",
     prefix: PREFIX,
     locations: REGIONAL.locations,
-    methods: regional::methods!(
+    methods: crate::regional_methods!(
         "workflows",
-        (
-            "POST locations/*/workflows",
-            "projects.locations.workflows.create",
-            "workflows.workflows.create",
-            &["workflowId"],
-            WORKFLOW_BODY
-        ),
-        (
-            "GET locations/*/workflows",
-            "projects.locations.workflows.list",
-            "workflows.workflows.list",
-            PAGING,
-            0
-        ),
-        (
-            "GET locations/*/workflows/*",
-            "projects.locations.workflows.get",
-            "workflows.workflows.get",
-            &["revisionId"],
-            0
-        ),
-        (
-            "PATCH locations/*/workflows/*",
-            "projects.locations.workflows.patch",
-            "workflows.workflows.update",
-            &["updateMask"],
-            WORKFLOW_BODY
-        ),
-        (
-            "DELETE locations/*/workflows/*",
-            "projects.locations.workflows.delete",
-            "workflows.workflows.delete",
-            &[],
-            0
-        ),
-        (
-            "GET locations/*/workflows/*:listRevisions",
-            "projects.locations.workflows.listRevisions",
-            "workflows.workflows.listRevision",
-            PAGING,
-            0
-        ),
+        [
+            (
+                "POST locations/*/workflows",
+                "projects.locations.workflows.create",
+                "workflows.workflows.create",
+                &["workflowId"],
+                WORKFLOW_BODY
+            ),
+            (
+                "GET locations/*/workflows",
+                "projects.locations.workflows.list",
+                "workflows.workflows.list",
+                PAGING,
+                0
+            ),
+            (
+                "GET locations/*/workflows/*",
+                "projects.locations.workflows.get",
+                "workflows.workflows.get",
+                &["revisionId"],
+                0
+            ),
+            (
+                "PATCH locations/*/workflows/*",
+                "projects.locations.workflows.patch",
+                "workflows.workflows.update",
+                &["updateMask"],
+                WORKFLOW_BODY
+            ),
+            (
+                "DELETE locations/*/workflows/*",
+                "projects.locations.workflows.delete",
+                "workflows.workflows.delete",
+                &[],
+                0
+            ),
+            (
+                "GET locations/*/workflows/*:listRevisions",
+                "projects.locations.workflows.listRevisions",
+                "workflows.workflows.listRevision",
+                PAGING,
+                0
+            ),
+        ]
     ),
     unserved: &[(
         "DELETE locations/*/operations/*",
@@ -324,8 +327,8 @@ fn answer(
     call: &Checked<'_>,
     after: &mut After,
 ) -> Result<Value> {
-    if let Some(reply) = REGIONAL.answer(tx, call) {
-        return reply;
+    if let Some(reply) = REGIONAL.answer(tx, call)? {
+        return Ok(reply);
     }
     let id = |at: usize| call.ids.get(at).map_or("", String::as_str);
     let workflow = (id(0), id(1));
@@ -360,7 +363,7 @@ fn valid_id(collection: &str, id: &str) -> bool {
     let b = id.as_bytes();
     let digits = |b: &[u8]| b.iter().all(u8::is_ascii_digit);
     match collection {
-        "operations" => valid_operation(id),
+        "operations" => is_operation(id),
         "workflows" => {
             (1..=64).contains(&b.len())
                 && b[0].is_ascii_alphabetic()
@@ -450,10 +453,10 @@ fn report(
     verb: &str,
 ) -> Result<Value> {
     let (kind, response) = match verb {
-        "delete" => ("google.protobuf.Empty", Map::new()),
+        "delete" => ("google.protobuf.Empty", empty()),
         _ => (
             "google.cloud.workflows.v1.Workflow",
-            store::workflow(tx, location, id)?.members,
+            store::workflow(tx, location, id)?.members.into(),
         ),
     };
     let change = Change {
@@ -461,7 +464,7 @@ fn report(
         target: &store::name(location, id),
         kind,
         response,
-        more: json!({"apiVersion": "v1"}),
+        more: Map::from_iter([("apiVersion".into(), "v1".into())]),
     };
     REGIONAL.done(tx, host, location, change)
 }

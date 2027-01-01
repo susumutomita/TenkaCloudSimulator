@@ -499,6 +499,24 @@ pub fn enumeration(
     })
 }
 
+/// The message without its empty and unspecified members, which Go's types of
+/// the Google APIs leave out.
+pub fn trimmed(mut message: Map<String, Value>, fields: Fields) -> Map<String, Value> {
+    message.retain(|name, v| match v {
+        Value::String(text) => {
+            let unspecified = fields.iter().any(|(field, kind)| {
+                field == name && matches!(kind, Kind::Enum(_, names) if names[0] == text)
+            });
+            !text.is_empty() && !unspecified
+        }
+        Value::Object(members) => !members.is_empty(),
+        Value::Array(items) => !items.is_empty(),
+        Value::Bool(flag) => *flag,
+        other => !other.is_null(),
+    });
+    message
+}
+
 const MOST_PATHS: usize = 32;
 
 /// The message stored with the fields of given that mask names. changeable are
