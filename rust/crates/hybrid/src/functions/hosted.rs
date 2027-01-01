@@ -282,11 +282,17 @@ impl Emulator {
         let own = location
             .strip_prefix(&self.origin())
             .is_some_and(|rest| rest.starts_with(['/', '?']));
-        let (true, Ok(uri)) = (own, location.parse::<http::Uri>()) else {
+        let uri = location.parse::<http::Uri>().ok().filter(|_| own);
+        // Only a proxy gets the whole address in the first line of a request.
+        let parts = uri.map(http::Uri::into_parts);
+        let Some((host, target)) = parts.and_then(|uri| uri.authority.zip(uri.path_and_query))
+        else {
             bail!(UNREADABLE);
         };
         let mut request = Input::new(Vec::new());
-        *request.uri_mut() = uri;
+        *request.uri_mut() = target.into();
+        let host = http::HeaderValue::from_str(host.as_str())?;
+        request.headers_mut().insert("host", host);
         let data = match self.send(ctx, request, CODE) {
             Ok(reply) if reply.status() == 200 => reply.into_body(),
             _ => bail!(UNREADABLE),

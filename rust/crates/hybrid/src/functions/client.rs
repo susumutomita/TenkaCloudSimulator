@@ -259,13 +259,14 @@ fn broken(error: hyper::Error) -> String {
         Some(source) => source.to_string(),
         None => error.to_string(),
     };
-    if error.is_parse_too_large() {
-        "net/http: server response headers exceeded 65536 bytes; aborted".into()
-    } else if error.is_incomplete_message() || reason.contains("unexpected eof") {
-        "EOF".into()
-    } else {
-        reason
+    if error.is_incomplete_message() || reason.contains("unexpected eof") {
+        return "EOF".into();
     }
+    let reason = match error.is_parse_too_large() {
+        true => "net/http: server response headers exceeded 65536 bytes; aborted",
+        false => &reason,
+    };
+    format!("net/http: HTTP/1.x transport connection broken: {reason}")
 }
 
 fn untrusted(result: X509VerifyResult, name: &str) -> Option<String> {
