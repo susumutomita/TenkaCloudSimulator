@@ -823,7 +823,7 @@ Read the [security boundaries](SECURITY.md) before hosting participants.
 
 ## Development
 
-The native Rust CLI also serves four parts of Google Cloud and Azure for the configured owner. Each part is a Cargo feature, and a build without it answers 501.
+The native Rust CLI also serves four parts of Google Cloud and Azure for the configured owner. Each part is a Cargo feature. Without its feature, a Google Cloud service answers 501.
 
 - `gcp-storage`: 11 Cloud Storage operations on buckets and objects below `/_simulator/providers/gcp/storage/v1`. Uploads can be `media`, `multipart` or `resumable`, up to 1 MiB for each object. Batch requests, Google credentials and IAM are not supported.
 - `gcp-pubsub`: 18 Pub/Sub operations on topics, subscriptions and snapshots, with publish, pull, acknowledge and seek. Labels are refused. Unlike the Go CLI, it cannot change a topic or a snapshot, detach a subscription, or list the subscriptions or snapshots of a topic.
