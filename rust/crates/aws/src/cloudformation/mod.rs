@@ -12,6 +12,8 @@ mod custom;
 pub(crate) mod custom_s3;
 #[cfg(all(feature = "python", not(target_family = "wasm")))]
 pub mod driver;
+#[cfg(feature = "stack-ecr")]
+mod ecr;
 mod ecs;
 mod elb;
 mod events;
@@ -70,6 +72,19 @@ impl From<String> for Error {
     fn from(message: String) -> Self {
         Self::validation(message)
     }
+}
+/// The name of a resource whose template gives none: the stack, the logical ID
+/// and a suffix that differs in every stack.
+#[cfg(any(feature = "stack-ecr", feature = "stack-rds"))]
+fn generated_name(record: &records::Record, key: &str) -> String {
+    let unique = crate::sdk::digest_text(format!("{}\0{key}", record.id).as_bytes());
+    let part = |text: &str| text.chars().take(24).collect::<String>();
+    let mut name = format!("{}-{}-{}", part(&record.name), part(key), &unique[..12]);
+    name.make_ascii_lowercase();
+    while name.contains("--") {
+        name = name.replace("--", "-");
+    }
+    name
 }
 fn from_json(v: &serde_json::Value) -> Value {
     use serde_json::Value as J;
@@ -413,6 +428,7 @@ pub fn capabilities() -> serde_json::Value {
                 k if k.starts_with("AWS::Lambda::") || k.starts_with("AWS::ApiGateway::") => {
                     cfg!(all(feature = "python", not(target_family = "wasm")))
                 }
+                "AWS::ECR::Repository" => cfg!(feature = "stack-ecr"),
                 _ => declarations::supported(k),
             }
         });

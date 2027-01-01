@@ -74,6 +74,8 @@ pub use catalog::worker as container_worker;
 #[cfg(has_catalog)]
 pub use catalog::{body_limit as catalog_body_limit, control_limit};
 #[cfg(feature = "aws")]
+pub use ingress::images;
+#[cfg(feature = "aws")]
 pub use ingress::ports::docdb;
 #[cfg(feature = "aws")]
 pub use ingress::ports::keyspaces;

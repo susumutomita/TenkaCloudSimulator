@@ -10,6 +10,13 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+base64 = "0.23"
+hmac = "0.13"
+http = "1"
+percent-encoding = "2"
+serde_json.workspace = true
+sha2 = "0.11"
+form_urlencoded = "1"
 rusqlite.workspace = true
 tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["aws"] }
 tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", default-features = false }

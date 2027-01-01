@@ -2,7 +2,7 @@
 pub use tenka_sim_aws_catalog::sector::INTEGRATION as SECTOR;
 
 pub mod codeconnections;
-mod ecr;
+pub mod ecr;
 mod pinpoint;
 
 pub fn hooks(model: &str) -> &'static [tenka_sim_aws_catalog::attach::Attachment] {
