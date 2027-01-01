@@ -1219,15 +1219,17 @@ mod tests {
                 .unwrap()
                 .contains("bigquery")
         );
-        // Batches are never served. The rest is missing only without Cloud Storage.
-        let mut missing = vec!["/batch/storage/v1"];
+        // Cloud Storage has paths outside its own name, which it refuses or serves.
         if cfg!(not(feature = "gcp-storage")) {
-            missing.extend(["/upload/storage/v1/b", "/download/storage/v1/b"]);
-        }
-        for path in missing {
-            let reply = get(&format!("/_simulator/providers/gcp{path}"));
-            assert_eq!(reply.status(), 501);
-            assert!(String::from_utf8_lossy(reply.body()).contains("storage"));
+            for path in [
+                "/batch/storage/v1",
+                "/upload/storage/v1/b",
+                "/download/storage/v1/b",
+            ] {
+                let reply = get(&format!("/_simulator/providers/gcp{path}"));
+                assert_eq!(reply.status(), 501);
+                assert!(String::from_utf8_lossy(reply.body()).contains("storage"));
+            }
         }
         assert_eq!(get("/_simulator/providers/gcp/upload/other").status(), 404);
         assert_eq!(get("/_simulator/providers/gcp/other").status(), 404);
