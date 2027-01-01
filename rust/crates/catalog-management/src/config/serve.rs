@@ -101,9 +101,18 @@ fn serve(
                 "PutConfigRule" | "DescribeConfigRules" | "DeleteConfigRule" => {
                     rules::definitions::execute(tx, &ctx, "aws", op, input, allow)
                 }
-                "GetResourceConfigHistory"
-                | "ListDiscoveredResources"
-                | "BatchGetResourceConfig" => {
+                "GetResourceConfigHistory" => {
+                    let mut input = input.clone();
+                    for bound in ["earlierTime", "laterTime"] {
+                        if let Some(time) = input.get_mut(bound)
+                            && let Some(millis) = attach::millis(time)
+                        {
+                            *time = millis.into();
+                        }
+                    }
+                    queries::execute(tx, &ctx, op, &input, allow, rules::evaluate)
+                }
+                "ListDiscoveredResources" | "BatchGetResourceConfig" => {
                     queries::execute(tx, &ctx, op, input, allow, rules::evaluate)
                 }
                 _ if op.contains("Recorder") || op.contains("DeliveryChannel") => {
