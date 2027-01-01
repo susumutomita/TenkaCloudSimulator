@@ -12,7 +12,7 @@ use crate::{
     emulator::Emulator,
     ports::{Registries, Registry},
 };
-use http::{HeaderValue, StatusCode, header::HOST};
+use http::StatusCode;
 use hyper::Request;
 use openssl::ssl::SslAcceptor;
 use regex::bytes::Regex;
@@ -138,10 +138,7 @@ impl Site for FunctionUrl {
 
 /// The registries of all regions by the host in a request.
 #[derive(Default)]
-struct Shared(Mutex<BTreeMap<String, Named>>);
-
-/// A registry with the host by which the emulator knows it.
-type Named = (String, Arc<dyn Site>);
+struct Shared(Mutex<BTreeMap<String, Arc<dyn Site>>>);
 
 impl Shared {
     fn add(&self, registry: Registry) {
@@ -150,27 +147,22 @@ impl Shared {
             port => format!("{}:{port}", registry.name),
         };
         let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let entry = (authority.clone(), registry.service);
         all.entry(format!("localhost:{}", registry.port))
-            .or_insert_with(|| entry.clone());
-        all.insert(authority.to_lowercase(), entry);
+            .or_insert_with(|| registry.service.clone());
+        all.insert(authority.to_lowercase(), registry.service);
     }
 }
 
 impl Site for Shared {
-    fn handle<'a>(&'a self, mut request: Request<Body>) -> Later<'a> {
+    fn handle<'a>(&'a self, request: Request<Body>) -> Later<'a> {
         let all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let found = all.get(&host(&request).to_lowercase()).cloned();
         drop(all);
         Box::pin(async move {
-            let Some((authority, service)) = found else {
+            let Some(service) = found else {
                 let message = "not a request for the container registry";
                 return plain(StatusCode::NOT_FOUND, message);
             };
-            // The emulator knows the registry only by its own name.
-            if let Ok(authority) = HeaderValue::from_str(&authority) {
-                request.headers_mut().insert(HOST, authority);
-            }
             service.handle(request).await
         })
     }

@@ -118,7 +118,7 @@ impl ports::Registries for Registries {
         Ok(found.map(|registry| ports::Registry {
             name: registry.place.name.clone(),
             port: registry.place.port,
-            service: Arc::new(registry),
+            service: Arc::new(registry.at_localhost()),
         }))
     }
 }
@@ -131,10 +131,10 @@ pub struct Registry {
 }
 
 impl Registry {
-    /// The same one for a client on this machine that cannot resolve the name.
+    /// The same one, also for a client on this machine that cannot resolve the name.
     #[must_use]
-    pub fn local(mut self, host: &str) -> Self {
-        self.place.local = host.into();
+    fn at_localhost(mut self) -> Self {
+        self.place.local = format!("localhost:{}", self.place.port);
         self
     }
 

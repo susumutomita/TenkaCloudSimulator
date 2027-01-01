@@ -155,7 +155,8 @@ pub struct Registry {
     /// The host in the URI of a repository, and its port.
     pub name: String,
     pub port: u16,
-    /// Passes the requests to the emulator.
+    /// Passes the requests to the emulator. A client on this machine can also name
+    /// localhost with the port.
     pub service: Arc<dyn Site>,
 }
 
