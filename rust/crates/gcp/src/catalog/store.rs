@@ -98,7 +98,7 @@ pub(super) fn count(
         Some(parent) => ("parent=?", parent.to_owned()),
         None => (
             "name LIKE ? ESCAPE '\\'",
-            below(&format!("projects/{}", tenka_sim_rules::gcp::PROJECT)),
+            below(&format!("projects/{}", crate::PROJECT)),
         ),
     };
     Ok(tx.query_row(

@@ -3,13 +3,13 @@ service! {
     requires: &[],
     owns: |name: &str| name.starts_with("azure_blob_"),
     visible: |actor: &Principal| actor.console_scope.is_none()
-        && actor.selected == tenka_sim_rules::azure::OWNER,
+        && actor.selected == tenka_sim_azure::OWNER,
     capabilities: |_, out| {
         out["cloudStorage"]["azure"] = tenka_sim_azure::blob::capabilities();
     },
     before: None,
     handle: |sim, actor, request, db| {
-        if actor.console_scope.is_some() || actor.selected != tenka_sim_rules::azure::OWNER {
+        if actor.console_scope.is_some() || actor.selected != tenka_sim_azure::OWNER {
             return Ok(Some(error(StatusCode::FORBIDDEN, "Forbidden")));
         }
         if !matches!(request.method().as_str(), "GET" | "HEAD" | "PUT") {

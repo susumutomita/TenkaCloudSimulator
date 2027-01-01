@@ -1,12 +1,13 @@
 //! Read-only directories of published facts. Nothing of them is stored.
 use crate::catalog::{Map, Result, call::Call, internal, invalid, missing, read, spec::Kind};
+use crate::{OWNER, PROJECT};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use hmac::{Hmac, KeyInit, Mac};
 use regex::Regex;
 use serde_json::{Value, json};
 use sha2::Sha256;
 use std::sync::{LazyLock, OnceLock};
-use tenka_sim_rules::gcp::{OWNER, PROJECT, catalog as rules};
+use tenka_sim_rules::gcp::catalog as rules;
 
 /// The token of a page belongs to this process and to the exact query. The
 /// directories are short, so trying every place also refuses a token that was

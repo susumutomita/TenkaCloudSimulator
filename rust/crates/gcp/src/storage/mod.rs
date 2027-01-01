@@ -1,4 +1,5 @@
 //! Storage JSON and media requests under the authenticated GCP provider.
+use crate::{NUMBER, OWNER, PROJECT};
 use base64::{
     Engine,
     engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE_NO_PAD},
@@ -8,7 +9,7 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use tenka_sim_core::Host;
-use tenka_sim_rules::gcp::{ENVIRONMENT as ENV, NUMBER, OWNER, PROJECT, storage::*};
+use tenka_sim_rules::gcp::{ENVIRONMENT as ENV, storage::*};
 use tenka_sim_wire::google_azure_json::{Protocol, Shape};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
@@ -100,7 +101,7 @@ pub fn handle(db: &mut Connection, host: &dyn Host, actor: &str, req: &Input) ->
              JOIN gcp_storage_projects p ON p.environment=o.environment AND
              p.id=o.project
              WHERE o.environment=? AND o.project=? AND o.subject=? AND p.number=?)",
-            [ENV, PROJECT, actor, NUMBER],
+            [ENV, PROJECT.get(), actor, NUMBER.get()],
             |r| r.get::<_, bool>(0),
         )?;
         if !bound {
@@ -295,15 +296,8 @@ fn create(tx: &Transaction<'_>, host: &dyn Host, data: &[u8], q: &Query) -> Resu
 
 fn digests(bytes: &[u8]) -> (String, String) {
     use md5::{Digest, Md5};
-    let mut crc = !0u32;
-    for byte in bytes {
-        crc ^= u32::from(*byte);
-        for _ in 0..8 {
-            crc = (crc >> 1) ^ if crc & 1 == 1 { 0x82f63b78 } else { 0 };
-        }
-    }
     (
-        STANDARD.encode((!crc).to_be_bytes()),
+        STANDARD.encode(crate::message::crc32c(bytes).to_be_bytes()),
         STANDARD.encode(Md5::digest(bytes)),
     )
 }
@@ -1266,7 +1260,7 @@ fn list(tx: &Transaction<'_>, q: &Query, b: Option<&str>) -> Result<Reply> {
             "buckets",
             PROJECT.to_owned(),
             "SELECT name FROM gcp_storage_buckets WHERE environment=? AND project=?",
-            PROJECT,
+            PROJECT.get(),
         )
     };
     let actor = URL_SAFE_NO_PAD.encode(Sha256::digest(format!("{ENV}\0{OWNER}")));
@@ -1595,7 +1589,7 @@ mod tests {
     fn patch_round_trip_keeps_unselected_state_and_checks_versions() {
         let mut db = storage_db();
         let mut call = |request: Input, status: u16| {
-            let response = handle(&mut db, &Clock, OWNER, &request);
+            let response = handle(&mut db, &Clock, OWNER.get(), &request);
             assert_eq!(response.status(), status);
             serde_json::from_slice::<Value>(response.body()).unwrap()
         };
@@ -1650,7 +1644,7 @@ mod tests {
         let create = Request::post(format!("/storage/v1/b?project={PROJECT}"))
             .body(br#"{"name":"upload-bucket"}"#.to_vec())
             .unwrap();
-        assert_eq!(handle(&mut db, &Clock, OWNER, &create).status(), 200);
+        assert_eq!(handle(&mut db, &Clock, OWNER.get(), &create).status(), 200);
         let start=Request::post("/upload/storage/v1/b/upload-bucket/o?uploadType=resumable&name=file&ifGenerationMatch=0")
             .header("host","127.0.0.1:4566").body(vec![]).unwrap();
         // Over TLS the client has to send the parts over TLS too.
@@ -1658,7 +1652,7 @@ mod tests {
         *secure.uri_mut() = format!("https://127.0.0.1:4566{}", start.uri())
             .parse()
             .unwrap();
-        let reply = handle(&mut db, &Clock, OWNER, &secure);
+        let reply = handle(&mut db, &Clock, OWNER.get(), &secure);
         assert!(
             reply.headers()["location"]
                 .to_str()
@@ -1666,7 +1660,7 @@ mod tests {
                 .starts_with("https://127.0.0.1:4566/_simulator/providers/gcp/upload/")
         );
         db.execute("DELETE FROM gcp_storage_uploads", []).unwrap();
-        let reply = handle(&mut db, &Clock, OWNER, &start);
+        let reply = handle(&mut db, &Clock, OWNER.get(), &start);
         let path = reply.headers()["location"]
             .to_str()
             .unwrap()
@@ -1677,7 +1671,7 @@ mod tests {
                 .header("content-range", span)
                 .body(data)
                 .unwrap();
-            handle(db, &Clock, OWNER, &req)
+            handle(db, &Clock, OWNER.get(), &req)
         };
         let part = put(&mut db, "bytes 0-262143/*", vec![1; 256 << 10]);
         assert_eq!(part.status(), 308);
@@ -1706,37 +1700,42 @@ mod tests {
         };
         for b in ["src-bucket", "dst-bucket"] {
             post(
-                OWNER,
+                OWNER.get(),
                 &format!("/storage/v1/b?project={PROJECT}"),
                 &json!({"name":b}).to_string(),
                 200,
             );
         }
         let src = post(
-            OWNER,
+            OWNER.get(),
             "/upload/storage/v1/b/src-bucket/o?uploadType=media&name=a%2Fb",
             "bytes",
             200,
         );
         let copy = "/storage/v1/b/src-bucket/o/a%2Fb/copyTo/b/dst-bucket/o/c";
         post("other", copy, "{}", 403);
-        post(OWNER, copy, r#"{"metadata":{"k":"a","k":"b"}}"#, 400);
+        post(OWNER.get(), copy, r#"{"metadata":{"k":"a","k":"b"}}"#, 400);
         post(
-            OWNER,
+            OWNER.get(),
             &format!("{copy}?ifSourceGenerationMatch=0"),
             "{}",
             412,
         );
         let dest = post(
-            OWNER,
+            OWNER.get(),
             &format!("{copy}?ifGenerationMatch=0"),
             r#"{"metadata":{"k":"v"}}"#,
             200,
         );
         assert_eq!(dest["generation"], "2");
-        post(OWNER, &format!("{copy}?ifGenerationMatch=0"), "{}", 412);
+        post(
+            OWNER.get(),
+            &format!("{copy}?ifGenerationMatch=0"),
+            "{}",
+            412,
+        );
         let result = post(
-            OWNER,
+            OWNER.get(),
             "/storage/v1/b/dst-bucket/o/c/rewriteTo/b/dst-bucket/o/c?ifSourceGenerationMatch=2&ifGenerationMatch=2",
             "{}",
             200,

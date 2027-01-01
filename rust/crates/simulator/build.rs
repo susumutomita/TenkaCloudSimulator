@@ -41,6 +41,10 @@ fn main() {
     if ["AWS", "PYTHON", "VM"].into_iter().all(on) && matches!(system.as_str(), "linux" | "macos") {
         println!("cargo::rustc-cfg=has_machines");
     }
+    println!("cargo::rustc-check-cfg=cfg(has_gcp)");
+    if selected.iter().any(|s| s.route && s.provider == "gcp") {
+        println!("cargo::rustc-cfg=has_gcp");
+    }
     let catalog = selected
         .iter()
         .filter(|s| s.route)

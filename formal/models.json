@@ -2224,8 +2224,12 @@
         "rust/crates/gcp/src/lib.rs",
         "rust/crates/rules/src/gcp.rs",
         "rust/crates/gcp/src/storage/mod.rs",
+        "rust/crates/gcp/src/firebasestorage/mod.rs",
+        "rust/crates/gcp/src/firebasestorage/service.rs",
         "rust/crates/gcp/tests/storage_read.rs",
-        "rust/crates/rules/src/gcp/storage.rs"
+        "rust/crates/rules/src/gcp/storage.rs",
+        "rust/crates/core/src/setting.rs",
+        "rust/crates/simulator/tests/gcp_services.rs"
       ],
       "mutants": [
         {
@@ -8533,6 +8537,7 @@
       ],
       "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade) and by the Google Cloud and Azure services with their own store, for which a scope is the database of one team: authorization-before-commit, typed refusal frames, quota, optional name uniqueness of creates and renames, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/checks/batch_metadata.rs",
         "rust/crates/aws-catalog/src/checks/mediatailor.rs",
         "rust/crates/aws-catalog/src/checks/iotsitewise.rs",
         "rust/crates/aws-catalog/src/checks/medialive.rs",
@@ -9796,6 +9801,7 @@
         "rust/crates/cli/src/ports/docdb.rs",
         "rust/crates/simulator/src/ingress/ports/docdb.rs",
         "rust/crates/simulator/src/access/vmware.rs",
+        "rust/crates/simulator/tests/gcp_services.rs",
         "rust/crates/aws-catalog/src/rds/stack.rs",
         "rust/crates/aws-catalog/src/rds/stack/placement.rs",
         "rust/crates/aws-catalog/src/rds/stack/tests.rs",
@@ -9868,6 +9874,13 @@
         "rust/crates/gcp/src/catalog/store.rs",
         "rust/crates/gcp/src/catalog/tests.rs",
         "rust/crates/gcp/src/catalog/service.rs",
+        "rust/crates/gcp/src/profiler/mod.rs",
+        "rust/crates/gcp/src/profiler/pprof.rs",
+        "rust/crates/gcp/src/profiler/service.rs",
+        "rust/crates/gcp/src/front.rs",
+        "rust/crates/gcp/src/moment.rs",
+        "rust/crates/gcp/src/message.rs",
+        "rust/crates/gcp/src/regional.rs",
         "rust/crates/rules/src/azure/dataplane.rs",
         "rust/crates/rules/src/azure/groups.rs",
         "rust/crates/rules/src/azure/expression/collections.rs",
@@ -27529,8 +27542,12 @@
         "internal/gcp/dns/store.go",
         "rust/crates/gcp/src/schema.rs",
         "rust/crates/gcp/src/lib.rs",
+        "rust/crates/gcp/src/dns/mod.rs",
+        "rust/crates/gcp/src/dns/service.rs",
+        "rust/crates/gcp/src/front.rs",
         "rust/crates/rules/src/gcp.rs",
-        "rust/crates/rules/src/gcp/dns.rs"
+        "rust/crates/rules/src/gcp/dns.rs",
+        "rust/crates/simulator/tests/gcp_services.rs"
       ],
       "mutants": [
         {
@@ -27572,7 +27589,9 @@
         "internal/gcp/dns/model.go",
         "internal/gcp/dns/operations.go",
         "internal/gcp/dns/pagination.go",
-        "rust/crates/rules/src/gcp/dns.rs"
+        "rust/crates/rules/src/gcp/dns.rs",
+        "rust/crates/gcp/src/dns/mod.rs",
+        "rust/crates/simulator/tests/gcp_services.rs"
       ],
       "mutants": [
         {
@@ -41220,8 +41239,13 @@
         "internal/gcp/internal/jsonwire/unicode.go",
         "rust/crates/gcp/src/schema.rs",
         "rust/crates/gcp/src/lib.rs",
+        "rust/crates/gcp/src/trace/mod.rs",
+        "rust/crates/gcp/src/trace/service.rs",
+        "rust/crates/gcp/src/front.rs",
+        "rust/crates/gcp/src/moment.rs",
         "rust/crates/rules/src/gcp.rs",
-        "rust/crates/rules/src/gcp/trace.rs"
+        "rust/crates/rules/src/gcp/trace.rs",
+        "rust/crates/simulator/tests/gcp_services.rs"
       ],
       "mutants": [
         {
@@ -59665,7 +59689,13 @@
         "rust/crates/rules/src/startup/standalone.rs",
         "rust/crates/rules/src/startup.rs",
         "rust/crates/cli/src/startup/validation.rs",
-        "rust/crates/rules/src/gcp/licensemanager.rs"
+        "rust/crates/rules/src/gcp/licensemanager.rs",
+        "rust/crates/gcp/src/licensemanager/mod.rs",
+        "rust/crates/gcp/src/licensemanager/service.rs",
+        "rust/crates/gcp/src/front.rs",
+        "rust/crates/gcp/src/message.rs",
+        "rust/crates/gcp/src/moment.rs",
+        "rust/crates/simulator/tests/gcp_services.rs"
       ],
       "mutants": [
         {
@@ -59968,8 +59998,14 @@
         "internal/server/server.go",
         "rust/crates/gcp/src/schema.rs",
         "rust/crates/gcp/src/lib.rs",
+        "rust/crates/gcp/src/errorreporting/mod.rs",
+        "rust/crates/gcp/src/errorreporting/service.rs",
+        "rust/crates/gcp/src/front.rs",
+        "rust/crates/gcp/src/message.rs",
+        "rust/crates/gcp/src/moment.rs",
         "rust/crates/rules/src/gcp.rs",
-        "rust/crates/rules/src/gcp/errorreporting.rs"
+        "rust/crates/rules/src/gcp/errorreporting.rs",
+        "rust/crates/simulator/tests/gcp_services.rs"
       ],
       "mutants": [
         {

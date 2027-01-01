@@ -1,4 +1,5 @@
 //! Standalone Azure Blob REST operations, after host authentication.
+use crate::OWNER;
 use base64::{
     Engine,
     engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
@@ -13,7 +14,7 @@ use std::{
     time::{Duration, UNIX_EPOCH},
 };
 use tenka_sim_core::{Host, id::random_hex};
-use tenka_sim_rules::azure::{ACCOUNT, CURSOR_BYTES, ENV, OWNER, blob::*};
+use tenka_sim_rules::azure::{ACCOUNT, CURSOR_BYTES, ENV, blob::*};
 type Reply = Response<Vec<u8>>;
 type Input = Request<Vec<u8>>;
 type Fields = BTreeMap<String, String>;
@@ -543,7 +544,7 @@ impl Account {
             .query_row(
                 "SELECT cursor_key FROM azure_blob_accounts WHERE environment=? AND
              account=? AND owner=?",
-                [ENV, ACCOUNT, OWNER],
+                [ENV, ACCOUNT, OWNER.get()],
                 |r| r.get::<_, Vec<u8>>(0),
             )
             .map_err(|_| "Azure Blob account binding unavailable")?;

@@ -26247,3 +26247,96 @@ for _owners, _files in (
     for _owner in _owners:
         if _owner in REQUIRED_SOURCE_SCOPES:
             REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Six Google Cloud services of the Rust build (#1271)
+for _owners, _files in (
+    (
+        (
+            'CloudDNSAtomicChange',
+        ),
+        (
+            'rust/crates/gcp/src/dns/service.rs',
+        ),
+    ),
+    (
+        (
+            'CloudDNSAtomicChange',
+            'CloudDNSChildToken',
+        ),
+        (
+            'rust/crates/gcp/src/dns/mod.rs',
+        ),
+    ),
+    (
+        (
+            'CloudDNSAtomicChange',
+            'CloudDNSChildToken',
+            'CloudTraceObservations',
+            'GCPErrorReporting',
+            'RegionalLicenseManager',
+        ),
+        (
+            'rust/crates/simulator/tests/gcp_services.rs',
+        ),
+    ),
+    (
+        (
+            'CloudDNSAtomicChange',
+            'CloudTraceObservations',
+            'GCPErrorReporting',
+            'RegionalLicenseManager',
+        ),
+        (
+            'rust/crates/gcp/src/front.rs',
+        ),
+    ),
+    (
+        (
+            'CloudTraceObservations',
+        ),
+        (
+            'rust/crates/gcp/src/trace/mod.rs',
+            'rust/crates/gcp/src/trace/service.rs',
+        ),
+    ),
+    (
+        (
+            'CloudTraceObservations',
+            'GCPErrorReporting',
+            'RegionalLicenseManager',
+        ),
+        (
+            'rust/crates/gcp/src/moment.rs',
+        ),
+    ),
+    (
+        (
+            'GCPErrorReporting',
+        ),
+        (
+            'rust/crates/gcp/src/errorreporting/mod.rs',
+            'rust/crates/gcp/src/errorreporting/service.rs',
+        ),
+    ),
+    (
+        (
+            'GCPErrorReporting',
+            'RegionalLicenseManager',
+        ),
+        (
+            'rust/crates/gcp/src/message.rs',
+        ),
+    ),
+    (
+        (
+            'RegionalLicenseManager',
+        ),
+        (
+            'rust/crates/gcp/src/licensemanager/mod.rs',
+            'rust/crates/gcp/src/licensemanager/service.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)

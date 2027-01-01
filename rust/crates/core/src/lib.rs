@@ -29,4 +29,5 @@ pub mod id;
 pub mod keys;
 pub mod policy;
 pub mod schema;
+pub mod setting;
 pub mod store;

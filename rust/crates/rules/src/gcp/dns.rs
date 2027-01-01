@@ -20,7 +20,8 @@ fn invalid(message: &str) -> Error {
     Error::Invalid(message.into())
 }
 
-fn domain(value: &str) -> bool {
+/// An absolute lowercase domain.
+pub fn domain(value: &str) -> bool {
     value.len() <= 253
         && value.strip_suffix('.').is_some_and(|name| {
             name.split('.').all(|label| {

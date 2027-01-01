@@ -1,6 +1,7 @@
 //! Local Pub/Sub v1 pull subscriptions. The caller supplies the authenticated
 //! principal and the request relative to the GCP provider mount.
 use crate::rest::{self, Api, Checked};
+use crate::{OWNER, PROJECT};
 use base64::{
     Engine as Base64Engine,
     engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE_NO_PAD},
@@ -10,7 +11,6 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde_json::{Value, json};
 use tenka_sim_core::Host;
 use tenka_sim_rules::gcp::{
-    OWNER, PROJECT,
     pubsub::*,
     rest::{Method, Project},
 };
@@ -152,8 +152,8 @@ fn api() -> Api<'static> {
         unserved: Default::default(),
         config: Project {
             service: "Pub/Sub",
-            project: PROJECT,
-            owner: OWNER,
+            project: PROJECT.get(),
+            owner: OWNER.get(),
             locations: &[],
         },
     }
@@ -219,7 +219,7 @@ fn topic(tx: &Transaction<'_>, id: &str) -> Result<i64> {
     let (seq, raw): (i64, String) = tx
         .query_row(
             "SELECT seq,spec FROM gcp_pubsub_topics WHERE project=? AND id=?",
-            [PROJECT, id],
+            [PROJECT.get(), id],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .optional()?
@@ -288,7 +288,7 @@ fn subscription(tx: &Transaction<'_>, id: &str) -> Result<Subscription> {
     let (seq, topic, raw, detached): (i64, i64, String, bool) = tx
         .query_row(
             "SELECT seq,topic,spec,detached FROM gcp_pubsub_subscriptions WHERE project=? AND id=?",
-            [PROJECT, id],
+            [PROJECT.get(), id],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
         .optional()?
@@ -324,7 +324,7 @@ fn subscription(tx: &Transaction<'_>, id: &str) -> Result<Subscription> {
 fn settle(tx: &Transaction<'_>, now: i64) -> Result<bool> {
     if tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM gcp_pubsub_topics WHERE project=?1 AND spec<>'{}')",
-        [PROJECT],
+        [PROJECT.get()],
         |r| r.get::<_, bool>(0),
     )? {
         return Err(UNSERVED);
@@ -338,7 +338,7 @@ fn settle(tx: &Transaction<'_>, now: i64) -> Result<bool> {
         params![PROJECT, now],
     )?;
     let mut stmt = tx.prepare("SELECT id FROM gcp_pubsub_subscriptions WHERE project=?")?;
-    for id in stmt.query_map([PROJECT], |r| r.get::<_, String>(0))? {
+    for id in stmt.query_map([PROJECT.get()], |r| r.get::<_, String>(0))? {
         let s = subscription(tx, &id?)?;
         let trimmed = tx.execute(
             "DELETE FROM gcp_pubsub_deliveries WHERE subscription=? AND message IN
@@ -357,7 +357,7 @@ fn collect(tx: &Transaction<'_>) -> Result<()> {
          (SELECT 1 FROM gcp_pubsub_deliveries WHERE message=gcp_pubsub_messages.seq)
          AND NOT EXISTS(SELECT 1 FROM gcp_pubsub_snapshot_messages WHERE message=gcp_pubsub_messages.seq)
          AND NOT EXISTS(SELECT 1 FROM gcp_pubsub_snapshots s WHERE s.topic=gcp_pubsub_messages.topic
-             AND s.after<gcp_pubsub_messages.seq)",[PROJECT])?;
+             AND s.after<gcp_pubsub_messages.seq)",[PROJECT.get()])?;
     Ok(())
 }
 fn describe(tx: &Transaction<'_>, collection: &str, id: &str) -> Result<Value> {
@@ -418,7 +418,7 @@ fn list(tx: &Transaction<'_>, q: &Checked<'_>, collection: &str) -> Result<Value
     ))?;
     let mut items = Vec::new();
     let mut reply = json!({});
-    for id in stmt.query_map([PROJECT], |r| r.get::<_, String>(0))? {
+    for id in stmt.query_map([PROJECT.get()], |r| r.get::<_, String>(0))? {
         let id = id?;
         let name = resource(collection, &id);
         if name <= after {
@@ -466,7 +466,7 @@ fn serve(
         "DELETE snapshots/*" | "DELETE topics/*" | "DELETE subscriptions/*" => {
             if tx.execute(
                 &format!("DELETE FROM gcp_pubsub_{collection} WHERE project=? AND id=?"),
-                [PROJECT, id],
+                [PROJECT.get(), id],
             )? == 0
             {
                 return Err(MISSING);
@@ -492,7 +492,7 @@ fn serve(
                     "SELECT coalesce(max(id=?),0), count(*)
                            FROM gcp_pubsub_{collection} WHERE project=?"
                 ),
-                [id, PROJECT],
+                [id, PROJECT.get()],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )?;
             if exists {
@@ -504,7 +504,7 @@ fn serve(
             if collection == "topics" {
                 one(tx.execute(
                     "INSERT INTO gcp_pubsub_topics(project,id,spec) VALUES(?,?,'{}')",
-                    [PROJECT, id],
+                    [PROJECT.get(), id],
                 )?)?;
             } else {
                 let parent = body["topic"]
@@ -603,7 +603,7 @@ mod tests {
                 .body(body.to_string().into_bytes())
                 .unwrap();
             assert_eq!(handle(&mut db, &host, "another", &req).status(), 403);
-            let reply = handle(&mut db, &host, OWNER, &req);
+            let reply = handle(&mut db, &host, OWNER.get(), &req);
             assert_eq!(reply.status(), code, "{path}");
             serde_json::from_slice::<Value>(reply.body()).unwrap()
         };
@@ -694,7 +694,7 @@ mod tests {
                 .body(body.to_string().into_bytes())
                 .unwrap();
             assert_eq!(handle(&mut db, &host, "another", &req).status(), 403);
-            let reply = handle(&mut db, &host, OWNER, &req);
+            let reply = handle(&mut db, &host, OWNER.get(), &req);
             assert_eq!(reply.status(), code, "{path}");
             serde_json::from_slice::<Value>(reply.body()).unwrap()
         };
@@ -817,7 +817,7 @@ mod tests {
                 .header("content-type", "application/json")
                 .body(body.to_string().into_bytes())
                 .unwrap();
-            let reply = super::handle(&db, &host, OWNER, &request);
+            let reply = super::handle(&db, &host, OWNER.get(), &request);
             assert_eq!(reply.status(), 200);
             serde_json::from_slice::<Value>(reply.body()).unwrap()
         };
@@ -864,7 +864,7 @@ mod tests {
                     doc.to_string().into_bytes()
                 })
                 .unwrap();
-            let r = handle(&mut db, &host, OWNER, &req);
+            let r = handle(&mut db, &host, OWNER.get(), &req);
             assert_eq!(r.status(), 200, "{path}");
             serde_json::from_slice::<Value>(r.body()).unwrap()
         };
@@ -925,7 +925,7 @@ mod tests {
                 .header("content-type", "application/json")
                 .body(body.to_string().into_bytes())
                 .unwrap();
-            let reply = handle(&mut db, &host, OWNER, &request);
+            let reply = handle(&mut db, &host, OWNER.get(), &request);
             assert_eq!(reply.status(), 200, "{path}");
             serde_json::from_slice::<Value>(reply.body()).unwrap()
         };
