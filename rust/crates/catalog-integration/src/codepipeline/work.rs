@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
-    sync::{Mutex, MutexGuard},
+    sync::{Arc, Mutex, MutexGuard},
 };
 use tenka_sim_aws_catalog::{
     raw::{Raw, encode},
@@ -97,7 +97,7 @@ struct State {
 /// The repositories of this process and the work that waits for them.
 #[derive(Default)]
 pub struct Sources {
-    pub repositories: Option<Box<dyn Repositories>>,
+    pub repositories: Option<Arc<dyn Repositories>>,
     /// Who is told of the changes of executions, stages and actions.
     pub events: Option<Box<dyn Events>>,
     state: Mutex<State>,
@@ -105,7 +105,7 @@ pub struct Sources {
 
 impl Sources {
     pub fn new(
-        repositories: Option<Box<dyn Repositories>>,
+        repositories: Option<Arc<dyn Repositories>>,
         events: Option<Box<dyn Events>>,
     ) -> Self {
         Self {

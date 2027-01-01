@@ -4,7 +4,7 @@
     clippy::disallowed_methods,
     reason = "a native adapter that runs git in a directory of its own"
 )]
-use super::{Commit, File, Repositories, Result, Unread};
+use super::{Commit, Repositories, Result, Unread};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use regex::Regex;
 use std::{
@@ -22,6 +22,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tempfile::TempDir;
+use tenka_sim_catalog_compute::codebuild::ports::{self, File};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 // Simulator limits of one repository, in bytes.
@@ -336,7 +337,14 @@ impl Repositories for Git {
         Ok(found)
     }
 
-    fn clone(&self, connection: &str, repository: &str, commit: &str) -> Result<Vec<File>> {
+    fn stop(&self) {
+        self.stopped.store(true, Ordering::Release);
+    }
+}
+
+impl Git {
+    /// A full clone at a commit, with paths below its top.
+    fn full_clone(&self, connection: &str, repository: &str, commit: &str) -> Result<Vec<File>> {
         let place = self.place(connection, repository, commit)?;
         let top = place.dir.path().join("clone");
         place.run([
@@ -357,9 +365,19 @@ impl Repositories for Git {
         walk.directory(&top, "")?;
         Ok(walk.files)
     }
+}
 
-    fn stop(&self) {
-        self.stopped.store(true, Ordering::Release);
+impl ports::Repositories for Git {
+    fn clone_at(
+        &self,
+        connection: &str,
+        repository: &str,
+        commit: &str,
+    ) -> std::result::Result<Vec<File>, String> {
+        self.full_clone(connection, repository, commit)
+            .map_err(|unread| match unread {
+                Unread::Refused(reason) | Unread::Failed(reason) => reason,
+            })
     }
 }
 
@@ -428,3 +446,6 @@ fn permissions(data: &fs::Metadata) -> u32 {
 fn permissions(_: &fs::Metadata) -> u32 {
     0o666
 }
+
+#[cfg(all(test, unix))]
+mod tests;

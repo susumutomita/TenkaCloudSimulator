@@ -14,7 +14,7 @@ impl<H: Host> Simulator<H> {
     /// notes no events, also not for a later process that has one.
     pub fn with_pipelines(
         mut self,
-        repositories: Option<Box<dyn Repositories>>,
+        repositories: Option<Arc<dyn Repositories>>,
         events: Option<Box<dyn Events>>,
     ) -> Result<Self, &'static str> {
         let db = self._state.lock().map_err(|_| "state unavailable")?;

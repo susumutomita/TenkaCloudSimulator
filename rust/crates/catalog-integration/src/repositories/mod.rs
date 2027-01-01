@@ -1,5 +1,6 @@
 //! The repositories behind the connections whose handshake the operator of
-//! this process completed. AWS CodePipeline and AWS CodeBuild read them.
+//! this process completed. AWS CodePipeline reads them here, and AWS CodeBuild
+//! clones them with the same reader through a port of its own.
 #[cfg(not(target_family = "wasm"))]
 pub mod git;
 
@@ -11,17 +12,6 @@ pub struct Commit {
     pub message: String,
     /// A ZIP archive of its files, if one was asked for.
     pub archive: Vec<u8>,
-}
-
-/// One file, directory or link of a clone.
-pub struct File {
-    /// Its place below the top of the clone, with slashes.
-    pub path: String,
-    pub directory: bool,
-    pub mode: u32,
-    /// The target of a symbolic link, or nothing.
-    pub link: String,
-    pub data: Vec<u8>,
 }
 
 /// Why a repository was not read.
@@ -48,8 +38,6 @@ pub trait Repositories: Send + Sync {
         commit: &str,
         archive: bool,
     ) -> Result<Commit>;
-    /// A full clone at a commit.
-    fn clone(&self, connection: &str, repository: &str, commit: &str) -> Result<Vec<File>>;
     /// End the reads that go on. Their actions continue with the next start.
     fn stop(&self);
 }

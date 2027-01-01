@@ -468,7 +468,7 @@ pub async fn run(opts: Options) -> Result<()> {
         .map(|sim| sim.with_local_ports(local_ports.as_ref().map(|p| p.directory())))
         .and_then(|sim| sim.with_ssm_key(key))
         .and_then(|sim| sim.with_code_connections(connections))
-        .and_then(|sim| sim.with_pipelines(repositories.map(|git| Box::new(git) as _), None))
+        .and_then(|sim| sim.with_pipelines(repositories.map(|git| Arc::new(git) as _), None))
         .and_then(|sim| sim.with_codecatalyst_fixture(codecatalyst.as_deref()))
         .and_then(|sim| sim.with_health_events(health_events))
         .map_err(anyhow::Error::msg)?,
