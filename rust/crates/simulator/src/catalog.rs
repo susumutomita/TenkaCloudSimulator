@@ -502,6 +502,17 @@ impl catalog::attach::Platform for Neighbors<'_> {
         })))
     }
 
+    fn job_role(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        service: &str,
+        role: &str,
+        region: &str,
+        bucket: &str,
+    ) -> Result<catalog::attach::Allows, Failure> {
+        role::access(tx, service, "role", role, region, bucket)
+    }
+
     fn role_objects(
         &self,
         tx: &rusqlite::Transaction<'_>,

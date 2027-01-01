@@ -2,7 +2,7 @@
 //! with any remaining callback stays out of the table dispatcher.
 use crate::{dispatch::Fields, raw::Fault, value::Failure};
 use std::{collections::BTreeSet, sync::OnceLock};
-mod personalize;
+pub(crate) mod personalize;
 pub(crate) mod sagemaker_config;
 mod sagemaker_metadata;
 mod sagemaker_project;
