@@ -58,6 +58,25 @@ def codeconnections(team):
     assert not client.list_connections()['Connections'] and not client.list_hosts()['Hosts']
 
 
+def ecr(team):
+    client = team.client('ecr')
+    name = 'docs/site'
+    tags = [{'Key': 'team', 'Value': 'docs'}]
+    arn = client.create_repository(repositoryName=name, tags=tags)['repository']['repositoryArn']
+    client.put_image_tag_mutability(repositoryName=name, imageTagMutability='IMMUTABLE')
+    client.put_image_scanning_configuration(repositoryName=name, imageScanningConfiguration={'scanOnPush': True})
+    client.tag_resource(resourceArn=arn, tags=[{'Key': 'draft', 'Value': 'yes'}])
+    client.untag_resource(resourceArn=arn, tagKeys=['draft'])
+
+    client = restart(team, 'ecr')
+    repository, = client.describe_repositories(repositoryNames=[name])['repositories']
+    assert repository['repositoryArn'] == arn and repository['imageTagMutability'] == 'IMMUTABLE'
+    assert repository['imageScanningConfiguration']['scanOnPush'] is True
+    assert client.list_tags_for_resource(resourceArn=arn)['tags'] == tags
+    client.delete_repository(repositoryName=name)
+    assert not client.describe_repositories()['repositories']
+
+
 def main():
     with tempfile.TemporaryDirectory() as directory:
         team = Team(directory)
@@ -65,6 +84,7 @@ def main():
         try:
             amplify(team)
             codeconnections(team)
+            ecr(team)
         finally:
             if team.process is not None:
                 team.stop()
