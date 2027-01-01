@@ -49,23 +49,33 @@ aws = [
     "dep:tenka-sim-catalog-security",
     "tenka-sim-web?/aws",
 ]
-gcp-alloydb = ["gcp-catalog"]
 gcp-appengine = ["dep:tenka-sim-gcp"]
 gcp-catalog = ["dep:tenka-sim-gcp"]
 gcp-cloudscheduler = ["dep:tenka-sim-gcp"]
 gcp-cloudsql = ["dep:tenka-sim-gcp"]
+gcp-dns = ["dep:tenka-sim-gcp"]
+gcp-errorreporting = ["dep:tenka-sim-gcp"]
+gcp-firebasestorage = ["gcp-storage"]
+gcp-licensemanager = ["dep:tenka-sim-gcp"]
+gcp-profiler = ["dep:tenka-sim-gcp"]
 gcp-pubsub = ["dep:tenka-sim-gcp"]
 gcp-storage = ["dep:tenka-sim-gcp"]
 gcp-telcoautomation = ["dep:tenka-sim-gcp"]
+gcp-trace = ["dep:tenka-sim-gcp"]
 gcp = [
-    "gcp-alloydb",
     "gcp-appengine",
     "gcp-catalog",
     "gcp-cloudscheduler",
     "gcp-cloudsql",
+    "gcp-dns",
+    "gcp-errorreporting",
+    "gcp-firebasestorage",
+    "gcp-licensemanager",
+    "gcp-profiler",
     "gcp-pubsub",
     "gcp-storage",
     "gcp-telcoautomation",
+    "gcp-trace",
     "tenka-sim-web?/gcp",
 ]
 azure = ["dep:tenka-sim-azure", "tenka-sim-web?/azure"]

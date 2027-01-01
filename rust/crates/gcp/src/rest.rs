@@ -5,6 +5,17 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use tenka_sim_rules::gcp::rest::{Method, Project, Refusal, invalid};
 
+/// JSON as Go's encoding/json writes it, for stored bytes and their hashes.
+pub fn go_json(value: &impl serde::Serialize) -> serde_json::Result<String> {
+    let text = serde_json::to_string(value)?;
+    Ok(text
+        .replace('&', "\\u0026")
+        .replace('<', "\\u003c")
+        .replace('>', "\\u003e")
+        .replace('\u{2028}', "\\u2028")
+        .replace('\u{2029}', "\\u2029"))
+}
+
 pub fn reply(code: u16, body: &Value) -> Response<Vec<u8>> {
     Response::builder()
         .status(code)
@@ -77,7 +88,8 @@ impl Checked<'_> {
     }
 }
 
-fn decode(raw: &str, query: bool) -> Option<String> {
+/// A percent-encoded part of a path or query.
+pub fn decode(raw: &str, query: bool) -> Option<String> {
     let mut bytes = raw.bytes();
     let mut out = Vec::with_capacity(raw.len());
     while let Some(byte) = bytes.next() {
@@ -94,16 +106,23 @@ fn decode(raw: &str, query: bool) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-fn query(raw: &str, method: &Method<'_>) -> Result<BTreeMap<String, String>, Refusal<'static>> {
-    let malformed = || invalid("Malformed query parameters.");
+/// The decoded parameters of a query in their order, None when it is malformed.
+pub fn pairs(raw: &str) -> Option<Vec<(String, String)>> {
     if raw.contains(';') {
-        return Err(malformed());
+        return None;
     }
+    raw.split('&')
+        .filter(|p| !p.is_empty())
+        .map(|pair| {
+            let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+            Some((decode(name, true)?, decode(value, true)?))
+        })
+        .collect()
+}
+
+fn query(raw: &str, method: &Method<'_>) -> Result<BTreeMap<String, String>, Refusal<'static>> {
     let mut values = BTreeMap::new();
-    for pair in raw.split('&').filter(|p| !p.is_empty()) {
-        let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
-        let name = decode(name, true).ok_or_else(malformed)?;
-        let value = decode(value, true).ok_or_else(malformed)?;
+    for (name, value) in pairs(raw).ok_or_else(|| invalid("Malformed query parameters."))? {
         let entry = values.entry(name).or_insert((value, 0));
         entry.1 += 1;
     }

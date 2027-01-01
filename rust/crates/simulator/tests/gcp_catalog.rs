@@ -67,7 +67,10 @@ fn catalog_replays_pinned_go_steps_through_provider_after_reopen() {
                 .unwrap(),
         );
         let value: Value = serde_json::from_slice(caps.body()).unwrap();
-        assert_eq!(value["gcpCatalog"]["apis"][0]["methods"], 5);
+        let apis = value["gcpCatalog"]["apis"].as_array().unwrap();
+        assert_eq!(apis.len(), 43);
+        let methods: u64 = apis.iter().map(|a| a["methods"].as_u64().unwrap()).sum();
+        assert_eq!(methods, 790);
     }
 }
 
@@ -105,7 +108,7 @@ fn biglake_catalog_metadata_is_scoped_to_location() {
         .iter()
         .find(|a| a["name"] == "biglake")
         .unwrap();
-    assert_eq!(api["methods"], 3);
+    assert_eq!(api["methods"], 14);
     for location in ["us-central1", "us-east1"] {
         let parent = format!("projects/tenkacloud-local/locations/{location}/catalogs");
         let path = format!("/_simulator/providers/gcp/biglake/v1/{parent}");

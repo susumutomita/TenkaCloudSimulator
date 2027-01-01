@@ -26,7 +26,7 @@ pub trait PersistentResource: Resource {
     fn persistent_descriptor(&self) -> Descriptor;
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Descriptor {
     pub config: Config,
     pub binding: Binding,

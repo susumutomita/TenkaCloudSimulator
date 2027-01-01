@@ -75,6 +75,19 @@ pub fn transact<T, E: From<rusqlite::Error>>(
     Ok(value)
 }
 
+/// Runs work in a transaction that the caller has begun, such as the one of the
+/// start, and leaves no removed material in the file either.
+pub fn within<T, E: From<rusqlite::Error>>(
+    tx: &Transaction<'_>,
+    work: impl FnOnce(Material<'_>) -> Result<T, E>,
+) -> Result<T, E> {
+    let previous: i64 = tx.pragma_query_value(None, "secure_delete", |row| row.get(0))?;
+    tx.pragma_update(None, "secure_delete", true)?;
+    let value = work(Material(tx));
+    tx.pragma_update(None, "secure_delete", previous)?;
+    value
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

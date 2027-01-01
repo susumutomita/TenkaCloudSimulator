@@ -260,28 +260,61 @@ fn closed() -> io::Error {
     io::ErrorKind::NotConnected.into()
 }
 
-// A unique borrow serializes each direction. Keep the pending wakers so a
-// concurrent lifecycle shutdown wakes both halves even after deregistration.
+impl NicLaunch {
+    /// One reader and one writer at a time. A close wakes both of them.
+    pub async fn read(&self, b: &mut [u8]) -> io::Result<usize> {
+        let mut b = ReadBuf::new(b);
+        std::future::poll_fn(|cx| self.0.poll_read(cx, &mut b)).await?;
+        Ok(b.filled().len())
+    }
+    /// A close wakes this too.
+    pub async fn writable(&self) -> io::Result<()> {
+        std::future::poll_fn(|cx| {
+            let mut ep = self.0.endpoint.lock().unwrap();
+            let ready = ep.stream.as_ref().ok_or_else(closed)?.poll_write_ready(cx);
+            ep.writer = ready.is_pending().then(|| cx.waker().clone());
+            ready
+        })
+        .await
+    }
+    /// What fits now, without waiting. A system takes a packet of a card in one
+    /// piece or not at all, because it is below the low-water mark of the pair.
+    pub fn try_write(&self, b: &[u8]) -> io::Result<usize> {
+        let ep = self.0.endpoint.lock().unwrap();
+        ep.stream.as_ref().ok_or_else(closed)?.try_write(b)
+    }
+}
+// Keep the pending wakers so a concurrent lifecycle shutdown wakes both
+// halves even after deregistration.
+impl Owner {
+    fn poll_read(&self, cx: &mut Task<'_>, b: &mut ReadBuf<'_>) -> Poll<io::Result<()>> {
+        let mut ep = self.endpoint.lock().unwrap();
+        let stream = ep.stream.as_mut().ok_or_else(closed)?;
+        let result = Pin::new(stream).poll_read(cx, b);
+        ep.reader = result.is_pending().then(|| cx.waker().clone());
+        result
+    }
+    fn poll_write(&self, cx: &mut Task<'_>, b: &[u8]) -> Poll<io::Result<usize>> {
+        let mut ep = self.endpoint.lock().unwrap();
+        let stream = ep.stream.as_mut().ok_or_else(closed)?;
+        let result = Pin::new(stream).poll_write(cx, b);
+        ep.writer = result.is_pending().then(|| cx.waker().clone());
+        result
+    }
+}
+// A unique borrow serializes each direction.
 impl AsyncRead for NicLaunch {
     fn poll_read(
         self: Pin<&mut Self>,
         cx: &mut Task<'_>,
         b: &mut ReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
-        let mut ep = self.0.endpoint.lock().unwrap();
-        let stream = ep.stream.as_mut().ok_or_else(closed)?;
-        let result = Pin::new(stream).poll_read(cx, b);
-        ep.reader = result.is_pending().then(|| cx.waker().clone());
-        result
+        self.0.poll_read(cx, b)
     }
 }
 impl AsyncWrite for NicLaunch {
     fn poll_write(self: Pin<&mut Self>, cx: &mut Task<'_>, b: &[u8]) -> Poll<io::Result<usize>> {
-        let mut ep = self.0.endpoint.lock().unwrap();
-        let stream = ep.stream.as_mut().ok_or_else(closed)?;
-        let result = Pin::new(stream).poll_write(cx, b);
-        ep.writer = result.is_pending().then(|| cx.waker().clone());
-        result
+        self.0.poll_write(cx, b)
     }
     fn poll_flush(self: Pin<&mut Self>, cx: &mut Task<'_>) -> Poll<io::Result<()>> {
         let mut ep = self.0.endpoint.lock().unwrap();
