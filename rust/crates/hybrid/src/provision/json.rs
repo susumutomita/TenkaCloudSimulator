@@ -78,12 +78,15 @@ impl From<Json> for Value {
 /// Go compares the name of a field and a boolean like this. Two letters beyond ASCII count as S
 /// and K.
 pub(crate) fn folded(key: &str, name: &str) -> bool {
-    let fold = |char: char| match char {
+    key.chars().map(fold).eq(name.chars().map(fold))
+}
+
+pub(crate) fn fold(char: char) -> char {
+    match char {
         '\u{17f}' => 's',
         '\u{212a}' => 'k',
         _ => char.to_ascii_lowercase(),
-    };
-    key.chars().map(fold).eq(name.chars().map(fold))
+    }
 }
 
 /// A JSON text. `whole` is false for one with bytes that are not UTF-8 or with half
@@ -314,7 +317,7 @@ fn replace(mut bytes: &[u8]) -> String {
 
 /// How Go's encoder treats `<`, `>` and `&`.
 #[derive(Clone, Copy, PartialEq)]
-pub(super) enum Html {
+pub(crate) enum Html {
     Escape,
     Keep,
 }
@@ -358,7 +361,7 @@ pub(super) fn write_object(members: &Object, html: Html, output: &mut String) {
     output.push('}');
 }
 
-pub(super) fn write_string(text: &str, html: Html, output: &mut String) {
+pub(crate) fn write_string(text: &str, html: Html, output: &mut String) {
     output.push('"');
     for char in text.chars() {
         match char {

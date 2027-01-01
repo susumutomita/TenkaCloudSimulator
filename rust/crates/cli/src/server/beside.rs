@@ -9,6 +9,7 @@ use tenka_simulator::{
         failure::plain,
         forward::Forwarding,
         ports::Ports,
+        roles::{RoleCalls, RolePolicies},
         routes::{Assignments, Plan},
         start::Start,
     },
@@ -50,7 +51,12 @@ impl Beside {
             certify,
             stopped,
         )?;
-        let forwarding = Arc::new(start.forwarding(Ports::default()));
+        let policies = Arc::new(RolePolicies(start.emulator.clone()));
+        let ports = Ports {
+            calls: Some(RoleCalls::open(&start, policies)),
+            ..Ports::default()
+        };
+        let forwarding = Arc::new(start.forwarding(ports));
         Ok(Self {
             start,
             forwarding,
