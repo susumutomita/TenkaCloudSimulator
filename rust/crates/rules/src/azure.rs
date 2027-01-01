@@ -3,6 +3,7 @@ pub mod blob;
 pub mod dataplane;
 pub mod expression;
 pub mod groups;
+pub mod keyvault;
 pub mod queue;
 pub mod table;
 use alloc::string::String;
@@ -11,6 +12,7 @@ pub const ACCOUNT: &str = "tenkacloudlocal";
 pub const SUBSCRIPTION: &str = "00000000-0000-4000-8000-000000000001";
 pub const TENANT: &str = "00000000-0000-4000-8000-000000000000";
 pub const CURSOR_BYTES: usize = 32;
+pub const MAX_ACCOUNTS: i64 = 1000;
 type Check<T = ()> = Result<T, &'static str>;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -37,8 +39,64 @@ pub fn account(saved: Option<(&str, i64)>, owner: &str) -> Check<Binding> {
 }
 
 pub fn capacity(count: i64) -> Check {
-    if count >= 1000 {
+    if count >= MAX_ACCOUNTS {
         return Err("local Azure account fixture limit reached");
+    }
+    Ok(())
+}
+
+/// Why a storage service does not do what a request asks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Refusal {
+    pub status: u16,
+    pub code: &'static str,
+    pub text: &'static str,
+}
+
+const fn refuse(status: u16, code: &'static str, text: &'static str) -> Refusal {
+    Refusal { status, code, text }
+}
+
+pub fn account_name(name: &str) -> bool {
+    (3..=24).contains(&name.len())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+}
+
+/// The names of containers and queues.
+pub fn resource_name(name: &str) -> bool {
+    (3..=63).contains(&name.len())
+        && !name.starts_with('-')
+        && !name.ends_with('-')
+        && !name.contains("--")
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// Whether one more storage account may get a name that the catalog chose.
+pub fn create_account(name: &str, accounts: i64, taken: bool) -> Result<(), Refusal> {
+    if !account_name(name) {
+        return Err(refuse(
+            400,
+            "AccountNameInvalid",
+            "A storage account name has 3 to 24 lower-case letters and digits.",
+        ));
+    }
+    if taken {
+        return Err(refuse(
+            409,
+            "StorageAccountAlreadyTaken",
+            "The storage account name is already taken.",
+        ));
+    }
+    if accounts >= MAX_ACCOUNTS {
+        return Err(refuse(
+            409,
+            "SimulatorQuotaExceeded",
+            "Local storage account budget exceeded.",
+        ));
     }
     Ok(())
 }

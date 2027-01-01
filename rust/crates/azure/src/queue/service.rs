@@ -2,8 +2,11 @@ service! {
     name: "queue",
     requires: &[],
     owns: |name: &str| name == "azure_queues" || name.starts_with("azure_queue_"),
-    visible: |actor: &Principal| actor.console_scope.is_none()
-        && actor.selected == tenka_sim_azure::OWNER,
+    describe: |actor: &Principal, out: &mut Value| {
+        if actor.console_scope.is_none() && actor.selected == tenka_sim_azure::OWNER {
+            out["azureQueue"] = tenka_sim_azure::queue::console();
+        }
+    },
     capabilities: |_, out| {
         out["cloudStorage"]["azure-queue"] = tenka_sim_azure::queue::capabilities();
     },

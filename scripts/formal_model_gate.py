@@ -26351,6 +26351,16 @@ for _owners, _files in (
         ),
         (
             'rust/crates/rules/src/aws/shared/sdk/routes.rs',
+# Azure data services and the synthetic Entra directory in Rust.
+for _owners, _files in (
+    (
+        (
+            'AzureConditionalCRCRead',
+        ),
+        (
+            'rust/crates/azure/src/blob/request.rs',
+            'rust/crates/azure/src/blob/store.rs',
+            'rust/crates/rules/src/azure/blob/read.rs',
         ),
     ),
     (
@@ -26428,6 +26438,11 @@ for _owners, _files in (
             'rust/crates/workload/src/tests/harbour.rs',
             'rust/crates/workload/src/tests/mod.rs',
             'rust/crates/workload/src/tests/real.rs',
+            'AzureConditionalCRCRead',
+            'AzureStructuredReadAdmission',
+        ),
+        (
+            'rust/crates/azure/src/blob/structured.rs',
         ),
     ),
     (
@@ -26440,6 +26455,11 @@ for _owners, _files in (
             'rust/crates/workload/src/tasks/mod.rs',
             'rust/crates/workload/src/tasks/rules.rs',
             'rust/crates/workload/src/tasks/tests.rs',
+            'AzureQueueLifecycle',
+        ),
+        (
+            'rust/crates/azure/src/queue/accounts.rs',
+            'rust/crates/azure/src/queue/store.rs',
         ),
     ),
     (
@@ -26480,6 +26500,16 @@ for _owners, _files in (
             'rust/crates/simulator/src/catalog/pipelines.rs',
             'rust/crates/simulator/src/catalog/pipelines/beside.rs',
             'rust/crates/simulator/src/ingress/pipelines.rs',
+            'AzureQueueLifecycle',
+            'AzureQueueOwnerAccess',
+        ),
+        (
+            'rust/crates/azure/src/queue/body.rs',
+            'rust/crates/azure/src/storage/admit.rs',
+            'rust/crates/azure/src/storage/date.rs',
+            'rust/crates/azure/src/storage/date/parse.rs',
+            'rust/crates/azure/src/storage/scoped.rs',
+            'rust/crates/azure/src/storage/wire.rs',
         ),
     ),
     (
@@ -26495,6 +26525,17 @@ for _owners, _files in (
             'rust/crates/hybrid/src/provision/gateway_stages.rs',
             'rust/crates/hybrid/src/provision/method_responses.rs',
             'rust/crates/hybrid/src/provision/template.rs',
+            'CloudFrontViewerRouting',
+            'EntraApplicationGrant',
+            'EntraDirectorySAML',
+            'LocalBrowserAdmission',
+            'LocalSAMLManagedSetup',
+            'LocalSAMLSignout',
+            'LocalSSOSyntheticLifecycle',
+            'SSMSecureString',
+        ),
+        (
+            'rust/crates/cli/src/identity.rs',
         ),
     ),
     (
@@ -26551,6 +26592,204 @@ for _owners, _files in (
             'rust/crates/hybrid/src/provision/zip.rs',
             'rust/crates/hybrid/src/provision/zip/read.rs',
             'rust/crates/hybrid/src/provision/zip/write.rs',
+            'EntraApplicationGrant',
+        ),
+        (
+            'rust/crates/entra/src/native/graph/consent.rs',
+            'rust/crates/entra/src/native/graph/filter.rs',
+            'rust/crates/entra/src/native/graph/query.rs',
+            'rust/crates/entra/src/native/graph/tenant.rs',
+            'rust/crates/entra/src/native/graph/token.rs',
+            'rust/crates/entra/src/native/graph/users.rs',
+        ),
+    ),
+    (
+        (
+            'EntraApplicationGrant',
+            'EntraDirectorySAML',
+        ),
+        (
+            'rust/crates/cli/src/entra/client.rs',
+            'rust/crates/cli/src/entra/register.rs',
+            'rust/crates/entra/src/native/claims.rs',
+            'rust/crates/entra/src/native/graph/answer.rs',
+            'rust/crates/entra/src/native/graph/applications.rs',
+            'rust/crates/entra/src/native/graph/json.rs',
+            'rust/crates/entra/src/native/graph/principals.rs',
+            'rust/crates/entra/src/native/graph/wire.rs',
+            'rust/crates/rules/src/entra/permissions.rs',
+        ),
+    ),
+    (
+        (
+            'EntraApplicationGrant',
+            'EntraDirectorySAML',
+            'EntraTenantSignIn',
+        ),
+        (
+            'rust/crates/cli/src/entra/graph.rs',
+            'rust/crates/entra/src/native/graph/mod.rs',
+            'rust/crates/entra/src/native/graph/operations.rs',
+            'rust/crates/entra/src/native/graph/store.rs',
+            'rust/crates/entra/src/native/graph/templates.rs',
+            'rust/crates/entra/src/native/graph/tests.rs',
+            'rust/crates/rules/src/entra.rs',
+            'rust/crates/rules/src/entra/directory.rs',
+        ),
+    ),
+    (
+        (
+            'EntraApplicationGrant',
+            'EntraDirectorySAML',
+            'EntraTenantSignIn',
+            'LocalBrowserAdmission',
+            'LocalSAMLSignout',
+            'LocalSSOSyntheticLifecycle',
+        ),
+        (
+            'rust/crates/entra/src/native/mod.rs',
+        ),
+    ),
+    (
+        (
+            'EntraApplicationGrant',
+            'EntraDirectorySAML',
+            'EntraTenantSignIn',
+            'LocalBrowserAdmission',
+            'LocalSSOSyntheticLifecycle',
+        ),
+        (
+            'rust/crates/cli/src/entra.rs',
+        ),
+    ),
+    (
+        (
+            'EntraApplicationGrant',
+            'EntraDirectorySAML',
+            'LocalBrowserAdmission',
+            'LocalSAMLManagedSetup',
+            'LocalSAMLSignout',
+            'LocalSSOSyntheticLifecycle',
+        ),
+        (
+            'rust/crates/cli/src/entra/files.rs',
+            'rust/crates/cli/src/entra/listener.rs',
+            'rust/crates/cli/src/entra/pace.rs',
+            'rust/crates/cli/src/entra/private.rs',
+        ),
+    ),
+    (
+        (
+            'EntraApplicationGrant',
+            'EntraTenantSignIn',
+        ),
+        (
+            'rust/crates/rules/src/entra/address.rs',
+        ),
+    ),
+    (
+        (
+            'EntraDirectorySAML',
+        ),
+        (
+            'rust/crates/cli/src/entra/operations.rs',
+            'rust/crates/entra/src/native/graph/certificates.rs',
+            'rust/crates/entra/src/native/graph/policies.rs',
+            'rust/crates/entra/src/native/signing.rs',
+        ),
+    ),
+    (
+        (
+            'EntraDirectorySAML',
+            'EntraTenantSignIn',
+        ),
+        (
+            'rust/crates/entra/src/native/graph/saml.rs',
+            'rust/crates/entra/src/native/graph/settings.rs',
+        ),
+    ),
+    (
+        (
+            'EntraDirectorySAML',
+            'EntraTenantSignIn',
+            'LocalBrowserAdmission',
+            'LocalSAMLSignout',
+            'LocalSSOSyntheticLifecycle',
+        ),
+        (
+            'rust/crates/entra/src/native/idp/address.rs',
+            'rust/crates/entra/src/native/idp/answer.rs',
+            'rust/crates/entra/src/native/idp/certificate.rs',
+            'rust/crates/entra/src/native/idp/document.rs',
+            'rust/crates/entra/src/native/idp/fixture.rs',
+            'rust/crates/entra/src/native/idp/forms.rs',
+            'rust/crates/entra/src/native/idp/mod.rs',
+            'rust/crates/entra/src/native/idp/moment.rs',
+            'rust/crates/entra/src/native/idp/redirect.rs',
+            'rust/crates/entra/src/native/idp/request.rs',
+            'rust/crates/entra/src/native/idp/secret.rs',
+            'rust/crates/entra/src/native/idp/service_provider.rs',
+            'rust/crates/entra/src/native/idp/sign_in.rs',
+            'rust/crates/entra/src/native/idp/tests.rs',
+            'rust/crates/entra/src/native/idp/web.rs',
+            'rust/crates/entra/src/native/idp/xml/mod.rs',
+            'rust/crates/entra/src/native/idp/xml/names.rs',
+            'rust/crates/entra/src/native/idp/xml/stable.rs',
+            'rust/crates/entra/src/native/idp/xml/tests.rs',
+            'rust/crates/entra/src/native/idp/xml/tokens.rs',
+        ),
+    ),
+    (
+        (
+            'EntraDirectorySAML',
+            'LocalBrowserAdmission',
+            'LocalSSOSyntheticLifecycle',
+        ),
+        (
+            'rust/crates/cli/src/entra/enrollment.rs',
+            'rust/crates/cli/src/entra/saml.rs',
+        ),
+    ),
+    (
+        (
+            'EntraTenantSignIn',
+        ),
+        (
+            'rust/crates/entra/src/native/idp/member.rs',
+            'rust/crates/entra/src/native/idp/message.rs',
+            'rust/crates/entra/src/native/idp/tenant.rs',
+        ),
+    ),
+    (
+        (
+            'EntraTenantSignIn',
+            'LocalSAMLManagedSetup',
+        ),
+        (
+            'rust/crates/entra/src/native/idp/page/address.html',
+            'rust/crates/entra/src/native/idp/page/code.html',
+            'rust/crates/entra/src/native/idp/page/frame.html',
+            'rust/crates/entra/src/native/idp/page/mod.rs',
+            'rust/crates/entra/src/native/idp/page/settings.html',
+            'rust/crates/entra/src/native/idp/page/step.html',
+            'rust/crates/entra/src/native/idp/page/style.css',
+        ),
+    ),
+    (
+        (
+            'EntraVerificationFixture',
+        ),
+        (
+            'rust/crates/cli/src/entra/fixture.rs',
+            'rust/crates/entra/src/native/verification.rs',
+        ),
+    ),
+    (
+        (
+            'LocalSAMLSignout',
+        ),
+        (
+            'rust/crates/entra/src/native/idp/sign_out.rs',
         ),
     ),
 ):

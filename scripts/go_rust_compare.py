@@ -51,7 +51,12 @@ UUID = r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]
 WORD = re.compile(UUID + r'|[A-Za-z0-9_]+')
 REST = re.compile(r'(?<![\w.])\d+\.\d+s\b')
 STAMP = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)|\d{8}T\d{6}Z')
-HEADERS = ('content-type', 'location', 'x-amzn-errortype', 'x-amzn-error-type', 'x-simulator-gcp-permission', 'x-ms-error-code')
+HEADERS = ('content-type', 'location', 'x-amzn-errortype', 'x-amzn-error-type', 'x-simulator-gcp-permission', 'x-ms-error-code',
+           'etag', 'x-ms-popreceipt', 'x-ms-time-next-visible')
+# A continuation token that the simulator signs: both say the same before the signature.
+SIGNED = re.compile(r'([\w-]{20,}\.)[\w-]{43}')
+# An entity tag of Azure Table Storage holds the time of the change.
+CHANGED = re.compile(r'''W/"datetime'[^'"]+'"''')
 # Bedrock Runtime, the Claude Platform and the chats of Amazon Q Business.
 INFERENCE = re.compile(r'/(?:model|async-invoke|guardrail)(?:/|$)|/v1/(?:messages|complete)(?:/|$)|/conversations(?:/|$)')
 HOPS = {'connection', 'transfer-encoding', 'content-length', 'keep-alive'}
@@ -149,6 +154,9 @@ class Pairs:
         if len(a) == len(b) >= 11 and re.fullmatch(r'[A-Za-z0-9+/_-]+={0,2}', a) and re.fullmatch(r'[A-Za-z0-9+/_-]+={0,2}', b) and not re.search('[/_-].*[/_-].*[/_-]', a):
             if WORD.sub('', a) != WORD.sub('', b) or a.endswith('='):
                 return self.pair(a, b)
+        x, y = SIGNED.fullmatch(a), SIGNED.fullmatch(b)
+        if x and y and x.group(1) == y.group(1) or CHANGED.fullmatch(a) and CHANGED.fullmatch(b):
+            return self.pair(a, b)
         x, y = WORD.findall(a), WORD.findall(b)
         if len(x) != len(y) or WORD.sub('', a) != WORD.sub('', b):
             # An opaque token may have another length.
