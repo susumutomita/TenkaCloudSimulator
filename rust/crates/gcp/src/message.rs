@@ -31,6 +31,9 @@ pub enum Kind {
     /// A name of the list or its number: the member in a refusal and the list
     /// as enumeration takes it.
     Enum(&'static str, &'static [&'static str]),
+    /// The same for an enum with gaps between its numbers: the names with their
+    /// numbers and the whole refusal. An unspecified value is left out.
+    Named(&'static [(&'static str, u32)], &'static str),
     Object(Fields),
     List(&'static Kind),
 }
@@ -221,7 +224,7 @@ fn zero(kind: Kind) -> Value {
         Kind::Duration => "0s".into(),
         Kind::Flag => false.into(),
         Kind::Int32 | Kind::Int64 | Kind::Decimal => 0.into(),
-        Kind::Any | Kind::Time => Value::Null,
+        Kind::Any | Kind::Time | Kind::Named(..) => Value::Null,
     }
 }
 
@@ -290,6 +293,18 @@ fn value(
             enumeration(Some(&given), member, names)
                 .map_err(|refusal| refusal.message)?
                 .into()
+        }
+        Kind::Named(names, refusal) => {
+            let same = |(name, number): &&(&str, u32)| {
+                text == format!("\"{name}\"") || text == number.to_string()
+            };
+            match names.iter().find(same) {
+                Some((name, _)) => (*name).into(),
+                None if text == "0" || text.len() < 64 && text.ends_with("_UNSPECIFIED\"") => {
+                    return Ok(None);
+                }
+                None => return Err((*refusal).into()),
+            }
         }
         Kind::Object(fields) if text.starts_with('{') => {
             let Members(pairs) = serde_json::from_str(text).map_err(|e| e.to_string())?;
