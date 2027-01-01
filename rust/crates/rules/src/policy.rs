@@ -3,7 +3,7 @@ use serde::Serialize;
 
 mod evaluate;
 mod validate;
-pub use evaluate::lower;
+pub use evaluate::{equal_fold, lower};
 pub use validate::{Node, quoted_key, validate};
 
 pub const ADMINISTRATOR: &str = "simulator-admin";

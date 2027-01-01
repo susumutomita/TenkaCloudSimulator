@@ -5,7 +5,9 @@ service! {
     visible: |actor: &Principal| actor.console_scope.is_none()
         && actor.selected == tenka_sim_azure::OWNER,
     capabilities: |_, out| {
-        out["azureData"]["services"]["azure-table"] = tenka_sim_azure::table::capabilities();
+        let data = &mut out["azureData"];
+        data["services"]["azure-table"] = tenka_sim_azure::table::capabilities();
+        tenka_sim_azure::dataplane::about(data);
     },
     before: None,
     handle: |sim, actor, request, db| {

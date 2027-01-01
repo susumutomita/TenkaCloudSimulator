@@ -14,7 +14,7 @@ pub struct Registration {
 
 macro_rules! service {
     (name: $name:literal, requires: $requires:expr, owns: $owns:expr,
-     $(catalog: $factory:path,)? $(configure: $configure:expr,)? $(visible: $visible:expr,)? $(console: $console:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
+     $(catalog: $factory:path,)? $(configure: $configure:expr,)? $(visible: $visible:expr,)? $(console: $console:expr,)? $(describe: $describe:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
         Registration {
             name: $name,
             requires: $requires,
@@ -146,6 +146,13 @@ pub fn selected() -> Vec<Registration> {
         "azure",
         "appconfig",
         cfg!(feature = "azure-appconfig")
+    );
+    // Its keys need a library that has no WebAssembly build.
+    add!(
+        "azure-keyvault",
+        "azure",
+        "keyvault",
+        cfg!(feature = "azure-keyvault") && !wasm
     );
     add!("aws", "aws", "ssm", cfg!(feature = "aws-ssm"));
     add!(
