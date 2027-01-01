@@ -15,15 +15,20 @@ build:
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags='-s -w' -o $(BINARY) ./cmd/simulator
 
 # Run in the workspace so rustup uses the pinned toolchain.
-.PHONY: rust-build rust-check
+.PHONY: rust-build rust-check rust-lint rust-test
 rust-build:
 	cd rust && cargo build --locked --workspace --release
 
-rust-check:
+rust-check: rust-lint rust-test
+
+# CI runs the two halves side by side.
+rust-test:
+	cd rust && cargo test --locked --workspace
+
+rust-lint:
 	python3 rust/check-rules.py
 	cd rust && cargo fmt --all -- --check
 	cd rust && cargo clippy --locked --workspace --all-targets -- -D warnings
-	cd rust && cargo test --locked --workspace
 	cd rust && cargo deny --locked check
 	GOTOOLCHAIN=go1.26.12 CGO_ENABLED=0 $(GO) run -trimpath ./tools/catalogspec -check
 	GOTOOLCHAIN=go1.26.12 CGO_ENABLED=0 $(GO) run -trimpath ./tools/catalogspec/expanded -check
