@@ -835,8 +835,15 @@ The native Rust CLI also serves these parts of Google Cloud and Azure for the co
 - `gcp-licensemanager`: the 8 operations of [License Manager](docs/gcp-license-manager.md) after a start with `--enable-license-manager`, for `office-2021` and each `--license-manager-product`.
 - `gcp-firebasestorage`: the 4 operations of [Firebase Storage](docs/gcp-firebase-storage.md) after a start with `--enable-firebase-storage`.
 - `azure-resource-groups`: list, get, create, tag and delete resource groups. Only an empty group can be deleted. The Rust CLI answers 501 for a group that still holds resources, while the Go CLI deletes them too.
+- `azure-blob`: the 9 container and blob operations of [Azure Blob Storage](docs/azure-blob.md) below `/_simulator/providers/azure/tenkacloudlocal`, with conditions, ranges, MD5 and CRC64, listing with prefixes and markers, and deletion.
 - `azure-queue`: 8 Queue Storage operations below `/_simulator/providers/azure-queue/tenkacloudlocal`. Create and delete queues, and put, get, peek, update, delete and clear messages. Queue metadata and the list of queues are not supported.
-- `azure-table`: 10 Table Storage operations below `/_simulator/providers/azure-table/tenkacloudlocal`. Create, list and delete tables. Insert, read, query, update, merge and delete entities with filters, pages and entity tags, or change up to 100 of them in one change set. Both Azure services take the access token of the simulator. Shared keys and shared access signatures are not supported.
+- `azure-table`: 10 Table Storage operations below `/_simulator/providers/azure-table/tenkacloudlocal`. Create, list and delete tables. Insert, read, query, update, merge and delete entities with filters, pages and entity tags, or change up to 100 of them in one change set.
+- `azure-appconfig`: all 14 operations of [Azure App Configuration](docs/azure-app-configuration.md) on key-values, labels, locks, revisions and snapshots.
+- `azure-keyvault`: the 28 operations on secrets and software keys of [Azure Key Vault](docs/azure-key-vault.md). Use dummy values only: they are stored without encryption.
+
+These Azure services take the access token of the simulator. Shared keys and shared access signatures are not supported. The Rust CLI cannot create a configuration store, a key vault or another storage account yet. It serves those that a state file of the Go CLI already holds.
+
+On Linux and macOS, the native Rust CLI also runs the synthetic Microsoft Entra commands: [`entra-graph`](docs/azure-entra-graph.md), [`entra-saml`](docs/azure-entra-local-saml.md#run-with-an-existing-service-provider) and [`entra-verification-fixture`](docs/azure-entra-verification-fixture.md). `local-sso` and `local-saml-setup` need the Go CLI.
 
 With the Cargo feature `vmware-cloud` and `--vmware-cloud-owner`, the native Rust CLI serves the same 17 operations of [VMware Cloud on AWS](docs/vmware-cloud-on-aws.md) as the Go CLI, with its token service. SDDCs, clusters and hosts are saved configuration. No ESXi host and no vSphere runs.
 

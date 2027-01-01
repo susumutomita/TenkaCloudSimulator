@@ -22,7 +22,14 @@ Rust 版のネイティブ CLI は、設定済みの所有者（`--cloud-storage
 - `gcp-firebasestorage`: `--enable-firebase-storage` で一度起動すると、[Firebase Storage](../gcp-firebase-storage.md) の4操作に対応します。
 - `azure-resource-groups`: リソースグループの一覧、取得、作成、タグ付け、削除に対応します。削除できるのは空のグループだけです。リソースが残るグループには Rust 版は 501 を返します。Go 版は中のリソースも削除します。
 - `azure-queue`: `/_simulator/providers/azure-queue/tenkacloudlocal` で Queue Storage の8操作に対応します。キューの作成と削除、メッセージの登録、取得、確認、更新、削除、全消去です。キューのメタデータと一覧には対応しません。
-- `azure-table`: `/_simulator/providers/azure-table/tenkacloudlocal` で Table Storage の10操作に対応します。テーブルの作成、一覧、削除と、エンティティの登録、取得、検索、更新、結合、削除を扱います。絞り込み、ページ、ETag、100件までの変更セットも使えます。Azure の2つのサービスはシミュレーターのトークンで使います。共有キーと SAS には対応しません。
+- `azure-table`: `/_simulator/providers/azure-table/tenkacloudlocal` で Table Storage の10操作に対応します。テーブルの作成、一覧、削除と、エンティティの登録、取得、検索、更新、結合、削除を扱います。絞り込み、ページ、ETag、100件までの変更セットも使えます。
+- `azure-blob`: `/_simulator/providers/azure/tenkacloudlocal` で [Azure Blob Storage](../azure-blob.md) のコンテナーと Blob の9操作に対応します。条件付き要求、範囲指定、MD5 と CRC64、接頭辞と続きの印による一覧、削除を扱います。
+- `azure-appconfig`: [Azure App Configuration](../azure-app-configuration.md) の14操作すべてに対応します。キーと値、ラベル、ロック、変更履歴、スナップショットを扱います。
+- `azure-keyvault`: [Azure Key Vault](../azure-key-vault.md) のシークレットとソフトウェア鍵の28操作に対応します。値は暗号化せずに保存するので、ダミーの値だけを使ってください。
+
+Azure のこれらのサービスはシミュレーターのトークンで使います。共有キーと SAS には対応しません。構成ストア、キー コンテナー、追加のストレージアカウントは、Rust 版ではまだ作れません。Go 版の状態ファイルに既にあるものは使えます。
+
+Linux と macOS の Rust 版は、合成 Microsoft Entra のコマンド [`entra-graph`](../azure-entra-graph.md)、[`entra-saml`](../azure-entra-local-saml.md#run-with-an-existing-service-provider)、[`entra-verification-fixture`](../azure-entra-verification-fixture.md) も動かします。`local-sso` と `local-saml-setup` には Go 版が要ります。
 
 Rust 版のネイティブ CLI は、Cargo の feature `vmware-cloud` と `--vmware-cloud-owner` により、[VMware Cloud on AWS](../vmware-cloud-on-aws.md) の17操作とトークンの交換を Go 版と同じように提供します。SDDC、クラスター、ホストは設定として保存するだけで、ESXi も vSphere も動きません。
 
@@ -75,15 +82,6 @@ Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件
 移植中の Rust 版では、ネイティブビルドで `console` と対象のプロバイダーを有効にすると、認証後に参照専用の JSON を取得できます。`GET /_simulator/v1/catalog/aws` には `aws`、`GET /_simulator/v1/catalog/gcp` には `gcp`、`GET /_simulator/v1/catalog/azure` には `azure` が必要です。カタログは Go 版の API を説明しており、掲載された操作の中には Rust 版で未実装のものがあります。実行可能な範囲は対象ビルドの `GET /_simulator/v1/capabilities` と [移植の検証結果](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) で確認してください。 認証後、登録済みの経路に GET 以外のメソッドでアクセスすると 405 を返します。このカタログの処理は wasm32 では登録しません。
 
 標準のネイティブ Rust CLI の `sakura` は、`--enable-sakura-disks` と環境・プロジェクト・ゾーン・所有者の設定がそろった場合に設備とプランを読み取ります。コンソール外の認証済み所有者に限り、[公開のローカル目印](../sakura.md)も必要です。`/_simulator/providers/sakura/cloud/zone/{zone}/api/cloud/1.1` 配下の `region`、`zone`、`product/disk`、`product/server` は GET で一覧、末尾に `/{id}` を付けて詳細を取得できます。`sakuraDirectory` に掲載する8操作です。検索はパーセント符号化した JSON でページ、フィールド条件、ID・Name 順（ゾーンでは Region.ID 順も可）、Include・Exclude を指定でき、上限は100項目・8192バイトです。継続接続での生 JSON、比較演算子、ディスクやサーバーの実体、VM 実行は未対応です。
-
-標準のネイティブ Rust CLI は `azure-blob` を有効にします。`/_simulator/providers/azure/tenkacloudlocal`（版 `2023-11-03`）では、コンソール外のローカル所有者に限りコンテナーの作成・一覧・プロパティ取得と Blob の保存・取得・一覧・プロパティ取得ができます。メタデータは作成・保存時に指定し、一覧に含められます。削除、メタデータ単独の更新、ブロックの分割登録、SharedKey、SAS は未対応です。
-
-標準のネイティブ Rust CLI は `tenka-simulator` の `azure-appconfig` を有効にします。ローカルの Azure Resource Manager（ARM）に既にある構成ストアが対象です。コンソールのセッション外で、選択した主体が設定済みのローカル Azure 所有者の場合に限り、機能一覧の `azureData.services.azure-appconfig` に次の2操作を表示します。ストアの存在を調べる前に所有者とセッションの条件を確認し、条件を満たさない要求には 403 を返します。ストアの公開ネットワーク設定でアクセスが禁止されている場合も 403 を返します。
-
-- `GetKeys` は `GET /_simulator/providers/azure-appconfig/{store}/keys?api-version=2026-04-01` でキー名を一覧します。
-- `GetLabels` は `GET /_simulator/providers/azure-appconfig/{store}/labels?api-version=2026-04-01` でラベル名を一覧します。
-
-どちらも1ページに最大100件の名前を返し、ラベルなしは名前を null で表します。`HEAD` はヘッダーだけを返します。Rust 版ではストアの作成、設定値の取得、書き込み、ロック、一覧の絞り込み、変更履歴の取得、スナップショットには対応していません。後述の Azure App Configuration の広い操作範囲は Go 版のものです。
 
 Rust 版のネイティブ CLI で `gcp-appengine` を有効にすると、設定済みプロジェクトの所有者は App Engine Admin v1 の2操作を利用できます。`GET /_simulator/providers/gcp/appengine/v1/apps/{project}/locations` は地域一覧（`apps.locations.list`）を返し、末尾に `/{locationId}` を付けると個別の地域（`apps.locations.get`）を取得できます。対象は `asia-northeast1`、`europe-west`、`us-central`、`us-east1` です。アプリの管理、バージョンのデプロイ、トラフィックの配信には対応していません。
 
