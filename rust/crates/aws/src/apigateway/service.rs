@@ -1,7 +1,11 @@
 service! {
     name: "apigateway",
     requires: &["lambda"],
-    owns: |name: &str| name.starts_with("aws_apigateway_"),
+    // Every stage asks whether a web ACL protects it, also in a build without WAF.
+    owns: |name: &str| {
+        name.starts_with("aws_apigateway_")
+            || matches!(name, "aws_wafv2_associations" | "aws_wafv2_acls")
+    },
     capabilities: |_, out| out["services"]["apigateway"] = aws::apigateway::capabilities(),
     before: None,
     handle: {

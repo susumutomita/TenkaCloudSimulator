@@ -30,6 +30,7 @@ tempfile.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 openssl = "0.10.83"
+tenka-sim-guest = { version = "0.1.0", path = "../guest" }
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 openssl = { version = "0.10.83", features = ["vendored"] }

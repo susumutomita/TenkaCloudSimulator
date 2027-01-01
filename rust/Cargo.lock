@@ -2040,6 +2040,7 @@ dependencies = [
  "rustix",
  "sha2 0.10.9",
  "tempfile",
+ "tenka-sim-guest",
  "tenka-sim-rules",
  "tenka-simulator",
  "time",
