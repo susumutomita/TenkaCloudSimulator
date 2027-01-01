@@ -2221,7 +2221,10 @@
         "internal/gcp/storage/storage_test.go",
         "rust/crates/gcp/src/schema.rs",
         "rust/crates/gcp/src/lib.rs",
-        "rust/crates/rules/src/gcp.rs"
+        "rust/crates/rules/src/gcp.rs",
+        "rust/crates/gcp/src/storage/mod.rs",
+        "rust/crates/gcp/tests/storage_read.rs",
+        "rust/crates/rules/src/gcp/storage.rs"
       ],
       "mutants": [
         {
@@ -9819,7 +9822,21 @@
         "rust/crates/catalog-security/src/cloudhsm/mod.rs",
         "rust/crates/catalog-security/src/cloudhsm/serve.rs",
         "rust/crates/catalog-security/tests/cloudhsm_rules.rs",
-        "rust/crates/catalog-security/tests/cloudhsm_storage.rs"
+        "rust/crates/catalog-security/tests/cloudhsm_storage.rs",
+        "rust/crates/azure/src/dataplane.rs",
+        "rust/crates/azure/src/resource_groups/write.rs",
+        "rust/crates/gcp/src/alloydb/mod.rs",
+        "rust/crates/gcp/src/material.rs",
+        "rust/crates/gcp/src/protowire.rs",
+        "rust/crates/gcp/src/rest.rs",
+        "rust/crates/rules/src/azure/dataplane.rs",
+        "rust/crates/rules/src/azure/groups.rs",
+        "rust/crates/rules/src/gcp/alloydb.rs",
+        "rust/crates/rules/src/gcp/rest.rs",
+        "rust/crates/rules/src/gcp/rest/mask.rs",
+        "rust/crates/rules/src/gcp/retry.rs",
+        "rust/crates/wire/src/google_azure_json.rs",
+        "rust/crates/wire/tests/google_azure.rs"
       ],
       "mutants": [
         {
@@ -24425,7 +24442,9 @@
         "internal/gcp/appengine/internal.go",
         "rust/crates/gcp/src/schema.rs",
         "rust/crates/gcp/src/lib.rs",
-        "rust/crates/rules/src/gcp.rs"
+        "rust/crates/rules/src/gcp.rs",
+        "rust/crates/gcp/src/appengine/mod.rs",
+        "rust/crates/rules/src/gcp/appengine.rs"
       ],
       "mutants": [
         {
@@ -27428,7 +27447,8 @@
         "internal/gcp/dns/store.go",
         "rust/crates/gcp/src/schema.rs",
         "rust/crates/gcp/src/lib.rs",
-        "rust/crates/rules/src/gcp.rs"
+        "rust/crates/rules/src/gcp.rs",
+        "rust/crates/rules/src/gcp/dns.rs"
       ],
       "mutants": [
         {
@@ -27469,7 +27489,8 @@
         "internal/gcp/dns/engine.go",
         "internal/gcp/dns/model.go",
         "internal/gcp/dns/operations.go",
-        "internal/gcp/dns/pagination.go"
+        "internal/gcp/dns/pagination.go",
+        "rust/crates/rules/src/gcp/dns.rs"
       ],
       "mutants": [
         {
@@ -41109,7 +41130,8 @@
         "internal/gcp/internal/jsonwire/unicode.go",
         "rust/crates/gcp/src/schema.rs",
         "rust/crates/gcp/src/lib.rs",
-        "rust/crates/rules/src/gcp.rs"
+        "rust/crates/rules/src/gcp.rs",
+        "rust/crates/rules/src/gcp/trace.rs"
       ],
       "mutants": [
         {
@@ -59538,7 +59560,8 @@
         "rust/crates/rules/src/startup/flags.rs",
         "rust/crates/rules/src/startup/standalone.rs",
         "rust/crates/rules/src/startup.rs",
-        "rust/crates/cli/src/startup/validation.rs"
+        "rust/crates/cli/src/startup/validation.rs",
+        "rust/crates/rules/src/gcp/licensemanager.rs"
       ],
       "mutants": [
         {
@@ -59841,7 +59864,8 @@
         "internal/server/server.go",
         "rust/crates/gcp/src/schema.rs",
         "rust/crates/gcp/src/lib.rs",
-        "rust/crates/rules/src/gcp.rs"
+        "rust/crates/rules/src/gcp.rs",
+        "rust/crates/rules/src/gcp/errorreporting.rs"
       ],
       "mutants": [
         {
@@ -76427,7 +76451,10 @@
         "rust/crates/aws/src/wafv2/service.rs",
         "rust/crates/aws/src/wafv2/capabilities.json",
         "rust/crates/aws-catalog/src/attach.rs",
-        "rust/crates/aws/src/bedrock_runtime/service.rs"
+        "rust/crates/aws/src/bedrock_runtime/service.rs",
+        "rust/crates/gcp/src/alloydb/service.rs",
+        "rust/crates/gcp/src/pubsub/service.rs",
+        "rust/crates/gcp/src/storage/service.rs"
       ],
       "mutants": [
         {
@@ -98081,7 +98108,47 @@
         "rust/crates/simulator/tests/gcp_catalog.rs",
         "rust/crates/gcp/src/catalog/service.rs",
         "rust/crates/rules/src/gcp/catalog/mod.rs",
-        "rust/crates/gcp/src/cloudsql/patch.rs"
+        "rust/crates/gcp/src/cloudsql/patch.rs",
+        "rust/crates/azure/src/dataplane.rs",
+        "rust/crates/gcp/src/alloydb/service.rs",
+        "rust/crates/gcp/src/bigquery/mod.rs",
+        "rust/crates/gcp/src/cloudfunctions/mod.rs",
+        "rust/crates/gcp/src/cloudscheduler/mod.rs",
+        "rust/crates/gcp/src/cloudtasks/mod.rs",
+        "rust/crates/gcp/src/dataflow/mod.rs",
+        "rust/crates/gcp/src/material.rs",
+        "rust/crates/gcp/src/protowire.rs",
+        "rust/crates/gcp/src/pubsub/filter.rs",
+        "rust/crates/gcp/src/pubsub/messages.rs",
+        "rust/crates/gcp/src/pubsub/mod.rs",
+        "rust/crates/gcp/src/pubsub/ordering.rs",
+        "rust/crates/gcp/src/pubsub/policy.rs",
+        "rust/crates/gcp/src/pubsub/service.rs",
+        "rust/crates/gcp/src/pubsub/snapshots.rs",
+        "rust/crates/gcp/src/pubsub/waiting.rs",
+        "rust/crates/gcp/src/rest.rs",
+        "rust/crates/gcp/src/retention.rs",
+        "rust/crates/gcp/src/storage/service.rs",
+        "rust/crates/gcp/src/workflows/mod.rs",
+        "rust/crates/gcp/tests/pubsub.rs",
+        "rust/crates/rules/src/azure/dataplane.rs",
+        "rust/crates/rules/src/gcp/bigquery.rs",
+        "rust/crates/rules/src/gcp/bigtable.rs",
+        "rust/crates/rules/src/gcp/cloudfunctions.rs",
+        "rust/crates/rules/src/gcp/cloudscheduler/mod.rs",
+        "rust/crates/rules/src/gcp/cloudtasks/mod.rs",
+        "rust/crates/rules/src/gcp/dataflow.rs",
+        "rust/crates/rules/src/gcp/earthengine.rs",
+        "rust/crates/rules/src/gcp/eventarc.rs",
+        "rust/crates/rules/src/gcp/profiler.rs",
+        "rust/crates/rules/src/gcp/pubsub.rs",
+        "rust/crates/rules/src/gcp/rest.rs",
+        "rust/crates/rules/src/gcp/rest/mask.rs",
+        "rust/crates/rules/src/gcp/retry.rs",
+        "rust/crates/rules/src/gcp/universalledger.rs",
+        "rust/crates/rules/src/gcp/workflows.rs",
+        "rust/crates/wire/src/google_azure_json.rs",
+        "rust/crates/wire/tests/google_azure.rs"
       ],
       "mutants": [
         {

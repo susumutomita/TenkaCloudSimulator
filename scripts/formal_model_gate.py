@@ -26039,3 +26039,107 @@ for _owners, _files in (
     for _owner in _owners:
         if _owner in REQUIRED_SOURCE_SCOPES:
             REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Google Cloud services and the shared REST code of Google Cloud and Azure
+for _owners, _files in (
+    (
+        (
+            'AWSServiceRouting',
+            'GCPServiceOperations',
+        ),
+        (
+            'rust/crates/gcp/src/alloydb/service.rs',
+            'rust/crates/gcp/src/pubsub/service.rs',
+            'rust/crates/gcp/src/storage/service.rs',
+        ),
+    ),
+    (
+        (
+            'AppEngineTraffic',
+        ),
+        (
+            'rust/crates/gcp/src/appengine/mod.rs',
+            'rust/crates/rules/src/gcp/appengine.rs',
+        ),
+    ),
+    (
+        (
+            'CloudDNSAtomicChange',
+            'CloudDNSChildToken',
+        ),
+        (
+            'rust/crates/rules/src/gcp/dns.rs',
+        ),
+    ),
+    (
+        (
+            'CloudTraceObservations',
+        ),
+        (
+            'rust/crates/rules/src/gcp/trace.rs',
+        ),
+    ),
+    (
+        (
+            'GCPErrorReporting',
+        ),
+        (
+            'rust/crates/rules/src/gcp/errorreporting.rs',
+        ),
+    ),
+    (
+        (
+            'GCPServiceOperations',
+        ),
+        (
+            'rust/crates/azure/src/dataplane.rs',
+            'rust/crates/gcp/src/bigquery/mod.rs',
+            'rust/crates/gcp/src/cloudfunctions/mod.rs',
+            'rust/crates/gcp/src/cloudscheduler/mod.rs',
+            'rust/crates/gcp/src/cloudtasks/mod.rs',
+            'rust/crates/gcp/src/dataflow/mod.rs',
+            'rust/crates/gcp/src/material.rs',
+            'rust/crates/gcp/src/protowire.rs',
+            'rust/crates/gcp/src/pubsub/filter.rs',
+            'rust/crates/gcp/src/pubsub/messages.rs',
+            'rust/crates/gcp/src/pubsub/mod.rs',
+            'rust/crates/gcp/src/pubsub/ordering.rs',
+            'rust/crates/gcp/src/pubsub/policy.rs',
+            'rust/crates/gcp/src/pubsub/snapshots.rs',
+            'rust/crates/gcp/src/pubsub/waiting.rs',
+            'rust/crates/gcp/src/rest.rs',
+            'rust/crates/gcp/src/retention.rs',
+            'rust/crates/gcp/src/workflows/mod.rs',
+            'rust/crates/gcp/tests/pubsub.rs',
+            'rust/crates/rules/src/azure/dataplane.rs',
+            'rust/crates/rules/src/gcp/bigquery.rs',
+            'rust/crates/rules/src/gcp/bigtable.rs',
+            'rust/crates/rules/src/gcp/cloudfunctions.rs',
+            'rust/crates/rules/src/gcp/cloudscheduler/mod.rs',
+            'rust/crates/rules/src/gcp/cloudtasks/mod.rs',
+            'rust/crates/rules/src/gcp/dataflow.rs',
+            'rust/crates/rules/src/gcp/earthengine.rs',
+            'rust/crates/rules/src/gcp/eventarc.rs',
+            'rust/crates/rules/src/gcp/profiler.rs',
+            'rust/crates/rules/src/gcp/pubsub.rs',
+            'rust/crates/rules/src/gcp/rest.rs',
+            'rust/crates/rules/src/gcp/rest/mask.rs',
+            'rust/crates/rules/src/gcp/retry.rs',
+            'rust/crates/rules/src/gcp/universalledger.rs',
+            'rust/crates/rules/src/gcp/workflows.rs',
+            'rust/crates/wire/src/google_azure_json.rs',
+            'rust/crates/wire/tests/google_azure.rs',
+        ),
+    ),
+    (
+        (
+            'RegionalLicenseManager',
+        ),
+        (
+            'rust/crates/rules/src/gcp/licensemanager.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
