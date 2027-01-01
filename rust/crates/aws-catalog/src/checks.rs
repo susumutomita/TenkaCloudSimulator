@@ -62,6 +62,22 @@ static CHECKS: &[Check] = &[
 
 /// Checks of services that are served operation by operation.
 static ATTACHED: &[Check] = &[
+    Check {
+        sites: &[
+            "macie2.CreateAllowList.check",
+            "macie2.UpdateAllowList.check",
+        ],
+        code: Some("ValidationException"),
+        run: |input| service::allow_list(input),
+    },
+    Check {
+        sites: &[
+            "macie2.CreateFindingsFilter.check",
+            "macie2.UpdateFindingsFilter.check",
+        ],
+        code: Some("ValidationException"),
+        run: |input| service::findings_filter(input),
+    },
     batch_metadata::SCHEDULING_POLICY,
     batch_metadata::CONSUMABLE_RESOURCE,
     personalize::DATASET,
