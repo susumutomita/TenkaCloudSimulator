@@ -1,40 +1,22 @@
-//! Cloud SQL configuration metadata from the frozen Go reference.go tables.
-//! The order within each engine is release order.
-use super::{Error, invalid};
-const POSTGRES: &[&str] = &[
-    "POSTGRES_9_6",
-    "POSTGRES_10",
-    "POSTGRES_11",
-    "POSTGRES_12",
-    "POSTGRES_13",
-    "POSTGRES_14",
-    "POSTGRES_15",
-    "POSTGRES_16",
-    "POSTGRES_17",
-    "POSTGRES_18",
-];
-const MYSQL: &[&str] = &[
-    "MYSQL_5_6",
-    "MYSQL_5_7",
-    "MYSQL_8_0",
-    "MYSQL_8_4",
-    "MYSQL_9_7",
-];
+//! The database flags that the simulator accepts, a part of the documented ones
+//! of 2026-12-22.
+use super::reference::{Engine, MYSQL, POSTGRES, Version};
 
 #[derive(Clone, Copy)]
 pub enum Kind {
     Boolean,
     Integer(i64, i64),
-    Float,
+    Float(f64),
     Text(&'static str),
     Repeated(&'static str),
 }
+
 impl Kind {
     pub fn name(self) -> &'static str {
         match self {
             Self::Boolean => "BOOLEAN",
             Self::Integer(..) => "INTEGER",
-            Self::Float => "FLOAT",
+            Self::Float(_) => "FLOAT",
             Self::Text(_) => "STRING",
             Self::Repeated(_) => "REPEATED_STRING",
         }
@@ -43,32 +25,50 @@ impl Kind {
 
 pub struct Flag {
     pub name: &'static str,
-    pub versions: &'static [&'static str],
+    pub versions: &'static [Version],
     pub kind: Kind,
     pub restart: bool,
 }
 
-pub fn list(version: &str) -> Result<impl Iterator<Item = Flag> + '_, Error> {
-    if !version.is_empty() && !POSTGRES.contains(&version) && !MYSQL.contains(&version) {
-        return Err(invalid(
-            "databaseVersion is not a version that the simulator knows.",
-        ));
+impl Flag {
+    pub fn is_for(&self, version: &Version) -> bool {
+        self.versions.iter().any(|v| v.name == version.name)
     }
-    Ok(FLAGS
+
+    pub fn accepts(&self, value: &str) -> bool {
+        let known = |list: &str, one: &str| list.split(' ').any(|known| known == one);
+        match self.kind {
+            Kind::Boolean => matches!(value, "on" | "off"),
+            Kind::Integer(least, most) => value
+                .parse::<i64>()
+                .is_ok_and(|n| (least..=most).contains(&n)),
+            Kind::Float(most) => value
+                .parse::<f64>()
+                .is_ok_and(|n| (0.0..=most).contains(&n)),
+            Kind::Text(list) => known(list, value),
+            Kind::Repeated(list) => value.split(',').map(str::trim).all(|one| {
+                // pgAudit takes a class away.
+                let class = one.strip_prefix('-').unwrap_or(one);
+                let postgres = self.versions[0].engine == Engine::Postgres;
+                known(list, if postgres { class } else { one })
+            }),
+        }
+    }
+}
+
+pub fn all() -> impl Iterator<Item = Flag> {
+    FLAGS
         .iter()
-        .filter_map(move |&(name, versions, since, kind, restart)| {
-            let versions = &versions[since..];
-            (version.is_empty() || versions.contains(&version)).then_some(Flag {
-                name,
-                versions,
-                kind,
-                restart,
-            })
-        }))
+        .map(|&(name, versions, since, kind, restart)| Flag {
+            name,
+            versions: &versions[since..],
+            kind,
+            restart,
+        })
 }
 
 use Kind::{Boolean, Float, Integer, Repeated, Text};
-type Definition = (&'static str, &'static [&'static str], usize, Kind, bool);
+type Definition = (&'static str, &'static [Version], usize, Kind, bool);
 const LEVELS: &str = "debug5 debug4 debug3 debug2 debug1 info notice warning error log fatal panic";
 // The third column indexes the first supported release of the engine.
 const FLAGS: &[Definition] = &[
@@ -182,7 +182,7 @@ const FLAGS: &[Definition] = &[
     ("log_bin_trust_function_creators", MYSQL, 0, Boolean, false),
     ("log_output", MYSQL, 0, Repeated("FILE TABLE NONE"), false),
     ("log_queries_not_using_indexes", MYSQL, 0, Boolean, false),
-    ("long_query_time", MYSQL, 0, Float, false),
+    ("long_query_time", MYSQL, 0, Float(30_000_000.0), false),
     (
         "max_allowed_packet",
         MYSQL,

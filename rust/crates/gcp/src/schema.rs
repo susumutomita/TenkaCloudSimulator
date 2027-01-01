@@ -6,7 +6,7 @@ use tenka_sim_core::schema::Result;
 use tenka_sim_rules::gcp::{self as rules, Binding, ENVIRONMENT, Service, Usage};
 
 /// A build with some of the services has only their tables.
-fn has(tx: &Transaction<'_>, table: &str) -> rusqlite::Result<bool> {
+pub(crate) fn has(tx: &Transaction<'_>, table: &str) -> rusqlite::Result<bool> {
     tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?)",
         [table],
