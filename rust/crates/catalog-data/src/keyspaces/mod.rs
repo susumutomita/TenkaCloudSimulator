@@ -2,6 +2,7 @@
 //! configuration, with the checks and quotas of the service.
 mod checks;
 mod control;
+pub mod cql;
 mod names;
 mod uses;
 

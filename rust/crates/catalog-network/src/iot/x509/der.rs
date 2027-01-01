@@ -6,7 +6,7 @@ pub const BOOLEAN: u8 = 1;
 pub const INTEGER: u8 = 2;
 const BITS: u8 = 3;
 pub const OCTETS: u8 = 4;
-const OID: u8 = 6;
+pub const OID: u8 = 6;
 const UTC_TIME: u8 = 23;
 const TIME: u8 = 24;
 pub const SEQUENCE: u8 = 0x30;
@@ -76,7 +76,11 @@ impl<'a> Der<'a> {
 
     /// The bytes of a whole number in two's complement.
     pub fn integer(&mut self) -> Option<&'a [u8]> {
-        let bytes = self.read(INTEGER)?.0;
+        self.digits(INTEGER)
+    }
+
+    fn digits(&mut self, tag: u8) -> Option<&'a [u8]> {
+        let bytes = self.read(tag)?.0;
         match bytes {
             [] | [0, 0..=0x7f, ..] | [0xff, 0x80..=0xff, ..] => None,
             _ => Some(bytes),
@@ -84,7 +88,12 @@ impl<'a> Der<'a> {
     }
 
     pub fn small(&mut self) -> Option<i64> {
-        let bytes = self.integer().filter(|bytes| bytes.len() <= 8)?;
+        self.small_as(INTEGER)
+    }
+
+    /// A whole number of 64 bits with a tag of its own.
+    pub fn small_as(&mut self, tag: u8) -> Option<i64> {
+        let bytes = self.digits(tag).filter(|bytes| bytes.len() <= 8)?;
         let sign = if bytes[0] < 0x80 { 0 } else { -1 };
         Some(bytes.iter().fold(sign, |n, &b| n << 8 | i64::from(b)))
     }
@@ -106,32 +115,39 @@ impl<'a> Der<'a> {
         }
     }
 
+    /// An object identifier whose numbers have at most 31 bits.
     pub fn oid(&mut self) -> Option<&'a [u8]> {
-        let bytes = self.read(OID)?.0;
-        if bytes.last().is_none_or(|last| *last >= 0x80) {
-            return None;
-        }
-        let arcs = bytes.split_inclusive(|b| *b < 0x80);
-        let sound = arcs.into_iter().all(|arc| {
+        let bytes = self.long_oid()?;
+        let mut arcs = bytes.split_inclusive(|b| *b < 0x80);
+        let small = arcs.all(|arc| {
             let value = arc.iter().fold(0u64, |n, b| n << 7 | u64::from(b & 0x7f));
-            arc.len() <= 5 && arc[0] != 0x80 && value < 1 << 31
+            arc.len() <= 5 && value < 1 << 31
         });
-        sound.then_some(bytes)
+        small.then_some(bytes)
     }
 
-    /// A string of whole bytes. Keys and signatures have no other form.
-    pub fn bytes(&mut self) -> Option<&'a [u8]> {
-        match self.read(BITS)?.0 {
-            [0, bytes @ ..] => Some(bytes),
-            _ => None,
-        }
+    /// An object identifier whose numbers have any size.
+    pub fn long_oid(&mut self) -> Option<&'a [u8]> {
+        let bytes = self.read(OID)?.0;
+        let ended = bytes.last().is_some_and(|last| *last < 0x80);
+        let mut arcs = bytes.split_inclusive(|b| *b < 0x80);
+        (ended && arcs.all(|arc| arc[0] != 0x80)).then_some(bytes)
     }
 
-    pub fn flags(&mut self) -> Option<()> {
+    /// A string of bits as bytes, filled with zeros from the left.
+    pub fn bits(&mut self) -> Option<Vec<u8>> {
         let (&unused, bits) = self.read(BITS)?.0.split_first()?;
         let last = bits.last().copied().unwrap_or(0);
-        (unused < 8 && (!bits.is_empty() || unused == 0) && last & ((1u8 << unused) - 1) == 0)
-            .then_some(())
+        let unused = u32::from(unused);
+        if unused >= 8 || bits.is_empty() && unused != 0 || last & ((1u8 << unused) - 1) != 0 {
+            return None;
+        }
+        let mut carried = 0;
+        let shifted = bits.iter().map(|&b| {
+            let pair = u16::from_be_bytes([std::mem::replace(&mut carried, b), b]);
+            (pair >> unused) as u8
+        });
+        Some(shifted.collect())
     }
 
     pub fn time(&mut self) -> Option<OffsetDateTime> {
@@ -171,7 +187,7 @@ fn time(text: &[u8], years: usize) -> Option<OffsetDateTime> {
                 return None;
             }
             let (hours, minutes) = (number(&zone[..2]), number(&zone[2..]));
-            let minutes = (hours < 24 && minutes < 60).then_some(hours * 60 + minutes)?;
+            let minutes = (hours <= 24 && minutes < 60).then_some(hours * 60 + minutes)?;
             let sign = if *sign == b'-' { -60 } else { 60 };
             UtcOffset::from_whole_seconds(sign * minutes).ok()?
         }

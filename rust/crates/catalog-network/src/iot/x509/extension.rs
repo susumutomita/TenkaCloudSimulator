@@ -1,7 +1,8 @@
 //! The extensions of a certificate. A known one must have its official form.
 use super::{
     OCTETS, SEQUENCE,
-    der::{BOOLEAN, Der, INTEGER},
+    der::{BOOLEAN, Der, INTEGER, OID},
+    names::{address, domain, mailbox, uri},
 };
 use std::collections::BTreeSet;
 
@@ -41,7 +42,7 @@ fn known(id: &[u8], critical: bool, mut value: Der<'_>) -> Option<()> {
     };
     match number {
         // Key usage.
-        15 => value.flags(),
+        15 => value.bits().map(drop),
         // Subject key identifier.
         14 => value.read(OCTETS).filter(|_| !critical).map(drop),
         // Subject alternative names.
@@ -57,12 +58,45 @@ fn known(id: &[u8], critical: bool, mut value: Der<'_>) -> Option<()> {
             }
             Some(())
         }
+        // Name constraints.
+        30 => {
+            let mut both = value.read(SEQUENCE).filter(|_| value.is_empty())?;
+            let trees = [both.optional(0xa0)?, both.optional(0xa1)?];
+            let named = trees.iter().flatten().any(|tree| !tree.is_empty());
+            (named && both.is_empty()).then_some(())?;
+            trees.into_iter().flatten().try_for_each(limits)
+        }
+        // Distribution points of revocation lists.
+        31 => {
+            let mut points = value.read(SEQUENCE)?;
+            while !points.is_empty() {
+                let Some(mut name) = points.read(SEQUENCE)?.optional(0xa0)? else {
+                    continue;
+                };
+                let mut full = name.read(0xa0)?;
+                while full.starts(0x86) {
+                    full.read(0x86)?;
+                }
+            }
+            Some(())
+        }
         // Certificate policies, each once.
         32 => {
             let mut seen = BTreeSet::new();
             let mut policies = value.read(SEQUENCE)?;
             while !policies.is_empty() {
-                seen.insert(policies.read(SEQUENCE)?.oid()?).then_some(())?;
+                seen.insert(policies.read(SEQUENCE)?.long_oid()?)
+                    .then_some(())?;
+            }
+            Some(())
+        }
+        // Policy mappings. The reference keeps them as they are.
+        33 => {
+            let mut mappings = value.read(SEQUENCE)?;
+            while !mappings.is_empty() {
+                let mut pair = mappings.read(SEQUENCE)?;
+                pair.read(OID)?;
+                pair.read(OID)?;
             }
             Some(())
         }
@@ -71,6 +105,18 @@ fn known(id: &[u8], critical: bool, mut value: Der<'_>) -> Option<()> {
             let mut identifier = value.read(SEQUENCE).filter(|_| !critical)?;
             identifier.optional(0x80).map(drop)
         }
+        // Policy constraints.
+        36 => {
+            let mut constraints = value.read(SEQUENCE)?;
+            for tag in [0x80, 0x81] {
+                if constraints.starts(tag) {
+                    constraints.small_as(tag)?;
+                }
+            }
+            Some(())
+        }
+        // Inhibit any policy.
+        54 => value.small().map(drop),
         // Extended key usage.
         37 => {
             let mut usages = value.read(SEQUENCE)?;
@@ -87,18 +133,45 @@ fn names(mut names: Der<'_>) -> Option<()> {
     while !names.is_empty() {
         let name = names.any()?;
         let sound = match name.tag {
-            // Mail addresses, DNS names and URIs.
-            0x81 | 0x82 | 0x86 => name.contents.is_ascii(),
-            0x87 => match name.contents.len() {
-                4 => true,
-                16 => !name
-                    .contents
-                    .starts_with(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff]),
-                _ => false,
-            },
+            // Mail addresses and DNS names.
+            0x81 | 0x82 => name.contents.is_ascii(),
+            0x86 => ascii(name.contents).is_some_and(uri),
+            0x87 => matches!(name.contents.len(), 4 | 16),
             _ => true,
         };
         sound.then_some(())?;
     }
     Some(())
+}
+
+fn ascii(text: &[u8]) -> Option<&str> {
+    std::str::from_utf8(text)
+        .ok()
+        .filter(|text| text.is_ascii())
+}
+
+/// The names to which, or from which, a constraint limits a certificate.
+fn limits(mut trees: Der<'_>) -> Option<()> {
+    while !trees.is_empty() {
+        let name = trees.read(SEQUENCE)?.any()?;
+        let bytes = name.contents;
+        let sound = match name.tag {
+            0x81 if bytes.contains(&b'@') => bytes.is_ascii() && mailbox(bytes),
+            0x81 | 0x82 => domain(bytes, true),
+            0x86 => ascii(bytes).is_some_and(|text| !address(text)) && domain(bytes, true),
+            0x87 => matches!(bytes.len(), 8 | 32) && is_mask(&bytes[bytes.len() / 2..]),
+            _ => true,
+        };
+        sound.then_some(())?;
+    }
+    Some(())
+}
+
+/// Ones and then zeros.
+fn is_mask(mask: &[u8]) -> bool {
+    let ones = mask.iter().take_while(|b| **b == 0xff).count();
+    let mut rest = mask[ones..].iter();
+    rest.next()
+        .is_none_or(|b| b.leading_ones() == 8 - b.trailing_zeros().min(8))
+        && rest.all(|b| *b == 0)
 }

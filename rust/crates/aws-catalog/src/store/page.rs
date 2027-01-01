@@ -187,7 +187,7 @@ pub fn descending(order: &str, input: &Input) -> Result<bool, Fault> {
     Ok(desc)
 }
 
-fn digest(op: &str, region: &str, scope: &str) -> String {
+pub fn digest(op: &str, region: &str, scope: &str) -> String {
     use std::fmt::Write;
     let bytes = Sha256::digest(format!("{op}\0{region}\0{scope}").as_bytes());
     let mut text = String::with_capacity(16);
