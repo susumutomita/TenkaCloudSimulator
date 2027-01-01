@@ -321,3 +321,69 @@ fn read_saved_job_through_batch_http() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn batch_get_body_and_alt_match_the_go_reader() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    db.execute_batch(include_str!("../../../../generated/schema/default.sql"))?;
+    db.execute_batch("PRAGMA query_only=ON")?;
+    let base = format!("/batch/v1/{}/jobs", parent("us-central1"));
+    for (suffix, permission, accepted) in [
+        ("", "batch.jobs.list", 200),
+        ("/absent", "batch.jobs.get", 404),
+    ] {
+        let mut get = |query: &str, body: Vec<u8>, status: u16, error: Option<&str>| {
+            let request = http::Request::get(format!("{base}{suffix}{query}"))
+                .body(body)
+                .unwrap();
+            let reply = handle(&mut db, &Clock, crate::OWNER.get(), &request);
+            assert_eq!(reply.status(), status, "{suffix}{query}");
+            assert_eq!(reply.headers()["x-simulator-gcp-permission"], permission);
+            if let Some(message) = error {
+                let value: Value = serde_json::from_slice(reply.body()).unwrap();
+                assert_eq!(
+                    value,
+                    json!({"error":{"code":400,"status":"INVALID_ARGUMENT","message":message}})
+                );
+            }
+        };
+        get(
+            "?alt=json&prettyPrint=false",
+            " \t\n\u{3000}".as_bytes().to_vec(),
+            accepted,
+            None,
+        );
+        get("", vec![b' '; 64 << 10], accepted, None);
+        get(
+            "",
+            vec![b' '; (64 << 10) + 1],
+            400,
+            Some("The request body is larger than 64 KiB or could not be read."),
+        );
+        get(
+            "",
+            b" {} ".to_vec(),
+            400,
+            Some("The request body must be empty."),
+        );
+        get(
+            "?alt=json%3Benum-encoding%3Dint",
+            vec![],
+            400,
+            Some(r#"Query parameter "alt" is not supported by this method of the simulator."#),
+        );
+        get(
+            "?%24alt=json",
+            b"{}".to_vec(),
+            400,
+            Some(r#"Query parameter "$alt" is not supported by this method of the simulator."#),
+        );
+        get(
+            "?alt=json&alt=json",
+            vec![],
+            400,
+            Some("Query parameter alt must appear once."),
+        );
+    }
+    Ok(())
+}

@@ -1,5 +1,5 @@
 use super::{Event, JobMetadata, describe, inventory, parent};
-use crate::front::{Result, Service, parameter, unserved};
+use crate::front::{Result, Service, parameter, unserved, wrong};
 use crate::{PROJECT, moment, rest};
 use http::{HeaderValue, Request, Response, header};
 use rusqlite::{Connection, Transaction};
@@ -163,7 +163,30 @@ pub fn handle(
             "The simulator does not serve this Batch method.",
         )));
     }
-    let mut response = API.serve(subject, request, |call| {
+    // Batch checks the query before reading up to 64 KiB of whitespace.
+    // Admit the original method, path and query through the shared owner and
+    // region checks, then validate the original body before accessing state.
+    let mut head = Request::new(Vec::new());
+    *head.method_mut() = request.method().clone();
+    *head.uri_mut() = request.uri().clone();
+    *head.headers_mut() = request.headers().clone();
+    let mut response = API.serve(subject, &head, |call| {
+        for (name, value) in &call.query {
+            if name == "$alt" || (name == "alt" && value != "json") {
+                return Err(wrong(format!(
+                    "Query parameter {name:?} is not supported by this method of the simulator."
+                )));
+            }
+        }
+        let body = request.body();
+        if body.len() > 64 << 10 {
+            return Err(wrong(
+                "The request body is larger than 64 KiB or could not be read.",
+            ));
+        }
+        if !body.is_empty() && !std::str::from_utf8(body).is_ok_and(|text| text.trim().is_empty()) {
+            return Err(wrong("The request body must be empty."));
+        }
         let location = &call.ids[0];
         let now = host.unix_nanos();
         let tx = db.transaction()?;
