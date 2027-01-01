@@ -135,6 +135,15 @@ pub(super) fn admit(machines: Option<&dyn Machines>, stack: &mut Record) -> Resu
     Ok(())
 }
 
+/// Where a virtual machine leaves its records.
+pub(crate) const RECORDS: [&str; 5] = [
+    "aws_ec2_vm_nic_launches",
+    "aws_ec2_guest_attachments",
+    "aws_ec2_guest_leases",
+    "aws_ec2_vm_backend_intents",
+    "aws_ec2_instance_runtime",
+];
+
 /// Removes the records of a stopped machine together with its stack.
 pub(super) fn retire(tx: &Transaction<'_>, stack: &Record, r: &Resource) -> Result<()> {
     if !matches!(r.launch.as_str(), "" | STOPPED) {
@@ -150,15 +159,8 @@ pub(super) fn retire(tx: &Transaction<'_>, stack: &Record, r: &Resource) -> Resu
     {
         return Err(internal());
     }
-    for table in [
-        "aws_ssm_inventory",
-        "aws_ec2_vm_nic_launches",
-        "aws_ec2_guest_attachments",
-        "aws_ec2_guest_leases",
-        "aws_ec2_vm_backend_intents",
-        runtime,
-    ] {
-        if tx.table_exists(None, table)? {
+    for table in ["aws_ssm_inventory"].iter().chain(&RECORDS) {
+        if tx.table_exists(None, *table)? {
             tx.execute(
                 &format!("DELETE FROM {table} WHERE region=? AND instance=?"),
                 params![stack.region, r.physical_id],

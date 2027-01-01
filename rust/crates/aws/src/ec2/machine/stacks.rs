@@ -1,7 +1,7 @@
 //! Starts and stops the instances of stacks as machines on this computer. The
 //! steps of a stack are made on threads that may block, one at a time for each
 //! stack, so a start and a stop of the same instance never overlap.
-use super::{Host, Machine, Receipt};
+use super::{Host, Machine, Purpose, Receipt};
 use crate::{
     cloudformation::machines::{Exchange, Machines, Requested},
     ec2::{completed, lease::Lease, runtime::Runtime, vm_journal, web::LIMIT},
@@ -32,10 +32,10 @@ type Ready = dyn Fn(Arc<Receipt>) -> Result<()> + Send + Sync;
 type Log = dyn Fn(&str) + Send + Sync;
 pub struct Instances {
     host: Arc<Host>,
-    runtime: Runtime<Machine>,
-    handle: Handle,
+    pub(super) runtime: Runtime<Machine>,
+    pub(super) handle: Handle,
     ready: Box<Ready>,
-    log: Box<Log>,
+    pub(super) log: Box<Log>,
 }
 
 impl Instances {
@@ -107,7 +107,10 @@ impl Instances {
         let launch = self.runtime.launch(
             &ctx,
             plan,
-            |owner, plan| Machine::new(&ctx, &self.host, owner, plan, i.engine.clone()),
+            |owner, plan| {
+                let purpose = Purpose::Instance(i.engine.clone());
+                Machine::new(&ctx, &self.host, owner, plan, purpose)
+            },
             async |receipt| (self.ready)(receipt),
         );
         tokio::pin!(launch);

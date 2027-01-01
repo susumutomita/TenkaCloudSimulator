@@ -228,6 +228,26 @@ impl Images {
             user_data,
             metadata_hops,
         };
+        self.plan(data)
+    }
+    /// The plan of a machine outside every stack and VPC. It has no role of its
+    /// own, and its ID names its owner too.
+    pub fn standalone(&self, region: &str, id: &str, user_data: Vec<u8>) -> Result<Plan> {
+        self.plan(Data {
+            stack_id: id.into(),
+            region: region.into(),
+            logical_id: String::new(),
+            instance_id: id.into(),
+            subnet_id: String::new(),
+            profile_name: String::new(),
+            image_id: self.aliases.first().context(LEASE)?.clone(),
+            instance_type: "t3.micro".into(),
+            security_group_ids: Vec::new(),
+            user_data,
+            metadata_hops: 1,
+        })
+    }
+    fn plan(&self, data: Data) -> Result<Plan> {
         let canonical = serde_json::to_string(&data)?
             .replace('&', "\\u0026")
             .replace('<', "\\u003c")

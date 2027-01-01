@@ -52,6 +52,12 @@ fn error(status: u16, message: &str) -> Reply {
         .expect("fixed CloudShell error")
 }
 
+/// Whether the request is for one of the routes of CloudShell.
+#[cfg(has_machines)]
+pub(crate) fn asked(req: &Input) -> bool {
+    path(req).is_some()
+}
+
 /// The routes are registered even when no battle bundle is configured.
 pub fn unavailable(req: &Input) -> Option<Reply> {
     path(req)?;

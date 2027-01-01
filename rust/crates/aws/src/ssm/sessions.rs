@@ -1,10 +1,14 @@
 //! Interactive sessions on the instances that run. The store owns the shell
 //! between two connections of its user, and asks the role of that user again
 //! before every use. It never gives its channel to the guest away.
+pub mod native;
 #[cfg(test)]
 mod tests;
 
-use super::state::{self, Event, Reservation};
+use super::{
+    channel::Stream,
+    state::{self, Event, Reservation},
+};
 use crate::sdk::{Session, digest_text};
 use anyhow::{anyhow, bail, ensure};
 use rusqlite::Connection;
@@ -129,6 +133,8 @@ struct Live {
     gate: RwLock<()>,
     /// What the shell printed while its reader left.
     kept: Gate<Option<Vec<u8>>>,
+    /// What a client of the AWS protocol and this side have agreed on.
+    stream: Arc<Gate<Stream>>,
     state: Mutex<State>,
 }
 impl Live {
@@ -274,6 +280,7 @@ impl<P: Provider> Sessions<P> {
             record: Mutex::new(record),
             gate: RwLock::default(),
             kept: Gate::default(),
+            stream: Arc::default(),
             state: Mutex::new(State {
                 phase: Phase::Starting,
                 driver: None,
@@ -599,6 +606,10 @@ impl<P: Provider> Channel<P> {
     /// It also ends with the session, and when a newer connection replaces it.
     pub fn context(&self) -> &Context {
         &self.ctx
+    }
+    /// Only one connection at a time uses it. The next one goes on with it.
+    pub fn stream(&self) -> &Arc<Gate<Stream>> {
+        &self.live.stream
     }
     async fn checked(&self) -> Result<(RwLockReadGuard<'_, ()>, Arc<Driver>)> {
         let gate = self.live.gate.read().await;

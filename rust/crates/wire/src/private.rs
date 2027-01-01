@@ -54,5 +54,7 @@ pub async fn serve(
         .header_read_timeout(IDLE)
         .max_buf_size(HEAD)
         .serve_connection(TokioIo::new(stream), answer)
+        // Of a connection that changes its protocol, what goes on with it.
+        .with_upgrades()
         .await;
 }

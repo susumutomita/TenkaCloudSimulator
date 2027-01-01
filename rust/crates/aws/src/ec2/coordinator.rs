@@ -282,7 +282,9 @@ impl<B: Backend, R: Issued, T: Persistent> Coordinator<B, R, T> {
         self.seal_record(ctx, e)
     }
 
-    pub async fn observe_cleanup(&self, ctx: &Context, receipt: &Receipt<R, T>) -> Result<()> {
+    /// Waits for the end of the attachment, whatever its records say. False
+    /// if it had not begun.
+    pub async fn drained(&self, ctx: &Context, receipt: &Receipt<R, T>) -> Result<bool> {
         if !self.owns(receipt) {
             return Err(Error::invalid());
         }
@@ -292,10 +294,10 @@ impl<B: Backend, R: Issued, T: Persistent> Coordinator<B, R, T> {
             if !s.sealed || s.constructing {
                 return Err(Error::pending());
             }
-            (
-                s.owner.clone().ok_or_else(Error::pending)?,
-                s.attachment.clone(),
-            )
+            (s.owner.clone(), s.attachment.clone())
+        };
+        let Some(owner) = owner else {
+            return Ok(false);
         };
         if let Some(h) = handle {
             h.close(ctx).await.map_err(Error::pending_with)?;
@@ -305,6 +307,14 @@ impl<B: Backend, R: Issued, T: Persistent> Coordinator<B, R, T> {
                 .await
                 .map_err(|err| capture::cleanup_error(err, owner.close_result()))?;
         }
+        Ok(true)
+    }
+
+    pub async fn observe_cleanup(&self, ctx: &Context, receipt: &Receipt<R, T>) -> Result<()> {
+        if !self.drained(ctx, receipt).await? {
+            return Err(Error::pending());
+        }
+        let e = &receipt.0;
         let _journal = e.journal.lock().unwrap();
         if self.get(ctx, &e.record.issuance.lease.owner)?.state == "locally_drained" {
             return Ok(());
