@@ -31,6 +31,7 @@ use time::OffsetDateTime;
 mod account;
 mod amplify;
 mod appmesh;
+pub(crate) mod appstream;
 pub(crate) mod athena;
 #[path = "checks/b2bi.rs"]
 mod b2bi;
@@ -275,6 +276,12 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)
         }
+        ("appstream", "create", "appstream.CreateStack.check", "")
+            if spec["Name"] == "CreateStack" && spec["Resource"] == "stack" =>
+        {
+            Some(appstream::tags)
+        }
+        (model, "tag", _, "") if appstream::tag_spec(model, spec) => Some(appstream::tags),
         ("codecommit", "create", "codecommit.CreateRepository.check", "")
             if spec["Name"] == "CreateRepository" && spec["Resource"] == "repository" =>
         {

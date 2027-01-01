@@ -518,3 +518,25 @@ fn empty_package_tags_preserve_go_character_limits() {
     assert!(check("aws:reserved", "fixture").is_err());
     assert!(check("label", "two\nlines").is_err());
 }
+
+#[test]
+fn appstream_checks_tag_suffix_and_nested_text_before_storage() {
+    use crate::raw::Raw;
+    let check = |key: &str, value: &str| {
+        let tags = Fields::from([(key.into(), Raw::String(value.into()))]);
+        appstream::tags(&Fields::from([("Tags".into(), Raw::Object(tags))]))
+    };
+    assert!(check("!教室 2", "one\ttwo\r\n").is_ok());
+    for key in ["", "aws:reserved", "教!室", "\u{0085}"] {
+        assert_eq!(
+            check(key, "fixture").unwrap_err().code.as_deref(),
+            Some("InvalidParameterCombinationException")
+        );
+    }
+    assert!(check("room", "a\u{7f}").is_err());
+    let nested = Raw::Array(vec![Raw::Object(Fields::from([(
+        "name".into(),
+        Raw::String("a\u{1}".into()),
+    )]))]);
+    assert!(appstream::tags(&Fields::from([("nested".into(), nested)])).is_err());
+}
