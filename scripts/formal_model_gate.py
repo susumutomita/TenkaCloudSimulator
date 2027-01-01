@@ -9833,6 +9833,9 @@ REQUIRED_MUTANTS['CloudSearchIndex'] = {
     'KeepDocumentsOnRecreate',
 }
 REQUIRED_SOURCE_SCOPES['CloudSearchIndex'] = {
+    'rust/crates/aws-catalog/src/inventory.rs',
+    'rust/crates/aws-catalog/src/inventory/fields.rs',
+    'rust/crates/aws-catalog/src/table/tests/inventory.rs',
     'internal/aws/catalog/cloudsearch.go',
     'internal/aws/catalog/cloudsearch_domain.go',
     'internal/aws/catalog/cloudsearch_test.go',
@@ -10121,6 +10124,7 @@ REQUIRED_MUTANTS['ManagedFlinkApplications'] = {
     'UpgradeKeepsOldRuntime',
 }
 REQUIRED_SOURCE_SCOPES['ManagedFlinkApplications'] = {
+    'rust/crates/aws-catalog/src/kinesisanalyticsv2.rs',
     'formal/ManagedFlinkApplications.tla',
     'formal/ManagedFlinkApplications.cfg',
     'internal/aws/catalog/flink.go',
@@ -10414,6 +10418,8 @@ REQUIRED_MUTANTS['DataPipelineCopyRun'] = {
     'ActivateWithoutPassRole',
 }
 REQUIRED_SOURCE_SCOPES['DataPipelineCopyRun'] = {
+    'rust/crates/aws-catalog/src/inventory.rs',
+    'rust/crates/aws-catalog/src/table/tests/inventory.rs',
     'internal/aws/catalog/datapipeline.go',
     'internal/aws/catalog/datapipeline_definition.go',
     'internal/aws/catalog/datapipeline_test.go',
@@ -10876,6 +10882,9 @@ REQUIRED_MUTANTS['LaunchWizardDeployments'] = {
     'DeleteAcrossRegions',
 }
 REQUIRED_SOURCE_SCOPES['LaunchWizardDeployments'] = {
+    'rust/crates/aws-catalog/src/inventory.rs',
+    'rust/crates/aws-catalog/src/inventory/launch.rs',
+    'rust/crates/aws-catalog/src/table/tests/inventory.rs',
     'internal/aws/catalog/launchwizard.go',
     'internal/aws/catalog/launchwizard_catalog.go',
     'internal/aws/catalog/launchwizard_test.go',
@@ -12583,6 +12592,9 @@ REQUIRED_MUTANTS['DevOpsGuruInsights'] = {
     'ReportUnknownReadOutcome',
 }
 REQUIRED_SOURCE_SCOPES['DevOpsGuruInsights'] = {
+    'rust/crates/aws-catalog/src/inventory.rs',
+    'rust/crates/aws-catalog/src/inventory/collection.rs',
+    'rust/crates/aws-catalog/src/table/tests/inventory.rs',
     'cmd/simulator/devopsguru_flag_test.go',
     'cmd/simulator/main.go',
     'internal/aws/catalog/devopsguru.go',
@@ -14290,6 +14302,9 @@ REQUIRED_MUTANTS['NeptuneGraphLifecycle'] = {
     'RestoreEmptyGraph',
 }
 REQUIRED_SOURCE_SCOPES['NeptuneGraphLifecycle'] = {
+    'rust/crates/aws-catalog/src/inventory.rs',
+    'rust/crates/aws-catalog/src/inventory/graph.rs',
+    'rust/crates/aws-catalog/src/table/tests/inventory.rs',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/models/neptune-graph.json',
     'internal/aws/catalog/neptunegraph.go',

@@ -68142,6 +68142,9 @@
       ],
       "limits": "The finite model checks that only IndexDocuments deploys a configuration, that a refused upload or delete changes no document, that an admitted upload names a deployed field of the current domain creation for an allowed caller, that search sees deployed fields only and refuses stale or denied endpoints, and that a recreated domain starts empty. It abstracts the HTTP wire, field limits, ordering, paging, Regions and SQLite, which native tests and the boto3 script exercise.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/inventory.rs",
+        "rust/crates/aws-catalog/src/inventory/fields.rs",
+        "rust/crates/aws-catalog/src/table/tests/inventory.rs",
         "internal/aws/catalog/cloudsearch.go",
         "internal/aws/catalog/cloudsearch_domain.go",
         "internal/aws/catalog/cloudsearch_test.go",
@@ -69639,6 +69642,7 @@
       ],
       "limits": "The finite model checks that a refused request changes nothing (runtimes included), that a request changes only its own Region, that a stale version never commits, that a version number advances by one with no gap, that a delete needs the matching create timestamp and removes every version, that a duplicate create is refused, and that an in-place runtime upgrade of a READY application keeps the application within Apache Flink (a Studio application never changes its runtime), sets the current version's runtime and never rewrites an earlier version's runtime. It abstracts the HTTP wire, SQLite, tags, pagination, the concrete runtime names and closed Flink versions, the migration of version rows of the previous release and the console, which are exercised by native tests and SDK clients, and models no Flink job because the simulator runs none: application code, starts that fail, their operation records and the answers of the stop, rollback and snapshot operations are outside the model and are exercised by the native tests and the SDK fixture.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/kinesisanalyticsv2.rs",
         "formal/ManagedFlinkApplications.tla",
         "formal/ManagedFlinkApplications.cfg",
         "internal/aws/catalog/flink.go",
@@ -71048,6 +71052,8 @@
       ],
       "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/inventory.rs",
+        "rust/crates/aws-catalog/src/table/tests/inventory.rs",
         "internal/aws/catalog/datapipeline.go",
         "internal/aws/catalog/datapipeline_definition.go",
         "internal/aws/catalog/datapipeline_test.go",
@@ -72918,6 +72924,9 @@
       ],
       "limits": "The finite model checks that a deployment is stored only for an allowed, valid, non-dry-run request inside the Region's active quota, that a stored deployment is always FAILED with a failed provisioning event (nothing is provisioned), that a delete removes the deployment and its events, and that a delete signed for one Region never removes a deployment of another. It abstracts the HTTP wire, SQLite, the specification rules of the operator file, IAM actions, tags and paging, which native tests and the SDK script exercise, and it does not prove the Go implementation.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/inventory.rs",
+        "rust/crates/aws-catalog/src/inventory/launch.rs",
+        "rust/crates/aws-catalog/src/table/tests/inventory.rs",
         "internal/aws/catalog/launchwizard.go",
         "internal/aws/catalog/launchwizard_catalog.go",
         "internal/aws/catalog/launchwizard_test.go",
@@ -83363,6 +83372,9 @@
       ],
       "limits": "The finite model checks that a denied or failed call changes nothing, that a call changes nothing outside its Region, that deleting or giving feedback on a deleted or not yet started insight changes nothing, that deletion removes the insight's feedback, that a read reports the status the clock gives at the read and not-found for deleted, future and foreign insights, that a Region's collection holds stacks or one tag key and never both, that without the operator file no first resource collection is created at or after the new-customer cutoff, and that every call is refused from the end of support. It abstracts the HTTP wire, the operator file's validation, SQLite transactions, IAM policy evaluation, filters, pagination, the tag key prefix and the console, which are exercised by native Go tests, the boto3 fixture and workflow script and the console unit tests. Bounded model checking is not an implementation proof.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/inventory.rs",
+        "rust/crates/aws-catalog/src/inventory/collection.rs",
+        "rust/crates/aws-catalog/src/table/tests/inventory.rs",
         "internal/aws/catalog/devopsguru.go",
         "internal/aws/catalog/devopsguru_catalog.go",
         "internal/aws/catalog/devopsguru_test.go",
@@ -87161,6 +87173,9 @@
       ],
       "limits": "The finite model checks the documented quotas, the stop and start transitions, writes only on an AVAILABLE or SNAPSHOTTING graph, deletion protection, point-in-time snapshots, restores that copy the snapshot and refused writes and deletes that change nothing. It abstracts graph data to two contents and does not model the openCypher grammar, pagination, tags, Regions, restart or the HTTP wire, which are exercised by native Go tests, the console unit test and the boto3 fixture.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/inventory.rs",
+        "rust/crates/aws-catalog/src/inventory/graph.rs",
+        "rust/crates/aws-catalog/src/table/tests/inventory.rs",
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/models/neptune-graph.json",
         "internal/aws/catalog/neptunegraph.go",
