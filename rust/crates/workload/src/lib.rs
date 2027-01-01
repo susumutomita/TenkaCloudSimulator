@@ -22,6 +22,7 @@ pub mod routes;
 pub mod run;
 pub mod service;
 pub mod sign;
+pub mod tasks;
 #[cfg(all(test, unix))]
 #[expect(
     clippy::disallowed_methods,
