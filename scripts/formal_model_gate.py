@@ -9886,6 +9886,8 @@ REQUIRED_MUTANTS['EntityResolutionMatching'] = {
 }
 REQUIRED_SOURCE_SCOPES['EntityResolutionMatching'] = {
     'internal/aws/catalog/entityresolution.go',
+    'rust/crates/catalog-data/src/inventory.rs',
+    'rust/crates/catalog-data/tests/inventory.rs',
     'internal/aws/catalog/entityresolution_test.go',
     'internal/aws/catalog/services_analytics.go',
     'internal/aws/catalog/semantics.go',
@@ -13976,6 +13978,8 @@ REQUIRED_SOURCE_SCOPES['OpenSearchDocumentStore'] = {
     'internal/aws/catalog/opensearch_config.go',
     'internal/aws/catalog/opensearch_domain.go',
     'internal/aws/catalog/opensearch_serverless.go',
+    'rust/crates/catalog-data/src/inventory.rs',
+    'rust/crates/catalog-data/tests/inventory.rs',
     'internal/aws/catalog/opensearch_serverless_test.go',
     'internal/aws/catalog/opensearch_test.go',
     'internal/aws/catalog/selection.json',

@@ -68375,6 +68375,8 @@
       "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; record removal with the workflow, and that a step leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer Region, so isolation itself is covered by the Go tests). It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation.",
       "source_scope": [
         "internal/aws/catalog/entityresolution.go",
+        "rust/crates/catalog-data/src/inventory.rs",
+        "rust/crates/catalog-data/tests/inventory.rs",
         "internal/aws/catalog/entityresolution_test.go",
         "internal/aws/catalog/services_analytics.go",
         "internal/aws/catalog/semantics.go",
@@ -85671,6 +85673,8 @@
         "internal/aws/catalog/opensearch_config.go",
         "internal/aws/catalog/opensearch_domain.go",
         "internal/aws/catalog/opensearch_serverless.go",
+        "rust/crates/catalog-data/src/inventory.rs",
+        "rust/crates/catalog-data/tests/inventory.rs",
         "internal/aws/catalog/opensearch_serverless_test.go",
         "internal/aws/catalog/opensearch_test.go",
         "internal/aws/catalog/services_analytics.go",

@@ -687,10 +687,29 @@ pub fn supported(service: &Service, name: &str) -> bool {
         };
         // These callbacks only construct new rows. The list still checks
         // every parent, reference and all remaining resource callbacks.
-        let stored_list = (lex_list
-            && kind == "botAlias"
-            && res["CheckCreate"] == "lexv2-models.Resources.botAlias.checkCreate"
-            && complete_but(service, res, "CheckCreate"))
+        let summary = action == "list"
+            && kind == resource
+            && match (model, name, kind) {
+                ("entityresolution", "ListMatchingWorkflows", "matchingWorkflow") => {
+                    spec.as_object().is_some_and(|m| m.len() == 3)
+                }
+                ("opensearchserverless", "ListCollections", "collection") => {
+                    spec["ListRequiresWildcard"] == true
+                        && matches!(service.attached(spec, "Keep"), Some(Hook::Keep(_)))
+                }
+                _ => false,
+            }
+            && matches!(
+                service.attached(res, "ProjectResponse"),
+                Some(Hook::Document(_))
+            )
+            && res["CheckCreate"] == format!("{model}.Resources.{kind}.checkCreate")
+            && complete_but(service, res, "CheckCreate");
+        let stored_list = summary
+            || (lex_list
+                && kind == "botAlias"
+                && res["CheckCreate"] == "lexv2-models.Resources.botAlias.checkCreate"
+                && complete_but(service, res, "CheckCreate"))
             || (model == "mwaa"
                 && name == "ListEnvironments"
                 && action == "list"
