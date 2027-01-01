@@ -14,7 +14,7 @@ use tenka_sim_rules::sdk::{self, DENIED, QueryError};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 pub(super) struct Credential {
-    mac: Hmac256,
+    pub(super) mac: Hmac256,
     token: [u8; 32],
     pub(super) identity: Session,
     pub(super) binding: super::ports::Binding,

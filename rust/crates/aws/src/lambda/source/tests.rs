@@ -2,6 +2,7 @@ use super::*;
 use serde_json::json;
 use std::time::Duration;
 use tenka_sim_core::Task;
+use tenka_sim_rules::aws::deflate::{Level, compress};
 struct Fixture;
 impl Host for Fixture {
     fn unix_millis(&self) -> i64 {

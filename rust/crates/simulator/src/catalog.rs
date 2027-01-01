@@ -330,6 +330,64 @@ pub fn handle(
     Some(router.serve(request, &id, &mut tables))
 }
 
+/// Run one operation for the client of a local port. The checks and the
+/// authorization are those of the same request to the API.
+#[cfg(feature = "aws")]
+pub fn operate_for(
+    (principal, policy): (&str, Snapshot),
+    (service, region, name): (&str, &str, &str),
+    input: catalog::dispatch::Fields,
+    db: &Connection,
+    host: &dyn Host,
+    runtime: &Runtime,
+) -> Result<(), Failure> {
+    use catalog::dispatch::{Context, Executor};
+    let service = index()
+        .services()
+        .iter()
+        .find(|known| known.definition().model == service)
+        .ok_or_else(internal)?;
+    let catalog::Route::Declared { spec, .. } = service.route(name) else {
+        return Err(internal());
+    };
+    let input = catalog::validate::input(service, name, &catalog::raw::Raw::Object(input))?;
+    let now =
+        OffsetDateTime::from_unix_timestamp_nanos(host.unix_nanos()).map_err(|_| internal())?;
+    Tables {
+        rds: catalog::rds::Runtime {
+            validate_topology: runtime.validate_topology,
+            operator: runtime.operator.get(),
+            platform: Some(&Neighbors(host)),
+            owns: None,
+        },
+        quota: runtime.quotas.get(),
+        objects: Some(&Objects(host)),
+        db,
+        account: ACCOUNT,
+        now,
+        entropy: &mut |bytes: &mut [u8]| host.random(bytes),
+        policy: &mut Iam(Some(policy)),
+        audit: &mut |_, _| {},
+    }
+    .execute(
+        &Context {
+            service,
+            name,
+            spec,
+            request: &Request::default(),
+            principal,
+            endpoint: region,
+            region: region.into(),
+            caller_region: region.into(),
+            request_id: "",
+        },
+        input,
+        &mut None,
+    )
+    .ok_or_else(internal)?
+    .map(|_| ())
+}
+
 /// The controls of the operator, by path.
 #[cfg(feature = "aws")]
 pub fn control(path: &str) -> Option<&'static catalog::control::Control> {

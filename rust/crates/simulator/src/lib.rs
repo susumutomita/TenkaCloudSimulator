@@ -84,6 +84,8 @@ pub use catalog::{body_limit as catalog_body_limit, control_limit};
 #[cfg(feature = "aws")]
 pub use ingress::ports::docdb;
 #[cfg(feature = "aws")]
+pub use ingress::ports::keyspaces;
+#[cfg(feature = "aws")]
 pub use ingress::ports::redis;
 #[cfg(feature = "aws")]
 pub use ingress::ports::{PortIdentity, Signature as PortSignature};
