@@ -131,19 +131,20 @@ impl Reader<'_> {
     }
 }
 
-/// Whether the directives at the start ask for no other YAML than 1.1, the one
-/// that the reference reads.
+/// Whether the directives at the start are those that the reference reads: a
+/// tag, or YAML 1.1.
 fn readable(text: &str) -> bool {
     text.lines()
         .take_while(|line| matches!(line.trim_start().bytes().next(), None | Some(b'#' | b'%')))
-        .filter_map(|line| line.strip_prefix("%YAML"))
-        .all(|version| {
-            let mut numbers = version.trim_start().split(['.', ' ', '\t', '#']);
-            numbers
+        .filter_map(|line| line.strip_prefix('%'))
+        .all(|directive| {
+            let (name, rest) = directive.split_once([' ', '\t']).unwrap_or((directive, ""));
+            let mut numbers = rest.trim_start().split(['.', ' ', '\t', '#']);
+            let version = numbers
                 .by_ref()
                 .take(2)
-                .filter_map(|n| n.parse::<u32>().ok())
-                .eq([1, 1])
+                .filter_map(|n| n.parse::<u32>().ok());
+            name == "TAG" || name == "YAML" && version.eq([1, 1])
         })
 }
 

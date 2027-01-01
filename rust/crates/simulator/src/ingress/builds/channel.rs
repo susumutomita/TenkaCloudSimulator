@@ -14,6 +14,9 @@ use std::{
 use tenka_sim_catalog_compute::codebuild::ports::{Exit, Job};
 use tenka_sim_core::Host;
 
+#[cfg(test)]
+mod tests;
+
 const LIMIT: Duration = Duration::from_secs(15);
 /// The flags of a job whose worker may call services, and of one that has
 /// install commands.
