@@ -236,6 +236,11 @@ impl Group<'_> {
         if tx.execute("DELETE FROM azure_arm_resources WHERE key=?", [self.key])? != 1 {
             return Err(internal());
         }
+        // The history of the group, such as its deployments.
+        tx.execute(
+            "DELETE FROM azure_arm_records WHERE scope=?1 OR instr(scope,?1||'/')=1",
+            [self.key],
+        )?;
         Ok(())
     }
 }

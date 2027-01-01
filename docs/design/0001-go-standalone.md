@@ -16,7 +16,7 @@ Rust 版のネイティブ CLI は、設定済みの所有者に Google Cloud �
 
 - `gcp-storage`: `/_simulator/providers/gcp/storage/v1` でバケットとオブジェクトの11操作に対応します。アップロードは `media`、`multipart`、`resumable` で、1オブジェクト 1 MiB までです。バッチ要求、Google の認証情報、IAM には対応しません。
 - `gcp-pubsub`: トピック、サブスクリプション、スナップショットの18操作（publish、pull、acknowledge、seek を含む）に対応します。ラベルは拒否します。Go 版と違い、トピックとスナップショットの変更、サブスクリプションの切り離し、トピックごとのサブスクリプションとスナップショットの一覧には対応しません。
-- `gcp-alloydb`: AlloyDB のクラスター、インスタンス、オペレーションをメタデータとして扱います。データベースは動きません。
+- `gcp-alloydb`: AlloyDB のクラスター、インスタンス、ユーザー、オペレーションをメタデータとして扱います。データベースは動きません。一覧はページに分けられ、`force=true` でクラスターをインスタンスとユーザーごと削除できます。Go 版と違い、1回の変更で変えられるのは `updateMask` に書いた1項目だけで、`etag`、`requestId`、`validateOnly`、`view` は拒否します。
 - `azure-resource-groups`: リソースグループの一覧、取得、作成、タグ付け、削除に対応します。削除できるのは空のグループだけです。リソースが残るグループには Rust 版は 501 を返します。Go 版は中のリソースも削除します。
 - `azure-queue`: `/_simulator/providers/azure-queue/tenkacloudlocal` で Queue Storage の8操作に対応します。キューの作成と削除、メッセージの登録、取得、確認、更新、削除、全消去です。キューのメタデータと一覧には対応しません。
 - `azure-table`: `/_simulator/providers/azure-table/tenkacloudlocal` で Table Storage の10操作に対応します。テーブルの作成、一覧、削除と、エンティティの登録、取得、検索、更新、結合、削除を扱います。絞り込み、ページ、ETag、100件までの変更セットも使えます。Azure の2つのサービスはシミュレーターのトークンで使います。共有キーと SAS には対応しません。
