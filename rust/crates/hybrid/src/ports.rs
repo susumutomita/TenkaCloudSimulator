@@ -56,6 +56,21 @@ pub trait Stacks: Sync + std::marker::Send {
     ) -> Result<Reply>;
 }
 
+/// Changes of the code of functions that Tenka runs. Who implements `Stacks` passes its
+/// two methods of these names on.
+pub trait CodeChanges: Sync + std::marker::Send {
+    fn changes_code(&self, request: &Input, service: &str) -> bool;
+    fn change_code(
+        &self,
+        ctx: &Ctx,
+        request: &Input,
+        signature: &Signature,
+        body: &[u8],
+        answer: Reply,
+        send: Send<'_>,
+    ) -> Result<Reply>;
+}
+
 /// A role that stands in for the caller of one change of a stack.
 pub trait StandIn: std::marker::Send {
     fn signer(&self) -> &Signer;
