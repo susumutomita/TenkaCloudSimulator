@@ -200,12 +200,7 @@ impl Https {
             head.headers.insert("content-length", 0.into());
         }
         let request = http::Request::from_parts(head, Full::new(Bytes::from(body)));
-        sender.send_request(request).await.map_err(|error| {
-            match std::error::Error::source(&error) {
-                Some(source) => source.to_string(),
-                None => error.to_string(),
-            }
-        })
+        sender.send_request(request).await.map_err(broken)
     }
 
     async fn exchange(&self, ctx: &Ctx, request: Input) -> Result<Reply, NoAnswer> {
@@ -255,6 +250,21 @@ fn plain(error: &std::io::Error) -> String {
         std::io::ErrorKind::NetworkUnreachable => "network is unreachable".into(),
         std::io::ErrorKind::HostUnreachable => "no route to host".into(),
         _ => error.to_string(),
+    }
+}
+
+/// Why an answer has no headers, in the words of net/http.
+fn broken(error: hyper::Error) -> String {
+    let reason = match std::error::Error::source(&error) {
+        Some(source) => source.to_string(),
+        None => error.to_string(),
+    };
+    if error.is_parse_too_large() {
+        "net/http: server response headers exceeded 65536 bytes; aborted".into()
+    } else if error.is_incomplete_message() || reason.contains("unexpected eof") {
+        "EOF".into()
+    } else {
+        reason
     }
 }
 

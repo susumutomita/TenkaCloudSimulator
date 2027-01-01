@@ -27,7 +27,7 @@ pub fn plan(opts: &Options) -> Result<Option<Plan>> {
         let authority = opts.get("aws-lambda-host-ca").unwrap_or_default();
         functions::hosts::admissible(opts.values("aws-lambda-host"), !authority.is_empty(), false)
             .map_err(Error::msg)?;
-        engine::admissible(&runners(opts), false)?;
+        engine::admissible(&runners(opts, false), false)?;
     }
     Ok(plan)
 }
@@ -45,13 +45,17 @@ fn owners(opts: &Options) -> Result<Option<Plan>> {
     Ok(leaves.leaves().then_some(plan))
 }
 
-/// The operator's choice to run functions with a container image.
-fn runners(opts: &Options) -> engine::Options {
+/// The operator's choice to run functions with a container image. Such a container has no
+/// way to the local Entra, and must not send what is meant for it to the real one.
+fn runners(opts: &Options, entra: bool) -> engine::Options {
     let text = |name| opts.get(name).unwrap_or_default().to_owned();
+    let hosts = ["graph.microsoft.com", "login.microsoftonline.com"];
+    let nowhere = hosts.iter().filter(|_| entra).map(|host| host.to_string());
     engine::Options {
         engine: text("aws-lambda-engine"),
         agent: text("aws-lambda-agent-image"),
         network: text("aws-lambda-network"),
+        nowhere: nowhere.collect(),
         ..engine::Options::default()
     }
 }
@@ -86,7 +90,8 @@ impl Beside {
             opts.get("aws-lambda-host-ca").unwrap_or_default(),
         )?;
         let registries = Registries::new(start.emulator.clone())?;
-        let images = engine::select(&start, runners(opts), registries).await?;
+        let entra = start.completed || opts.get("entra-directory").is_some_and(|d| !d.is_empty());
+        let images = engine::select(&start, runners(opts, entra), registries).await?;
         ensure!(
             images.is_none() || opts.get("aws-sdk-dir").is_some_and(|dir| !dir.is_empty()),
             "--aws-lambda-engine requires --aws-sdk-dir"
