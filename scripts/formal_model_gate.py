@@ -15189,6 +15189,8 @@ REQUIRED_SOURCE_SCOPES['TNBPackageOnboarding'] = {
     'internal/aws/catalog/tnb.go',
     'internal/aws/catalog/tnb_test.go',
     'internal/server/web/app.js',
+    'rust/crates/aws-catalog/src/table.rs',
+    'rust/crates/aws-catalog/src/table/tests.rs',
     'test/e2e/aws_catalog_fixtures.py',
     'test/e2e/catalog_fixtures/tnb.json',
     'test/e2e/tnb_packages.py',
