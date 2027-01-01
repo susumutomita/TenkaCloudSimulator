@@ -70,6 +70,7 @@ mod stepfunctions;
 #[cfg(all(test, any(feature = "all-services", feature = "service-textract")))]
 mod tests;
 pub mod timestream;
+pub(crate) use timestream::store_records as timestream_records;
 
 type Input = BTreeMap<String, Canonical>;
 type Audit<'a> = dyn FnMut(&Context<'_>, &Response<Vec<u8>>) + 'a;

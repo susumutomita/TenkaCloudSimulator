@@ -11,11 +11,13 @@ use time::{PrimitiveDateTime, macros::format_description};
 type Hmac256 = Hmac<Sha256>;
 type Input = Request<Vec<u8>>;
 
+mod mqtt;
 pub mod ports;
 // Keep the signature implementation inside the SDK privacy boundary.
 #[path = "../../s3/sdk/mod.rs"]
 mod s3;
 mod sessions;
+pub use mqtt::presigned;
 pub use sessions::Session;
 pub struct Authority(
     Hmac256,

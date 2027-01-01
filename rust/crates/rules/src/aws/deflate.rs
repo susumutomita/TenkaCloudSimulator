@@ -1,6 +1,8 @@
-//! Raw RFC 1951 stream for ZIP source edits. Lambda exposes the SHA-256 of
-//! the complete archive, so even equivalent compression with different
-//! block boundaries or tie breaking changes the API result.
+//! The raw RFC 1951 stream of Go's compress/flate. Answers show the size, the
+//! digest or the bytes of compressed files, so even equivalent compression with
+//! other block boundaries or tie breaking changes an API result.
+use alloc::{vec, vec::Vec};
+
 const LENGTHS: [usize; 29] = [
     3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131,
     163, 195, 227, 258,
@@ -170,7 +172,7 @@ impl Header {
                     n = 0;
                 }
             }
-            runs.extend(std::iter::repeat_n((width, 0, 0), n));
+            runs.extend(core::iter::repeat_n((width, 0, 0), n));
         }
         let mut freq = [0; 19];
         for &(symbol, _, _) in &runs {
@@ -292,16 +294,25 @@ fn distance_bits(code: usize) -> usize {
     (code / 2).saturating_sub(1)
 }
 
-// Go archive/zip uses level five. Only matches of four bytes or more
-// enter the window, with a single byte of lazy lookahead.
-fn best(input: &[u8], chain: &[usize], pos: usize) -> (usize, usize) {
+/// How long the compression looks for a match.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Level {
+    /// Five, the level of archive/zip.
+    Archive,
+    /// Six, the default of compress/gzip.
+    Default,
+}
+
+// Only matches of four bytes or more enter the window, with a single byte of
+// lazy lookahead. `effort` bounds both the tries and the length that is enough.
+fn best(input: &[u8], chain: &[usize], pos: usize, effort: usize) -> (usize, usize) {
     let Some(&mut_start) = chain.get(pos) else {
         return (0, 0);
     };
     let mut at = mut_start;
     let mut found = (0, 0);
     let max = (input.len() - pos).min(258);
-    for _ in 0..32 {
+    for _ in 0..effort {
         if at == usize::MAX || pos - at > 32768 {
             break;
         }
@@ -311,7 +322,7 @@ fn best(input: &[u8], chain: &[usize], pos: usize) -> (usize, usize) {
         }
         if n > found.0 && (n > 4 || n == 4 && pos - at <= 4096) {
             found = (n, pos - at);
-            if n >= max.min(32) {
+            if n >= max.min(effort) {
                 break;
             }
         }
@@ -320,7 +331,11 @@ fn best(input: &[u8], chain: &[usize], pos: usize) -> (usize, usize) {
     found
 }
 
-pub(super) fn compress(input: &[u8]) -> Vec<u8> {
+pub fn compress(input: &[u8], level: Level) -> Vec<u8> {
+    let effort = match level {
+        Level::Archive => 32,
+        Level::Default => 128,
+    };
     let mut head = vec![usize::MAX; 1 << 17];
     let chain: Vec<_> = input
         .windows(4)
@@ -328,7 +343,7 @@ pub(super) fn compress(input: &[u8]) -> Vec<u8> {
         .map(|(i, bytes)| {
             let word = u32::from_be_bytes(bytes.try_into().unwrap());
             let slot = word.wrapping_mul(0x1e35a7bd) >> 15;
-            std::mem::replace(&mut head[slot as usize], i)
+            core::mem::replace(&mut head[slot as usize], i)
         })
         .collect();
     let mut b = Bits::default();
@@ -337,8 +352,8 @@ pub(super) fn compress(input: &[u8]) -> Vec<u8> {
         let start = i;
         let mut block = Block::new();
         while i < input.len() && block.tokens.len() < 16384 {
-            let (n, offset) = best(input, &chain, i);
-            if n != 0 && (n >= 16 || best(input, &chain, i + 1).0 <= n) {
+            let (n, offset) = best(input, &chain, i, effort);
+            if n != 0 && (n >= 16 || best(input, &chain, i + 1, effort).0 <= n) {
                 block.matched(n, offset);
                 i += n;
             } else {

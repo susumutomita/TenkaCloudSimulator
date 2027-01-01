@@ -2,6 +2,7 @@
 mod records;
 use super::{Failure, Fault, Fields, Row, store};
 use crate::raw::Raw;
+pub(crate) use records::store as store_records;
 pub use records::table_arn;
 pub(super) use records::write;
 use serde_json::Value;

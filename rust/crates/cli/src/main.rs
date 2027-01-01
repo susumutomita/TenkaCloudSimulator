@@ -1,3 +1,4 @@
+mod mqtt;
 mod profile;
 mod repair;
 mod server;

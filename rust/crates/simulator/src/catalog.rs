@@ -73,8 +73,24 @@ pub fn owns(request: &Request<Vec<u8>>) -> bool {
         Some(service) if !service.is_empty() => service == "ec2",
         _ => catalog::route::credential_service(request) == "ec2",
     };
-    !native_ec2 && !tenka_sim_aws::sns::matches(request) && index().owns(request)
+    !native_ec2
+        && !tenka_sim_aws::sns::matches(request)
+        && (index().owns(request) || traffic(request).is_some())
 }
+
+/// The data plane outside the official models that this request addresses.
+#[cfg(feature = "aws")]
+fn traffic(request: &Request<Vec<u8>>) -> Option<&'static catalog::traffic::Traffic> {
+    [tenka_sim_catalog_ml::TRAFFIC]
+        .into_iter()
+        .flatten()
+        .find(|traffic| traffic.finds(request))
+}
+#[cfg(not(feature = "aws"))]
+fn traffic(_: &Request<Vec<u8>>) -> Option<&'static catalog::traffic::Traffic> {
+    None
+}
+
 /// The bytes of a body that the catalog reads for this request, if it owns it.
 pub fn body_limit(request: &Request<Vec<u8>>) -> Option<usize> {
     owns(request).then(|| index().body_limit(request))
@@ -152,6 +168,25 @@ pub struct Runtime {
     pub given: catalog::attach::Operator,
     operator: OnceLock<catalog::attach::Operator>,
     pub ports: Option<catalog::ports::Directory>,
+    #[cfg(feature = "aws")]
+    pub mqtt: std::sync::Arc<tenka_sim_catalog_network::mqtt::Broker>,
+}
+
+/// Refuse a request that opens a connection in the way of an operation.
+#[cfg(feature = "aws")]
+pub fn refuse(
+    host: &dyn Host,
+    model: &str,
+    operation: &str,
+    failure: Failure,
+) -> Option<Response<Vec<u8>>> {
+    let service = index()
+        .services()
+        .iter()
+        .find(|service| service.definition().model == model)?;
+    let uuid = Generator::parse("uuid").ok()?;
+    let id = uuid.issue("", &mut |b: &mut [u8]| host.random(b)).ok()?;
+    Some(catalog::dispatch::refuse(service, operation, failure, &id))
 }
 
 pub fn handle(
@@ -164,6 +199,8 @@ pub fn handle(
     if let Some(directory) = &runtime.ports {
         request.extensions_mut().insert(directory.clone());
     }
+    #[cfg(feature = "aws")]
+    request.extensions_mut().insert(runtime.mqtt.clone());
     request.headers_mut().remove("x-simulator-principal");
     let address = request
         .extensions()
@@ -192,6 +229,21 @@ pub fn handle(
         Some(_) => None,
         None => Identities::snapshot_in(db, principal).ok(),
     };
+    if let Some(traffic) = traffic(request) {
+        return Some((traffic.serve)(&mut catalog::traffic::Visit {
+            request,
+            services: index(),
+            model: traffic.model,
+            db,
+            regions: &regions,
+            account: ACCOUNT,
+            principal,
+            now,
+            entropy: &mut |bytes: &mut [u8]| host.random(bytes),
+            policy: &mut Iam(policy),
+            platform: &Neighbors(host),
+        }));
+    }
     if runtime.operator.get().is_none() {
         let mut key = [0; 32];
         host.random(&mut key).ok()?;
@@ -407,6 +459,16 @@ impl catalog::attach::Platform for Neighbors<'_> {
         data: &[u8],
     ) -> Result<(), Failure> {
         buckets::write(tx, self.0, region, bucket, key, content_type, data).map_err(object_error)
+    }
+
+    fn objects(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        bucket: &str,
+        prefix: &str,
+        limit: usize,
+    ) -> Result<Vec<(String, Vec<u8>)>, Failure> {
+        buckets::with_prefix(tx, bucket, prefix, limit).map_err(|_| internal())
     }
 
     fn kms_key(

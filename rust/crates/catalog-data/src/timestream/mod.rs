@@ -33,8 +33,7 @@ fn endpoints(
 ) -> Result<Fields> {
     q.auth.authorize("*")?;
     let arrived = q.call.request.extensions().get::<Arrived>();
-    let Some(Arrived(address)) = arrived.filter(|a| a.0.ip().is_loopback() && a.0.port() != 0)
-    else {
+    let Some(address) = arrived.and_then(Arrived::loopback) else {
         return Err(refuse(
             "InvalidEndpointException",
             "Discovery requires this team's numeric loopback listener.",

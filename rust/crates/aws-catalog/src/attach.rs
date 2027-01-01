@@ -305,6 +305,18 @@ pub trait Platform {
         Ok(false)
     }
 
+    /// The objects of a local bucket whose keys start with the prefix, by
+    /// key. At most one more than the limit, so that the caller sees the rest.
+    fn objects(
+        &self,
+        _: &Transaction<'_>,
+        _bucket: &str,
+        _prefix: &str,
+        _limit: usize,
+    ) -> std::result::Result<Vec<(String, Vec<u8>)>, Failure> {
+        Ok(Vec::new())
+    }
+
     /// Store an object in a local bucket of the Region. A refusal that is not
     /// internal says what its owner can correct.
     fn store(
@@ -621,6 +633,20 @@ pub fn output(q: &Lookup<'_, '_, '_, '_>, stored: Fields) -> Result<Fields> {
 /// The clock of stored times, which have milliseconds.
 pub fn clock(q: &Lookup<'_, '_, '_, '_>) -> OffsetDateTime {
     crate::rds::clock(q.env.now)
+}
+
+/// Write records to the memory store of a local Timestream table. It returns
+/// how many it stored, and the position and the reason of each of the others.
+pub fn timestream_records(
+    tx: &Transaction<'_>,
+    table: &Row,
+    now: OffsetDateTime,
+    common: &Fields,
+    records: &[Raw],
+) -> Result<(usize, Vec<(usize, &'static str)>)> {
+    let (stored, rejected) = crate::table::timestream_records(tx, table, now, common, records)?;
+    let rejected = rejected.into_iter().map(|(at, why, _)| (at, why));
+    Ok((stored, rejected.collect()))
 }
 
 /// Give a JSON reply a header that the official shape does not have.

@@ -83,6 +83,7 @@ pub mod store;
 pub mod table;
 pub mod tagging;
 pub mod tags;
+pub mod traffic;
 pub mod validate;
 pub mod value;
 pub mod wire;
