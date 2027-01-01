@@ -19,6 +19,32 @@ pub fn invalid(message: impl Into<String>) -> Refusal<'static> {
     }
 }
 
+/// The first characters of a text as Go's %q writes them.
+pub fn quoted(text: &str, most: usize) -> String {
+    let mut out = String::from("\"");
+    for c in text.chars().take(most) {
+        // Behind another character only what cannot be printed is escaped.
+        let printable = |c| String::from_iter(['a', c]).escape_debug().nth(1) == Some(c);
+        let code = u32::from(c);
+        match c {
+            '"' | '\\' => out.extend(['\\', c]),
+            '\u{7}' => out.push_str("\\a"),
+            '\u{8}' => out.push_str("\\b"),
+            '\u{c}' => out.push_str("\\f"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '\u{b}' => out.push_str("\\v"),
+            c if c.is_ascii_control() => out.push_str(&format!("\\x{code:02x}")),
+            c if c.is_ascii() || printable(c) => out.push(c),
+            _ if code < 0x1_0000 => out.push_str(&format!("\\u{code:04x}")),
+            _ => out.push_str(&format!("\\U{code:08x}")),
+        }
+    }
+    out.push('"');
+    out
+}
+
 #[derive(Debug)]
 pub struct Method<'a> {
     pub permission: &'a str,
