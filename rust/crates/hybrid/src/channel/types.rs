@@ -48,9 +48,9 @@ macro_rules! unported {
     )* } };
 }
 // Lane "types".
-unported!(gateway_method function_url web_acl_logging pipeline web_acl_settings table_indexes method_responses waf_id);
+unported!(gateway_method function_url web_acl_logging pipeline web_acl_settings table_indexes method_responses waf_id target_tags distribution_domain pool_mfa);
 // Lane "stacks".
-unported!(bucket_deployment target_tags distribution_domain pool_mfa);
+unported!(bucket_deployment);
 
 impl Channel {
     /// The rules are in the tables of this simulator, which another part has.
