@@ -63,7 +63,7 @@ fn stack_zip_and_editor() {
 #[test]
 fn bounded_dynamic_blocks_are_readable() {
     let source = "a".repeat(1_048_500);
-    let data = deflate::compress(source.as_bytes());
+    let data = compress(source.as_bytes(), Level::Archive);
     assert_eq!(
         crate::sdk::digest_text(&data),
         "24949927dc4bd9ed104f30d4ff6865709c397a345bca5556c0250df52b3cff49"
