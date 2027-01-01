@@ -8,9 +8,9 @@ use super::{
     spec::{Collection, Reference},
     store::{self, Row},
 };
+use crate::PROJECT;
 use rusqlite::Transaction;
 use serde_json::Value;
-use tenka_sim_rules::gcp::{PROJECT, catalog as rules};
 
 /// Visit every text at a path such as `network`, `healthChecks[]` or
 /// `nats[].subnetworks[].name`.
@@ -65,7 +65,7 @@ impl Call<'_> {
         let name = if api.placed() && placed.iter().any(|p| short.starts_with(p)) {
             format!("projects/{PROJECT}/{short}")
         } else {
-            rules::normalize(short)
+            crate::catalog::normalize(short)
         };
         (name.starts_with("projects/") && name.split('/').count() >= 4 && !name.contains("//"))
             .then_some(name)

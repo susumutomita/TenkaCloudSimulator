@@ -61,6 +61,11 @@ fn precondition(message: impl Into<String>) -> Failure {
     failure("FAILED_PRECONDITION", message)
 }
 
+/// The name of a resource of this project with the ID of the project.
+pub(crate) fn normalize(name: &str) -> String {
+    rules::normalize(name, &crate::PROJECT, &crate::NUMBER)
+}
+
 /// Whether the first segment of the path names a reviewed API.
 pub fn handles(req: &Request<Vec<u8>>) -> bool {
     spec::service(req.uri().path()).is_some()

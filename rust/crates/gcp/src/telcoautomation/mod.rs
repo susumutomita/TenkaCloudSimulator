@@ -1,15 +1,16 @@
 //! Opt-in, read-only Telco Automation public blueprint library.
+use crate::{NUMBER, OWNER, PROJECT};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use http::{Request, Response};
 use rusqlite::{Connection, Transaction};
 use serde_json::{Value, json};
-use tenka_sim_rules::gcp::{NUMBER, OWNER, PROJECT, telcoautomation as rules};
+use tenka_sim_rules::gcp::telcoautomation as rules;
 
 pub fn bind(tx: &Transaction<'_>) -> tenka_sim_core::schema::Result<()> {
-    tx.execute("INSERT INTO gcp_telco_projects(project,number,owner) VALUES(?,?,?) ON CONFLICT(project) DO NOTHING", [PROJECT, NUMBER, OWNER])?;
+    tx.execute("INSERT INTO gcp_telco_projects(project,number,owner) VALUES(?,?,?) ON CONFLICT(project) DO NOTHING", [PROJECT.get(), NUMBER.get(), OWNER.get()])?;
     let matches: bool = tx.query_row(
         "SELECT number=? AND owner=? FROM gcp_telco_projects WHERE project=?",
-        [NUMBER, OWNER, PROJECT],
+        [NUMBER.get(), OWNER.get(), PROJECT.get()],
         |row| row.get(0),
     )?;
     if !matches {
@@ -162,7 +163,7 @@ pub fn handle(enabled: bool, actor: &str, req: &Request<Vec<u8>>) -> Response<Ve
     if !rules::REGIONS.contains(&location.as_ref()) {
         return invalid("The simulator serves Telco Automation only in us-central1, europe-west1.");
     }
-    let parent = rules::public_blueprints_parent(PROJECT, &location);
+    let parent = rules::public_blueprints_parent(PROJECT.get(), &location);
     if let Some(id) = id {
         let Ok(id) = percent_encoding::percent_decode_str(id).decode_utf8() else {
             return invalid("Invalid path.");

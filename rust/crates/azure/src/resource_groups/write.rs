@@ -85,7 +85,7 @@ impl Group<'_> {
                     .unwrap_or(or)
             )
         };
-        let audit = json!({"createdAt":first("createdAt", &now),"createdBy":first("createdBy", OWNER),
+        let audit = json!({"createdAt":first("createdAt", &now),"createdBy":first("createdBy", &OWNER),
             "createdByType":"User","lastModifiedAt":now,"lastModifiedBy":OWNER,"lastModifiedByType":"User"});
         let created = self.stored.is_none();
         if patch {

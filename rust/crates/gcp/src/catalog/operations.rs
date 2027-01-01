@@ -1,9 +1,10 @@
 //! The operation that a change answers with, and the receipts of retries.
 use super::{Map, Result, call::Call, internal, invalid, missing, read, spec::Kind, store};
+use crate::OWNER;
 use rusqlite::Transaction;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use tenka_sim_rules::gcp::{OWNER, catalog as rules};
+use tenka_sim_rules::gcp::catalog as rules;
 
 const WITHDRAWN: &str = "The resource was deleted before this operation could finish.";
 
@@ -213,7 +214,7 @@ impl Call<'_> {
             ("progress", 100.into()),
             ("targetLink", link.into()),
             ("targetId", target.get("id").cloned().unwrap_or_default()),
-            ("user", OWNER.into()),
+            ("user", OWNER.get().into()),
             ("insertTime", stamp.into()),
             ("startTime", stamp.into()),
             ("endTime", stamp.into()),
