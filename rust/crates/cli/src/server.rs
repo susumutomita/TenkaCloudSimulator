@@ -622,7 +622,7 @@ pub async fn run(opts: Options) -> Result<()> {
     close.closed().await;
     sim.close_builds().await;
     if let Some(beside) = &beside {
-        beside.ended().await;
+        beside.closed().await?;
     }
     if let Some(profile) = profile {
         profile.close()?;

@@ -15,7 +15,7 @@ use tenka_simulator::{
         ports::{Policies, Ports},
         progress::{Reporter, Reports},
         resources::Resources,
-        roles::{RoleCalls, RolePolicies},
+        roles::{RoleCalls, RolePolicies, StandIns},
         routes::{Assignments, Plan},
         start::Start,
     },
@@ -51,6 +51,10 @@ pub struct Beside {
     tasks: Option<Arc<Tasks>>,
     reports: Option<Arc<Reports>>,
     stop: watch::Sender<bool>,
+    /// They evaluate the conditions of roles if the operator chose Tenka for that.
+    /// Otherwise they only remove what an earlier start left. The emulator without
+    /// CloudFormation has none.
+    stand_ins: Option<StandIns>,
     _threads: Threads,
 }
 
@@ -95,12 +99,16 @@ impl Beside {
             );
         }
         let policies: Arc<dyn Policies> = Arc::new(RolePolicies(start.emulator.clone()));
+        let stacks = start.routes.delegated("cloudformation");
+        let stand_ins = stacks.then(|| StandIns::open(&start)).transpose()?;
+        let conditions = stand_ins.clone().filter(|_| start.routes.conditions);
         let reports = Reports::open(&start, None);
         let reporter = reports.clone().map(|reports| Arc::new(Reporter(reports)));
         let course = reporter.clone().map(|reporter| reporter as _);
         let routes = Roads::new(&start, Some(policies.clone()), None, course);
         let ports = Ports {
             calls: Some(RoleCalls::open(&start, policies.clone())),
+            conditions: conditions.map(|own| Arc::new(own) as _),
             progress: reporter.map(|reporter| reporter as _),
             ..Ports::default()
         };
@@ -113,6 +121,7 @@ impl Beside {
             reports,
             start,
             stop,
+            stand_ins,
             _threads: threads,
         })
     }
@@ -147,6 +156,9 @@ impl Beside {
             None => plain(StatusCode::SERVICE_UNAVAILABLE, "The simulator has ended."),
         };
         self.start.own.connect(address.to_string(), token, handler);
+        if let Some(stand_ins) = &self.stand_ins {
+            stand_ins.resume();
+        }
     }
 
     /// Ends every wait and every listener of the parts.
@@ -154,13 +166,18 @@ impl Beside {
         self.stop.send_replace(true);
     }
 
-    /// Waits for the work of the parts beside the requests. Call `close` first.
-    pub async fn ended(&self) {
+    /// Waits for the work of the parts beside the requests, which `close` ends. It needs
+    /// the runtime of the program.
+    pub async fn closed(&self) -> Result<()> {
+        if let Some(stand_ins) = self.stand_ins.clone() {
+            tokio::task::spawn_blocking(move || stand_ins.close()).await?;
+        }
         if let Some(tasks) = &self.tasks {
             tasks.close().await;
         }
         if let Some(reports) = &self.reports {
             reports.close().await;
         }
+        Ok(())
     }
 }
