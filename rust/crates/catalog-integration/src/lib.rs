@@ -3,7 +3,7 @@ pub use tenka_sim_aws_catalog::sector::INTEGRATION as SECTOR;
 
 pub mod codeconnections;
 pub mod codepipeline;
-mod ecr;
+pub mod ecr;
 mod pinpoint;
 pub mod repositories;
 

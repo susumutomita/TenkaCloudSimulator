@@ -3,7 +3,7 @@
 mod archive;
 mod embedded;
 mod manifest;
-mod storage;
+pub(crate) mod storage;
 #[cfg(test)]
 mod tests;
 
@@ -67,7 +67,7 @@ impl Bundle {
 
     pub fn close(&mut self) -> Result<()> {
         if let Some(dir) = &self.directory {
-            storage::remove(dir)?;
+            storage::remove(dir.path())?;
             // Do not let TempDir attempt another removal after success.
             self.require_explicit_close();
             self.directory = None;

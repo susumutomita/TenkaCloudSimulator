@@ -73,6 +73,19 @@ impl From<String> for Error {
         Self::validation(message)
     }
 }
+/// The name of a resource whose template gives none: the stack, the logical ID
+/// and a suffix that differs in every stack.
+#[cfg(any(feature = "stack-ecr", feature = "stack-rds"))]
+fn generated_name(record: &records::Record, key: &str) -> String {
+    let unique = crate::sdk::digest_text(format!("{}\0{key}", record.id).as_bytes());
+    let part = |text: &str| text.chars().take(24).collect::<String>();
+    let mut name = format!("{}-{}-{}", part(&record.name), part(key), &unique[..12]);
+    name.make_ascii_lowercase();
+    while name.contains("--") {
+        name = name.replace("--", "-");
+    }
+    name
+}
 fn from_json(v: &serde_json::Value) -> Value {
     use serde_json::Value as J;
     match v {

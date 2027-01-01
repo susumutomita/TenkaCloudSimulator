@@ -97,6 +97,8 @@ pub use catalog::{body_limit as catalog_body_limit, control_limit};
 #[cfg(all(feature = "aws", feature = "containers", not(target_family = "wasm")))]
 pub use ingress::containers;
 #[cfg(feature = "aws")]
+pub use ingress::images;
+#[cfg(feature = "aws")]
 pub use ingress::ports::docdb;
 #[cfg(feature = "aws")]
 pub use ingress::ports::keyspaces;

@@ -255,7 +255,7 @@ pub(crate) fn read_at<'a>(
         )
     };
     if input.get(member).is_none() {
-        input[member] = Value::String(record.generated_name(key));
+        input[member] = Value::String(crate::cfn::generated_name(record, key));
     }
     let prepared = stack::prepare(&record.region, "000000000000", op, &input, now)
         .map_err(|e| Error::validation(e.to_string()))?;

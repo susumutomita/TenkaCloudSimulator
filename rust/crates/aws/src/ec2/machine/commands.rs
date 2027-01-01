@@ -83,34 +83,39 @@ impl Targets for Backend<Commands> {
         lease: &Lease,
     ) -> Result<BTreeMap<String, String>> {
         ctx.check()?;
-        let owner = &lease.owner;
-        let document: String = tx.query_row(
-            "SELECT s.document FROM aws_cfn_stacks s
-             JOIN aws_cfn_ownership o ON o.stack_id=s.id
-             WHERE s.region=? AND s.id=? AND o.namespace=? AND o.kind=? AND o.physical_id=?",
-            params![
-                owner.region,
-                owner.deployment,
-                format!("ec2-instance:{}", owner.region),
-                KIND,
-                owner.instance
-            ],
-            |row| row.get(0),
-        )?;
-        let stack: Record = serde_json::from_str(&document)?;
-        let mut instances = stack
-            .resources
-            .iter()
-            .filter(|r| r.kind == KIND && r.physical_id == owner.instance);
-        let instance = instances.next().context(INVALID)?;
-        ensure!(
-            instances.next().is_none()
-                && stack.status == "CREATE_COMPLETE"
-                && stack.id == owner.deployment
-                && stack.region == owner.region
-                && instance.properties["IamInstanceProfile"] == *owner.profile_name,
-            INVALID
-        );
-        vpc::tags(&instance.properties["Tags"]).map_err(|_| anyhow!(INVALID))
+        tags(tx, lease)
     }
+}
+
+/// The tags of an instance, whose complete stack owns it and nothing else does.
+pub(super) fn tags(tx: &Transaction<'_>, lease: &Lease) -> Result<BTreeMap<String, String>> {
+    let owner = &lease.owner;
+    let document: String = tx.query_row(
+        "SELECT s.document FROM aws_cfn_stacks s
+         JOIN aws_cfn_ownership o ON o.stack_id=s.id
+         WHERE s.region=? AND s.id=? AND o.namespace=? AND o.kind=? AND o.physical_id=?",
+        params![
+            owner.region,
+            owner.deployment,
+            format!("ec2-instance:{}", owner.region),
+            KIND,
+            owner.instance
+        ],
+        |row| row.get(0),
+    )?;
+    let stack: Record = serde_json::from_str(&document)?;
+    let mut instances = stack
+        .resources
+        .iter()
+        .filter(|r| r.kind == KIND && r.physical_id == owner.instance);
+    let instance = instances.next().context(INVALID)?;
+    ensure!(
+        instances.next().is_none()
+            && stack.status == "CREATE_COMPLETE"
+            && stack.id == owner.deployment
+            && stack.region == owner.region
+            && instance.properties["IamInstanceProfile"] == *owner.profile_name,
+        INVALID
+    );
+    vpc::tags(&instance.properties["Tags"]).map_err(|_| anyhow!(INVALID))
 }

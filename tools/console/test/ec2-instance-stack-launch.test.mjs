@@ -100,19 +100,22 @@ test('absent or revoked capability cannot send any create', async () => {
 
 test('separate acknowledgement and complete exact readback; retry is read-only', async () => {
   const fixture = transport(capResponse(), response('CreateStack', '<StackId>'+id+'</StackId>'),
-    stack('CREATE_IN_PROGRESS'), stack(), instance({vpc: 'vpc-fffffffffffffffff'}), stack(), instance());
-  const options = {allowed: true, parse};
+    stack('ROLLBACK_COMPLETE', []), stack('CREATE_IN_PROGRESS', []), stack(), instance({vpc: 'vpc-fffffffffffffffff'}), stack(), instance());
+  let pauses = 0;
+  const options = {allowed: true, parse, pause: async () => {pauses++;}};
   const ack = await submitInstanceStack(fixture.request, region, settings, options);
   assert.deepEqual(ack, receipt);
   assert.deepEqual(fixture.actions, ['capabilities', 'CreateStack']);
   await assert.rejects(confirmInstanceStack(fixture.request, region, receipt, options), /did not report CREATE_COMPLETE/);
   assert.deepEqual(fixture.actions, ['capabilities', 'CreateStack', 'DescribeStacks']);
+  assert.equal(pauses, 0);
   await assert.rejects(confirmInstanceStack(fixture.request, region, receipt, options), /Unconfirmed/);
+  assert.equal(pauses, 1, 'a starting instance is asked for again');
   const observed = await confirmInstanceStack(fixture.request, region, receipt, options);
   assert.equal(observed.stackId, id);
   assert.equal(observed.instance.id, i);
   assert.equal(observed.guestAlive, undefined, 'saved ready is not liveness');
-  assert.deepEqual(fixture.actions, ['capabilities', 'CreateStack', 'DescribeStacks', 'DescribeStacks',
+  assert.deepEqual(fixture.actions, ['capabilities', 'CreateStack', 'DescribeStacks', 'DescribeStacks', 'DescribeStacks',
     'DescribeInstances', 'DescribeStacks', 'DescribeInstances']);
 });
 

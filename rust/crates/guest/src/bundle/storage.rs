@@ -6,30 +6,72 @@
     reason = "native guest asset storage only"
 )]
 use super::*;
-use rustix::fs::{Mode, OFlags, fchmod, mkdirat, open, openat};
+use rustix::fs::{FlockOperation, Mode, OFlags, fchmod, flock, mkdirat, open, openat, renameat};
 use std::{
     fs::{self, Permissions},
-    os::unix::fs::PermissionsExt,
+    os::{fd::OwnedFd, unix::fs::PermissionsExt},
+    sync::Mutex,
 };
+
+/// The file in a guest directory that its process keeps locked.
+const OWNER: &str = "owner";
+/// The directories of this process. The system ends these locks with the
+/// process, also when it is killed and nothing could be cleaned.
+static OWNED: Mutex<BTreeMap<PathBuf, OwnedFd>> = Mutex::new(BTreeMap::new());
+
+/// Holds the directory until `remove`. Nobody sees the file without its lock.
+pub(crate) fn own(path: &Path) -> Result<()> {
+    let dir = open(path, DIRECTORY | OFlags::RDONLY, Mode::empty())?;
+    let flags = OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::CLOEXEC;
+    let file = openat(&dir, "owner.new", flags, Mode::RUSR | Mode::WUSR)?;
+    flock(&file, FlockOperation::NonBlockingLockExclusive)?;
+    renameat(&dir, "owner.new", &dir, OWNER)?;
+    OWNED.lock().unwrap().insert(path.into(), file);
+    Ok(())
+}
+
+/// Removes the guest directories of processes that ended without cleaning.
+/// One without an owner file was made by another program and stays.
+pub(crate) fn sweep(parent: &Path) -> Result<()> {
+    for entry in fs::read_dir(parent)? {
+        let path = entry?.path();
+        let guest = path
+            .file_name()
+            .is_some_and(|name| name.as_encoded_bytes().starts_with(b"guest-"));
+        let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+        if guest
+            && let Ok(dir) = open(&path, DIRECTORY | OFlags::RDONLY, Mode::empty())
+            && let Ok(owner) = openat(&dir, OWNER, flags, Mode::empty())
+            && flock(&owner, FlockOperation::NonBlockingLockExclusive).is_ok()
+        {
+            remove(&path)
+                .with_context(|| format!("removing {} of an ended run", path.display()))?;
+        }
+    }
+    Ok(())
+}
 
 pub(super) fn private(parent: &Path) -> Result<TempDir> {
     let mut builder = tempfile::Builder::new();
     builder
         .prefix("guest-assets-")
         .permissions(Permissions::from_mode(0o700));
-    Ok(if parent.as_os_str().is_empty() {
+    let dir = if parent.as_os_str().is_empty() {
         builder.tempdir()?
     } else {
         builder.tempdir_in(parent)?
-    })
+    };
+    own(dir.path())?;
+    Ok(dir)
 }
 
-pub(super) fn remove(dir: &TempDir) -> Result<()> {
-    match fs::remove_dir_all(dir.path()) {
+pub(crate) fn remove(path: &Path) -> Result<()> {
+    match fs::remove_dir_all(path) {
         Ok(()) => (),
         Err(e) if e.kind() == io::ErrorKind::NotFound => (),
         Err(e) => return Err(e.into()),
     }
+    OWNED.lock().unwrap().remove(path);
     Ok(())
 }
 

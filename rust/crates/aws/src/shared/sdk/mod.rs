@@ -21,12 +21,13 @@ pub mod ports;
 mod s3;
 mod sessions;
 pub use mqtt::presigned;
-pub use sessions::{Alive, Session};
+pub use sessions::{Alive, Session, registry::Passwords};
 pub struct Authority(
     Hmac256,
     std::sync::Mutex<std::collections::BTreeMap<String, sessions::Credential>>,
     ports::Binding,
     pub Routes,
+    Passwords,
 );
 #[derive(Clone)]
 pub struct Verified {
@@ -156,6 +157,7 @@ impl Authority {
             Default::default(),
             ports::Binding::new(token.as_bytes()),
             Routes::default(),
+            Default::default(),
         )
     }
     fn region(&self, sig: &sdk::Signature<'_>) -> Option<String> {
@@ -238,7 +240,7 @@ impl Authority {
         if !sdk::fresh(host.unix_millis(), millis) {
             return None;
         }
-        if matches!(sig.service, Service::Waf | Service::Kms)
+        if matches!(sig.service, Service::Waf | Service::Kms | Service::Ecr)
             && !sig.headers.split(';').any(|h| h == "content-type")
         {
             return None;

@@ -4,10 +4,10 @@
 use super::{clock, events, input, topology};
 use crate::{
     Service, admit,
-    declared::{Creation, Declared, plain},
     dispatch::Fields,
-    raw::{self, Raw},
+    raw::Raw,
     response::sprint,
+    stack::error,
     store::{self, Row, read, write},
 };
 use anyhow::{Result, anyhow, bail, ensure};
@@ -37,6 +37,7 @@ fn binding() -> Result<&'static Service> {
         .as_ref()
         .map_err(|e| anyhow!("{e}"))
 }
+
 pub fn prepare(
     region: &str,
     account: &str,
@@ -49,16 +50,15 @@ pub fn prepare(
         "CreateDBInstance" => ("CreateDBInstance", INSTANCE),
         _ => bail!("unsupported RDS stack operation {operation}"),
     };
-    let creation = Creation {
-        service: binding()?,
+    let (resource, row) = crate::stack::declare(
+        binding()?,
         operation,
         kind,
-        region,
-        account,
-        now: clock(now),
-    };
-    let Declared { resource, row } =
-        creation.read(input, |fields| input::check(operation, fields))?;
+        (region, account),
+        input,
+        clock(now),
+        |fields| input::check(operation, fields),
+    )?;
     Ok(Prepared {
         operation,
         resource,
@@ -91,7 +91,7 @@ impl Prepared {
             row.document
                 .insert("AvailabilityZone".into(), Raw::String(zone.into()));
         }
-        admit::admit(tx, self.resource, &mut row, None).map_err(plain)?;
+        admit::admit(tx, self.resource, &mut row, None).map_err(error)?;
         let (document, tags) = write::encode_row(&row)?;
         let ordered = placement.initial(&document)?;
         write::insert_encoded(tx, &row, &ordered, &tags)?;
@@ -189,7 +189,7 @@ pub fn available(
         ])),
     );
     write::update_row(tx, &row)?;
-    events::instance_created(tx, &row, clock(now)).map_err(plain)
+    events::instance_created(tx, &row, clock(now)).map_err(error)
 }
 pub fn delete(
     tx: &Transaction<'_>,
@@ -208,7 +208,7 @@ pub fn delete(
     };
     write::delete_row(tx, &row)?;
     if kind == INSTANCE {
-        events::record(tx, &row, "DeleteDBInstance", clock(now)).map_err(plain)?;
+        events::record(tx, &row, "DeleteDBInstance", clock(now)).map_err(error)?;
     }
     Ok(())
 }

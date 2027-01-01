@@ -8,6 +8,15 @@ service! {
         let operations = aws::s3::OPERATIONS;
         out["services"]["s3"] = serde_json::json!({"operations":operations});
         out["operations"] = serde_json::json!(operations);
+        // The console offers several pages only in a Region of this list.
+        out["regions"] = serde_json::json!(tenka_sim_rules::aws::REGIONS);
+        use tenka_sim_rules::store;
+        out["limits"] = serde_json::json!({
+            "objectBytes": store::MAX_OBJECT_BYTES,
+            "storedBytes": store::MAX_STORED_BYTES,
+            "buckets": store::MAX_BUCKETS,
+            "objects": store::MAX_OBJECTS,
+        });
     },
     before: None,
     handle: |sim, actor, request, db| {

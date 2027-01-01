@@ -28059,7 +28059,36 @@ for _owners, _files in (
             'RDSStackDatabase',
         ),
         (
-            'rust/crates/aws-catalog/src/declared.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# The images of Amazon ECR in Rust
+for _owners, _files in (
+    (
+        (
+            'ECRTagMutabilitySetting',
+        ),
+        (
+            'rust/crates/catalog-integration/src/ecr/setting.rs',
+            'rust/crates/catalog-integration/src/ecr/setting/tests.rs',
+            'rust/crates/rules/src/aws/ecr.rs',
+            'rust/crates/simulator/src/ingress/images/setting.rs',
+            'rust/crates/simulator/src/ingress/images/setting/tests.rs',
+        ),
+    ),
+    (
+        (
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/shared/sdk/sessions/registry.rs',
+            'rust/crates/aws/src/shared/sdk/sessions/registry/tests.rs',
+            'rust/crates/simulator/src/ingress/images.rs',
+            'rust/crates/simulator/src/ingress/images/tests.rs',
         ),
     ),
 ):

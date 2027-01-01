@@ -108,7 +108,7 @@ pub async fn setup() -> (Arc<Backend<ProviderMock>>, Arc<ProviderMock>, Peer) {
         lifetime,
         client.unwrap(),
         move || !flag.is_cancelled(),
-        move || signal.cancel(),
+        move |_| signal.cancel(),
     );
     let p = Arc::new(ProviderMock {
         owner,

@@ -6,6 +6,8 @@
     reason = "private native guest preparation only"
 )]
 use super::*;
+use crate::bundle::storage::own;
+pub(super) use crate::bundle::storage::remove;
 use rustix::fs::{Mode, OFlags, open};
 use std::{
     fs::{self, File, OpenOptions, Permissions},
@@ -21,19 +23,13 @@ pub(super) fn private(
         .prefix("guest-")
         .permissions(Permissions::from_mode(0o700))
         .tempdir_in(parent)?;
+    own(dir.path())?;
     match write(dir.path()) {
         Ok(value) => Ok((dir.keep(), value)),
-        Err(e) => match dir.close() {
+        Err(e) => match remove(&dir.keep()) {
             Ok(()) => Err(e),
             Err(cleanup) => Err(e.context(format!("guest preparation cleanup: {cleanup}"))),
         },
-    }
-}
-pub(super) fn remove(path: &Path) -> Result<()> {
-    match fs::remove_dir_all(path) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(e.into()),
     }
 }
 pub(super) fn sync(path: &Path) -> Result<()> {

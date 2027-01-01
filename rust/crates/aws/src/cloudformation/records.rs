@@ -110,26 +110,6 @@ pub(crate) struct Record {
     pub deferred: Option<Deferred>,
 }
 
-#[cfg(any(feature = "stack-ecr", feature = "stack-rds"))]
-impl Record {
-    /// The name of a resource whose declaration gives none, for a service that takes
-    /// only lower case and no two hyphens in a row.
-    pub fn generated_name(&self, key: &str) -> String {
-        let unique = crate::shared::sdk::digest_text(format!("{}\0{key}", self.id).as_bytes());
-        let mut name = format!(
-            "{}-{}-{}",
-            self.name.chars().take(24).collect::<String>(),
-            key.chars().take(24).collect::<String>(),
-            &unique[..12]
-        )
-        .to_ascii_lowercase();
-        while name.contains("--") {
-            name = name.replace("--", "-");
-        }
-        name
-    }
-}
-
 pub(super) fn internal() -> Error {
     Error(
         "InternalFailure",

@@ -64,10 +64,7 @@ pub fn handle(
         .headers()
         .get("x-amz-target")
         .map_or(&[][..], |v| v.as_bytes());
-    if matches!(
-        target,
-        b"AmazonSSM.PutInventory" | b"AmazonSSM.ListInventoryEntries"
-    ) {
+    if inventory::owns(target) {
         return crate::inventory::handle(db, host, principal, req);
     }
     if let Some(op) = rules::Native::parse(target) {

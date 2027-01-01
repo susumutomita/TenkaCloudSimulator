@@ -1,9 +1,12 @@
-//! Repositories of Amazon ECR that a CloudFormation stack declares.
+//! The repository of a CloudFormation stack, and the images that keep a
+//! repository from its deletion.
 use crate::{
     Service, admit,
-    declared::{Creation, Declared, plain},
-    raw::{Fault, Raw},
+    attach::fault,
+    raw::Raw,
+    rds::clock,
     references,
+    stack::{declare, error},
     store::{self, Row, read, write},
     value::Failure,
 };
@@ -11,12 +14,16 @@ use anyhow::{Result, anyhow};
 use rusqlite::{Connection, Transaction};
 use serde_json::Value;
 use std::sync::OnceLock;
+use tenka_sim_rules::aws::ecr as rules;
 use time::OffsetDateTime;
+#[cfg(all(test, any(feature = "service-ecr", feature = "all-services")))]
+mod tests;
 
-const NOT_EMPTY: &str = "RepositoryNotEmptyException";
+pub const MODEL: &str = "ecr";
+pub const KIND: &str = "repository";
 
-/// Refuses to delete a repository with images without force.
-pub fn empty(
+/// Refuse to delete a repository with images without `force`.
+pub fn check_contents(
     db: &Connection,
     arn: &str,
     name: &str,
@@ -31,53 +38,61 @@ pub fn empty(
         )
         .map_err(store::Error::from)?;
     if populated && !force {
-        return Err(Failure {
-            fields: Default::default(),
-            code: Some(NOT_EMPTY.into()),
-            fault: Fault {
-                kind: "conflict".into(),
-                message: format!("The repository with name '{name}' in registry with id '{account}' cannot be deleted because it still contains images"),
-            },
-        }
+        return Err(fault(
+            "conflict",
+            "RepositoryNotEmptyException",
+            rules::not_empty(name, account),
+        )
         .into());
     }
     Ok(())
 }
 
 /// One validated CreateRepository request of a stack.
-pub struct Repository(Declared);
+pub struct Declared {
+    resource: &'static Value,
+    row: Row,
+}
 
-impl Repository {
-    /// Reads what a stack declares with the input shape of CreateRepository.
-    pub fn prepare(
-        region: &str,
-        account: &str,
-        input: &Value,
-        now: OffsetDateTime,
-    ) -> Result<Self> {
-        static SERVICE: OnceLock<Result<Service, String>> = OnceLock::new();
-        let service = SERVICE
-            .get_or_init(|| crate::load("ecr").map_err(|e| e.to_string()))
-            .as_ref()
-            .map_err(|e| anyhow!("{e}"))?;
-        let creation = Creation {
-            service,
-            operation: "CreateRepository",
-            kind: "repository",
-            region,
-            account,
-            now,
-        };
-        creation.read(input, |_| Ok(())).map(Self)
-    }
+fn binding() -> Result<&'static Service> {
+    static SERVICE: OnceLock<Result<Service, String>> = OnceLock::new();
+    SERVICE
+        .get_or_init(|| crate::load(MODEL).map_err(|e| e.to_string()))
+        .as_ref()
+        .map_err(|e| anyhow!("{e}"))
+}
+
+/// Read what a stack declares with the input shape and the checks of
+/// CreateRepository.
+pub fn prepare(
+    region: &str,
+    account: &str,
+    input: &Value,
+    now: OffsetDateTime,
+) -> Result<Declared> {
+    let scope = (region, account);
+    let service = binding()?;
+    let (resource, row) = declare(
+        service,
+        "CreateRepository",
+        KIND,
+        scope,
+        input,
+        clock(now),
+        |_| Ok(()),
+    )?;
+    Ok(Declared { resource, row })
+}
+
+impl Declared {
     pub fn arn(&self) -> &str {
-        &self.0.row.arn
+        &self.row.arn
     }
     pub fn name(&self) -> &str {
-        &self.0.row.name
+        &self.row.name
     }
     pub fn uri(&self) -> &str {
-        match self.0.row.document.get("repositoryUri") {
+        match self.row.document.get("repositoryUri") {
             Some(Raw::String(uri)) => uri,
             _ => "",
         }
@@ -87,69 +102,76 @@ impl Repository {
         mut authorize: impl FnMut(&str, &str) -> Result<(), E>,
     ) -> Result<(), E> {
         authorize("ecr:CreateRepository", self.arn())?;
-        if !self.0.row.tags.is_empty() {
+        if !self.row.tags.is_empty() {
             authorize("ecr:TagResource", self.arn())?;
         }
         Ok(())
     }
-    /// Returns the place in the order of creation. It tells this repository from a
-    /// later one with the same name.
+    /// Store the repository and give the sequence that tells it from a later
+    /// one of the same name. The caller commits when the whole stack succeeds.
     pub fn create(&self, tx: &Transaction<'_>) -> Result<i64> {
-        let mut row = self.0.row.clone();
-        admit::insert(tx, self.0.resource, &mut row, None).map_err(plain)?;
+        let mut row = self.row.clone();
+        admit::admit(tx, self.resource, &mut row, None).map_err(error)?;
+        write::insert_row(tx, &row)?;
         Ok(row.seq)
     }
 }
 
-/// The repository that a stack created.
+/// The repository that a stack created, and how it ends.
 pub struct Deletion<'a> {
     pub region: &'a str,
-    pub name: &'a str,
     pub account: &'a str,
+    pub name: &'a str,
     pub sequence: &'a str,
     pub empty_on_delete: bool,
 }
 
-pub enum Refusal {
-    NotEmpty(String),
-    Failed(anyhow::Error),
+#[derive(Debug)]
+pub enum Kept {
+    Images(String),
+    /// The ARN is used again if a caller deletes and recreates the same name.
+    Replaced,
+    Store,
 }
-
-impl From<references::Error> for Refusal {
+impl From<references::Error> for Kept {
     fn from(error: references::Error) -> Self {
         match error {
-            references::Error::Modeled(f) if f.code.as_deref() == Some(NOT_EMPTY) => {
-                Self::NotEmpty(f.fault.message)
+            references::Error::Modeled(Failure { fault, code, .. })
+                if code.as_deref() == Some("RepositoryNotEmptyException") =>
+            {
+                Self::Images(fault.message)
             }
-            other => Self::Failed(plain(other)),
+            _ => Self::Store,
         }
     }
 }
 
 impl Deletion<'_> {
-    fn target(&self, db: &Connection) -> Result<Option<Row>, Refusal> {
-        let row = match read::find(db, "ecr", self.region, "repository", "", self.name) {
-            // A call of the API already removed it.
+    /// None when an API call removed the repository already.
+    fn target(&self, db: &Connection) -> std::result::Result<Option<Row>, Kept> {
+        let row = match read::find(db, MODEL, self.region, KIND, "", self.name) {
+            Ok(row) => row,
             Err(store::Error::Database(rusqlite::Error::QueryReturnedNoRows)) => return Ok(None),
-            found => found.map_err(references::Error::Store)?,
+            Err(_) => return Err(Kept::Store),
         };
-        // Who deletes a repository and creates one with the same name gets the same ARN.
         if row.seq.to_string() != self.sequence {
-            return Err(Refusal::Failed(anyhow!(
-                "the repository has been replaced outside the stack"
-            )));
+            return Err(Kept::Replaced);
         }
-        empty(db, &row.arn, self.name, self.account, self.empty_on_delete)?;
+        check_contents(db, &row.arn, self.name, self.account, self.empty_on_delete)?;
         Ok(Some(row))
     }
-    /// Runs before a stack stops its virtual machine. Deleting asks the same again.
-    pub fn check(&self, db: &Connection) -> Result<(), Refusal> {
+    /// For a stack that stops its virtual machine before it removes anything.
+    pub fn check(&self, db: &Connection) -> std::result::Result<(), Kept> {
         self.target(db).map(|_| ())
     }
-    pub fn delete(&self, tx: &Transaction<'_>) -> Result<(), Refusal> {
-        if let Some(row) = self.target(tx)? {
-            write::delete_row(tx, &row).map_err(references::Error::Store)?;
+    /// Whether nothing of this name is left.
+    pub fn gone(&self, db: &Connection) -> std::result::Result<bool, Kept> {
+        Ok(self.target(db)?.is_none())
+    }
+    pub fn delete(&self, tx: &Transaction<'_>) -> std::result::Result<(), Kept> {
+        match self.target(tx)? {
+            Some(row) => write::delete_row(tx, &row).map_err(|_| Kept::Store),
+            None => Ok(()),
         }
-        Ok(())
     }
 }
