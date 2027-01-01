@@ -18,7 +18,7 @@ struct Service<H> {
     visible: Option<fn(&Principal) -> bool>,
     /// What goes on after the answers of a Google Cloud service.
     #[cfg(all(has_gcp, not(target_family = "wasm")))]
-    worker: Option<&'static tenka_sim_gcp::jobs::Worker>,
+    workers: Vec<&'static tenka_sim_gcp::jobs::Worker>,
     /// Who gets the console page of a service that serves the team console only.
     console: Option<fn(&Principal) -> bool>,
     capabilities: fn(&Simulator<H>, &mut Value),
@@ -47,14 +47,14 @@ impl<'a> Connection<'a> {
 }
 
 macro_rules! service {
-    (name: $name:literal, requires: $requires:expr, owns: $owns:expr, $(worker: $worker:expr,)?
+    (name: $name:literal, requires: $requires:expr, owns: $owns:expr, $(worker: $worker:expr,)*
      $(catalog: $factory:path,)? $(configure: $configure:expr,)? $(visible: $visible:expr,)? $(console: $console:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
         Service::<H> {
             name: $name,
             configure: [ $($configure as fn(&Simulator<H>, &mut http::Extensions))? ].first().copied(),
             visible: [ $($visible as fn(&Principal)->bool)? ].first().copied(),
             #[cfg(all(has_gcp, not(target_family = "wasm")))]
-            worker: [ $($worker)? ].first().copied(),
+            workers: vec![ $($worker),* ],
             console: [ $($console as fn(&Principal)->bool)? ].first().copied(),
             capabilities: $cap,
             before: $early,
@@ -68,12 +68,12 @@ macro_rules! service {
 #[cfg(has_gcp)]
 #[allow(unused_macros)] // A build may have only services with another form.
 macro_rules! google {
-    (module: $module:ident, name: $name:literal, tables: $($tables:literal)|+, capability: $about:literal $(, worker: $worker:expr)? $(,)?) => {
+    (module: $module:ident, name: $name:literal, tables: $($tables:literal)|+, capability: $about:literal $(, worker: $worker:expr)* $(, runs: $runs:tt)? $(,)?) => {
         service! {
             name: $name,
             requires: &[],
             owns: |name: &str| [$($tables),+].iter().any(|t| name.starts_with(t)),
-            $(worker: $worker,)?
+            $(worker: $worker,)*
             visible: |actor: &Principal| actor.console_scope.is_none()
                 && actor.selected == tenka_sim_gcp::OWNER,
             capabilities: |sim, out| {
@@ -91,9 +91,25 @@ macro_rules! google {
                 if actor.console_scope.is_some() {
                     return Ok(Some(error(StatusCode::FORBIDDEN, "Forbidden")));
                 }
-                Ok(Some($module::handle(db.get()?, &sim.host, &actor.selected, request)))
+                Ok(Some(google!(@answer $module, sim, actor, request, db $(, $runs)?)))
             },
         }
+    };
+    (@answer $module:ident, $sim:ident, $actor:ident, $request:ident, $db:ident) => {
+        $module::handle($db.get()?, &$sim.host, &$actor.selected, $request)
+    };
+    // It runs code of the user, which must not hold up the other requests.
+    (@answer $module:ident, $sim:ident, $actor:ident, $request:ident, $db:ident, code) => {
+        $module::handle(
+            &tenka_sim_gcp::jobs::Call {
+                db: $db.release(),
+                host: &$sim.host,
+                #[cfg(feature = "python")]
+                python: &|| $sim.python(),
+            },
+            &$actor.selected,
+            $request,
+        )
     };
 }
 
@@ -115,7 +131,7 @@ pub(super) fn register<H: Host>(mut registry: Registry<Provider>) -> Registry<Pr
 /// The workers of the services of this build. Each one needs a thread.
 #[cfg(all(has_gcp, not(target_family = "wasm")))]
 pub(super) fn google_workers<H: Host>() -> Vec<&'static tenka_sim_gcp::jobs::Worker> {
-    services::<H>().filter_map(|(_, s)| s.worker).collect()
+    services::<H>().flat_map(|(_, s)| s.workers).collect()
 }
 
 impl<H: Host> Simulator<H> {

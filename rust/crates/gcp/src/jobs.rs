@@ -99,6 +99,27 @@ pub struct Work<'a> {
     pub python: &'a (dyn Fn() -> Option<&'a tenka_sim_python::Native> + Sync),
 }
 
+/// What an answer may use that runs code of the user. It holds no lock on the
+/// state while the code runs.
+pub struct Call<'a> {
+    pub db: &'a Mutex<Connection>,
+    pub host: &'a dyn Host,
+    /// The contained interpreter, None when it cannot start.
+    #[cfg(feature = "python")]
+    pub python: &'a dyn Fn() -> Option<&'a tenka_sim_python::Native>,
+}
+
+impl<'a> From<&Work<'a>> for Call<'a> {
+    fn from(work: &Work<'a>) -> Self {
+        Self {
+            db: work.db,
+            host: work.host,
+            #[cfg(feature = "python")]
+            python: work.python,
+        }
+    }
+}
+
 impl Work<'_> {
     pub fn transact<T>(&self, work: impl FnOnce(&Transaction<'_>) -> Result<T>) -> Result<T> {
         transact(self.db, work)

@@ -367,7 +367,28 @@ fn execute(
 
 /// Dispatch a provider-relative request after transport authentication and
 /// console-scope admission. The selected identity comes from the principal.
+pub fn owns(path: &str) -> bool {
+    path.starts_with("/sqladmin/")
+}
+
+pub fn capabilities(_: &Connection) -> rusqlite::Result<Option<Value>> {
+    Ok(Some(json!({
+        "console": false, "project": PROJECT, "regions": REGIONS,
+        "endpoint": "/_simulator/providers/gcp/sqladmin/v1",
+        "methods": METHODS
+    })))
+}
+
 pub fn handle(
+    db: &mut Connection,
+    host: &dyn Host,
+    selected: &str,
+    request: &Request<Vec<u8>>,
+) -> Response<Vec<u8>> {
+    answer(db, host, selected, request).unwrap_or_else(unsupported)
+}
+
+fn answer(
     db: &mut Connection,
     host: &dyn Host,
     selected: &str,
@@ -450,7 +471,7 @@ pub fn handle(
     )
 }
 
-pub fn unsupported() -> Response<Vec<u8>> {
+fn unsupported() -> Response<Vec<u8>> {
     let message = "The simulator does not serve this Cloud SQL Admin API method.";
     let value = json!({"error":{"code":501,"message":message,"errors":[{"domain":"global","reason":"notImplemented","message":message}]}});
     Response::builder()

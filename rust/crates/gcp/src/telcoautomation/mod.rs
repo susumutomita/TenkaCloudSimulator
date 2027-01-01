@@ -28,10 +28,19 @@ pub fn enabled(db: &Connection) -> rusqlite::Result<bool> {
     db.query_row("SELECT EXISTS(SELECT 1 FROM temp.sqlite_schema WHERE type='view' AND name='gcp_telco_enabled')", [], |row| row.get(0))
 }
 
-pub fn capabilities() -> Value {
-    json!({"project":PROJECT,"regions":rules::REGIONS,"source":rules::SOURCE,
+pub fn owns(path: &str) -> bool {
+    path.starts_with("/telcoautomation/")
+}
+
+pub fn capabilities(db: &Connection) -> rusqlite::Result<Option<Value>> {
+    if !enabled(db)? {
+        return Ok(None);
+    }
+    Ok(Some(
+        json!({"project":PROJECT,"regions":rules::REGIONS,"source":rules::SOURCE,
         "endpoint":"/_simulator/providers/gcp/telcoautomation/v1",
-        "methods":["ListPublicBlueprints","GetPublicBlueprint"],"console":false})
+        "methods":["ListPublicBlueprints","GetPublicBlueprint"],"console":false}),
+    ))
 }
 
 fn item(row: rules::PublicBlueprint) -> Value {
@@ -103,7 +112,23 @@ fn page(req: &Request<Vec<u8>>, list: bool, parent: &str) -> Result<(usize, Vec<
     Ok((size, last))
 }
 
-pub fn handle(enabled: bool, actor: &str, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+pub fn handle(
+    db: &mut Connection,
+    _: &dyn tenka_sim_core::Host,
+    actor: &str,
+    req: &Request<Vec<u8>>,
+) -> Response<Vec<u8>> {
+    match enabled(db) {
+        Ok(enabled) => answer(enabled, actor, req),
+        Err(_) => error(
+            500,
+            "INTERNAL",
+            "The local Telco Automation operation did not complete.",
+        ),
+    }
+}
+
+fn answer(enabled: bool, actor: &str, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     let path = req.uri().path();
     let parts: Vec<_> = path.split('/').collect();
     let route = match parts.as_slice() {
