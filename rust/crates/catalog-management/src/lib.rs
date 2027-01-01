@@ -5,6 +5,7 @@ mod appconfig;
 pub mod budgets;
 pub mod ce;
 pub mod config;
+mod cur;
 pub mod health;
 mod rbin;
 pub mod servicecatalog;
@@ -20,6 +21,7 @@ pub fn hooks(model: &str) -> &'static [Attachment] {
         "budgets" => budgets::serve::HOOKS,
         "ce" => ce::serve::HOOKS,
         "config" => config::serve::HOOKS,
+        "cur" => cur::HOOKS,
         "health" => health::serve::HOOKS,
         "rbin" => rbin::HOOKS,
         "servicecatalog" => servicecatalog::serve::HOOKS,

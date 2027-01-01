@@ -439,6 +439,12 @@ impl<H: Host> Simulator<H> {
         }
         Ok(self)
     }
+    /// The price of a local S3 byte and day for Cost Explorer. Zero records none.
+    #[cfg(feature = "aws")]
+    pub fn with_cost_explorer(mut self, price: i64) -> Self {
+        self.catalog.given.byte_day_price = price;
+        self
+    }
     #[cfg(feature = "aws-ssm")]
     pub fn with_ssm_key(mut self, key: Option<[u8; 32]>) -> Result<Self, &'static str> {
         let db = self._state.lock().map_err(|_| "state unavailable")?;

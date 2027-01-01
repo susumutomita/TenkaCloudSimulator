@@ -381,6 +381,7 @@ pub async fn run(opts: Options) -> Result<()> {
         return Ok(());
     }
     let startup = tenkacloud_simulator::startup::schema_options(&opts)?;
+    let price = tenkacloud_simulator::startup::byte_day_price(&opts)?;
     let address = opts.get("listen").unwrap();
     let remote = opts.get("allow-remote") == Some("true");
     let development = opts.get("unsafe-no-auth") == Some("true");
@@ -470,6 +471,7 @@ pub async fn run(opts: Options) -> Result<()> {
         .and_then(|sim| sim.with_code_connections(connections))
         .and_then(|sim| sim.with_codecatalyst_fixture(codecatalyst.as_deref()))
         .and_then(|sim| sim.with_health_events(health_events))
+        .map(|sim| sim.with_cost_explorer(price))
         .map_err(anyhow::Error::msg)?,
     );
     // The SDK endpoint file is observable before the startup line.
