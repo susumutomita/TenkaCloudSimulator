@@ -69,7 +69,7 @@ mod access;
 #[cfg(has_catalog)]
 mod catalog;
 #[cfg(has_catalog)]
-pub use catalog::owns as catalog_selected;
+pub use catalog::body_limit as catalog_body_limit;
 #[cfg(all(
     feature = "aws",
     feature = "containers",
