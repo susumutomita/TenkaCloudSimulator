@@ -63,6 +63,11 @@ fn optional(result: store::Result<Row>) -> Result<Option<Row>> {
 }
 
 impl Lookup<'_, '_, '_, '_> {
+    pub fn operator(&self) -> &crate::attach::Operator {
+        self.rds
+            .operator
+            .unwrap_or_else(|| crate::attach::Operator::none())
+    }
     fn model(&self) -> &str {
         &self.call.service.definition().model
     }

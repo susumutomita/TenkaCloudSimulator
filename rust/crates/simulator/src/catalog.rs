@@ -126,6 +126,7 @@ impl Policy for Iam {
 pub struct Runtime {
     quotas: OnceLock<catalog::quota::History>,
     pub validate_topology: bool,
+    operator: OnceLock<catalog::attach::Operator>,
     pub ports: Option<catalog::ports::Directory>,
 }
 
@@ -167,6 +168,14 @@ pub fn handle(
         Some(_) => None,
         None => Identities::snapshot_in(db, principal).ok(),
     };
+    if runtime.operator.get().is_none() {
+        let mut key = [0; 32];
+        host.random(&mut key).ok()?;
+        let _ = runtime.operator.set(catalog::attach::Operator {
+            key,
+            ..Default::default()
+        });
+    }
     if runtime.quotas.get().is_none() {
         let mut key = [0; 32];
         host.random(&mut key).ok()?;
@@ -177,6 +186,7 @@ pub fn handle(
     let mut tables = Tables {
         rds: catalog::rds::Runtime {
             validate_topology: runtime.validate_topology,
+            operator: runtime.operator.get(),
             owns: None,
         },
         quota: runtime.quotas.get(),

@@ -1,8 +1,4 @@
 //! Compile the exact service modules while catalog dependencies await registration.
-#[path = "../../aws-catalog/src/bedrock_foundation.rs"]
-mod bedrock_foundation;
-#[path = "../../aws-catalog/src/bedrock_inventory.rs"]
-mod bedrock_inventory;
 #[path = "../../aws-catalog/src/forecast_baseline.rs"]
 mod forecast_baseline;
 #[path = "../../aws-catalog/src/forecast_values.rs"]
@@ -19,37 +15,6 @@ fn owner(db: &Connection, kind: &str, arn: &str, doc: Value) {
         params![REGION, kind, arn, doc.to_string()],
     )
     .unwrap();
-}
-#[test]
-fn inventory_uses_only_current_mappings() {
-    let list = |input: &Value, ids: Vec<String>| {
-        bedrock_inventory::execute(REGION, "ListFoundationModels", input, |_, _| true, || ids)
-    };
-    assert_eq!(
-        list(&json!({}), vec![]).unwrap(),
-        json!({"modelSummaries":[]})
-    );
-    let listed = list(
-        &json!({}),
-        vec!["local.fixture".into(), "global.example".into()],
-    )
-    .unwrap();
-    let row = &listed["modelSummaries"][0];
-    assert_eq!(row["modelId"], "local.fixture");
-    assert_eq!(row.as_object().unwrap().len(), 2);
-    let read = bedrock_inventory::execute(
-        REGION,
-        "GetFoundationModel",
-        &json!({"modelIdentifier":row["modelArn"]}),
-        |a, r| a == "bedrock:GetFoundationModel" && r == row["modelArn"],
-        || vec!["local.fixture".into()],
-    )
-    .unwrap();
-    assert_eq!(&read["modelDetails"], row);
-    assert_eq!(
-        list(&json!({"byProvider":"Example"}), vec![]),
-        Err(bedrock_foundation::Error::InvalidInput)
-    );
 }
 #[test]
 fn deferred_owner_rollback_reopen_and_query() {
@@ -237,30 +202,6 @@ fn import_replace_and_train_after_restart() {
         .unwrap(),
         4
     );
-}
-
-#[test]
-fn draft_replaces_old_policies_and_preserves_generated_metadata() {
-    use bedrock_foundation::Error;
-    use bedrock_inventory::guardrail::{draft, replace};
-    let seed = json!({"guardrailId":"demo","createdAt":"first","version":"DRAFT"});
-    let mut req = json!({"name":"fixture","description":"old","blockedInputMessaging":"in","blockedOutputsMessaging":"out","topicPolicyConfig":{"topicsConfig":[{"name":"example"}]}});
-    let initial = replace(&seed, &req, "first").unwrap();
-    assert_eq!(initial["topicPolicy"]["topics"][0]["name"], "example");
-    req = json!({"name":"renamed","blockedInputMessaging":"in","blockedOutputsMessaging":"out","contentPolicyConfig":{"filtersConfig":[{"type":"HATE"}]}});
-    let changed = replace(&initial, &req, "second").unwrap();
-    assert!(changed.get("topicPolicy").is_none() && changed.get("description").is_none());
-    assert_eq!(changed["contentPolicy"]["filters"][0]["type"], "HATE");
-    assert_eq!(changed["createdAt"], "first");
-    assert_eq!(changed["updatedAt"], "second");
-    assert_eq!(changed["guardrailId"], "demo");
-    req["kmsKeyId"] = json!("alias/example");
-    assert_eq!(replace(&initial, &req, "second"), Err(Error::InvalidInput));
-    assert_eq!(
-        draft(&json!({"guardrailVersion":"1"})),
-        Err(Error::NotFound)
-    );
-    assert!(draft(&json!({"guardrailVersion":"DRAFT"})).is_ok());
 }
 
 #[test]

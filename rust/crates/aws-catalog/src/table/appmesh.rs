@@ -8,7 +8,7 @@ impl Service {
             self.input_check = Some(resolve);
         }
         let own = crate::attach::own(&self.definition().model);
-        self.attach(own)
+        self.attach(&own)
             .expect("the sites of this crate's functions")
     }
 }

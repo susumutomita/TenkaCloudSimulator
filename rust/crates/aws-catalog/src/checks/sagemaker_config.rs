@@ -1,8 +1,94 @@
 //! SageMaker configuration rules on shape-checked fields. No runtime work.
 use super::{Check, Fault, Fields};
-use crate::raw::Raw;
+use crate::{
+    attach::{Attachment, Hook, Input, refuse},
+    raw::Raw,
+    references::Result as CatalogResult,
+    store::{self, Row, read},
+    value::Canonical,
+};
+use rusqlite::Transaction;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
+
+pub(crate) const HOOKS: &[Attachment] = &[
+    (
+        "sagemaker.UpdateDomain.merged",
+        Hook::Merged(|next, _| {
+            (CONNECTION.run)(next).map_err(|f| refuse("ValidationException", f.message))
+        }),
+    ),
+    (
+        "sagemaker.UpdateDomain.checkReplacement",
+        Hook::Replacement(|old, new| {
+            replacement(old, new).map_err(|f| refuse("ValidationException", f.message))
+        }),
+    ),
+    (
+        "sagemaker.Resources.model.checkCreate",
+        Hook::Stored(|_, tx, row| {
+            let image = match row.document.get("PrimaryContainer") {
+                Some(Raw::Object(container)) => text(container, "Image").unwrap_or_default(),
+                _ => "",
+            };
+            create(tx, row, Some((&row.region, image)))
+        }),
+    ),
+    (
+        "sagemaker.Resources.endpointConfig.checkCreate",
+        Hook::Stored(|_, tx, row| create(tx, row, None)),
+    ),
+    (
+        "sagemaker.ListTrainingJobs.keep",
+        Hook::Keep(|input, doc| listed("ListTrainingJobs", input, doc)),
+    ),
+    (
+        "sagemaker.ListModels.keep",
+        Hook::Keep(|input, doc| listed("ListModels", input, doc)),
+    ),
+    (
+        "sagemaker.ListEndpointConfigs.keep",
+        Hook::Keep(|input, doc| listed("ListEndpointConfigs", input, doc)),
+    ),
+    (
+        "sagemaker.ListEndpoints.keep",
+        Hook::Keep(|input, doc| listed("ListEndpoints", input, doc)),
+    ),
+];
+
+fn create(tx: &Transaction<'_>, row: &Row, image: Option<(&str, &str)>) -> CatalogResult<()> {
+    let exists = match read::find_arn(tx, &row.service, &row.arn) {
+        Ok(_) => true,
+        Err(store::Error::Database(rusqlite::Error::QueryReturnedNoRows)) => false,
+        Err(err) => return Err(err.into()),
+    };
+    check_create(&row.name, exists, image)
+        .map_err(|f| refuse("ValidationException", f.message).into())
+}
+
+fn listed(operation: &str, input: &Input, document: &Fields) -> bool {
+    let at = |key: &str| match input.get(key) {
+        Some(Canonical::Timestamp(at)) => Some(*at),
+        _ => None,
+    };
+    let part = match input.get("NameContains") {
+        Some(Canonical::String(part)) => part.as_str(),
+        _ => "",
+    };
+    keep(
+        operation,
+        part,
+        document,
+        &Window {
+            after: at("CreationTimeAfter"),
+            before: at("CreationTimeBefore"),
+        },
+        &Window {
+            after: at("LastModifiedTimeAfter"),
+            before: at("LastModifiedTimeBefore"),
+        },
+    )
+}
 
 pub(super) const UI: Check = Check {
     sites: &["sagemaker.CreateHumanTaskUi.check"],
@@ -306,7 +392,7 @@ impl Window {
 
 pub(crate) fn keep(
     operation: &str,
-    input: &Fields,
+    part: &str,
     document: &Fields,
     creation: &Window,
     modified: &Window,
@@ -323,8 +409,7 @@ pub(crate) fn keep(
             time::OffsetDateTime::parse(v, &time::format_description::well_known::Rfc3339).ok()
         })
     };
-    text(input, "NameContains")
-        .is_none_or(|part| text(document, field).unwrap_or_default().contains(part))
+    text(document, field).unwrap_or_default().contains(part)
         && creation.contains(stamp("CreationTime"), inclusive)
         && modified.contains(stamp("LastModifiedTime"), false)
 }
@@ -463,7 +548,7 @@ mod tests {
             before: Some(at),
         };
         let all = Window::default();
-        let input = fields(&[("NameContains", "amp")]);
+        let input = "amp";
         for (op, key, inclusive) in [
             ("ListModels", "ModelName", true),
             ("ListEndpointConfigs", "EndpointConfigName", true),
@@ -475,16 +560,10 @@ mod tests {
                 ("CreationTime", "1970-01-01T00:00:00Z"),
                 ("LastModifiedTime", "1970-01-01T00:00:00Z"),
             ]);
-            assert_eq!(keep(op, &input, &doc, &lower, &all), inclusive);
-            assert!(!keep(op, &input, &doc, &upper, &all));
-            assert!(!keep(op, &input, &doc, &all, &lower));
-            assert!(!keep(
-                op,
-                &fields(&[("NameContains", "AMP")]),
-                &doc,
-                &all,
-                &all
-            ));
+            assert_eq!(keep(op, input, &doc, &lower, &all), inclusive);
+            assert!(!keep(op, input, &doc, &upper, &all));
+            assert!(!keep(op, input, &doc, &all, &lower));
+            assert!(!keep(op, "AMP", &doc, &all, &all));
         }
     }
 }

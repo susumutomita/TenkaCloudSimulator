@@ -504,7 +504,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
                 "pcs" | "billingconductor" | "wellarchitected" | "guardduty" | "fis" | "backup"
             )
             && d.resources.iter().all(|res| {
-                ready(service, res)
+                complete_but(service, res, "CheckCreate")
                     || ivs::tag_target(service, res)
                     || (crate::forecast::tag_spec(model, spec)
                         && crate::forecast::tag_resource(service, res))
@@ -520,7 +520,8 @@ pub fn supported(service: &Service, name: &str) -> bool {
         || crate::lookup::needs_revision(model, resource)
         || (crate::project::hooks::view(model, resource, "", false).is_some()
             && !(media && resource == "queue")
-            && !profiler::group(service, spec))
+            && !profiler::group(service, spec)
+            && model != "redshift")
     {
         return false;
     }
@@ -561,10 +562,17 @@ pub fn supported(service: &Service, name: &str) -> bool {
 }
 
 fn ready(service: &Service, res: &Value) -> bool {
+    complete_but(service, res, "")
+}
+
+/// Tags never create their target, so the check of a new row of a kind that
+/// cannot be created yet does not stop the tags of the other kinds.
+fn complete_but(service: &Service, res: &Value, unused: &str) -> bool {
     res.get("ParentService").is_none()
         && res.as_object().is_some_and(|fields| {
             fields.iter().all(|(key, v)| {
-                !service.is_callback(v)
+                key == unused
+                    || !service.is_callback(v)
                     || (service.definition().model == "kafka" && msk::resource_hook(res, key))
                     || (key == "At" && rtb::link_clock(&service.definition().model, res))
                     || (key == "ProjectResponse"
@@ -638,8 +646,8 @@ impl Executor for Tables<'_> {
             {
                 crate::elasticache::checks::list_input(&mut input, &fields);
             }
-        } else if let Some(Hook::Check(check)) = call.service.attached(call.spec, "Check") {
-            if let Err(err) = check(&mut fields) {
+        } else if call.service.attached(call.spec, "Check").is_some() {
+            if let Err(err) = call.service.checked(call.spec, &mut fields) {
                 return Some(Err(err));
             }
         } else if crate::ivs_realtime::handles(call.service, call.name, call.spec) {
@@ -782,6 +790,7 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
         db: q.db,
         now: q.env.now,
     };
+    let mut cluster = crate::redshift::ClusterView(q.env.now);
     let mut out = Projection {
         call,
         hooks: if media {
@@ -792,6 +801,8 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
             &mut cache
         } else if call.service.definition().model == "rds" {
             &mut rds
+        } else if call.service.definition().model == "redshift" {
+            &mut cluster
         } else {
             &mut empty
         },

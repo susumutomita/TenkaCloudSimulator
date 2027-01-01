@@ -236,7 +236,7 @@ pub fn run(
         .filter(|r| {
             keep(call, q.input, r)
                 && (!schema_filter || crate::table::schemas::keep(call.name, q.input, r))
-                && kept.is_none_or(|keep| keep(q.input, &r.document))
+                && kept.is_none_or(|keep| keep(input, &r.document))
         })
         .collect();
     let template = if spec["FailureItem"].is_object() {

@@ -19,6 +19,8 @@ use topology::private_topology;
 #[derive(Clone, Copy, Default)]
 pub struct Runtime<'a> {
     pub validate_topology: bool,
+    /// None in a process without any option.
+    pub operator: Option<&'a crate::attach::Operator>,
     pub owns: Option<&'a dyn Fn(&Row) -> bool>,
 }
 pub(crate) fn owns_private(q: &Lookup<'_, '_, '_, '_>, row: &Row) -> bool {

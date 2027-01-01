@@ -8,15 +8,37 @@ use rusqlite::Transaction;
 
 const MODEL: &str = "redshift-serverless";
 const DEFAULT: &str = "defaultIamRoleArn";
-pub(crate) const CHECKS: &[&str] = &[
-    "redshift-serverless.CreateNamespace.check",
-    "redshift-serverless.UpdateNamespace.check",
-    "redshift-serverless.CreateWorkgroup.check",
-    "redshift-serverless.UpdateWorkgroup.check",
+use crate::attach::{Attachment, Hook};
+pub(crate) const HOOKS: &[Attachment] = &[
+    (
+        "redshift-serverless.CreateNamespace.check",
+        Hook::Check(|v| check("redshift-serverless.CreateNamespace.check", v)),
+    ),
+    (
+        "redshift-serverless.UpdateNamespace.check",
+        Hook::Check(|v| check("redshift-serverless.UpdateNamespace.check", v)),
+    ),
+    (
+        "redshift-serverless.CreateWorkgroup.check",
+        Hook::Check(|v| check("redshift-serverless.CreateWorkgroup.check", v)),
+    ),
+    (
+        "redshift-serverless.UpdateWorkgroup.check",
+        Hook::Check(|v| check("redshift-serverless.UpdateWorkgroup.check", v)),
+    ),
+    (
+        "redshift-serverless.Resources.workgroup.checkCreate",
+        Hook::Stored(|_, tx, row| join(tx, row)),
+    ),
+    (
+        "redshift-serverless.DeleteNamespace.checkDelete",
+        Hook::Stored(|_, tx, row| free(tx, row)),
+    ),
+    (
+        "redshift-serverless.Resources.namespace.projectResponse",
+        Hook::Document(project),
+    ),
 ];
-pub(crate) const JOIN: &str = "redshift-serverless.Resources.workgroup.checkCreate";
-pub(crate) const FREE: &str = "redshift-serverless.DeleteNamespace.checkDelete";
-pub(crate) const PROJECT: &str = "redshift-serverless.Resources.namespace.projectResponse";
 
 pub(crate) fn check(site: &str, v: &Fields) -> Checked {
     match site {
@@ -116,20 +138,6 @@ pub(crate) fn join(tx: &Transaction<'_>, group: &Row) -> CatalogResult<()> {
     }
 }
 
-// Do not inspect a replacement's dependents. A stale or missing owner is
-// rejected by the catalog delete's sequence and generation comparison.
-pub(crate) fn check_delete(tx: &Transaction<'_>, authorized: &Row) -> CatalogResult<()> {
-    match read::find_arn(tx, MODEL, &authorized.arn) {
-        Ok(current)
-            if current.seq == authorized.seq && current.generation == authorized.generation =>
-        {
-            free(tx, &current)
-        }
-        Ok(_) | Err(store::Error::Database(rusqlite::Error::QueryReturnedNoRows)) => Ok(()),
-        Err(e) => Err(e.into()),
-    }
-}
-
 fn free(tx: &Transaction<'_>, namespace: &Row) -> CatalogResult<()> {
     for group in read::list(tx, MODEL, &namespace.region, "workgroup", "")? {
         if text(group.document.get("namespaceName")) == namespace.name {
@@ -146,21 +154,9 @@ fn free(tx: &Transaction<'_>, namespace: &Row) -> CatalogResult<()> {
     Ok(())
 }
 
-pub(crate) struct NamespaceView;
-impl Hooks for NamespaceView {
-    fn project_response(
-        &mut self,
-        _: &Context<'_>,
-        res: &serde_json::Value,
-        doc: &mut Fields,
-    ) -> Checked {
-        if res["ProjectResponse"] != PROJECT {
-            return Err(crate::authorize::internal());
-        }
-        if matches!(doc.get(DEFAULT),Some(Raw::String(s)) if s.is_empty()) {
-            doc.remove(DEFAULT);
-        }
-        Ok(())
+fn project(doc: &mut Fields) {
+    if matches!(doc.get(DEFAULT),Some(Raw::String(s)) if s.is_empty()) {
+        doc.remove(DEFAULT);
     }
 }
 
@@ -229,7 +225,7 @@ mod tests {
         join(&tx, &group).unwrap();
         insert_row(&tx, &group).unwrap();
         assert!(join(&tx, &group).is_err());
-        assert!(check_delete(&tx, &ns).is_err());
+        assert!(free(&tx, &ns).is_err());
         for stale in [
             Row {
                 seq: 1,
@@ -244,7 +240,6 @@ mod tests {
                 ..ns.clone()
             },
         ] {
-            check_delete(&tx, &stale).unwrap();
             assert!(matches!(delete_row(&tx, &stale), Err(store::Error::Stale)));
         }
         assert_eq!(read::find_arn(&tx, MODEL, &ns.arn).unwrap(), ns);

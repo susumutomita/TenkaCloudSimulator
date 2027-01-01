@@ -2,8 +2,12 @@
 //! No solution version, training result or recommendation is created here.
 use crate::{
     Service, admit,
+    attach::{self, Attachment, Hook, Input},
     dispatch::Fields,
     generate::Environment,
+    lookup::Lookup,
+    mutation,
+    project::Projection,
     raw::{Fault, Raw},
     references::Result,
     store::{self, Row, read},
@@ -11,6 +15,48 @@ use crate::{
 };
 use rusqlite::Transaction;
 use std::collections::BTreeMap;
+
+pub(crate) const HOOKS: &[Attachment] = &[
+    ("personalize.CreateSolution.handle", Hook::Handle(create)),
+    ("personalize.DeleteSolution.handle", Hook::Handle(delete)),
+];
+
+fn create(
+    q: &mut Lookup<'_, '_, '_, '_>,
+    _: &Input,
+    out: &mut Projection<'_, '_>,
+) -> Result<Fields> {
+    let arn = attach::arn(q, "solution", text(q.input, "name"))?;
+    q.auth.authorize(text(q.input, "datasetGroupArn"))?;
+    q.auth.authorize(&arn)?;
+    let tags = attach::requested_tags(q, "tags");
+    if tags.len() > store::write::MAX_TAGS_PER_RESOURCE {
+        return Err(Failure::from(Fault {
+            kind: "tags".into(),
+            message: format!(
+                "At most {} tags are supported per resource.",
+                store::write::MAX_TAGS_PER_RESOURCE
+            ),
+        })
+        .into());
+    }
+    if !tags.is_empty() {
+        q.auth.action("personalize:TagResource", &arn)?;
+    }
+    let tx = mutation::begin(q.call.request, q.db)?;
+    let solution = insert_solution(&tx, q.call.service, q.env, q.input, tags)?;
+    mutation::commit(q.call.request, tx)?;
+    Ok(out.output(&solution)?)
+}
+
+fn delete(q: &mut Lookup<'_, '_, '_, '_>, _: &Input, _: &mut Projection<'_, '_>) -> Result<Fields> {
+    let arn = text(q.input, "solutionArn");
+    q.auth.authorize(arn)?;
+    let tx = mutation::begin(q.call.request, q.db)?;
+    delete_solution(&tx, &q.call.region, arn)?;
+    mutation::commit(q.call.request, tx)?;
+    Ok(Fields::new())
+}
 
 const RECIPE: &str = "arn:aws:personalize:::recipe/aws-popularity-count";
 const GROUP_LIMIT: usize = 10;

@@ -55,13 +55,6 @@ pub(crate) const CHECKS: &[(&str, Check)] = &[
     ("redshift.DescribeTags.check", |v| describe_tags(v)),
 ];
 
-pub(crate) fn apply(site: &str, fields: &mut Fields) -> Checked {
-    let (_, run) = CHECKS
-        .iter()
-        .find(|(id, _)| *id == site)
-        .ok_or_else(crate::authorize::internal)?;
-    run(fields)
-}
 fn invalid(message: impl Into<String>) -> Failure {
     Fault::invalid(message).into()
 }

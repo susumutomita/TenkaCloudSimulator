@@ -2,7 +2,9 @@ use super::*;
 
 fn run(op: &str, json: &str) -> Result<Fields, Failure> {
     let mut fields = crate::raw::json_object(json.as_bytes()).unwrap();
-    apply(&format!("redshift.{op}.check"), &mut fields)?;
+    let site = format!("redshift.{op}.check");
+    let (_, run) = CHECKS.iter().find(|(id, _)| *id == site).unwrap();
+    run(&mut fields)?;
     Ok(fields)
 }
 

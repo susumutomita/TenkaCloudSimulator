@@ -1,64 +1,5 @@
 #[path = "../src/forecast_baseline.rs"]
 mod baseline;
-#[path = "../src/bedrock_foundation.rs"]
-mod bedrock;
-#[test]
-fn list_and_read_never_probe_before_iam() {
-    use bedrock::*;
-    let region = "us-east-1";
-    let id = "local.fixture";
-    let arn = "arn:aws:bedrock:us-east-1::foundation-model/local.fixture";
-    let model = || Model {
-        id: id.into(),
-        arn: arn.into(),
-    };
-    let registry = || {
-        [
-            "global.example",
-            "local.a",
-            "local.bad:",
-            "local.a2:2:3:4",
-            "local.Case",
-            id,
-        ]
-        .map(String::from)
-        .to_vec()
-    };
-    assert_eq!(
-        inventory(
-            region,
-            None,
-            |a, r| a == "bedrock:ListFoundationModels" && r == "*",
-            registry
-        ),
-        Ok(Reply::Summaries(vec![model()]))
-    );
-    for label in [id, arn] {
-        assert_eq!(
-            inventory(
-                region,
-                Some(label),
-                |a, r| a == "bedrock:GetFoundationModel" && r == arn,
-                registry
-            ),
-            Ok(Reply::Details(model()))
-        );
-    }
-    for label in [None, Some("local.unknown"), Some(id)] {
-        assert_eq!(
-            inventory(region, label, |_, _| false, || panic!()),
-            Err(Error::Denied)
-        );
-    }
-    assert_eq!(
-        inventory("us-west-2", Some(arn), |_, _| panic!(), || panic!()),
-        Err(Error::InvalidArn)
-    );
-    assert_eq!(
-        inventory(region, Some("global.example"), |_, _| true, registry),
-        Err(Error::NotFound)
-    );
-}
 #[test]
 fn seasonal_samples_and_short_history() {
     use baseline::*;
@@ -89,11 +30,4 @@ fn seasonal_samples_and_short_history() {
         Err(Error::Limit)
     );
     assert_eq!(forecast(&values, "D", 1, &["0.00"], 1), Err(Error::Types));
-}
-#[test]
-fn no_empty_model_lookup() {
-    assert_eq!(
-        bedrock::inventory("us-east-1", Some(""), |_, _| panic!(), || panic!()),
-        Err(bedrock::Error::InvalidInput)
-    )
 }

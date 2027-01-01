@@ -8,7 +8,8 @@ use crate::{
     dispatch::Fields,
     lookup::Lookup,
     project::Projection,
-    references::Result,
+    raw::{Fault, Raw},
+    references::{Error, Result},
     store::Row,
     value::{Canonical, Failure},
 };
@@ -27,6 +28,11 @@ pub enum Hook {
     Handle(fn(&mut Lookup<'_, '_, '_, '_>, &Input, &mut Projection<'_, '_>) -> Result<Fields>),
     /// The request before any read. It may complete or drop members.
     Check(fn(&mut Fields) -> Checked),
+    /// The same, with the code that the service gives its refusals.
+    Listed(
+        fn(&mut Fields) -> std::result::Result<(), Fault>,
+        Option<&'static str>,
+    ),
     /// The request before the roles it passes, with the database at hand.
     Preflight(fn(&mut Lookup<'_, '_, '_, '_>) -> Result<()>),
     /// The found row and its parent, after authorization.
@@ -44,7 +50,7 @@ pub enum Hook {
     /// The row that refers and the one it refers to.
     Reference(fn(&Row, &Row) -> Checked),
     /// Whether a list keeps this document.
-    Keep(fn(&Fields, &Fields) -> bool),
+    Keep(fn(&Input, &Fields) -> bool),
     /// The ARN to ask IAM about in place of the row's own.
     Target(fn(&Checks<'_>, &str) -> String),
     /// Every ARN to ask IAM about.
@@ -65,7 +71,7 @@ pub type Attachment = (&'static str, Hook);
 fn fits(hook: Hook, key: &str) -> bool {
     match hook {
         Hook::Handle(_) => key == "handle",
-        Hook::Check(_) => key == "check",
+        Hook::Check(_) | Hook::Listed(..) => key == "check",
         Hook::Preflight(_) => key == "preflight",
         Hook::Guard(_) => key == "guard",
         Hook::Patch(_) => key == "patch",
@@ -110,6 +116,24 @@ impl Service {
         self.attached.get(spec[key].as_str()?).copied()
     }
 
+    /// Run the attached check of the operation. False when it has none.
+    pub(crate) fn checked(
+        &self,
+        spec: &Value,
+        fields: &mut Fields,
+    ) -> std::result::Result<bool, Failure> {
+        match self.attached(spec, "Check") {
+            Some(Hook::Check(check)) => check(fields)?,
+            Some(Hook::Listed(check, code)) => check(fields).map_err(|fault| Failure {
+                fault,
+                code: code.map(String::from),
+                fields: Fields::new(),
+            })?,
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+
     /// The function that serves the whole operation, if it has one.
     pub(crate) fn handler(&self, name: &str, spec: &Value) -> Option<Hook> {
         if self.attached.is_empty() {
@@ -124,8 +148,121 @@ impl Service {
 }
 
 /// The functions of the services that live in this crate.
-pub(crate) fn own(model: &str) -> &'static [Attachment] {
+pub(crate) fn own(model: &str) -> Vec<Attachment> {
+    let mut hooks = crate::checks::attached(model);
     match model {
-        _ => &[],
+        "bedrock" => hooks.extend_from_slice(crate::bedrock::HOOKS),
+        "personalize" => hooks.extend_from_slice(crate::personalize::HOOKS),
+        "redshift" => hooks.extend(
+            crate::redshift::CHECKS
+                .iter()
+                .map(|&(site, check)| (site, Hook::Check(check))),
+        ),
+        "sagemaker" => hooks.extend_from_slice(crate::checks::sagemaker_config::HOOKS),
+        "redshift-serverless" => hooks.extend_from_slice(crate::redshift::serverless::HOOKS),
+        _ => {}
     }
+    hooks
+}
+
+/// What the operator of this process gives to the services.
+#[derive(Default)]
+pub struct Operator {
+    /// The model IDs that the operator maps to a local model.
+    pub bedrock_models: Vec<String>,
+    /// Signs the page tokens of this process.
+    pub key: [u8; 32],
+}
+impl Operator {
+    /// A process without any option.
+    pub(crate) fn none() -> &'static Self {
+        static NONE: std::sync::LazyLock<Operator> = std::sync::LazyLock::new(Operator::default);
+        &NONE
+    }
+}
+
+/// The declaration of one kind of the service.
+pub fn resource<'a>(q: &Lookup<'a, '_, '_, '_>, kind: &str) -> Result<&'a Value> {
+    q.call
+        .service
+        .definition()
+        .resources
+        .iter()
+        .find(|resource| resource["Kind"] == kind)
+        .ok_or_else(|| crate::store::Error::Invalid("unbound resource").into())
+}
+
+/// The ARN that a resource of this kind and name has, or would have.
+pub fn arn(q: &Lookup<'_, '_, '_, '_>, kind: &str, name: &str) -> Result<String> {
+    let pattern = resource(q, kind)?["ARN"].as_str().unwrap_or_default();
+    let row = Row {
+        id: name.into(),
+        name: name.into(),
+        ..Row::default()
+    };
+    Ok(q.env.arn(pattern, &row, None, q.input))
+}
+
+/// The tags of a request, from the member that holds them.
+pub fn requested_tags(q: &Lookup<'_, '_, '_, '_>, member: &str) -> BTreeMap<String, String> {
+    let model = q.call.service.model();
+    let shape = model
+        .operations
+        .get(q.call.name)
+        .and_then(|op| op.input.as_ref())
+        .and_then(|shape| model.shapes.get(shape))
+        .and_then(|shape| shape.members.get(member));
+    match (q.input.get(member), shape) {
+        (Some(raw), Some(shape)) => crate::tags::tags_from(model, &shape.shape, raw),
+        _ => BTreeMap::new(),
+    }
+}
+
+/// The reply of a function that builds plain JSON, in the official shape.
+pub fn reply(q: &Lookup<'_, '_, '_, '_>, value: &Value) -> Result<Fields> {
+    let internal = crate::authorize::internal;
+    let model = q.call.service.model();
+    let data = serde_json::to_vec(value).map_err(|_| internal())?;
+    let fields = crate::raw::json_object(&data).map_err(|_| internal())?;
+    let Some(shape) = model
+        .operations
+        .get(q.call.name)
+        .and_then(|op| op.output.as_deref())
+        .filter(|shape| !shape.is_empty())
+    else {
+        return Ok(Fields::new());
+    };
+    match crate::value::project(model, shape, &Raw::Object(fields), 0) {
+        Some(Raw::Object(fields)) => Ok(fields),
+        _ => Err(internal().into()),
+    }
+}
+
+/// The stored members of a request as plain JSON.
+pub fn plain(fields: &Fields) -> Result<Value> {
+    let data = crate::raw::encode(&Raw::Object(fields.clone())).map_err(Failure::from)?;
+    Ok(serde_json::from_slice(&data).map_err(|_| Error::from(crate::authorize::internal()))?)
+}
+
+pub fn text<'a>(fields: &'a Fields, key: &str) -> &'a str {
+    match fields.get(key) {
+        Some(Raw::String(text)) => text,
+        _ => "",
+    }
+}
+
+pub fn refuse(code: &str, message: impl Into<String>) -> Failure {
+    Failure {
+        fault: Fault::invalid(message),
+        code: Some(code.into()),
+        fields: Fields::new(),
+    }
+}
+
+pub fn missing(message: impl Into<String>) -> Failure {
+    Fault {
+        kind: "notfound".into(),
+        message: message.into(),
+    }
+    .into()
 }
