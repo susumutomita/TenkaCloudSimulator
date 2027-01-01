@@ -11,6 +11,8 @@ pub mod form;
 #[cfg(not(target_family = "wasm"))]
 pub mod forward;
 #[cfg(not(target_family = "wasm"))]
+pub mod functions;
+#[cfg(not(target_family = "wasm"))]
 pub mod gate;
 #[cfg(not(target_family = "wasm"))]
 pub mod grants;
