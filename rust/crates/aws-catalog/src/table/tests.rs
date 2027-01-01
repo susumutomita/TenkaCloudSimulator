@@ -1094,3 +1094,17 @@ fn workspaces_metadata_rejects_unstorable_tags_and_invalid_addresses() {
         200,
     );
 }
+
+#[cfg(feature = "all-services")]
+#[test]
+fn lattice_tag_missing_includes_requested_arn() {
+    let arn = "arn:aws:vpc-lattice:us-east-1:000000000000:servicenetwork/sn-11111111111111111";
+    let mut send = metadata_requests("vpc-lattice");
+    let error = send(
+        "POST",
+        &format!("/tags/{}", arn.replace('/', "%2F")),
+        json!({"tags":{"team":"demo"}}),
+        404,
+    );
+    assert_eq!(error["resourceId"], arn);
+}

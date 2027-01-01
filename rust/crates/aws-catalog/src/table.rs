@@ -882,6 +882,13 @@ impl Executor for Tables<'_> {
                 && call.name == "CreateServiceNetwork"
             {
                 lattice::create_details(&fields, &mut err);
+            } else if call.service.definition().model == "vpc-lattice"
+                && call.name == "TagResource"
+                && err.fault.kind == "notfound"
+                && err.fields.is_empty()
+                && let Some(arn @ crate::raw::Raw::String(_)) = fields.get("resourceArn")
+            {
+                err.fields.insert("resourceId".into(), arn.clone());
             }
             if call.service.definition().model == "odb" {
                 odb::details(&q, err)
