@@ -780,6 +780,12 @@ impl Executor for Tables<'_> {
             if let Err(err) = call.service.checked(call.spec, &mut fields, self.now) {
                 return Some(Err(err));
             }
+            // Bind the cursor to the normalized filter, as for omitted ScheduleType.
+            if call.spec["Check"] == "mediatailor.ListPrefetchSchedules.check"
+                && !fields.contains_key("ScheduleType")
+            {
+                input.remove("ScheduleType");
+            }
         } else if crate::ivs_realtime::handles(call.service, call.name, call.spec) {
             // The tagging entry point runs the check for TagResource.
             if call.spec["Kind"] == "create"
