@@ -1929,6 +1929,7 @@ dependencies = [
  "tenka-sim-rules",
  "tenka-sim-wire",
  "time",
+ "zip",
 ]
 
 [[package]]

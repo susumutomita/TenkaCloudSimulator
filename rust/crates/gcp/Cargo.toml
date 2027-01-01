@@ -10,8 +10,10 @@ license.workspace = true
 workspace = true
 
 [features]
-# The services that run Python of the user, such as the scripts of Batch.
-python = ["dep:tenka-sim-python"]
+default = ["python"]
+# The services that run Python of the user, such as the scripts of Batch, and
+# those that call an App Engine application.
+python = ["dep:tenka-sim-python", "dep:zip"]
 
 [dependencies]
 base64.workspace = true
@@ -33,3 +35,4 @@ tenka-sim-wire = { version = "0.1.0", path = "../wire" }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 tenka-sim-python = { version = "0.1.0", path = "../python", optional = true }
+zip = { workspace = true, optional = true }
