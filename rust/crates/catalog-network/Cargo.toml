@@ -10,7 +10,14 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+base64.workspace = true
 rusqlite.workspace = true
 serde_json.workspace = true
 time.workspace = true
 tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", default-features = false }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+openssl = "0.10.83"
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+openssl = { version = "0.10.83", features = ["vendored"] }

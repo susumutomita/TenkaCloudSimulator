@@ -1871,6 +1871,8 @@ dependencies = [
 name = "tenka-sim-catalog-network"
 version = "0.1.0"
 dependencies = [
+ "base64",
+ "openssl",
  "rusqlite",
  "serde_json",
  "tenka-sim-aws-catalog",
