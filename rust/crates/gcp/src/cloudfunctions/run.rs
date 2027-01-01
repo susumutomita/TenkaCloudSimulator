@@ -22,8 +22,9 @@ const RUN: Duration = Duration::from_secs(30);
 /// How long a run waits for its turn, and how many runs wait or go on.
 const WAIT: Duration = Duration::from_secs(10);
 const MOST_RUNS: usize = 10;
-/// The server cuts a request after 30 seconds. The reply must be on its way by
-/// then, also the one of a run that had to wait.
+/// The most that a client waits for its answer, also the one of a run that had to
+/// wait. Only the first start of the interpreter comes on top: nothing can end
+/// the wait for it, and after it the run can go on at once.
 const ANSWER: Duration = Duration::from_secs(25);
 
 static RUNS: AtomicUsize = AtomicUsize::new(0);
@@ -44,13 +45,13 @@ fn busy(why: &str) -> Stop {
     Stop::Said(429, why.into())
 }
 
-/// Calls guest.py with an event for r and reads what it returns. asked is when
-/// a client asked, None when no one waits for the answer.
+/// Calls guest.py with an event for r and reads what it returns. waits says
+/// whether a client waits for the answer.
 pub fn run<T: DeserializeOwned>(
     call: &jobs::Call<'_>,
     r: &Record,
     mut event: Value,
-    asked: Option<Duration>,
+    waits: bool,
 ) -> std::result::Result<T, Stop> {
     let Some(_place) = Place::take() else {
         return Err(busy(
@@ -71,10 +72,6 @@ pub fn run<T: DeserializeOwned>(
         ));
     }
     let python = (call.python)().ok_or_else(|| Fault::from("the interpreter did not start"))?;
-    let left = asked.map(|at| (at + ANSWER).saturating_sub(call.host.elapsed()));
-    if left.is_some_and(|left| left.is_zero()) {
-        return Err(busy("The interpreter of the simulator is still starting."));
-    }
     let limit = Duration::from_secs(r.function.service_config.timeout_seconds.unsigned_abs());
     let began = AtomicBool::new(false);
     let result = python.run(Invocation {
@@ -86,7 +83,7 @@ pub fn run<T: DeserializeOwned>(
         answer: limit,
         background: true,
         wait: WAIT,
-        total: left.unwrap_or_default(),
+        total: if waits { ANSWER } else { Duration::ZERO },
         begin: Some(Box::new(|| {
             began.store(true, Ordering::Release);
             Ok(())
@@ -106,7 +103,7 @@ pub fn run<T: DeserializeOwned>(
     let late = |within: String| Err(Stop::Said(504, within));
     match result.stopped {
         None => {}
-        Some(Termination::Deadline) if left.is_some() => {
+        Some(Termination::Deadline) if waits => {
             return late(format!(
                 "The function did not answer within {}s, the limit of the simulator for a request with its wait for the interpreter.",
                 ANSWER.as_secs()
@@ -213,8 +210,7 @@ pub fn check(call: &jobs::Call<'_>, r: &mut Record) -> Result<()> {
         kind: String,
         name: String,
     }
-    let asked = Some(call.host.elapsed());
-    let found: Found = run(call, r, json!({"check": true}), asked).map_err(|stop| match stop {
+    let found: Found = run(call, r, json!({"check": true}), true).map_err(|stop| match stop {
         Stop::Said(429, why) => exhausted(format!("The function could not be loaded: {why}")),
         Stop::Said(_, why) => wrong(format!("The function could not be loaded: {why}")),
         Stop::Fault(fault) => fault,

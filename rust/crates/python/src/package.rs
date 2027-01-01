@@ -252,9 +252,12 @@ impl<'a> Files<'a> {
 
     /// Fails for a file that cannot be read, whatever its name is.
     pub fn check(&mut self, file: &Found<'_>) -> Result<()> {
-        self.zip
-            .by_index(file.member)
-            .map_err(|_| anyhow!(FORMAT))?;
+        let member = self.zip.by_index(file.member);
+        let how = member.map_err(|_| anyhow!(FORMAT))?.compression();
+        ensure!(
+            matches!(how, CompressionMethod::Stored | CompressionMethod::Deflated),
+            "zip: unsupported compression algorithm"
+        );
         Ok(())
     }
 

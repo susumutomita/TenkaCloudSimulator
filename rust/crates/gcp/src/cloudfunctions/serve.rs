@@ -7,7 +7,6 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use http::{HeaderMap, HeaderName, HeaderValue, Request, Response, header};
 use serde::Deserialize;
 use serde_json::json;
-use std::time::Duration;
 use tenka_sim_rules::gcp::cloudfunctions::{REGIONS, returns, valid_id};
 
 const MOST_BODY: usize = 64 << 10;
@@ -26,8 +25,8 @@ struct Asked<'a> {
     client: String,
     headers: Vec<(String, Vec<u8>)>,
     body: &'a [u8],
-    /// When the client asked, None for an event.
-    at: Option<Duration>,
+    /// Whether a client waits for the answer. None waits for that to an event.
+    waits: bool,
 }
 
 /// Why a run has no value.
@@ -71,7 +70,7 @@ fn invoke(call: &jobs::Call<'_>, location: &str, id: &str, q: &Asked<'_>) -> Res
         "scheme": "https", "host": host(location), "remoteAddr": q.client,
         "headers": headers, "body": STANDARD.encode(q.body),
     });
-    Ok(match run::<Given>(call, &r, event, q.at) {
+    Ok(match run::<Given>(call, &r, event, q.waits) {
         Ok(given) if (200..=599).contains(&given.status) => Reply::Given(given),
         Ok(_) => Reply::Failed(500, "The function returned an invalid status.".into()),
         Err(Stop::Said(status, why)) => Reply::Failed(status, why),
@@ -110,7 +109,7 @@ pub fn receive(
             .map(|(name, value)| (name, value.into_bytes()))
             .collect(),
         body: body.as_bytes(),
-        at: None,
+        waits: false,
     };
     let (status, why) = match invoke(call, location, function, &asked) {
         Ok(Reply::Given(given)) => (given.status, String::new()),
@@ -228,7 +227,7 @@ fn answer(
         client: dataplane::client(request).map_or_else(String::new, |at| at.to_string()),
         headers,
         body: request.body(),
-        at: Some(call.host.elapsed()),
+        waits: true,
     };
     let given = match invoke(call, location, id, &asked) {
         Ok(Reply::Given(given)) => given,
@@ -247,7 +246,9 @@ fn answer(
             out.append(name, value);
         }
     }
-    if out
+    if given.status == 304 {
+        out.remove(header::CONTENT_TYPE);
+    } else if out
         .get(header::CONTENT_TYPE)
         .is_none_or(HeaderValue::is_empty)
     {

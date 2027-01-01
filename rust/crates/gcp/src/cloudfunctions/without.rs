@@ -4,7 +4,6 @@ use super::{serve::Stop, store::Record};
 use crate::front::{Fault, Result, unserved};
 use crate::jobs;
 use serde_json::Value;
-use std::time::Duration;
 use tenka_sim_rules::gcp::cloudfunctions::StorageSource;
 
 const WHY: &str = "This build of the simulator has no Python interpreter, so it runs no functions.";
@@ -21,11 +20,6 @@ pub fn check(_: &jobs::Call<'_>, _: &mut Record) -> Result<()> {
     Err(refusal())
 }
 
-pub fn run<T>(
-    _: &jobs::Call<'_>,
-    _: &Record,
-    _: Value,
-    _: Option<Duration>,
-) -> std::result::Result<T, Stop> {
+pub fn run<T>(_: &jobs::Call<'_>, _: &Record, _: Value, _: bool) -> std::result::Result<T, Stop> {
     Err(Stop::Said(501, WHY.into()))
 }

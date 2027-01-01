@@ -86,9 +86,10 @@ fn written(name: &str) -> String {
         .collect()
 }
 
-/// A cookie with a name and a value that Cookie may hold.
+/// A cookie with a name and a value that Cookie may hold. The value may be absent.
 fn cookie(pair: &[u8]) -> Option<(&str, &str)> {
-    let (name, value) = std::str::from_utf8(pair).ok()?.trim().split_once('=')?;
+    let pair = std::str::from_utf8(pair).ok()?.trim();
+    let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
     let name = name.trim();
     let quoted = value.strip_prefix('"').and_then(|v| v.strip_suffix('"'));
     let value = quoted.unwrap_or(value);
@@ -147,7 +148,7 @@ mod tests {
             .header("authorization", "AWS4-HMAC-SHA256 Credential=TCSIM1/x")
             .header(
                 "cookie",
-                "tcsim_session=secret; a=1; b=\"2\"; c=x\\; =4; d e=5",
+                "tcsim_session=secret; a=1; b=\"2\"; c=x\\; =4; d e=5; g",
             )
             .header("cookie", "f=6=7")
             .header("x-request-id", "42")
@@ -163,7 +164,7 @@ mod tests {
             all,
             [
                 pair("X-Request-Id", "42"),
-                pair("Cookie", "a=1; b=2; f=6=7")
+                pair("Cookie", "a=1; b=2; g=; f=6=7")
             ]
         );
         assert_eq!(unescape("a%2Fb%FF"), Some(b"a/b\xff".to_vec()));
