@@ -2,6 +2,7 @@
 use super::metadata::{get, paging, string};
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
+use tenka_sim_aws_catalog::handover::quote;
 pub(super) type Grants = BTreeMap<String, BTreeSet<String>>;
 fn entries<'a>(input: &'a Fields, key: &str) -> impl Iterator<Item = &'a Fields> {
     let items = match input.get(key) {
@@ -28,7 +29,8 @@ pub(super) fn apply(input: &Fields, key: &str, grants: &mut Grants) -> Result<()
                 (1..=128).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphabetic())
             }) {
                 return Err(invalid(format!(
-                    "Action {a:?} is not a quicksight: action."
+                    "Action {} is not a quicksight: action.",
+                    quote(a)
                 )));
             }
             if key == "RevokePermissions" {

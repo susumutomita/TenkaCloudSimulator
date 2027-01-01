@@ -141,17 +141,9 @@ pub fn read(v: &RawValue, depth: usize) -> Result<Raw, Fault> {
         _ => Raw::Number(s.into()),
     })
 }
-pub fn json_object(data: &[u8]) -> Result<BTreeMap<String, Raw>, Fault> {
-    let data = normalize(data);
-    if std::str::from_utf8(&data).is_ok_and(|s| s.trim().is_empty()) {
-        return Ok(BTreeMap::new());
-    }
-    let mut iter = serde_json::Deserializer::from_slice(&data).into_iter::<&RawValue>();
-    let Some(Ok(root)) = iter.next() else {
-        return Err(Fault::serialization());
-    };
-    // The reference JSON scanner has a separate limit, applied even to
-    // fields subsequently refused by the shape decoder.
+/// The reference JSON scanner has a separate limit, applied even to
+/// fields subsequently refused by the shape decoder.
+fn scanned(root: &RawValue) -> Result<(), Fault> {
     let mut depth = 0usize;
     let mut quoted = false;
     let mut bytes = root.get().bytes();
@@ -171,6 +163,35 @@ pub fn json_object(data: &[u8]) -> Result<BTreeMap<String, Raw>, Fault> {
             _ => {}
         }
     }
+    Ok(())
+}
+/// The one JSON value of a stored file, with its repeated members kept.
+/// Anything but white space after it refuses the file.
+pub fn document(data: &[u8]) -> Result<Box<RawValue>, Fault> {
+    let data = normalize(data);
+    let mut iter = serde_json::Deserializer::from_slice(&data).into_iter::<&RawValue>();
+    let Some(Ok(root)) = iter.next() else {
+        return Err(Fault::serialization());
+    };
+    scanned(root)?;
+    if !data[iter.byte_offset()..]
+        .iter()
+        .all(|c| matches!(c, b' ' | b'\n' | b'\r' | b'\t'))
+    {
+        return Err(Fault::serialization());
+    }
+    Ok(root.to_owned())
+}
+pub fn json_object(data: &[u8]) -> Result<BTreeMap<String, Raw>, Fault> {
+    let data = normalize(data);
+    if std::str::from_utf8(&data).is_ok_and(|s| s.trim().is_empty()) {
+        return Ok(BTreeMap::new());
+    }
+    let mut iter = serde_json::Deserializer::from_slice(&data).into_iter::<&RawValue>();
+    let Some(Ok(root)) = iter.next() else {
+        return Err(Fault::serialization());
+    };
+    scanned(root)?;
     // json.Decoder.More stops on either closing delimiter.
     if data[iter.byte_offset()..]
         .iter()
@@ -207,6 +228,10 @@ mod tests {
                 json_object(data.as_bytes()).unwrap_err().kind,
                 "serialization"
             );
+        }
+        assert_eq!(document(b" null\n").unwrap().get(), "null");
+        for data in ["", " ", "{}]", "{} {}", "{\"a\":01}"] {
+            assert!(document(data.as_bytes()).is_err(), "{data}");
         }
         assert!(json_object(b" \t ").unwrap().is_empty());
         assert!(bounded_json(&vec![b'['; MAX_NODES - 1]));
