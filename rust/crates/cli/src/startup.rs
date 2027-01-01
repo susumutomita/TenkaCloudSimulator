@@ -81,6 +81,7 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
                 | "token-file"
                 | "ssm-key-file"
                 | "aws-sdk-dir"
+                | "aws-support-dir"
                 | "build-engine"
                 | "build-host"
                 | "build-image"

@@ -1,5 +1,6 @@
 mod beside;
 mod builds;
+mod companion;
 mod containers;
 mod pipelines;
 mod sakura;
@@ -427,7 +428,8 @@ pub async fn run(opts: Options) -> Result<()> {
         anyhow::bail!("unsupported startup option: --battle-runtime-config");
     }
     let plan = beside::plan(&opts)?;
-    let containers = containers::setup(&opts).await?;
+    let chosen = companion::open(&opts, plan.as_ref()).await?;
+    let containers = containers::setup(&opts, &chosen).await?;
     let listener = match numeric {
         Ok(ip) => TcpListener::bind(std::net::SocketAddr::new(ip, port)).await?,
         Err(_) if name.is_empty() => {
@@ -487,7 +489,8 @@ pub async fn run(opts: Options) -> Result<()> {
     let beside = plan
         .as_ref()
         .map(|plan| {
-            beside::Beside::open(&opts, plan, identity.as_ref().map(|one| one.beside.clone()))
+            let tls = identity.as_ref().map(|one| one.beside.clone());
+            beside::Beside::open(&opts, plan, chosen, tls)
         })
         .transpose()?;
     let routes = plan

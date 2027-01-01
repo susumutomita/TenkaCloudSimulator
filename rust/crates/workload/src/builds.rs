@@ -24,6 +24,8 @@ use tenka_sim_rules::policy::quoted_key;
 pub struct Options {
     /// The absolute path of a Docker-compatible command. Empty runs no build.
     pub engine: String,
+    /// The directory with the engine's own settings, if it does not find them.
+    pub settings: Option<PathBuf>,
     /// `<CodeBuild image name>=<local image>`.
     pub images: Vec<String>,
     /// The container network, none unless the operator names one.
@@ -125,7 +127,8 @@ impl Setup {
             };
         }
         let engine = Engine::new(&options.engine)
-            .ok_or("--build-engine must be the absolute path of a Docker-compatible command")?;
+            .ok_or("--build-engine must be the absolute path of a Docker-compatible command")?
+            .with_settings(options.settings.clone());
         let routes = routes.ok_or("--build-engine requires CodeBuild builds in tenka, and IAM, STS and role sessions in the same AWS Emulator")?;
         if !options.network.is_empty() && !network(&options.network) {
             return Err(

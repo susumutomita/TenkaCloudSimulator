@@ -1,5 +1,6 @@
 //! The use beside the official AWS Emulator, whose private directory the operator
 //! names.
+use super::companion::Chosen;
 use anyhow::{Error, Result};
 use hyper::StatusCode;
 use openssl::ssl::SslAcceptor;
@@ -10,9 +11,11 @@ use tenka_simulator::{
         browser::{self, Browser, entra::Directory},
         failure::plain,
         forward::Forwarding,
-        ports::Ports,
+        ports::{Ports, Settings},
+        registry::Registries,
         routes::{Assignments, Plan},
         start::Start,
+        support::KeptSettings,
     },
 };
 use tenkacloud_simulator::{Options, startup::SIGNING_NAMES};
@@ -49,13 +52,19 @@ pub struct Beside {
     pub start: Start,
     pub forwarding: Arc<Forwarding>,
     browser: Arc<Browser>,
+    settings: Option<Arc<KeptSettings>>,
     stop: watch::Sender<bool>,
 }
 
 impl Beside {
     /// Call this on the runtime of the program.
     /// `tls` is the certificate of the listeners that the parts open.
-    pub fn open(opts: &Options, plan: &Plan, tls: Option<SslAcceptor>) -> Result<Self> {
+    pub fn open(
+        opts: &Options,
+        plan: &Plan,
+        chosen: Chosen,
+        tls: Option<SslAcceptor>,
+    ) -> Result<Self> {
         let (stop, stopped) = watch::channel(false);
         let directory = Path::new(opts.get("aws-emulator-dir").unwrap_or_default());
         let start = Start::open(
@@ -66,24 +75,30 @@ impl Beside {
             tls,
             stopped,
         )?;
-        let hosts = opts.values("aws-lambda-host");
+        let settings = chosen
+            .support
+            .map(|support| support.keep(&start))
+            .transpose()?;
+        let hosts = &chosen.choice.hosts;
         let browser = Browser::new(
             &start,
             browser::Options {
-                outside: plan.completed
-                    && (hosts.is_empty() || hosts.iter().any(|host| host == "*=direct")),
+                outside: plan.completed && hosts.iter().any(|host| host == "*=direct"),
                 entra: entra(opts, plan),
+                registries: Some(Registries::new(start.emulator.clone())?),
                 ..browser::Options::default()
             },
         );
         let forwarding = Arc::new(start.forwarding(Ports {
             names: Some(browser.clone()),
+            settings: settings.clone().map(|kept| kept as Arc<dyn Settings>),
             ..Ports::default()
         }));
         Ok(Self {
             start,
             forwarding,
             browser,
+            settings,
             stop,
         })
     }
@@ -108,5 +123,8 @@ impl Beside {
     pub fn close(&self) {
         self.stop.send_replace(true);
         self.browser.close();
+        if let Some(settings) = &self.settings {
+            settings.close();
+        }
     }
 }

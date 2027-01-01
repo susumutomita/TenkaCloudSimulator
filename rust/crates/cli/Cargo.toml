@@ -12,6 +12,7 @@ workspace = true
 [target.'cfg(unix)'.dependencies]
 base64.workspace = true
 form_urlencoded = "1"
+nix = { version = "0.32", default-features = false, features = ["user"] }
 rustix = {workspace=true, features=["fs"]}
 serde.workspace = true
 serde_json.workspace = true
@@ -26,7 +27,7 @@ tempfile.workspace = true
 tokio-openssl = "0.6.5"
 tenka-sim-rules = { version = "0.1.0", path = "../rules" }
 tenka-simulator = { version = "0.1.0", path = "../simulator" }
-tokio = { version = "1", features = ["rt-multi-thread", "signal", "macros", "net", "time", "sync", "io-util"] }
+tokio = { version = "1", features = ["rt-multi-thread", "signal", "process", "macros", "net", "time", "sync", "io-util"] }
 hyper = { version = "1", features = ["client", "server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
