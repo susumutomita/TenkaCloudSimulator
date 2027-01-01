@@ -2,17 +2,23 @@ use super::*;
 use crate::{
     battle::instance::nic::descriptor,
     net::{
-        packet::test_frame,
+        packet::{parse_tcp_frame, test_frame},
         tcp::tests::{Guest, clock_now},
     },
     probe::{
         attachment::{Attachment, PersistentResource, new_session},
         observer::Observer,
         outcome::Outcome,
-        owned::{Acceptance, SLOT_TEST},
+        owned::{Acceptance, Payload, SLOT_TEST},
     },
 };
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+use std::{
+    collections::BTreeSet,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst},
+    },
+};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{
@@ -30,24 +36,38 @@ struct Cable {
     closed: Context,
     refuse: AtomicBool,
     frames: AtomicUsize,
-    permits: Arc<AtomicUsize>,
+    permits: Arc<Mutex<BTreeSet<u16>>>,
 }
 impl Resource for Cable {
+    #[expect(clippy::disallowed_methods, reason = "a database that is busy")]
     fn admit_exchange(&self, _: &Context, client: u16, port: u16) -> Result<Permit> {
         assert!(client >= 40000 && port == 80);
-        self.permits.fetch_add(1, SeqCst);
+        // Nothing of the connection may leave before the answer.
+        std::thread::sleep(Duration::from_millis(20));
+        assert!(self.permits.lock().unwrap().insert(client));
         let permits = self.permits.clone();
         Ok(Box::new(move || {
-            permits.fetch_sub(1, SeqCst);
+            permits.lock().unwrap().remove(&client);
         }))
     }
     fn transact(
         &self,
         _: &Context,
-        _: Acceptance<'_>,
+        a: Acceptance<'_>,
         apply: &mut dyn FnMut() -> Outcome,
     ) -> Outcome {
-        if self.refuse.load(SeqCst) {
+        // As the card of a machine does: only an admitted connection passes.
+        let admitted = match a.payload {
+            Payload::Frame(d, frame) => parse_tcp_frame(frame).is_ok_and(|p| {
+                let (client, ip) = match d {
+                    TcpDirection::ToPeer => (p.source_port, p.source_ip),
+                    TcpDirection::FromPeer => (p.destination_port, p.destination_ip),
+                };
+                ip != a.nic.local_ip || self.permits.lock().unwrap().contains(&client)
+            }),
+            Payload::Observation(_) => true,
+        };
+        if self.refuse.load(SeqCst) || !admitted {
             return Err(Failure::new(Error::OwnedSession));
         }
         self.frames.fetch_add(1, SeqCst);
@@ -221,7 +241,7 @@ async fn a_machine_serves_its_visitors_and_asks_for_metadata() {
     assert!(b.cable.frames.load(SeqCst) > 20);
 
     b.live.close(&ctx).await.unwrap();
-    while b.cable.permits.load(SeqCst) != 0 {
+    while !b.cable.permits.lock().unwrap().is_empty() {
         assert!(!ctx.is_cancelled(), "every exchange ends");
         tokio::task::yield_now().await;
     }
