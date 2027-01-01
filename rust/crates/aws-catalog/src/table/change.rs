@@ -169,6 +169,9 @@ pub(super) fn create(
     stored(q, &tx, res, "CheckCreate", &mut row)?;
     stored(q, &tx, spec, "Record", &mut row)?;
     admit::insert(&tx, res, &mut row, parent.as_ref())?;
+    if let Some(Hook::Stored(complete)) = q.call.service.completion(q.call.name) {
+        complete(q, &tx, &mut row)?;
+    }
     if row.service == "rds" {
         crate::rds::snapshots::stored(&tx, &row, source.as_ref())?;
         crate::rds::events::record(&tx, &row, q.call.name, q.env.now)?;
@@ -308,11 +311,7 @@ pub(super) fn requires_workflow(model: &str, action: &str, kind: &str, name: &st
                     )
                     | ("m2", "UpdateApplication")
                     | (
-                        "appflow"
-                            | "billingconductor"
-                            | "wellarchitected"
-                            | "grafana"
-                            | "mediapackage-vod",
+                        "appflow" | "billingconductor" | "grafana" | "mediapackage-vod",
                         _
                     )
             ) || matches!(
@@ -332,7 +331,6 @@ pub(super) fn requires_workflow(model: &str, action: &str, kind: &str, name: &st
             ("billingconductor" | "elasticbeanstalk" | "sso-admin", _)
                 | ("route53-recovery-control-config", "cluster")
                 | ("workspaces-web", "portal")
-                | ("wellarchitected", "workload")
                 | (
                     "appconfig",
                     "environment" | "configurationProfile" | "deploymentStrategy"

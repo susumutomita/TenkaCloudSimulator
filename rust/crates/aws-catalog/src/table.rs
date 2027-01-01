@@ -503,7 +503,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
         return !d.resources.is_empty()
             && !matches!(
                 model,
-                "pcs" | "billingconductor" | "wellarchitected" | "guardduty" | "fis" | "backup"
+                "pcs" | "billingconductor" | "guardduty" | "fis" | "backup"
             )
             && d.resources.iter().all(|res| {
                 complete_but(service, res, "CheckCreate")
@@ -517,7 +517,8 @@ pub fn supported(service: &Service, name: &str) -> bool {
         || (name == "PutAlternateContact" && account::handles(service, spec)))
         || matches!(model, "acm" | "pcs" | "servicediscovery")
         || (change::requires_workflow(model, action, resource, name)
-            && !timestream::table_update(model, spec))
+            && !timestream::table_update(model, spec)
+            && service.completion(name).is_none())
         || (action == "list" && (list::needs_override(model, resource) || model == "ec2"))
         || crate::lookup::needs_revision(model, resource)
         || (crate::project::hooks::view(model, resource, "", false).is_some()

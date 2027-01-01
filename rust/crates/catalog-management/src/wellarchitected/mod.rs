@@ -4,8 +4,8 @@
 use rusqlite::{Transaction, params};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-#[path = "wellarchitected_milestones.rs"]
 mod milestones;
+pub(crate) mod serve;
 #[derive(Debug, PartialEq)]
 pub enum Fault {
     Invalid,
@@ -15,6 +15,8 @@ pub enum Fault {
     Denied,
     Storage,
     Unsupported,
+    /// A refusal in the words of the reference, by its kind.
+    Refused(&'static str, &'static str),
 }
 impl From<rusqlite::Error> for Fault {
     fn from(_: rusqlite::Error) -> Self {
@@ -44,6 +46,8 @@ const REVISE: &str = "UpdateAnswer";
 const ANSWERS: &str = "ListAnswers";
 const REVIEW: &str = "GetLensReview";
 const REVIEWS: &str = "ListLensReviews";
+const IMPORT: &str = "ImportLens";
+const LENSES: &str = "ListLenses";
 const READ: &str = "GetWorkload";
 const ATTACH: &str = "AssociateLenses";
 const DETACH: &str = "DisassociateLenses";
@@ -169,6 +173,52 @@ impl Workload {
         }
         Ok(())
     }
+}
+/// Attach the custom lenses of a workload that this transaction creates.
+/// Aliases and ARNs of the public lenses stay names without local questions.
+pub fn created(tx: &Transaction<'_>, ctx: &Context<'_>, id: &str, arn: &str) -> Result<()> {
+    let mut workload = Workload::load(tx, ctx.region, id, arn.to_owned())?;
+    let public = format!("arn:aws:wellarchitected:{}::lens/", ctx.region);
+    let customs: Vec<_> = workload.doc["Lenses"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|lens| {
+            lens.starts_with("arn:")
+                && !lens.strip_prefix(&public).is_some_and(|alias| {
+                    (1..=128).contains(&alias.len())
+                        && !alias.starts_with(['_', '-'])
+                        && alias
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+                })
+        })
+        .collect();
+    if customs.is_empty() {
+        return Ok(());
+    }
+    let input = json!({"LensAliases":customs});
+    milestones::lenses::change(tx, ctx, &mut workload, &input, false)?;
+    Ok(())
+}
+/// The custom lenses of the region. `id` names the lens that an import makes.
+pub fn lens(
+    tx: &Transaction<'_>,
+    ctx: &Context<'_>,
+    op: &str,
+    input: &Value,
+    id: &str,
+    allow: impl FnOnce(&str, &str) -> bool,
+) -> Result<Value> {
+    let target = match op {
+        IMPORT | LENSES => "*",
+        _ => input["LensAlias"].as_str().unwrap_or_default(),
+    };
+    if !allow(&format!("wellarchitected:{op}"), target) {
+        return Err(Fault::Denied);
+    }
+    milestones::versions::execute(tx, ctx, op, input, id)
 }
 pub fn execute(
     tx: &Transaction<'_>,

@@ -9,8 +9,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-#[path = "../../../rules/src/aws/wellarchitected/answer.rs"]
-mod answer;
+use tenka_sim_rules::aws::wellarchitected::answer;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]

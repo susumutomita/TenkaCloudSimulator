@@ -30,6 +30,7 @@ pub mod ssm;
 pub mod sts;
 pub mod support;
 pub mod wafv2;
+pub mod wellarchitected;
 
 pub use repostspace as repost;
 pub use shared::*;

@@ -8,7 +8,7 @@ use sha2::Sha256;
 // canonical Go struct field order regardless of whitespace or key order.
 use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Lens {
     schema_version: String,
     name: String,
@@ -16,13 +16,14 @@ struct Lens {
     pillars: Vec<Pillar>,
 }
 #[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Pillar {
     id: String,
     name: String,
     questions: Vec<Question>,
 }
 #[derive(Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Question {
     id: String,
     title: String,
@@ -31,7 +32,7 @@ struct Question {
     risk_rules: Vec<RiskRule>,
 }
 #[derive(Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Choice {
     id: String,
     title: String,
@@ -39,11 +40,12 @@ struct Choice {
     improvement_plan: Option<Plan>,
 }
 #[derive(Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Plan {
     display_text: String,
 }
 #[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RiskRule {
     condition: String,
     risk: String,
@@ -73,8 +75,8 @@ struct Snapshot {
     reviews: Vec<Review>,
 }
 
-#[path = "wellarchitected_lenses.rs"]
 pub(super) mod lenses;
+pub(super) mod versions;
 fn reviews(tx: &Transaction<'_>, w: &Workload) -> Result<Vec<Review>> {
     let mut q = tx.prepare(
         "SELECT r.lens,l.version,l.spec,r.answers,r.updated FROM aws_wa_reviews r
@@ -115,6 +117,43 @@ fn snapshot(tx: &Transaction<'_>, w: &Workload) -> Result<String> {
     }
     Ok(text)
 }
+/// The reply that this token got within a day, for the same request.
+fn replayed(
+    tx: &Transaction<'_>,
+    ctx: &Context<'_>,
+    op: &str,
+    token: &str,
+    hash: &str,
+) -> Result<Option<Value>> {
+    let cutoff = ctx.now_seconds.saturating_sub(86400);
+    let saved:Option<(String,String)>=tx.query_row("SELECT fingerprint,result FROM aws_wa_tokens WHERE region=? AND operation=? AND token=? AND created>?",
+      params![ctx.region,op,token,cutoff],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;
+    match saved {
+        Some((prior, _)) if prior != hash => Err(Fault::Conflict),
+        Some((_, result)) => Ok(Some(serde_json::from_str(&result)?)),
+        None => Ok(None),
+    }
+}
+fn remember(
+    tx: &Transaction<'_>,
+    ctx: &Context<'_>,
+    op: &str,
+    token: &str,
+    hash: &str,
+    out: &Value,
+) -> Result<()> {
+    let cutoff = ctx.now_seconds.saturating_sub(86400);
+    tx.execute("DELETE FROM aws_wa_tokens WHERE created<=?", [cutoff])?;
+    let n: i64 = tx.query_row("SELECT count(*) FROM aws_wa_tokens", [], |r| r.get(0))?;
+    if n >= 10000 {
+        return Err(Fault::Limit);
+    }
+    let result = encode(out)?;
+    let replay = params![ctx.region, op, token, hash, result, ctx.now_seconds];
+    one(tx.execute("INSERT INTO aws_wa_tokens(region,operation,token,fingerprint,result,created) VALUES(?,?,?,?,?,?)",replay)?)?;
+    let kept:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM aws_wa_tokens WHERE region=? AND operation=? AND token=? AND fingerprint=? AND result=? AND created=?)",replay,|r|r.get(0))?;
+    if kept { Ok(()) } else { Err(Fault::Storage) }
+}
 pub(super) fn create(
     tx: &Transaction<'_>,
     ctx: &Context<'_>,
@@ -131,14 +170,8 @@ pub(super) fn create(
         .filter(|s| (1..=2048).contains(&s.chars().count()))
         .ok_or(Fault::Invalid)?;
     let hash = fingerprint(&json!({"WorkloadId":id,"MilestoneName":name}))?;
-    let cutoff = ctx.now_seconds.saturating_sub(86400);
-    let saved:Option<(String,String)>=tx.query_row("SELECT fingerprint,result FROM aws_wa_tokens WHERE region=? AND operation=? AND token=? AND created>?",
-      params![ctx.region,CREATE,token,cutoff],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;
-    if let Some((prior, result)) = saved {
-        if prior != hash {
-            return Err(Fault::Conflict);
-        }
-        return Ok(serde_json::from_str(&result)?);
+    if let Some(result) = replayed(tx, ctx, CREATE, token, &hash)? {
+        return Ok(result);
     }
     let w = Workload::load(tx, ctx.region, id, arn)?;
     let data = snapshot(tx, &w)?;
@@ -156,18 +189,10 @@ pub(super) fn create(
         row,
     )?)?;
     let out = json!({"WorkloadId":id,"MilestoneNumber":number});
-    tx.execute("DELETE FROM aws_wa_tokens WHERE created<=?", [cutoff])?;
-    let n: i64 = tx.query_row("SELECT count(*) FROM aws_wa_tokens", [], |r| r.get(0))?;
-    if n >= 10000 {
-        return Err(Fault::Limit);
-    }
-    let result = encode(&out)?;
-    let replay = params![ctx.region, CREATE, token, hash, result, ctx.now_seconds];
-    one(tx.execute("INSERT INTO aws_wa_tokens(region,operation,token,fingerprint,result,created) VALUES(?,?,?,?,?,?)",replay)?)?;
+    remember(tx, ctx, CREATE, token, &hash, &out)?;
     budget(tx)?;
     let stored:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM aws_wa_milestones WHERE workload=? AND number=? AND name=? AND recorded=? AND snapshot=?)",row,|r|r.get(0))?;
-    let replayable:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM aws_wa_tokens WHERE region=? AND operation=? AND token=? AND fingerprint=? AND result=? AND created=?)",replay,|r|r.get(0))?;
-    if !stored || !replayable {
+    if !stored {
         return Err(Fault::Storage);
     }
     Ok(out)
@@ -336,5 +361,4 @@ fn paginate(
     Ok(items.drain(start..end).collect())
 }
 
-#[path = "../../catalog-management/src/wellarchitected/reviews.rs"]
 pub(super) mod review_api;

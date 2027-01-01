@@ -184,6 +184,17 @@ pub(super) fn risk(q: &Question, answer: Option<&Answer>) -> Result<&'static str
     Err(Fault::Storage)
 }
 
+/// Refuse a condition that no answer of this question could decide.
+pub(super) fn condition(text: &str, question: &Question) -> Result<()> {
+    Expression::matches(text, question, &[]).map_err(|_| {
+        Fault::Refused(
+            "invalid",
+            "Use a risk condition of at most 512 bytes and 16 nested expressions over the choices of this question.",
+        )
+    })?;
+    Ok(())
+}
+
 // Same bounded grammar as Go waCondition. Parse both sides even when
 // the left value already determines the result.
 struct Expression<'a> {

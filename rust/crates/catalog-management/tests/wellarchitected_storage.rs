@@ -1,8 +1,7 @@
 //! Local storage hooks pending registration in the shared catalog.
-#[path = "../../aws-catalog/src/wellarchitected.rs"]
-mod wa;
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
+use tenka_sim_catalog_management::wellarchitected as wa;
 use wa::{Context, Fault, Result};
 const ID: &str = "00112233445566778899aabbccddeeff";
 const ARN: &str =

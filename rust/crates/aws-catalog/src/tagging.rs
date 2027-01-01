@@ -218,10 +218,8 @@ pub(crate) fn checked(
     }
     apply(q, &mut row, add)?;
     // These services require stateful ownership or commit checks.
-    if matches!(
-        row.service.as_str(),
-        "billingconductor" | "wellarchitected" | "guardduty"
-    ) || (row.service == "rds" && row.kind == "dbInstance" && crate::rds::owns_private(q, &row))
+    if matches!(row.service.as_str(), "billingconductor" | "guardduty")
+        || (row.service == "rds" && row.kind == "dbInstance" && crate::rds::owns_private(q, &row))
     {
         return Err(unavailable(q));
     }

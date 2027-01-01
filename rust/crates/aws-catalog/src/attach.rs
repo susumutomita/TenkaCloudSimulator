@@ -67,7 +67,8 @@ pub enum Hook {
 
 /// A generated site such as `polly.PutLexicon.handle`. A bare
 /// `bedrock.GetFoundationModel` names an operation that the reference serves
-/// by a function of its own without declaring one.
+/// by a function of its own without declaring one. With `Stored` it names a
+/// creation that the reference completes outside its declaration.
 pub type Attachment = (&'static str, Hook);
 
 fn fits(hook: Hook, key: &str) -> bool {
@@ -100,7 +101,9 @@ impl Service {
             let (owner, key) = site
                 .rsplit_once('.')
                 .context("a site without its service")?;
-            let own = owner == model && self.declares(key) && matches!(hook, Hook::Handle(_));
+            let own = owner == model
+                && self.declares(key)
+                && matches!(hook, Hook::Handle(_) | Hook::Stored(_));
             ensure!(
                 own || (self.is_site(site) && fits(hook, key)),
                 "{model} has no function site {site} of this kind"
@@ -149,6 +152,17 @@ impl Service {
         if self.attached.is_empty() {
             return None;
         }
+        self.bare(name)
+            .filter(|hook| matches!(hook, Hook::Handle(_)))
+    }
+
+    /// The function that completes a new row in the transaction that inserts it.
+    pub(crate) fn completion(&self, name: &str) -> Option<Hook> {
+        self.bare(name)
+            .filter(|hook| matches!(hook, Hook::Stored(_)))
+    }
+
+    fn bare(&self, name: &str) -> Option<Hook> {
         let own = format!("{}.{name}", self.definition().model);
         self.attached.get(own.as_str()).copied()
     }
@@ -261,6 +275,13 @@ pub fn plainly<E>(
     }
 }
 
+/// A new identifier of a declared format such as `hex:32`.
+pub fn issue(q: &mut Lookup<'_, '_, '_, '_>, format: &str) -> Result<String> {
+    crate::generate::Generator::parse(format)
+        .and_then(|generator| generator.issue("", q.env.entropy))
+        .map_err(|_| crate::store::Error::Invalid("identifier format").into())
+}
+
 /// What the operator of this process gives to the services.
 #[derive(Clone, Default)]
 pub struct Operator {
@@ -339,7 +360,7 @@ pub fn reply(q: &Lookup<'_, '_, '_, '_>, value: &Value) -> Result<Fields> {
 /// The stored members of a request as plain JSON.
 pub fn plain(fields: &Fields) -> Result<Value> {
     let data = crate::raw::encode(&Raw::Object(fields.clone())).map_err(Failure::from)?;
-    Ok(serde_json::from_slice(&data).map_err(|_| Error::from(crate::authorize::internal()))?)
+    serde_json::from_slice(&data).map_err(|_| Error::from(crate::authorize::internal()))
 }
 
 pub fn text<'a>(fields: &'a Fields, key: &str) -> &'a str {
