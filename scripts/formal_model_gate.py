@@ -19356,7 +19356,7 @@ if 'StackOwnership' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws/src/lambda/deploy.rs',
         'rust/crates/aws/src/lambda/source.rs',
         'rust/crates/aws/src/lambda/source/archive.rs',
-        'rust/crates/aws/src/lambda/source/deflate.rs',
+        'rust/crates/rules/src/aws/deflate.rs',
         'rust/crates/aws/src/lambda/source/tests.rs',
         'rust/crates/aws/src/lambda/source/wire.rs',
         'rust/crates/aws/src/lambda/store.rs',
@@ -19420,7 +19420,7 @@ if 'CFNFinalCleanupACK' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws/src/lambda/deploy.rs',
         'rust/crates/aws/src/lambda/source.rs',
         'rust/crates/aws/src/lambda/source/archive.rs',
-        'rust/crates/aws/src/lambda/source/deflate.rs',
+        'rust/crates/rules/src/aws/deflate.rs',
         'rust/crates/aws/src/lambda/source/tests.rs',
         'rust/crates/aws/src/lambda/source/wire.rs',
         'rust/crates/aws/src/lambda/store.rs',
@@ -19434,7 +19434,7 @@ if 'CFNPhysicalResourceACK' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws/src/lambda/deploy.rs',
         'rust/crates/aws/src/lambda/source.rs',
         'rust/crates/aws/src/lambda/source/archive.rs',
-        'rust/crates/aws/src/lambda/source/deflate.rs',
+        'rust/crates/rules/src/aws/deflate.rs',
         'rust/crates/aws/src/lambda/source/tests.rs',
         'rust/crates/aws/src/lambda/source/wire.rs',
         'rust/crates/aws/src/lambda/store.rs',
@@ -19486,7 +19486,7 @@ if 'LambdaLogTailDisclosure' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws/src/lambda/policy/tests.rs',
         'rust/crates/aws/src/lambda/source.rs',
         'rust/crates/aws/src/lambda/source/archive.rs',
-        'rust/crates/aws/src/lambda/source/deflate.rs',
+        'rust/crates/rules/src/aws/deflate.rs',
         'rust/crates/aws/src/lambda/source/tests.rs',
         'rust/crates/aws/src/lambda/source/wire.rs',
         'rust/crates/aws/src/lambda/store.rs',
@@ -19558,7 +19558,7 @@ if 'LambdaExecutionRoleBridge' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws/src/lambda/policy/tests.rs',
         'rust/crates/aws/src/lambda/source.rs',
         'rust/crates/aws/src/lambda/source/archive.rs',
-        'rust/crates/aws/src/lambda/source/deflate.rs',
+        'rust/crates/rules/src/aws/deflate.rs',
         'rust/crates/aws/src/lambda/source/tests.rs',
         'rust/crates/aws/src/lambda/source/wire.rs',
         'rust/crates/aws/src/lambda/store.rs',
@@ -19602,7 +19602,7 @@ if 'LambdaSourceEdit' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws/src/lambda/policy/tests.rs',
         'rust/crates/aws/src/lambda/source.rs',
         'rust/crates/aws/src/lambda/source/archive.rs',
-        'rust/crates/aws/src/lambda/source/deflate.rs',
+        'rust/crates/rules/src/aws/deflate.rs',
         'rust/crates/aws/src/lambda/source/tests.rs',
         'rust/crates/aws/src/lambda/source/wire.rs',
         'rust/crates/aws/src/lambda/store.rs',
@@ -19692,7 +19692,7 @@ if 'CloudTrailEventHistory' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws/src/lambda/deploy.rs',
         'rust/crates/aws/src/lambda/source.rs',
         'rust/crates/aws/src/lambda/source/archive.rs',
-        'rust/crates/aws/src/lambda/source/deflate.rs',
+        'rust/crates/rules/src/aws/deflate.rs',
         'rust/crates/aws/src/lambda/source/tests.rs',
         'rust/crates/aws/src/lambda/source/wire.rs',
         'rust/crates/aws/src/logs/lambda.rs',
@@ -19708,7 +19708,7 @@ if 'CFNCustomResourceStack' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/aws/src/lambda/deploy.rs',
         'rust/crates/aws/src/lambda/source.rs',
         'rust/crates/aws/src/lambda/source/archive.rs',
-        'rust/crates/aws/src/lambda/source/deflate.rs',
+        'rust/crates/rules/src/aws/deflate.rs',
         'rust/crates/aws/src/lambda/source/tests.rs',
         'rust/crates/aws/src/lambda/source/wire.rs',
         'rust/crates/aws/src/lambda/store.rs',
@@ -25959,9 +25959,6 @@ for _owners, _files in (
         (
             'rust/crates/catalog-management/src/ssm_incidents/mod.rs',
             'rust/crates/catalog-management/src/ssm_incidents/records.rs',
-            'rust/crates/catalog-management/src/ssm_incidents/serve.rs',
-            'rust/crates/catalog-management/src/ssm_incidents/settings.rs',
-            'rust/crates/catalog-management/tests/incident_replication.rs',
         ),
     ),
     (
@@ -26914,6 +26911,440 @@ for _owners, _files in (
         (
             'rust/crates/aws/src/ec2/machine/stacks.rs',
             'rust/crates/aws/src/ec2/service.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# The services of the AWS catalog that had no operation in Rust: IoT, FleetWise, TwinMaker and 21 more.
+for _owners, _files in (
+    (
+        (
+            'AWSServiceRouting',
+        ),
+        (
+            'rust/crates/aws-catalog/src/agent_records.rs',
+            'rust/crates/aws-catalog/src/control.rs',
+            'rust/crates/aws-catalog/src/csv.rs',
+            'rust/crates/aws-catalog/src/deliver.rs',
+            'rust/crates/aws-catalog/src/deliver/events.rs',
+            'rust/crates/aws-catalog/src/guest.rs',
+            'rust/crates/aws-catalog/src/inference.rs',
+            'rust/crates/aws-catalog/src/lookup/supplied.rs',
+            'rust/crates/aws-catalog/src/traffic.rs',
+            'rust/crates/simulator/src/catalog/deliver.rs',
+            'rust/crates/simulator/src/catalog/guest.rs',
+            'rust/crates/simulator/src/catalog/role.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'IoTCertificateAttachments',
+        ),
+        (
+            'rust/crates/cli/src/mqtt.rs',
+            'rust/crates/simulator/src/ingress/iot.rs',
+            'rust/crates/simulator/src/ingress/mqtt.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'KeyspacesTypeUse',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/cli/src/ports/keyspaces.rs',
+            'rust/crates/simulator/src/ingress/ports/keyspaces.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/shared/deliver.rs',
+            'rust/crates/aws/src/shared/sdk/mqtt.rs',
+        ),
+    ),
+    (
+        (
+            'AgentCoreRuntimeLifecycle',
+        ),
+        (
+            'rust/crates/catalog-ml/src/agentcore/code.rs',
+            'rust/crates/catalog-ml/src/agentcore/config.rs',
+            'rust/crates/catalog-ml/src/agentcore/endpoints.rs',
+            'rust/crates/catalog-ml/src/agentcore/invoke.rs',
+            'rust/crates/catalog-ml/src/agentcore/mod.rs',
+            'rust/crates/catalog-ml/src/agentcore/runtimes.rs',
+            'rust/crates/catalog-ml/src/agentcore/sessions.rs',
+            'rust/crates/catalog-ml/src/agentcore/state.rs',
+            'rust/crates/catalog-ml/src/agentcore/tags.rs',
+            'rust/crates/catalog-ml/src/agentcore/tests.rs',
+            'rust/crates/catalog-ml/src/agentcore/tokens.rs',
+        ),
+    ),
+    (
+        (
+            'AuroraClusterData',
+        ),
+        (
+            'rust/crates/catalog-data/src/rds_data/engine.rs',
+            'rust/crates/catalog-data/src/rds_data/mod.rs',
+            'rust/crates/catalog-data/src/rds_data/parse.rs',
+            'rust/crates/catalog-data/src/rds_data/store.rs',
+            'rust/crates/catalog-data/src/rds_data/tests.rs',
+        ),
+    ),
+    (
+        (
+            'CURReportDelivery',
+        ),
+        (
+            'rust/crates/catalog-management/src/cur/delivery.rs',
+            'rust/crates/catalog-management/src/cur/mod.rs',
+            'rust/crates/catalog-management/src/cur/report.rs',
+            'rust/crates/catalog-management/src/cur/tests.rs',
+        ),
+    ),
+    (
+        (
+            'ContinuumPackageDecisions',
+        ),
+        (
+            'rust/crates/aws-catalog/src/python_package.rs',
+            'rust/crates/catalog-management/src/continuum/decisions.rs',
+            'rust/crates/catalog-management/src/continuum/mod.rs',
+            'rust/crates/catalog-management/src/continuum/packages.rs',
+            'rust/crates/catalog-management/src/continuum/policies.rs',
+            'rust/crates/catalog-management/src/continuum/rules.rs',
+            'rust/crates/catalog-management/src/continuum/stored.rs',
+            'rust/crates/catalog-management/src/continuum/supplied.rs',
+            'rust/crates/catalog-management/src/continuum/tests.rs',
+        ),
+    ),
+    (
+        (
+            'CostExplorerMeasuredQueries',
+        ),
+        (
+            'rust/crates/catalog-management/src/ce/retained.rs',
+        ),
+    ),
+    (
+        (
+            'DSQLClusterPeering',
+        ),
+        (
+            'rust/crates/catalog-data/src/dsql/cluster.rs',
+            'rust/crates/catalog-data/src/dsql/lifecycle.rs',
+            'rust/crates/catalog-data/src/dsql/mod.rs',
+            'rust/crates/catalog-data/src/dsql/policy.rs',
+            'rust/crates/catalog-data/src/dsql/tests.rs',
+        ),
+    ),
+    (
+        (
+            'DataExchangeAssets',
+        ),
+        (
+            'rust/crates/catalog-data/src/dataexchange/assets.rs',
+            'rust/crates/catalog-data/src/dataexchange/jobs.rs',
+            'rust/crates/catalog-data/src/dataexchange/mod.rs',
+            'rust/crates/catalog-data/src/dataexchange/request.rs',
+            'rust/crates/catalog-data/src/dataexchange/transfer.rs',
+        ),
+    ),
+    (
+        (
+            'DevOpsInvestigations',
+        ),
+        (
+            'rust/crates/catalog-management/src/devops_agent/assets.rs',
+            'rust/crates/catalog-management/src/devops_agent/files.rs',
+            'rust/crates/catalog-management/src/devops_agent/frontmatter.rs',
+            'rust/crates/catalog-management/src/devops_agent/investigations.rs',
+            'rust/crates/catalog-management/src/devops_agent/mod.rs',
+            'rust/crates/catalog-management/src/devops_agent/tasks.rs',
+            'rust/crates/catalog-management/src/devops_agent/tests.rs',
+            'rust/crates/catalog-management/src/devops_agent/triggers.rs',
+            'rust/crates/catalog-management/src/devops_agent/types.rs',
+            'rust/crates/catalog-management/src/devops_agent/upload.rs',
+        ),
+    ),
+    (
+        (
+            'DevOpsInvestigations',
+            'QBusinessDocumentIndex',
+        ),
+        (
+            'rust/crates/cli/src/ollama.rs',
+            'rust/crates/simulator/src/inference.rs',
+            'rust/crates/simulator/tests/inference.rs',
+        ),
+    ),
+    (
+        (
+            'FleetWiseVehicles',
+        ),
+        (
+            'rust/crates/catalog-network/src/iotfleetwise/campaigns.rs',
+            'rust/crates/catalog-network/src/iotfleetwise/condition.rs',
+            'rust/crates/catalog-network/src/iotfleetwise/decoders.rs',
+            'rust/crates/catalog-network/src/iotfleetwise/delivery.rs',
+            'rust/crates/catalog-network/src/iotfleetwise/mod.rs',
+            'rust/crates/catalog-network/src/iotfleetwise/models.rs',
+            'rust/crates/catalog-network/src/iotfleetwise/nodes.rs',
+            'rust/crates/catalog-network/src/iotfleetwise/telemetry.rs',
+            'rust/crates/catalog-network/src/iotfleetwise/vehicles.rs',
+        ),
+    ),
+    (
+        (
+            'GlacierArchiveJobs',
+        ),
+        (
+            'rust/crates/catalog-data/src/glacier/archives.rs',
+            'rust/crates/catalog-data/src/glacier/job.rs',
+            'rust/crates/catalog-data/src/glacier/jobs.rs',
+            'rust/crates/catalog-data/src/glacier/mod.rs',
+            'rust/crates/catalog-data/src/glacier/output.rs',
+            'rust/crates/catalog-data/src/glacier/tree.rs',
+        ),
+    ),
+    (
+        (
+            'IncidentManagerRecords',
+        ),
+        (
+            'rust/crates/catalog-management/src/ssm_contacts/engage.rs',
+            'rust/crates/catalog-management/src/ssm_contacts/mod.rs',
+            'rust/crates/catalog-management/src/ssm_contacts/plan.rs',
+            'rust/crates/catalog-management/src/ssm_contacts/reads.rs',
+            'rust/crates/catalog-management/src/ssm_contacts/sink.rs',
+            'rust/crates/catalog-management/src/ssm_contacts/tests.rs',
+            'rust/crates/catalog-management/src/ssm_incidents/filter.rs',
+            'rust/crates/catalog-management/src/ssm_incidents/open.rs',
+            'rust/crates/catalog-management/src/ssm_incidents/related.rs',
+            'rust/crates/catalog-management/src/ssm_incidents/sets.rs',
+            'rust/crates/catalog-management/src/ssm_incidents/sink.rs',
+            'rust/crates/catalog-management/src/ssm_incidents/timeline.rs',
+            'rust/crates/catalog-management/tests/incidents.rs',
+        ),
+    ),
+    (
+        (
+            'IoTCertificateAttachments',
+        ),
+        (
+            'rust/crates/catalog-network/src/iot/audit/checks.rs',
+            'rust/crates/catalog-network/src/iot/audit/findings.rs',
+            'rust/crates/catalog-network/src/iot/audit/mod.rs',
+            'rust/crates/catalog-network/src/iot/audit/policies.rs',
+            'rust/crates/catalog-network/src/iot/audit/settings.rs',
+            'rust/crates/catalog-network/src/iot/audit/tests.rs',
+            'rust/crates/catalog-network/src/iot/certificates.rs',
+            'rust/crates/catalog-network/src/iot/data.rs',
+            'rust/crates/catalog-network/src/iot/detect/criteria.rs',
+            'rust/crates/catalog-network/src/iot/detect/mod.rs',
+            'rust/crates/catalog-network/src/iot/detect/report.rs',
+            'rust/crates/catalog-network/src/iot/detect/tests.rs',
+            'rust/crates/catalog-network/src/iot/groups.rs',
+            'rust/crates/catalog-network/src/iot/message.rs',
+            'rust/crates/catalog-network/src/iot/mod.rs',
+            'rust/crates/catalog-network/src/iot/mqtt/broker.rs',
+            'rust/crates/catalog-network/src/iot/mqtt/mod.rs',
+            'rust/crates/catalog-network/src/iot/mqtt/opening.rs',
+            'rust/crates/catalog-network/src/iot/mqtt/packet.rs',
+            'rust/crates/catalog-network/src/iot/mqtt/session.rs',
+            'rust/crates/catalog-network/src/iot/mqtt/tests.rs',
+            'rust/crates/catalog-network/src/iot/principals.rs',
+            'rust/crates/catalog-network/src/iot/registry.rs',
+            'rust/crates/catalog-network/src/iot/rules/actions.rs',
+            'rust/crates/catalog-network/src/iot/rules/mod.rs',
+            'rust/crates/catalog-network/src/iot/rules/queue.rs',
+            'rust/crates/catalog-network/src/iot/rules/run.rs',
+            'rust/crates/catalog-network/src/iot/rules/sql/eval.rs',
+            'rust/crates/catalog-network/src/iot/rules/sql/functions.rs',
+            'rust/crates/catalog-network/src/iot/rules/sql/json.rs',
+            'rust/crates/catalog-network/src/iot/rules/sql/mod.rs',
+            'rust/crates/catalog-network/src/iot/rules/sql/number.rs',
+            'rust/crates/catalog-network/src/iot/rules/sql/parse.rs',
+            'rust/crates/catalog-network/src/iot/rules/sql/tests.rs',
+            'rust/crates/catalog-network/src/iot/targets.rs',
+            'rust/crates/catalog-network/src/iot/x509/der.rs',
+            'rust/crates/catalog-network/src/iot/x509/extension.rs',
+            'rust/crates/catalog-network/src/iot/x509/mod.rs',
+            'rust/crates/catalog-network/src/iot/x509/names.rs',
+            'rust/crates/catalog-network/src/iot/x509/pem.rs',
+            'rust/crates/catalog-network/src/iot/x509/tests.rs',
+        ),
+    ),
+    (
+        (
+            'IoTJobExecutions',
+        ),
+        (
+            'rust/crates/catalog-network/src/iot/jobs/control.rs',
+            'rust/crates/catalog-network/src/iot/jobs/device.rs',
+            'rust/crates/catalog-network/src/iot/jobs/executions.rs',
+            'rust/crates/catalog-network/src/iot/jobs/mod.rs',
+            'rust/crates/catalog-network/src/iot/jobs/store.rs',
+            'rust/crates/catalog-network/src/iot/jobs/validate.rs',
+        ),
+    ),
+    (
+        (
+            'KeyspacesTypeUse',
+        ),
+        (
+            'rust/crates/catalog-data/src/keyspaces/checks.rs',
+            'rust/crates/catalog-data/src/keyspaces/control.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/change.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/clock.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/encoding.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/frame.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/lexer.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/login.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/mod.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/number.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/parse.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/parse/schema.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/plan.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/read.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/record.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/schema.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/session.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/span.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/statement.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/store.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/system.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/table.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/tests.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/types.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/value.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/view.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/wire.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/work.rs',
+            'rust/crates/catalog-data/src/keyspaces/mod.rs',
+            'rust/crates/catalog-data/src/keyspaces/names.rs',
+            'rust/crates/catalog-data/src/keyspaces/uses.rs',
+        ),
+    ),
+    (
+        (
+            'LightsailRecords',
+        ),
+        (
+            'rust/crates/catalog-compute/src/lightsail/mod.rs',
+            'rust/crates/catalog-compute/src/lightsail/offers.rs',
+            'rust/crates/catalog-compute/src/lightsail/rows.rs',
+            'rust/crates/catalog-compute/src/lightsail/rules.rs',
+            'rust/crates/catalog-compute/src/lightsail/tests.rs',
+            'rust/crates/catalog-compute/src/lightsail/view.rs',
+        ),
+    ),
+    (
+        (
+            'MQBrokerLifecycle',
+        ),
+        (
+            'rust/crates/catalog-data/src/mq/broker.rs',
+            'rust/crates/catalog-data/src/mq/config.rs',
+            'rust/crates/catalog-data/src/mq/data.rs',
+            'rust/crates/catalog-data/src/mq/mod.rs',
+            'rust/crates/catalog-data/src/mq/replay.rs',
+            'rust/crates/catalog-data/src/mq/rules.rs',
+            'rust/crates/catalog-data/src/mq/tests.rs',
+            'rust/crates/catalog-data/src/mq/user.rs',
+            'rust/crates/catalog-data/src/mq/xml.rs',
+            'rust/crates/catalog-data/src/mq/xml/names.rs',
+        ),
+    ),
+    (
+        (
+            'OutpostsSiteInventory',
+        ),
+        (
+            'rust/crates/catalog-compute/src/outposts/list.rs',
+            'rust/crates/catalog-compute/src/outposts/mod.rs',
+            'rust/crates/catalog-compute/src/outposts/tests.rs',
+        ),
+    ),
+    (
+        (
+            'PersonalizePopularity',
+        ),
+        (
+            'rust/crates/catalog-ml/src/personalize/campaigns.rs',
+            'rust/crates/catalog-ml/src/personalize/imports.rs',
+            'rust/crates/catalog-ml/src/personalize/interactions.rs',
+            'rust/crates/catalog-ml/src/personalize/mod.rs',
+            'rust/crates/catalog-ml/src/personalize/runtime.rs',
+            'rust/crates/catalog-ml/src/personalize/versions.rs',
+        ),
+    ),
+    (
+        (
+            'QBusinessDocumentIndex',
+        ),
+        (
+            'rust/crates/catalog-business/src/qbusiness/attributes.rs',
+            'rust/crates/catalog-business/src/qbusiness/chat.rs',
+            'rust/crates/catalog-business/src/qbusiness/documents.rs',
+            'rust/crates/catalog-business/src/qbusiness/metadata.rs',
+            'rust/crates/catalog-business/src/qbusiness/mod.rs',
+            'rust/crates/catalog-business/src/qbusiness/search.rs',
+            'rust/crates/catalog-business/src/qbusiness/settings.rs',
+            'rust/crates/catalog-business/src/qbusiness/sources.rs',
+            'rust/crates/catalog-business/src/qbusiness/words.rs',
+        ),
+    ),
+    (
+        (
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/simulator/src/access/lasting.rs',
+        ),
+    ),
+    (
+        (
+            'TimestreamRecordLifecycle',
+        ),
+        (
+            'rust/crates/catalog-data/src/timestream/mod.rs',
+            'rust/crates/catalog-data/src/timestream/plan.rs',
+            'rust/crates/catalog-data/src/timestream/query.rs',
+            'rust/crates/catalog-data/src/timestream/snapshot.rs',
+        ),
+    ),
+    (
+        (
+            'TwinMakerEntityGraph',
+        ),
+        (
+            'rust/crates/catalog-network/src/iottwinmaker/components.rs',
+            'rust/crates/catalog-network/src/iottwinmaker/entities.rs',
+            'rust/crates/catalog-network/src/iottwinmaker/mod.rs',
+            'rust/crates/catalog-network/src/iottwinmaker/properties.rs',
+            'rust/crates/catalog-network/src/iottwinmaker/schema.rs',
+            'rust/crates/catalog-network/src/iottwinmaker/types.rs',
+            'rust/crates/catalog-network/src/iottwinmaker/values.rs',
+        ),
+    ),
+    (
+        (
+            'WorkMailMailboxes',
+        ),
+        (
+            'rust/crates/catalog-business/src/workmail/mod.rs',
+            'rust/crates/catalog-business/src/workmail/rules.rs',
         ),
     ),
 ):
