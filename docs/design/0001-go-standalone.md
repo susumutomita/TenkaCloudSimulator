@@ -89,6 +89,8 @@ AWS を有効にしたネイティブ Rust 版は、認証後の `GET /_simulato
 
 AWS を有効にしたネイティブ Rust 版は、次の個別サービスを Go 版と同じ保存形式で扱う。AWS KMS は対称鍵、エイリアス、権限付与、削除予約の17操作。鍵を読むロールは署名付きの DescribeKey を使える。削除予約の期限が停止中に過ぎた鍵は、起動時に消す。Secrets Manager はシークレット、版、ステージの9操作。AWS Support はケース、連絡、添付の7操作で、受け付ける署名は `TCSIM` で始まるローカルの鍵と us-east-1 の組だけとする。CodeCatalyst は `--codecatalyst-fixture` でチームのデータベースに1回だけ取り込んだスペースとプロジェクトの11操作。認証された本人と選ばれた本人が両方ともローカルの運営者のときだけ答える。CodeStar Notifications は、保存済みのルールの一覧と削除の2操作だけで、作成、更新、詳細は CodeCommit が Rust 版に入るまで HTTP 501 を返す。Support と CodeCatalyst の画面は、認証を有効にし、範囲を限った画面のセッションではないときだけ案内する。
 
+Rust 版の Amazon Chime SDK Identity はアプリインスタンスの作成・取得・一覧・更新・削除と、配下の利用者の作成・取得・一覧・削除を提供する。既存のチーム DB でリージョンごとに最大25インスタンス、各インスタンスに最大10万件の利用者を保存する。作成時のメタデータは UTF-8 で1,024バイトまで。同じ利用者作成要求を再送すると同じ ARN を返し、親を削除すると配下の利用者も削除する。利用者一覧は作成順で最大50件ずつ返す。サインイン、メッセージ送信、利用者の更新や期限設定、作成時のタグ、管理者、ボット、プッシュ通知先には対応しない。
+
 AWS を有効にしたネイティブ Rust 版は Route 53 REST/XML 2013-04-01 の CreateHostedZone、GetHostedZone、ListHostedZones、DeleteHostedZone、ChangeResourceRecordSets、ListResourceRecordSets、GetChange、TestDNSAnswer に対応する。公開ゾーンをローカル SQLite に保存し、変更は一括で最大 100 件、一覧は値ごとに ResourceRecord を返す。TestDNSAnswer は保存済みレコードだけを参照する。プライベートゾーン、外部 DNS、実際の委任、署名付き SDK セッション、CloudFormation 連携は未対応。
 
 Rust の AWS カタログは Kinesis Video Streams の設定14操作に対応する。CreateStream、DescribeStream、ListStreams、UpdateStream、UpdateDataRetention、DeleteStream は SQLite 上のメタデータを扱う。同名再作成時の ARN 再利用を防ぐため、作成時刻のミリ秒値をストリームと同じトランザクションで保存する。更新時は現在のバージョンを照合し、保持期間は 0〜87,600 時間の設定値として扱う。CreateSignalingChannel、DescribeSignalingChannel、ListSignalingChannels、UpdateSignalingChannel、DeleteSignalingChannel は SINGLE_MASTER の設定を扱う。各種類はリージョンごとに最大50件で、TagResource、UntagResource、ListTagsForResource を共用する。GetDataEndpoint、メディアの送受信、断片の保存、シグナリング接続は未対応。
