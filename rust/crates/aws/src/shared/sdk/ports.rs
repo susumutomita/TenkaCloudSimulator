@@ -1,7 +1,7 @@
 //! Local simulator port authentication. Only the issuing authority holds
 //! the verifier. An authenticated connection retains a weak issuance marker,
 //! with no password, token, access key ID, policy or session.
-use super::{Authority, digest_text, verify_scope};
+use super::{Authority, Session, digest_text, verify_scope};
 use constant_time_eq::constant_time_eq_32;
 use rusqlite::Connection;
 use sha2::{Digest, Sha256};
@@ -162,8 +162,17 @@ impl Authority {
         // Pin the issuance before lookup. If it is replaced between these
         // reads, port_live will reject the old marker after verification.
         let identity = self.port_binding(s.access_key_id, None, millis)?;
-        let (mac, _) = self.lookup(s.access_key_id, s.session_token, millis)?;
-        let date = day(&s, now)?;
+        self.signed(&s, now)?;
+        self.port_live(&identity, db, host)?;
+        Some(identity)
+    }
+
+    /// Verify a signature of a query. The answer is the session of its key,
+    /// or none for the operator.
+    pub(super) fn signed(&self, s: &Signature<'_>, now: i128) -> Option<Option<Session>> {
+        let millis = i64::try_from(now.div_euclid(1_000_000)).ok()?;
+        let (mac, session) = self.lookup(s.access_key_id, s.session_token, millis)?;
+        let date = day(s, now)?;
         let signature = decode(s.signature)?;
         let scope = format!("{date}/{}/{}/aws4_request", s.region, s.service);
         let canonical = format!(
@@ -175,8 +184,7 @@ impl Authority {
             digest_text(s.body)
         );
         verify_scope(mac, &scope, s.time, canonical.as_bytes(), &signature)?;
-        self.port_live(&identity, db, host)?;
-        Some(identity)
+        Some(session)
     }
 
     /// Verify a text that a protocol lets its clients sign in place of a

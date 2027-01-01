@@ -4,7 +4,22 @@ use std::borrow::Cow;
 /// Encode without rounding numbers carried through a document shape.
 pub fn encode(value: &Raw) -> Result<Vec<u8>, Fault> {
     let mut s = String::new();
-    write(&mut s, value)?;
+    write(&mut s, value, string)?;
+    Ok(s.into_bytes())
+}
+/// The same with the characters of markup as they are, for a document that
+/// its own clients read.
+pub fn encode_text(value: &Raw) -> Result<Vec<u8>, Fault> {
+    let mut s = String::new();
+    write(&mut s, value, |out, text| {
+        for c in serde_json::to_string(text).expect("string").chars() {
+            match c {
+                '\u{2028}' => out.push_str("\\u2028"),
+                '\u{2029}' => out.push_str("\\u2029"),
+                _ => out.push(c),
+            }
+        }
+    })?;
     Ok(s.into_bytes())
 }
 /// JSON text with the characters that the reference writes as escapes.
@@ -66,7 +81,7 @@ fn object<'a>(
     }
 }
 
-fn write(out: &mut String, value: &Raw) -> Result<(), Fault> {
+fn write(out: &mut String, value: &Raw, string: fn(&mut String, &str)) -> Result<(), Fault> {
     use Cow::{Borrowed, Owned};
     let mut stack = vec![Part::Value(Borrowed(value))];
     while let Some(part) = stack.pop() {

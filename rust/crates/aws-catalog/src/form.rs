@@ -57,7 +57,13 @@ fn unescape(s: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
-pub(crate) fn fields(body: &[u8]) -> Option<Form> {
+/// Whether the content type is that of a form.
+pub fn is_form(content_type: &[u8]) -> bool {
+    media::matches(content_type)
+}
+
+/// The fields of a form or a query string. None when it is malformed.
+pub fn fields(body: &[u8]) -> Option<Form> {
     // net/url counts separators before ignoring empty parameters.
     if body.contains(&b';') || body.iter().filter(|&&b| b == b'&').count() >= 10000 {
         return None;

@@ -21,7 +21,7 @@ const RECORD: usize = 512;
 
 /// What a message meets on its way: the Region, the account and the time.
 #[derive(Clone, Copy)]
-pub(crate) struct Here<'a> {
+pub struct Here<'a> {
     pub region: &'a str,
     pub account: &'a str,
     pub now: OffsetDateTime,
