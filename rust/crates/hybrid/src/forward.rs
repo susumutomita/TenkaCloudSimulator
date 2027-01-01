@@ -328,8 +328,10 @@ impl Forwarding {
             }
             _ => {}
         }
-        if request.method() != http::Method::HEAD {
-            reply.headers_mut().remove(CONTENT_LENGTH);
+        // A caller reads the size of an object there. The body can be another one now.
+        if request.method() != http::Method::HEAD && reply.headers().contains_key(CONTENT_LENGTH) {
+            let length = reply.body().len().into();
+            reply.headers_mut().insert(CONTENT_LENGTH, length);
         }
         backend(passed(reply), "aws-emulator")
     }
