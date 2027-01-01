@@ -16819,6 +16819,8 @@ REQUIRED_MUTANTS['NetworkSecurityManager'] = {
 }
 REQUIRED_SOURCE_SCOPES['NetworkSecurityManager'] = {
     'internal/aws/catalog/nsm.go',
+    'rust/crates/catalog-network/src/nsm.rs',
+    'rust/crates/catalog-network/tests/nsm.rs',
     'internal/aws/catalog/nsm_enforce.go',
     'internal/aws/catalog/services_nsm.go',
     'internal/aws/catalog/nsm_test.go',

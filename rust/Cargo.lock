@@ -1892,6 +1892,7 @@ dependencies = [
 name = "tenka-sim-catalog-network"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "base64",
  "flate2",
  "form_urlencoded",
