@@ -33,6 +33,7 @@ mod bedrock;
 mod checks;
 pub mod connections;
 pub mod container;
+pub mod control;
 pub mod cron;
 mod deadline;
 pub mod describe;

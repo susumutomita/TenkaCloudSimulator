@@ -289,6 +289,20 @@ pub trait Platform {
         Ok(None)
     }
 
+    /// Store an object in a local bucket of the Region. A refusal that is not
+    /// internal says what its owner can correct.
+    fn store(
+        &self,
+        _: &Transaction<'_>,
+        _region: &str,
+        _bucket: &str,
+        _key: &str,
+        _content_type: &str,
+        _data: &[u8],
+    ) -> std::result::Result<(), Failure> {
+        Err(Fault::invalid("This provider has no local object store.").into())
+    }
+
     /// Why the local CloudFormation engine refuses a template.
     fn template(&self, _body: &str) -> std::result::Result<(), String> {
         Err("This provider has no local CloudFormation engine to validate templates.".into())
@@ -515,6 +529,20 @@ pub fn reply(q: &Lookup<'_, '_, '_, '_>, value: &Value) -> Result<Fields> {
         Some(Raw::Object(fields)) => Ok(fields),
         _ => Err(internal().into()),
     }
+}
+
+/// The declared work of the operation, for a function that only adds to it.
+pub fn generic(
+    q: &mut Lookup<'_, '_, '_, '_>,
+    input: &Input,
+    out: &mut Projection<'_, '_>,
+) -> Result<Fields> {
+    crate::table::generic(q, input, out)
+}
+
+/// The refusal that the caller sees for an error.
+pub fn refusal(error: Error) -> Failure {
+    crate::table::failure(error)
 }
 
 /// Refuse the members that neither the declaration nor the function reads.
