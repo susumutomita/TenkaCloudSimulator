@@ -104,6 +104,8 @@ fn only_the_operator_at_this_listener_changes_the_tag_mutability() {
     let marked = |headers: &[(&'static str, &str)]| {
         let reply = send(&sim, "GET", "/_simulator/v1/capabilities", headers, "");
         let body: Value = serde_json::from_slice(reply.body()).unwrap();
+        // The console shows the form only in a Region that it finds here.
+        assert_eq!(body["regions"], json!(tenka_sim_rules::aws::REGIONS));
         body["services"]["catalog"]["ecrTagMutabilityProfile"].clone()
     };
     assert_eq!(marked(&[]), PROFILE);
