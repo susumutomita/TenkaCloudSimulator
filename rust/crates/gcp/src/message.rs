@@ -13,6 +13,9 @@ use tenka_sim_rules::gcp::rest::{Refusal, invalid};
 pub enum Kind {
     /// Read and checked by the service itself.
     Any,
+    /// The JSON text of a value that the service reads itself, null too. The
+    /// function tells what is wrong with it.
+    Raw(fn(&str) -> Result<(), String>),
     Text,
     Flag,
     Int32,
@@ -221,7 +224,7 @@ fn zero(kind: Kind) -> Value {
         Kind::Duration => "0s".into(),
         Kind::Flag => false.into(),
         Kind::Int32 | Kind::Int64 | Kind::Decimal => 0.into(),
-        Kind::Any | Kind::Time => Value::Null,
+        Kind::Any | Kind::Raw(_) | Kind::Time => Value::Null,
     }
 }
 
@@ -234,6 +237,10 @@ fn value(
     wrong: &mut Option<String>,
 ) -> Result<Option<Value>, String> {
     let text = raw.get();
+    if let Kind::Raw(check) = kind {
+        check(text)?;
+        return Ok(Some(text.into()));
+    }
     if text == "null" {
         return Ok(None);
     }
