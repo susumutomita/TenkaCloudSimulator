@@ -10,7 +10,12 @@ pub const LAST: u32 = 0x10FFFF;
 
 /// Sorts a set and joins what touches.
 pub fn clean(set: Set) -> Set {
-    let mut pairs: Vec<(u32, u32)> = set.as_chunks::<2>().0.iter().map(|p| (p[0], p[1])).collect();
+    let mut pairs: Vec<(u32, u32)> = set
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|p| (p[0], p[1]))
+        .collect();
     pairs.sort_unstable_by_key(|(lo, hi)| (*lo, u32::MAX - hi));
     let mut out = Set::with_capacity(set.len());
     for (lo, hi) in pairs {
@@ -61,7 +66,11 @@ pub fn fold(set: &[u32]) -> Set {
 /// A character with its other cases.
 pub fn cases(c: u32) -> Vec<u32> {
     let set = fold(&[c, c]);
-    set.as_chunks::<2>().0.iter().flat_map(|p| p[0]..=p[1]).collect()
+    set.as_chunks::<2>()
+        .0
+        .iter()
+        .flat_map(|p| p[0]..=p[1])
+        .collect()
 }
 
 /// The sets of \d, \s and \w, and of names such as [:alpha:].

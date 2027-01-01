@@ -61,7 +61,7 @@ fn jump(next: &Option<String>) -> Signal<'_> {
 
 impl<'p> Thread<'p> {
     /// Records a step that starts.
-    fn begin(&self, kind: &'static str, name: &str) -> R<Begun> {
+    fn begin(&self, kind: &'static str, name: &'p str) -> R<Begun> {
         let m = &self.m;
         let id = m.steps.get() + 1;
         m.steps.set(id);
@@ -75,6 +75,7 @@ impl<'p> Thread<'p> {
         let id = id as i64;
         let previous = self.last.replace(id);
         let parent = self.parent.replace(id);
+        m.current.set((&self.routine.get().name, name));
         let mut entries = m.entries.borrow_mut();
         let has_room = entries.len() < MAX_ENTRIES;
         if has_room {
@@ -360,7 +361,7 @@ impl<'p> Thread<'p> {
         Ok(args)
     }
 
-    async fn choose(self: &Rc<Self>, all: &'p [Condition], name: &str) -> R<Signal<'p>> {
+    async fn choose(self: &Rc<Self>, all: &'p [Condition], name: &'p str) -> R<Signal<'p>> {
         for c in all {
             match self.fill(&c.when).await? {
                 Value::Bool(false) => continue,
@@ -428,7 +429,7 @@ impl<'p> Thread<'p> {
     async fn turn(
         self: &Rc<Self>,
         l: &'p Loop,
-        name: &str,
+        name: &'p str,
         i: usize,
         v: Value,
         thread: String,
@@ -454,7 +455,7 @@ impl<'p> Thread<'p> {
         self.end(step, how)
     }
 
-    async fn iterate(self: &Rc<Self>, l: &'p Loop, name: &str) -> R<Signal<'p>> {
+    async fn iterate(self: &Rc<Self>, l: &'p Loop, name: &'p str) -> R<Signal<'p>> {
         let (over, count) = self.over(l).await?;
         let mut held = self.m.ground.held();
         if let Over::List(list) = &over {
@@ -562,7 +563,7 @@ impl<'p> Thread<'p> {
 
     /// Runs a try, again after a wait while its retry says so, and then its
     /// except.
-    async fn attempt(self: &Rc<Self>, a: &'p Attempt, entry: &str) -> R<Signal<'p>> {
+    async fn attempt(self: &Rc<Self>, a: &'p Attempt, entry: &'p str) -> R<Signal<'p>> {
         let (mut delay, mut most, mut factor) = (0.0, 0.0, 0.0);
         for tries in 0.. {
             let step = self.begin("STEP_TRY", entry)?;

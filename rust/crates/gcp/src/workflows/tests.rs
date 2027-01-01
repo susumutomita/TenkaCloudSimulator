@@ -522,10 +522,15 @@ fn busy(rest: &str) -> String {
 #[test]
 fn a_run_that_computes_can_be_stopped() {
     let f = Fixture::new();
-    f.create("busy", &busy(r#"{"b":{"try":{"steps":[{"k":{"assign":[{"l":"${keys(m)}"}]}}]},"except":{"as":"e","steps":[{"n":{"next":"b"}}]},"next":"b"}}"#));
+    let id = r#"{"x":"${uuid.generate()}"}"#;
+    f.create(
+        "busy",
+        &format!(r#"[{{"b":{{"assign":[{id},{id},{id}],"next":"b"}}}}]"#),
+    );
     let computes = |path: &str| {
-        thread::sleep(Duration::from_millis(200));
-        assert_eq!(f.get(path)["state"], "ACTIVE", "it ended by itself");
+        thread::sleep(Duration::from_millis(50));
+        let x = f.get(path);
+        assert_eq!(x["state"], "ACTIVE", "it ended by itself: {x}");
     };
     let (mut path, mut stopped) = (String::new(), Instant::now());
     f.work(MOST, || {

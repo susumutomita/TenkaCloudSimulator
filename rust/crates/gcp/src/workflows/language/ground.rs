@@ -101,8 +101,13 @@ impl<'p> Ground<'p> {
     pub fn clock(&self) -> i128 {
         self.driver.borrow().now()
     }
-    pub fn wait(&self, until: i128, entries: &mut [super::Entry]) -> Result<i128, Stop> {
-        self.driver.borrow_mut().wait(until, entries)
+    pub fn wait(
+        &self,
+        until: i128,
+        entries: &mut [super::Entry],
+        current: (&str, &str),
+    ) -> Result<i128, Stop> {
+        self.driver.borrow_mut().wait(until, entries, current)
     }
 
     /// A list that a function made, which it charges.

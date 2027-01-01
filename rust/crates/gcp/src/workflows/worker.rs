@@ -241,8 +241,12 @@ impl Pool {
                 return Ok(());
             };
             work.transact(|tx| {
-                if let Some(ended) = &ended
-                    && !store::keep(tx, run.job.seq, &ended.entries, current(ended))?
+                if let Some(Ended {
+                    entries,
+                    current: (routine, step),
+                    ..
+                }) = &ended
+                    && !store::keep(tx, run.job.seq, entries, (routine, step))?
                 {
                     return Ok(());
                 }
@@ -468,20 +472,18 @@ impl Driver for Running<'_, '_> {
         self.halted().then_some(Stop::Halted)
     }
 
-    fn wait(&mut self, until: i128, entries: &mut [Entry]) -> std::result::Result<i128, Stop> {
+    fn wait(
+        &mut self,
+        until: i128,
+        entries: &mut [Entry],
+        current: (&str, &str),
+    ) -> std::result::Result<i128, Stop> {
         let host = self.work.host;
         self.computed += host.elapsed().saturating_sub(self.began);
-        let now = self.rest(until, entries, ("", ""));
+        let now = self.rest(until, entries, current);
         self.began = host.elapsed();
         now
     }
-}
-
-fn current(ended: &Ended) -> (&str, &str) {
-    ended
-        .entries
-        .last()
-        .map_or(("", ""), |e| (e.routine.as_str(), e.step.as_str()))
 }
 
 /// The end of an execution that the simulator cannot run.

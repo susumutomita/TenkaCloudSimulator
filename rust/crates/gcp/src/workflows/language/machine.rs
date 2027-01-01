@@ -35,6 +35,8 @@ struct Machine<'p> {
     program: &'p Program,
     steps: Cell<usize>,
     entries: RefCell<Vec<Entry>>,
+    /// The routine and the name of the last step that began.
+    current: Cell<(&'p str, &'p str)>,
 
     threads: RefCell<Vec<Rc<Thread<'p>>>>,
     ready: RefCell<VecDeque<Rc<Thread<'p>>>>,
@@ -119,15 +121,19 @@ enum Signal<'p> {
     Return(Value),
 }
 
-/// Runs main to its end and returns the history and the result.
-pub fn run(input: Input<'_>, driver: &mut dyn Driver) -> (Vec<Entry>, R<Value>) {
+/// Runs main to its end and returns the history, the last step that began and
+/// the result.
+pub fn run<'p>(
+    input: Input<'p>,
+    driver: &'p mut dyn Driver,
+) -> (Vec<Entry>, (&'p str, &'p str), R<Value>) {
     let argument = match input.argument {
         "" => Ok(Value::Null),
         text => json::decode(text.as_bytes()),
     };
     let argument = match argument {
         Ok(argument) => argument,
-        Err(why) => return (Vec::new(), Err(why)),
+        Err(why) => return (Vec::new(), ("", ""), Err(why)),
     };
     let program = input.program;
     let main = &program.routines[program.main];
@@ -136,6 +142,7 @@ pub fn run(input: Input<'_>, driver: &mut dyn Driver) -> (Vec<Entry>, R<Value>) 
         program,
         steps: Cell::new(0),
         entries: RefCell::default(),
+        current: Cell::default(),
         threads: RefCell::default(),
         ready: RefCell::default(),
         asleep: RefCell::default(),
@@ -170,7 +177,7 @@ pub fn run(input: Input<'_>, driver: &mut dyn Driver) -> (Vec<Entry>, R<Value>) 
     m.asleep.take();
     m.forks.take();
     let result = result.and_then(|()| thread.result.replace(Ok(Value::Null)));
-    (m.entries.take(), result)
+    (m.entries.take(), m.current.get(), result)
 }
 
 impl<'p> Machine<'p> {
@@ -201,9 +208,11 @@ impl<'p> Machine<'p> {
             let Some(first) = first else {
                 return Err(Fail::Broken("no thread of the workflow can go on".into()));
             };
-            let now = self
-                .ground
-                .wait(first.min(end), &mut self.entries.borrow_mut())?;
+            let now = self.ground.wait(
+                first.min(end),
+                &mut self.entries.borrow_mut(),
+                self.current.get(),
+            )?;
             self.ground.now.set(now);
             if now >= end {
                 let text = "The execution ran longer than one year";

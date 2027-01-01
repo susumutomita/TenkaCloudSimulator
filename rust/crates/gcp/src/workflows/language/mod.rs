@@ -129,8 +129,15 @@ pub trait Driver {
     fn now(&self) -> i128;
     /// Why the run must end now.
     fn interrupted(&mut self) -> Option<Stop>;
-    /// Returns when until has come, with the time that it is then.
-    fn wait(&mut self, until: i128, entries: &mut [Entry]) -> Result<i128, Stop>;
+    /// Returns when until has come, with the time that it is then. current is the
+    /// routine and the name of the last step that began, which the history may
+    /// have no room for.
+    fn wait(
+        &mut self,
+        until: i128,
+        entries: &mut [Entry],
+        current: (&str, &str),
+    ) -> Result<i128, Stop>;
 }
 
 pub struct Input<'a> {
@@ -145,6 +152,8 @@ pub struct Input<'a> {
 #[derive(Debug)]
 pub struct Ended {
     pub entries: Vec<Entry>,
+    /// The routine and the name of the last step that began.
+    pub current: (String, String),
     /// JSON text.
     pub result: Result<String, Stop>,
 }
@@ -154,10 +163,11 @@ pub struct Ended {
 /// again after a stop repeats what it did, without an effect, and goes on where
 /// it was.
 pub fn run(input: Input<'_>, driver: &mut dyn Driver) -> Ended {
-    let (entries, result) = machine::run(input, driver);
+    let (entries, (routine, step), result) = machine::run(input, driver);
     let text = result.and_then(|v| json::encode(&v, "", ""));
     Ended {
         entries,
+        current: (routine.into(), step.into()),
         result: text.map_err(Stop::from),
     }
 }
