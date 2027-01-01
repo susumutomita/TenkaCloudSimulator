@@ -2,17 +2,30 @@
 //! It knows no database and no clock. A run asks its driver for the time.
 use std::collections::BTreeMap;
 
-/// A workflow that can run.
-pub struct Program;
+mod expression;
+mod functions;
+mod ground;
+mod hash;
+mod json;
+mod machine;
+mod number;
+mod regex;
+mod source;
+mod value;
+mod yaml;
+mod zone;
 
-/// Reads a source. The text of an error is for its author.
-pub fn build(_source: &str) -> Result<Program, String> {
-    Err("not there yet".into())
-}
+use value::{Fail, Fault, Place, Value};
+
+pub use source::{Program, build};
 
 /// Whether a run can take the text as its argument.
-pub fn check_json(_text: &str) -> Result<(), String> {
-    Err("not there yet".into())
+pub fn check_json(text: &str) -> Result<(), String> {
+    match json::decode(text.as_bytes()) {
+        Ok(_) => Ok(()),
+        Err(Fail::Raised(fault)) => Err(fault.text.clone()),
+        Err(_) => Err("The text cannot be read".into()),
+    }
 }
 
 /// A step in the history. Times are nanoseconds since 1970.
@@ -36,12 +49,17 @@ pub struct Entry {
     pub changed: bool,
 }
 
-/// An error that a workflow can catch.
+/// An error of a workflow that nothing caught.
 #[derive(Debug)]
 pub struct Raised {
+    payload: Value,
+    text: String,
     pub trace: Vec<Frame>,
+    /// No workflow can catch it.
+    last: bool,
 }
-#[derive(Debug)]
+/// An element of a stack trace.
+#[derive(Clone, Debug)]
 pub struct Frame {
     pub step: String,
     pub routine: String,
@@ -50,16 +68,23 @@ pub struct Frame {
     pub length: i64,
 }
 impl Raised {
+    /// The error and its stack trace as a text.
     pub fn context(&self) -> String {
-        String::new()
+        value::context(&self.text, &self.trace)
     }
     pub fn payload_json(&self) -> String {
-        String::new()
+        json::encode(&self.payload, "", "").unwrap_or_else(|_| json::text(&self.text))
     }
 }
 /// An error that ends the execution, with a tag such as ResourceLimitError.
-pub fn limit_error(_tag: &str, _text: String) -> Raised {
-    Raised { trace: Vec::new() }
+pub fn limit_error(tag: &str, text: String) -> Raised {
+    let Fault { payload, text, .. } = Fault::tagged(&[tag], text, true);
+    Raised {
+        payload,
+        text,
+        trace: Vec::new(),
+        last: true,
+    }
 }
 
 /// Why a run ends without a result.
@@ -70,6 +95,33 @@ pub enum Stop {
     Halted,
     /// The store failed.
     Broken(String),
+}
+impl From<Stop> for Fail {
+    fn from(stop: Stop) -> Self {
+        match stop {
+            Stop::Raised(raised) => {
+                let fault = Fault::new(raised.payload, raised.text, Place::default(), raised.last);
+                fault.trace.replace(raised.trace);
+                Self::Raised(fault.into())
+            }
+            Stop::Halted => Self::Halted,
+            Stop::Broken(why) => Self::Broken(why.into()),
+        }
+    }
+}
+impl From<Fail> for Stop {
+    fn from(fail: Fail) -> Self {
+        match fail {
+            Fail::Raised(fault) => Self::Raised(Box::new(Raised {
+                payload: fault.payload.clone(),
+                text: fault.text.clone(),
+                trace: fault.trace.borrow().clone(),
+                last: fault.last,
+            })),
+            Fail::Halted => Self::Halted,
+            Fail::Broken(why) => Self::Broken(why.as_ref().into()),
+        }
+    }
 }
 
 /// What a run needs from outside.
@@ -97,9 +149,15 @@ pub struct Ended {
     pub result: Result<String, Stop>,
 }
 
-pub fn run(_input: Input<'_>, _driver: &mut dyn Driver) -> Ended {
+/// Runs a program to its end. All that it does follows from the program, the
+/// argument, the seed and the times at which waits ended. So a run that starts
+/// again after a stop repeats what it did, without an effect, and goes on where
+/// it was.
+pub fn run(input: Input<'_>, driver: &mut dyn Driver) -> Ended {
+    let (entries, result) = machine::run(input, driver);
+    let text = result.and_then(|v| json::encode(&v, "", ""));
     Ended {
-        entries: Vec::new(),
-        result: Err(Stop::Broken("not there yet".into())),
+        entries,
+        result: text.map_err(Stop::from),
     }
 }
