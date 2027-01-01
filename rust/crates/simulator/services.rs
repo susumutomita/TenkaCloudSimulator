@@ -198,6 +198,12 @@ pub fn selected() -> Vec<Registration> {
         cfg!(feature = "gcp-secretmanager")
     );
     add!("gcp", "gcp", "kms", !wasm && cfg!(feature = "gcp-kms"));
+    add!(
+        "gcp",
+        "gcp",
+        "privateca",
+        !wasm && cfg!(feature = "gcp-privateca")
+    );
     add!("gcp", "gcp", "catalog", cfg!(feature = "gcp-catalog"));
     add!("gcp", "gcp", "storage", cfg!(feature = "gcp-storage"));
     add!("gcp", "gcp", "pubsub", cfg!(feature = "gcp-pubsub"));
