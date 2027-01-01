@@ -1914,6 +1914,7 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "form_urlencoded",
+ "hmac",
  "http",
  "md-5",
  "percent-encoding",
@@ -1921,7 +1922,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.3",
  "tenka-sim-core",
  "tenka-sim-rules",
  "tenka-sim-wire",
