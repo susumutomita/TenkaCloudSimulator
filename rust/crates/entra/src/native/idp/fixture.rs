@@ -7,7 +7,6 @@ use super::{
     certificate::Certificate,
     moment::{self, Nanos, SECOND, span},
     page::code_command,
-    request,
     secret::{Digest, digest, opaque, uuid},
     web::{Answer, admitted, without_content},
 };
@@ -89,7 +88,9 @@ impl Trust {
 
 /// A request that waits for its login code.
 pub(super) struct Pending {
-    pub request: request::SignIn,
+    /// The ID of the request.
+    pub id: String,
+    pub relay: String,
     pub browser: Digest,
     pub expires: Nanos,
 }

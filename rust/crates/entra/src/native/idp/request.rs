@@ -28,10 +28,8 @@ fn fresh(issued: Nanos, now: Nanos) -> bool {
 }
 
 /// What a sign-in keeps of its request.
-#[derive(Clone)]
 pub struct SignIn {
     pub id: String,
-    pub relay: String,
     pub expires: Nanos,
 }
 
@@ -132,7 +130,6 @@ pub fn sign_in(document: &[u8], expected: &Expected, now: Nanos) -> Option<SignI
         && qualifier.is_none_or(|q| q == expected.entity_id);
     (asks_for_this && usable_id(id) && fresh(issued, now)).then(|| SignIn {
         id: id.into(),
-        relay: String::new(),
         expires: issued + span(AUTHN_REQUEST_LIFETIME),
     })
 }
