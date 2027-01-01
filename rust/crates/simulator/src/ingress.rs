@@ -544,7 +544,18 @@ impl<H: Host> Simulator<H> {
     }
     #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
     pub fn check_targets(&self, stopping: impl Fn() -> bool) {
-        tenka_sim_aws::elb::check_targets(&self.lambda_context("", false), stopping);
+        let ctx = self.lambda_context("", false);
+        tenka_sim_aws::elb::check_targets(self.targets(&ctx), stopping);
+    }
+    #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
+    fn targets<'a>(
+        &'a self,
+        functions: &'a tenka_sim_aws::lambda::Context<'a>,
+    ) -> tenka_sim_aws::elb::Targets<'a> {
+        tenka_sim_aws::elb::Targets {
+            functions,
+            machines: self.machines.as_deref(),
+        }
     }
     #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
     pub fn close_lambda(&self) {

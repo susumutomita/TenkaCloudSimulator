@@ -3,22 +3,28 @@
 //! stack, so a start and a stop of the same instance never overlap.
 use super::{Host, Machine, Receipt};
 use crate::{
-    cloudformation::machines::{Machines, Requested},
-    ec2::{completed, lease::Lease, runtime::Runtime, vm_journal},
+    cloudformation::machines::{Exchange, Machines, Requested},
+    ec2::{completed, lease::Lease, runtime::Runtime, vm_journal, web::LIMIT},
 };
 use anyhow::{Result, ensure};
+use http::Response;
 use std::{sync::Arc, time::Duration};
 use tenka_sim_guest::{
     battle::instance::{Images, Plan},
+    net::tcp,
+    probe::attachment::DIAL_LIFETIME,
     qga::Context,
     vm::recover::check_exited,
 };
+use tenka_sim_rules::aws::ec2::web::{self, Refusal};
+use tenka_sim_wire::outbound;
 use tokio::{runtime::Handle, time::Instant};
 
 /// Without hardware support for virtual machines a start takes minutes.
 const START: Duration = Duration::from_secs(900);
 const STOP: Duration = Duration::from_secs(15);
 const WATCH: Duration = Duration::from_secs(1);
+const _: () = assert!(LIMIT.as_secs() == DIAL_LIFETIME.as_secs());
 
 type Ready = dyn Fn(Arc<Receipt>) -> Result<()> + Send + Sync;
 type Log = dyn Fn(&str) + Send + Sync;
@@ -142,6 +148,18 @@ impl Instances {
     }
 }
 
+/// Whether the card ended a connection that carried too many packets.
+fn exhausted(mut e: &(dyn std::error::Error + 'static)) -> bool {
+    loop {
+        let io = e.downcast_ref::<std::io::Error>();
+        if let Some(inner) = io.and_then(std::io::Error::get_ref) {
+            return inner.downcast_ref() == Some(&tcp::Error::Budget);
+        }
+        let Some(next) = e.source() else { return false };
+        e = next;
+    }
+}
+
 impl Machines for Instances {
     fn image(&self, parameter: &str) -> Option<String> {
         self.runtime
@@ -173,6 +191,30 @@ impl Machines for Instances {
         self.handle.block_on(self.end(i)).map_err(|e| {
             (self.log)(&format!("Instance {} did not stop: {e:#}", i.physical_id));
             "The simulator cannot tell whether the instance has stopped. Its log says why.".into()
+        })
+    }
+    fn ask(&self, exchange: Exchange<'_>) -> Result<Response<Vec<u8>>, Refusal> {
+        let ctx = self.host.lifetime.child(Instant::now() + exchange.limit);
+        let silent = Refusal::Silent(exchange.limit);
+        let answer = async {
+            let receipt = self.receipt(&ctx, exchange.region, exchange.instance);
+            let receipt = receipt.map_err(|_| Refusal::Missing)?;
+            let stream = receipt.dial(&ctx, exchange.port, exchange.source).await?;
+            outbound::exchange(stream, exchange.request, web::ANSWER)
+                .await
+                .map_err(|e| match e {
+                    outbound::Error::Connection(e) if !exhausted(&e) => Refusal::Broken,
+                    _ => Refusal::Answer,
+                })
+        };
+        self.handle.block_on(async {
+            tokio::select! {
+                answer = answer => match answer {
+                    Err(Refusal::Broken) if ctx.is_cancelled() => Err(silent),
+                    answer => answer,
+                },
+                _ = ctx.cancelled() => Err(silent),
+            }
         })
     }
 }

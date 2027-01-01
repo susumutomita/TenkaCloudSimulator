@@ -26461,3 +26461,30 @@ for _owners, _files in (
     for _owner in _owners:
         if _owner in REQUIRED_SOURCE_SCOPES:
             REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# The web ports of a machine, and the way of a load balancer to them.
+for _owners, _files in (
+    (
+        (
+            'CanonicalVMComposition',
+            'ELBTargetLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/ec2/web.rs',
+            'rust/crates/rules/src/aws/ec2/mod.rs',
+            'rust/crates/rules/src/aws/ec2/web.rs',
+            'rust/crates/wire/src/outbound.rs',
+        ),
+    ),
+    (
+        (
+            'ELBTargetLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/elb/traffic/tests.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)

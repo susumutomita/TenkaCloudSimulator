@@ -11,6 +11,13 @@ service! {
     },
     before: None,
     handle: |sim, actor, request, db| {
+        // The security groups decide, not the caller. The instance may ask
+        // this simulator before it answers, so nothing holds the database.
+        if aws::ec2::web::matches(request) {
+            db.release();
+            let machines = sim.machines.as_deref();
+            return Ok(Some(aws::ec2::web::serve(machines, request)));
+        }
         if !aws::ec2::matches(request) {
             return Ok(None);
         }

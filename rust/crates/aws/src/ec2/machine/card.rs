@@ -60,6 +60,20 @@ impl Card {
         self.sealed.store(true, Ordering::SeqCst);
         self.process.close().map_err(|_| Error::Io)
     }
+    /// Whether a security group lets this client in at all.
+    pub(super) fn opens(
+        &self,
+        ctx: &Context,
+        port: u16,
+        source: Option<&PrivateSource>,
+    ) -> super::network::Result<bool> {
+        let nic = &self.descriptor.config.nic;
+        let local = IpAddr::V4(nic.local_ip);
+        let allowed = self
+            .network
+            .transact(ctx, |s| Ok(s.allows(local, port, source)))?;
+        Ok(allowed && nic.service_ports.contains(&port))
+    }
     /// Asks the security groups once whether a connection opens, for a client
     /// outside the VPC or for `source`. An open one goes on when its rule is
     /// revoked, as a tracked connection does on AWS.

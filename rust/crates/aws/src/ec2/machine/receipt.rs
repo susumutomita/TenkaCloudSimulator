@@ -12,6 +12,7 @@ use tenka_sim_guest::{
     probe::attachment::{Descriptor, Opened},
     qga::{self, Context},
 };
+use tenka_sim_rules::aws::ec2::web::Refusal;
 use tokio::sync::watch;
 
 const PENDING: &str = "guest attachment is sealed or requires reconciliation";
@@ -140,17 +141,18 @@ impl Receipt {
         ctx: &Context,
         port: u16,
         source: Option<PrivateSource>,
-    ) -> Result<super::Stream> {
-        let (card, attachment) = self.live()?;
-        let nic = &card.descriptor.config.nic;
-        ensure!(
-            nic.service_ports.contains(&port),
-            "the port is not open on this instance"
-        );
-        let (scope, admit) = (ctx.clone(), card.clone());
+    ) -> Result<super::Stream, Refusal> {
+        let (card, attachment) = self.live().map_err(|_| Refusal::Missing)?;
+        match card.opens(ctx, port, source.as_ref()) {
+            Ok(true) => {}
+            Ok(false) => return Err(Refusal::Closed),
+            Err(_) => return Err(Refusal::Broken),
+        }
+        let scope = ctx.clone();
         let opened: Opened<'_> =
-            Box::new(move |client| admit.admit(&scope, client, port, source.as_ref()));
-        Ok(attachment.dial(ctx, port, Some(opened)).await?)
+            Box::new(move |client| card.admit(&scope, client, port, source.as_ref()));
+        let stream = attachment.dial(ctx, port, Some(opened)).await;
+        stream.map_err(|_| Refusal::Broken)
     }
 }
 

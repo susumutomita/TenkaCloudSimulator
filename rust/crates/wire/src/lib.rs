@@ -22,6 +22,8 @@ pub fn scheme<B>(request: &http::Request<B>) -> &'static str {
 }
 
 #[cfg(not(target_family = "wasm"))]
+pub mod outbound;
+#[cfg(not(target_family = "wasm"))]
 pub mod private;
 #[cfg(not(target_family = "wasm"))]
 pub mod websocket;

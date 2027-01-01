@@ -1,11 +1,14 @@
-//! What a stack needs from the computer that runs its instances. The stack code
-//! knows nothing else about a virtual machine, and works the same with a fake.
+//! What AWS services need from the computer that runs the instances of stacks.
+//! They know nothing else about a virtual machine, and work the same with a fake.
 use super::{
     Error, Result, instance, internal,
     records::{Record, Resource},
 };
+use http::{Request, Response};
 use rusqlite::{Transaction, params};
 use serde_json::Value;
+use std::time::Duration;
+use tenka_sim_rules::aws::ec2::web::{PrivateSource, Refusal};
 
 /// One instance of one stack, as its template declares it.
 #[derive(Clone, Debug)]
@@ -28,6 +31,18 @@ impl Requested {
     }
 }
 
+/// One plain HTTP request to a port of an instance.
+pub struct Exchange<'a> {
+    pub region: &'a str,
+    pub instance: &'a str,
+    pub port: u16,
+    /// Without it the client is outside the VPC.
+    pub source: Option<PrivateSource>,
+    /// Its address is a path, and its host a header.
+    pub request: Request<Vec<u8>>,
+    pub limit: Duration,
+}
+
 pub trait Machines: Send + Sync {
     /// The image that stands for a public AMI parameter of AWS.
     fn image(&self, parameter: &str) -> Option<String>;
@@ -42,6 +57,9 @@ pub trait Machines: Send + Sync {
     /// Returns when the machine and its network connection are gone. An error
     /// says why that is not known. Then the stack keeps what the machine uses.
     fn stop(&self, instance: &Requested) -> std::result::Result<(), String>;
+    /// The only way of HTTP into a machine. No address in the exchange can lead
+    /// anywhere else. The caller holds no lock on the database.
+    fn ask(&self, exchange: Exchange<'_>) -> std::result::Result<Response<Vec<u8>>, Refusal>;
 }
 
 /// How far the instance of a stack got, in `Resource::launch`. Empty before

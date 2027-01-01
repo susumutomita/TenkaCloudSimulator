@@ -131,8 +131,9 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
         || selected("monitoring")
     {
         (1 << 20) + 1
-    } else if parts.uri.path().starts_with("/_elb/")
-        || field("x-amz-target").starts_with(tenka_sim_rules::plans::TARGET)
+    } else if aws_path.as_deref().is_some_and(|path| {
+        path.starts_with("/_elb/") || tenka_sim_rules::aws::ec2::web::matches(service, path)
+    }) || field("x-amz-target").starts_with(tenka_sim_rules::plans::TARGET)
         || selected(tenka_sim_rules::plans::SERVICE)
         || tenka_sim_rules::waf::matches(field("x-amz-target").as_bytes(), service.as_bytes(), auth)
     {

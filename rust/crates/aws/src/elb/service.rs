@@ -28,7 +28,8 @@ service! {
         {
             drop(db.guard.take());
             let ctx = sim.lambda_context("", false);
-            return Ok(Some(aws::elb::traffic(&ctx, std::mem::take(request))));
+            let targets = sim.targets(&ctx);
+            return Ok(Some(aws::elb::traffic(targets, std::mem::take(request))));
         }
         Ok(Some(aws::elb::handle(
             db.get()?,

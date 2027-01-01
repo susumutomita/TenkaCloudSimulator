@@ -24,6 +24,7 @@ mod preflight;
 pub mod runtime;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod vm_journal;
+pub mod web;
 pub fn capabilities() -> serde_json::Value {
     serde_json::from_str(include_str!("capabilities.json")).expect("EC2 capabilities")
 }
