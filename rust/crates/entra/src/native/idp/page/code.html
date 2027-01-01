@@ -1,0 +1,11 @@
+
+<form method="post" action="{sign_in}" autocomplete="off">
+<input type="hidden" name="flow" value="{flow}">
+<details class="access" open>
+<summary>テスト用の使い捨てコード</summary>
+<input id="code" name="code" aria-label="One-time synthetic login code" type="password" maxlength="43" minlength="43" pattern="[A-Za-z0-9_\-]{{43}}" title="{title}" autocomplete="off" required>
+{command}<small>実際のパスワードは入力しないでください。{period}</small>
+</details>
+<div class="actions"><button class="submit" type="submit" aria-label="Sign in synthetic identity">サインイン</button></div>
+</form>
+{account}

@@ -39,9 +39,12 @@ impl<'a> Call<'a> {
             || uri.query().is_some_and(str::is_empty)
             || uri.query().is_some_and(|query| query.len() > MAX_QUERY)
             || authorization.next().is_some()
-            || request.body().len() > MAX_BODY
         {
             return Err(INVALID);
+        }
+        let path = plain_path(uri.path(), method == Method::GET).ok_or(INVALID)?;
+        if request.body().len() > MAX_BODY {
+            return Err(Refusal::TooLong);
         }
         let types: Vec<_> = headers
             .get_all(header::CONTENT_TYPE)
@@ -49,7 +52,7 @@ impl<'a> Call<'a> {
             .map(|value| value.as_bytes())
             .collect();
         Ok(Self {
-            path: plain_path(uri.path(), method == Method::GET).ok_or(INVALID)?,
+            path,
             body: std::str::from_utf8(request.body()).map_err(|_| INVALID)?,
             query: uri.query().unwrap_or_default(),
             media: declared_media(&types),

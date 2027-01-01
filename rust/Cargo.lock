@@ -1920,6 +1920,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
  "tenka-sim-core",
  "tenka-sim-rules",
  "tenka-sim-wire",

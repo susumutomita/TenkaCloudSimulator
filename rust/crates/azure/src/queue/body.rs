@@ -4,7 +4,11 @@ use crate::storage::{Error, Result, refuse};
 use tenka_sim_rules::azure::queue::{MAX_MESSAGE, MAX_REQUEST};
 
 const XML: Error = refuse(400, "InvalidXmlDocument");
-const SPACES: [char; 4] = [' ', '\r', '\n', '\t'];
+const LARGE: Error = refuse(413, "RequestBodyTooLarge");
+
+fn space(b: &u8) -> bool {
+    matches!(b, b' ' | b'\r' | b'\n' | b'\t')
+}
 
 /// The text of a message, or None for a request without a body, which an
 /// update may be.
@@ -12,41 +16,57 @@ pub(super) fn text(body: &[u8], optional: bool) -> Result<Option<String>> {
     if body.is_empty() && optional {
         return Ok(None);
     }
-    if body.len() > MAX_REQUEST {
-        return Err(refuse(413, "RequestBodyTooLarge"));
-    }
-    let input = std::str::from_utf8(body).map_err(|_| XML)?;
-    let out = Scan(input).document().ok_or(XML)?;
+    let rest = &body[..body.len().min(MAX_REQUEST + 1)];
+    let limited = rest.len() > MAX_REQUEST;
+    let out = Scan { rest, limited }.document()?;
     if out.len() > MAX_MESSAGE {
         return Err(refuse(400, "RequestBodyTooLarge"));
     }
     Ok(Some(out))
 }
 
-struct Scan<'a>(&'a str);
+struct Scan<'a> {
+    rest: &'a [u8],
+    /// The body went on after this, so what reaches its end is too large.
+    limited: bool,
+}
 
 impl<'a> Scan<'a> {
     fn take(&mut self, text: &str) -> bool {
-        match self.0.strip_prefix(text) {
+        match self.rest.strip_prefix(text.as_bytes()) {
             Some(rest) => {
-                self.0 = rest;
+                self.rest = rest;
                 true
             }
             None => false,
         }
     }
 
-    /// The text before an end mark, which is taken too.
-    fn until(&mut self, end: &str) -> Option<&'a str> {
-        let (text, rest) = self.0.split_once(end)?;
-        self.0 = rest;
-        Some(text)
+    /// The bytes before an end mark, which is taken too.
+    fn until(&mut self, end: &str) -> Result<&'a [u8]> {
+        let size = end.len();
+        let at = self
+            .rest
+            .windows(size)
+            .position(|bytes| bytes == end.as_bytes())
+            .ok_or(XML)?;
+        let text = &self.rest[..at];
+        self.rest = &self.rest[at + size..];
+        Ok(text)
     }
 
-    fn document(mut self) -> Option<String> {
+    /// After each tag, text and comment.
+    fn within(&self) -> Result<()> {
+        if self.limited && self.rest.is_empty() {
+            return Err(LARGE);
+        }
+        Ok(())
+    }
+
+    fn document(mut self) -> Result<String> {
         self.blank(true)?;
         if self.open("QueueMessage")? {
-            return None;
+            return Err(XML);
         }
         self.blank(false)?;
         let mut text = String::new();
@@ -57,90 +77,113 @@ impl<'a> Scan<'a> {
         self.blank(false)?;
         self.close("QueueMessage")?;
         self.blank(false)?;
-        self.0.is_empty().then_some(text)
+        if self.rest.is_empty() {
+            Ok(text)
+        } else {
+            Err(XML)
+        }
     }
 
     /// The start of an element, and whether it is its end too.
-    fn open(&mut self, name: &str) -> Option<bool> {
+    fn open(&mut self, name: &str) -> Result<bool> {
         if !self.take("<") || !self.take(name) {
-            return None;
+            return Err(XML);
         }
-        self.0 = self.0.trim_start_matches(SPACES);
-        if self.take(">") {
-            return Some(false);
+        self.skip();
+        let empty = self.take("/>");
+        if !empty && !self.take(">") {
+            return Err(XML);
         }
-        self.take("/>").then_some(true)
+        self.within()?;
+        Ok(empty)
     }
 
-    fn close(&mut self, name: &str) -> Option<()> {
+    fn close(&mut self, name: &str) -> Result<()> {
         if !self.take("</") || !self.take(name) {
-            return None;
+            return Err(XML);
         }
-        self.0 = self.0.trim_start_matches(SPACES);
-        self.take(">").then_some(())
+        self.skip();
+        if !self.take(">") {
+            return Err(XML);
+        }
+        self.within()
+    }
+
+    fn skip(&mut self) {
+        let end = self.rest.iter().position(|b| !space(b));
+        self.rest = &self.rest[end.unwrap_or(self.rest.len())..];
     }
 
     /// Spaces and comments between elements, with XML declarations at the start.
-    fn blank(&mut self, start: bool) -> Option<()> {
+    fn blank(&mut self, start: bool) -> Result<()> {
         loop {
             let mut text = String::new();
             self.content(&mut text)?;
             if !text.trim().is_empty() {
-                return None;
+                return Err(XML);
             }
             if !start || !self.take("<?xml") {
-                return Some(());
+                return Ok(());
             }
             let declaration = self.until("?>")?;
-            if !declaration.is_empty() && !declaration.starts_with(SPACES) {
-                return None;
+            if declaration.first().is_some_and(|b| !space(b)) {
+                return Err(XML);
             }
-            let version = value(declaration, "version=");
-            let encoding = value(declaration, "encoding=");
-            if !matches!(version, "" | "1.0")
-                || !encoding.is_empty() && !encoding.eq_ignore_ascii_case("utf-8")
+            let version = value(declaration, b"version=");
+            let encoding = value(declaration, b"encoding=");
+            if !matches!(version, b"" | b"1.0")
+                || !encoding.is_empty() && !encoding.eq_ignore_ascii_case(b"utf-8")
             {
-                return None;
+                return Err(XML);
             }
+            self.within()?;
         }
     }
 
     /// Text, CDATA sections and comments up to the next tag.
-    fn content(&mut self, out: &mut String) -> Option<()> {
+    fn content(&mut self, out: &mut String) -> Result<()> {
         loop {
             if self.take("<!--") {
                 self.until("--")?;
                 if !self.take(">") {
-                    return None;
+                    return Err(XML);
                 }
             } else if self.take("<![CDATA[") {
-                lines(self.until("]]>")?, out)?;
+                lines(utf8(self.until("]]>")?)?, out).ok_or(XML)?;
             } else {
-                let end = self.0.find('<').unwrap_or(self.0.len());
+                let end = self.rest.iter().position(|b| *b == b'<');
+                let end = end.unwrap_or(self.rest.len());
                 if end == 0 {
-                    return Some(());
+                    return Ok(());
                 }
-                let (text, rest) = self.0.split_at(end);
-                self.0 = rest;
-                plain(text, out)?;
+                let (text, rest) = self.rest.split_at(end);
+                self.rest = rest;
+                plain(utf8(text)?, out).ok_or(XML)?;
             }
+            self.within()?;
         }
     }
 }
 
+fn utf8(text: &[u8]) -> Result<&str> {
+    std::str::from_utf8(text).map_err(|_| XML)
+}
+
 /// The value of an attribute of an XML declaration, or "".
-fn value<'a>(declaration: &'a str, name: &str) -> &'a str {
+fn value<'a>(declaration: &'a [u8], name: &[u8]) -> &'a [u8] {
     let mut rest = declaration;
-    while let Some((_, tail)) = rest.split_once(name) {
-        if let Some(mark) = tail.chars().next().filter(|c| matches!(c, '\'' | '"')) {
-            return tail[1..].split_once(mark).map_or("", |(value, _)| value);
-        }
-        let Some(first) = tail.chars().next() else {
+    while let Some(at) = rest.windows(name.len()).position(|bytes| bytes == name) {
+        let tail = &rest[at + name.len()..];
+        let Some((mark, text)) = tail.split_first() else {
             break;
         };
-        rest = &tail[first.len_utf8()..];
+        if matches!(mark, b'\'' | b'"') {
+            let end = text.iter().position(|b| b == mark);
+            return end.map_or(b"", |end| &text[..end]);
+        }
+        rest = text;
     }
-    ""
+    b""
 }
 
 /// Text with its character references.
@@ -252,5 +295,25 @@ mod tests {
             "RequestBodyTooLarge"
         );
         assert_eq!(text(b"", true).unwrap(), None);
+        // A comment may hold any bytes, a text may not.
+        let bytes = |before: &[u8], after: &[u8]| [before, b"\xff", after].concat();
+        let comment = bytes(
+            b"<!--",
+            b"--><QueueMessage><MessageText>a</MessageText></QueueMessage>",
+        );
+        assert_eq!(text(&comment, false).unwrap().unwrap(), "a");
+        let inside = bytes(
+            b"<QueueMessage><MessageText>",
+            b"</MessageText></QueueMessage>",
+        );
+        assert_eq!(text(&inside, false).unwrap_err().code, "InvalidXmlDocument");
+        // What is cut off inside a tag is no document, and the rest too large.
+        for (spaces, code) in [
+            (MAX_REQUEST + 1, "RequestBodyTooLarge"),
+            (MAX_REQUEST - 2, "InvalidXmlDocument"),
+        ] {
+            let body = format!("{}<QueueMessage>", " ".repeat(spaces));
+            assert_eq!(text(body.as_bytes(), false).unwrap_err().code, code);
+        }
     }
 }

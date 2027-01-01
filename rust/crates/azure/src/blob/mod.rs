@@ -209,12 +209,13 @@ fn serve<'a>(
     }
     let reply = match (upload, old) {
         (Some(upload), old) => {
-            if !rules::content_type(upload.media) {
-                return Err(header("Invalid content type."));
-            }
+            let media = upload
+                .media
+                .filter(|media| rules::content_type(media))
+                .ok_or_else(|| header("Invalid content type."))?;
             let new = Blob {
                 entity: Entity::new(host, name, &fields)?,
-                media: upload.media.to_owned(),
+                media: media.to_owned(),
                 md5: upload.md5,
                 length: r.body().len() as i64,
             };
@@ -239,7 +240,7 @@ fn serve<'a>(
 }
 
 struct Upload<'a> {
-    media: &'a str,
+    media: Option<&'a str>,
     md5: String,
 }
 
@@ -257,8 +258,15 @@ fn upload(r: &Input) -> Result<Upload<'_>> {
             .map(|name| text(r, name))
             .find(|value| !value.is_empty())
     };
-    let media = first(["x-ms-blob-content-type", "content-type"]);
-    if media.is_some_and(|value| tenka_sim_wire::local::content_type(value).is_none()) {
+    // A parameter may hold any bytes here. What is stored has to be text, and
+    // that is refused only after the conditions.
+    let media = ["x-ms-blob-content-type", "content-type"]
+        .into_iter()
+        .filter_map(|name| r.headers().get(name))
+        .map(|value| value.as_bytes())
+        .find(|value| !value.is_empty())
+        .unwrap_or(b"application/octet-stream");
+    if tenka_sim_wire::local::content_type(&String::from_utf8_lossy(media)).is_none() {
         return Err(header("Invalid blob content type."));
     }
     let md5 = md5(r.body());
@@ -270,7 +278,7 @@ fn upload(r: &Input) -> Result<Upload<'_>> {
         ));
     }
     Ok(Upload {
-        media: media.unwrap_or("application/octet-stream"),
+        media: std::str::from_utf8(media).ok(),
         md5,
     })
 }
