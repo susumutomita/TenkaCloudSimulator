@@ -64,8 +64,8 @@ pub fn double(text: &str) -> Option<f64> {
         text = &plain;
     }
     let bare = text.strip_prefix(['+', '-']).unwrap_or(text);
-    if bare.len() > 2 && bare[..2].eq_ignore_ascii_case("0x") {
-        let f = hexadecimal(&bare[2..])?;
+    if let Some(digits) = bare.strip_prefix("0x").or(bare.strip_prefix("0X")) {
+        let f = hexadecimal(digits)?;
         return Some(if text.starts_with('-') { -f } else { f });
     }
     if !is_decimal(text) {
@@ -159,11 +159,28 @@ fn hexadecimal(text: &str) -> Option<f64> {
     (exponent < 2047).then(|| f64::from_bits(mantissa & ((1 << 52) - 1) | (exponent as u64) << 52))
 }
 
-/// The shortest digits of a double that is not zero, and its exponent.
+/// The shortest digits of a double, and its exponent.
 fn digits(f: f64) -> (String, i32) {
-    let text = format!("{:e}", f.abs());
-    let (mantissa, exponent) = text.split_once('e').unwrap_or((&text, "0"));
-    (mantissa.replace('.', ""), exponent.parse().unwrap_or(0))
+    let split = |text: String| {
+        let (mantissa, exponent) = text.split_once('e').unwrap_or((&text, "0"));
+        (mantissa.replace('.', ""), exponent.parse().unwrap_or(0))
+    };
+    let (up, exponent) = split(format!("{:e}", f.abs()));
+    // Of two that are as near, Go has the even one and Rust the larger one.
+    if let Ok(n) = up.parse::<u64>()
+        && n % 2 == 1
+    {
+        let down = (n - 1).to_string();
+        // A double has at most 767 digits.
+        let (all, _) = split(format!("{:.770e}", f.abs()));
+        let half = all.strip_prefix(&down).and_then(|rest| rest.strip_prefix('5'));
+        if half.is_some_and(|rest| rest.bytes().all(|b| b == b'0'))
+            && scientific(&down, exponent).parse() == Ok(f.abs())
+        {
+            return (down, exponent);
+        }
+    }
+    (up, exponent)
 }
 fn scientific(digits: &str, exponent: i32) -> String {
     let (first, rest) = digits.split_at(1);
@@ -178,6 +195,20 @@ fn with_sign(f: f64, text: String) -> String {
     }
 }
 
+/// The digits without an exponent at the end.
+fn plain(digits: &str, exponent: i32) -> String {
+    let zeros = |count: i32| "0".repeat(count.max(0) as usize);
+    let size = digits.len() as i32;
+    if exponent < 0 {
+        return format!("0.{}{digits}", zeros(-exponent - 1));
+    }
+    if size <= exponent + 1 {
+        return format!("{digits}{}", zeros(exponent + 1 - size));
+    }
+    let (whole, part) = digits.split_at(exponent as usize + 1);
+    format!("{whole}.{part}")
+}
+
 /// As strconv.FormatFloat(f, 'g', -1, 64).
 pub fn text(f: f64) -> String {
     let (digits, exponent) = digits(f);
@@ -186,7 +217,7 @@ pub fn text(f: f64) -> String {
         if !(-4..6).contains(&exponent) {
             scientific(&digits, exponent)
         } else {
-            f.abs().to_string()
+            plain(&digits, exponent)
         },
     )
 }
@@ -200,7 +231,7 @@ pub fn json(f: f64) -> String {
             // e-09 is e-9 there.
             scientific(&digits, exponent).replace("e-0", "e-")
         } else {
-            f.abs().to_string()
+            plain(&digits, exponent)
         },
     )
 }
