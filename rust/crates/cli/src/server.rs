@@ -518,7 +518,7 @@ pub async fn run(opts: Options) -> Result<()> {
                     let Ok(socket)=crate::profile::stream(socket,tls).await else{return};
                     let socket = sakura::stream(socket,sakura_zone);
                     let mut server=http1::Builder::new();
-                    server.title_case_headers(true).timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(5)).max_buf_size(32<<10);
+                    server.timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(5)).max_buf_size(32<<10);
                     let active = closing.clone();
                     let service = service_fn(move |req: Request<Incoming>| {
                         let sim = sim.clone();
