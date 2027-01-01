@@ -1,6 +1,7 @@
 //! Process-local role sessions. Only the response contains the raw secret.
 //! The session keeps a keyed MAC state and a digest of the random token.
 use super::{Authority, Hmac256, Verified};
+use crate::roles::Role;
 #[cfg(test)]
 mod tests;
 use hmac::KeyInit;
@@ -44,6 +45,18 @@ impl Session {
     }
     pub fn expires(&self) -> i64 {
         self.expires
+    }
+    #[cfg(test)]
+    pub(crate) fn fixture(db: &Connection, role: &str, name: &str, expires: i64) -> Self {
+        let role = role::resolve(db, role).unwrap();
+        Self {
+            owner_ref: format!("{}:{name}", role.id),
+            user_id: format!("{}:{name}", role.id),
+            arn: assumed(&role, name),
+            name: role.name.clone(),
+            generation: role.id,
+            expires,
+        }
     }
     pub fn snapshot(&self, db: &Connection) -> Option<Snapshot> {
         self.checked_snapshot(db).ok()
@@ -144,55 +157,83 @@ impl Authority {
         {
             return Err(DENIED);
         }
-        let mut sessions = self.1.lock().map_err(|_| DENIED)?;
+        tx.commit().map_err(|_| DENIED)?;
+        let issued = self
+            .issue(&role, input.name, input.duration, host)
+            .ok_or(DENIED)?;
+        let expiry = issued.expires.format(&Rfc3339).map_err(|_| DENIED)?;
+        Ok(format!(
+            "<Credentials><AccessKeyId>{}</AccessKeyId><SecretAccessKey>{}</SecretAccessKey><SessionToken>{}</SessionToken><Expiration>{expiry}</Expiration></Credentials><AssumedRoleUser><AssumedRoleId>{}:{}</AssumedRoleId><Arn>{}</Arn></AssumedRoleUser>",
+            issued.key,
+            issued.secret,
+            issued.token,
+            role.id,
+            input.name,
+            assumed(&role, input.name)
+        ))
+    }
+
+    /// The caller checked that the role trusts who asks.
+    pub(super) fn issue(
+        &self,
+        role: &Role,
+        session: &str,
+        duration: i64,
+        host: &dyn Host,
+    ) -> Option<Issued> {
+        let mut sessions = self.1.lock().ok()?;
         let now = host.unix_millis();
         sessions.retain(|_, c| c.identity.expires > now);
         if sessions.len() >= 1000 {
-            return Err(DENIED);
+            return None;
         }
-        let expires = now.checked_add(input.duration * 1000).ok_or(DENIED)?;
-        let expiry = OffsetDateTime::from_unix_timestamp_nanos(i128::from(expires) * 1_000_000)
-            .map_err(|_| DENIED)?
-            .format(&Rfc3339)
-            .map_err(|_| DENIED)?;
-        let key = format!(
-            "TCSIMASIA{}",
-            id::random_hex::<16>(host).map_err(|_| DENIED)?
-        );
+        let expires = now.checked_add(duration.checked_mul(1000)?)?;
+        let key = format!("TCSIMASIA{}", id::random_hex::<16>(host).ok()?);
         if sessions.contains_key(&key) {
-            return Err(DENIED);
+            return None;
         }
-        let secret = id::random_hex::<32>(host).map_err(|_| DENIED)?;
-        let token = id::random_hex::<32>(host).map_err(|_| DENIED)?;
-        let mac =
-            Hmac256::new_from_slice(format!("AWS4{secret}").as_bytes()).map_err(|_| DENIED)?;
+        let secret = id::random_hex::<32>(host).ok()?;
+        let token = id::random_hex::<32>(host).ok()?;
         let identity = Session {
             owner_ref: super::digest_text(key.as_bytes()),
-            user_id: format!("{}:{}", role.id, input.name),
-            arn: format!(
-                "arn:aws:sts::000000000000:assumed-role/{}/{}",
-                role.name, input.name
-            ),
-            name: role.name,
-            generation: role.id,
+            user_id: format!("{}:{session}", role.id),
+            arn: assumed(role, session),
+            name: role.name.clone(),
+            generation: role.id.clone(),
             expires,
         };
-        let xml = format!(
-            "<Credentials><AccessKeyId>{key}</AccessKeyId><SecretAccessKey>{secret}</SecretAccessKey><SessionToken>{token}</SessionToken><Expiration>{expiry}</Expiration></Credentials><AssumedRoleUser><AssumedRoleId>{}</AssumedRoleId><Arn>{}</Arn></AssumedRoleUser>",
-            identity.user_id, identity.arn
-        );
-        tx.commit().map_err(|_| DENIED)?;
         sessions.insert(
-            key,
+            key.clone(),
             Credential {
                 binding: super::ports::Binding::new(secret.as_bytes()),
-                mac,
-                token: Sha256::digest(token).into(),
+                mac: Hmac256::new_from_slice(format!("AWS4{secret}").as_bytes()).ok()?,
+                token: Sha256::digest(&token).into(),
                 identity,
             },
         );
-        Ok(xml)
+        Some(Issued {
+            key,
+            secret,
+            token,
+            expires: OffsetDateTime::from_unix_timestamp_nanos(i128::from(expires) * 1_000_000)
+                .ok()?,
+        })
     }
+}
+
+/// What the holder of new credentials gets, once.
+pub(super) struct Issued {
+    pub(super) key: String,
+    pub(super) secret: String,
+    pub(super) token: String,
+    pub(super) expires: OffsetDateTime,
+}
+
+fn assumed(role: &Role, session: &str) -> String {
+    format!(
+        "arn:aws:sts::000000000000:assumed-role/{}/{session}",
+        role.name
+    )
 }
 
 mod role {

@@ -60,11 +60,6 @@ impl<const ID: u16> lease::Backend for Device<ID> {
 }
 impl<const ID: u16> Machine for Device<ID> {
     type Receipt = Receipt;
-    type Stream = u16;
-    type Command = u16;
-    type Output = u16;
-    type Session = u16;
-    type Terminal = u16;
     async fn launch(&self, _: &Context, lifetime: &Context, plan: &Plan) -> LaunchResult<Receipt> {
         assert!(!lifetime.is_cancelled());
         assert_eq!(plan.data().image_id, "ami-1");
@@ -93,21 +88,6 @@ impl<const ID: u16> Machine for Device<ID> {
         self.cleanup.fetch_add(1, SeqCst);
         ensure!(!self.uncertain.load(SeqCst), "unconfirmed");
         Ok(())
-    }
-    async fn dial(
-        &self,
-        _: &Context,
-        _: &Receipt,
-        port: u16,
-        _: Option<Opened<'_>>,
-    ) -> Result<u16> {
-        Ok(ID + port)
-    }
-    async fn run(&self, _: &Context, _: &Receipt, v: u16) -> Result<u16> {
-        Ok(ID + v)
-    }
-    async fn terminal(&self, _: &Context, _: &Receipt, v: u16) -> Result<u16> {
-        Ok(ID + v)
     }
 }
 
@@ -140,12 +120,10 @@ async fn exercise<const ID: u16>() {
     assert!(f.target("other", &id).is_err());
     assert!(f.seal(&c, "region", "other", &id).await.is_err());
     let t = f.target("region", &id).unwrap();
-    assert_eq!(t.dial(&c, 80, None).await.unwrap(), ID + 80);
-    assert_eq!(t.run(&c, 1).await.unwrap(), ID + 1);
-    assert_eq!(t.terminal(&c, 2).await.unwrap(), ID + 2);
+    assert!(Arc::ptr_eq(&t.receipt(&c).unwrap(), &r));
     f.seal(&c, "region", "stack", &id).await.unwrap();
     assert!(!r.ready());
-    assert!(t.run(&c, 1).await.is_err());
+    assert!(t.receipt(&c).is_err());
     assert!(f.target("region", &id).is_err());
     f.wait_cleanup(&c, "region", "stack", &id).await.unwrap();
     assert_eq!(d.cleanup.load(SeqCst), 1);

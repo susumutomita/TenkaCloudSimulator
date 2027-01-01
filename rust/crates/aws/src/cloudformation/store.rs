@@ -126,10 +126,8 @@ pub(super) fn insert(tx: &Transaction<'_>, host: &dyn Host, stack: &mut Record) 
         if r.custom.is_some() {
             continue;
         }
-        let waits = r.kind == super::instance::KIND
-            && r.launch.is_empty()
-            && stack.resources.iter().any(|other| other.custom.is_some());
-        if !waits {
+        // The instance starts after this transaction, see driver.rs.
+        if r.kind != super::instance::KIND {
             events::append(tx, host, stack, Some(r), "CREATE_IN_PROGRESS", "")?;
         }
         if r.kind == super::instance::KIND {
@@ -348,7 +346,7 @@ pub(super) fn delete(
     authorize(policy, "cloudformation:DeleteStack", &stack.id)?;
     permissions(policy, stack, true)?;
     #[cfg(all(feature = "python", not(target_family = "wasm")))]
-    if stack.resources.iter().any(|r| r.custom.is_some()) {
+    if super::driver::steps(stack) {
         let mut record = stack.clone();
         for (_, name) in form
             .iter()
@@ -386,13 +384,6 @@ pub(super) fn remove_native(
     stack: &Record,
     deleting: bool,
 ) -> Result<()> {
-    if stack
-        .resources
-        .iter()
-        .any(|r| r.kind == super::instance::KIND)
-    {
-        return Err(internal());
-    }
     crate::roles::cfn::check(tx, stack, "before-delete")?;
     #[cfg(all(
         feature = "python",
@@ -411,6 +402,7 @@ pub(super) fn remove_native(
             ));
         }
         match r.kind.as_str() {
+            super::instance::KIND => super::machines::retire(tx, stack, r)?,
             #[cfg(all(
                 feature = "python",
                 any(not(target_family = "wasm"), feature = "browser-stack")
@@ -475,7 +467,7 @@ pub(super) fn remove_native(
         if super::api::kind(&r.kind) {
             continue;
         }
-        if r.kind == super::ecs::KIND
+        if matches!(r.kind.as_str(), super::ecs::KIND | super::instance::KIND)
             || super::waf::kind(&r.kind)
             || r.custom.is_some()
             || r.native_iam.is_some()

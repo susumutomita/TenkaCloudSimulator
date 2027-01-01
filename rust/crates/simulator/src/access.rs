@@ -55,6 +55,8 @@ struct Sessions {
     bound: BTreeMap<Key, handoff::Binding>,
     #[cfg(feature = "vmware-cloud")]
     vmware: vmware::Tokens,
+    #[cfg(has_machines)]
+    terminals: terminal::bound::Terminals,
 }
 
 impl Sessions {
@@ -92,6 +94,8 @@ pub struct Access {
     operator: Key,
     #[cfg(has_aws)]
     pub(crate) authority: tenka_sim_aws::sdk::Authority,
+    #[cfg(has_machines)]
+    pub(crate) instances: tenka_sim_aws::sdk::instances::Instances,
     cookie: String,
     /// VMware Cloud has an owner, so its token service exists.
     #[cfg(feature = "vmware-cloud")]
@@ -262,6 +266,8 @@ impl Access {
             operator,
             #[cfg(has_aws)]
             authority: tenka_sim_aws::sdk::Authority::new(operator_token),
+            #[cfg(has_machines)]
+            instances: Default::default(),
             cookie: format!("tcsim_{}", hex(&operator[..6])),
             #[cfg(feature = "vmware-cloud")]
             vmware_cloud: false,
@@ -669,6 +675,10 @@ impl Access {
                 }
             });
             return Err(self.issue_handoff(host, request, participant.as_ref()));
+        }
+        #[cfg(has_machines)]
+        if let Some(reply) = self.issue_terminal(host, request, session.as_ref(), state) {
+            return Err(reply);
         }
         if let Some(reply) = self.terminal_issue(request) {
             return Err(reply);

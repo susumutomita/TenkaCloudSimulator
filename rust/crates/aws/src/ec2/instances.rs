@@ -29,7 +29,8 @@ pub(super) fn list(tx: &Transaction<'_>, region: &str, only: Option<&str>) -> Re
         if hits.next().is_some() {
             return Err(Failure::internal());
         }
-        if entry.launch.is_empty() && stack.resources.iter().any(|r| r.custom.is_some()) {
+        // Its stack has not asked for it yet.
+        if entry.launch.is_empty() {
             continue;
         }
         let props = &entry.properties;
@@ -101,7 +102,7 @@ fn scoped_discovery_checks_placement_and_omits_launch_inputs() -> Result<()> {
     let region = "us-east-1";
     let ns = "ec2-instance:us-east-1";
     let stack = "stack-one";
-    let doc = json!({"ID":stack,"Region":region,"Resources":[{"Type":KIND,"PhysicalID":"i-one","Properties":{
+    let doc = json!({"ID":stack,"Region":region,"Resources":[{"Type":KIND,"PhysicalID":"i-one","Launch":"LIVE","Properties":{
         "SubnetId":"subnet-one","SecurityGroupIds":["sg-one"],"UserData":"private-data","ImageId":"ami-example","InstanceType":"t3.micro"}}]});
     tx.execute(
         "INSERT INTO aws_cfn_stacks VALUES(?,?,?,?)",

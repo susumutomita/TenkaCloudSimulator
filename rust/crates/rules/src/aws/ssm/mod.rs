@@ -2,6 +2,7 @@
 pub mod documents;
 pub mod inventory;
 pub mod parameters;
+pub mod session;
 use crate::parameters::{Failure, Result};
 pub mod state;
 

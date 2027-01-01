@@ -54,6 +54,7 @@ service! {
             &sim.host,
             &actor.selected,
             !actor.is_operator(),
+            sim.machines.as_deref(),
             request,
         );
         #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]

@@ -55,7 +55,8 @@ fn group_is_owned_and_removed_in_the_network_transaction() -> Result<()> {
     {
         let tx = db.transaction()?;
         let admin = Identities::snapshot_in(&tx, ADMINISTRATOR).unwrap();
-        let err = compile::create(&tx, &host, &admin, REGION, &group("us-west-2a")).unwrap_err();
+        let err =
+            compile::create(&tx, &host, None, &admin, REGION, &group("us-west-2a")).unwrap_err();
         assert_eq!(
             err.1,
             "A DB subnet group needs subnets in at least two Availability Zones."
@@ -66,7 +67,7 @@ fn group_is_owned_and_removed_in_the_network_transaction() -> Result<()> {
     let admin = Identities::snapshot_in(&tx, ADMINISTRATOR).unwrap();
     assert!(records::load(&tx, REGION, "")?.is_empty());
     let form = group("us-west-2b");
-    compile::create(&tx, &host, &admin, REGION, &form)?;
+    compile::create(&tx, &host, None, &admin, REGION, &form)?;
     let rec = records::load(&tx, REGION, "Demo")?.remove(0);
     let group = rec
         .resources

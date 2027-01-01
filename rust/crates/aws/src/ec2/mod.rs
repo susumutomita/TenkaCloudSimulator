@@ -14,6 +14,8 @@ mod instances;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod lease;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod machine;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod metadata;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod network;

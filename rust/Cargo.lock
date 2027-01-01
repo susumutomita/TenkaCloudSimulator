@@ -2029,6 +2029,7 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "http",
+ "http-body-util",
  "hyper",
  "hyper-util",
  "serde",
@@ -2046,6 +2047,7 @@ version = "0.1.0"
 name = "tenka-simulator"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "base64",
  "constant_time_eq 0.4.2",
  "form_urlencoded",

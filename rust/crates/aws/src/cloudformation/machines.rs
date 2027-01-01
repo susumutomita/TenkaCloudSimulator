@@ -1,0 +1,126 @@
+//! What a stack needs from the computer that runs its instances. The stack code
+//! knows nothing else about a virtual machine, and works the same with a fake.
+use super::{
+    Error, Result, instance, internal,
+    records::{Record, Resource},
+};
+use rusqlite::{Transaction, params};
+use serde_json::Value;
+
+/// One instance of one stack, as its template declares it.
+#[derive(Clone, Debug)]
+pub struct Requested {
+    pub region: String,
+    pub stack_id: String,
+    pub logical_id: String,
+    pub physical_id: String,
+    pub properties: Value,
+}
+impl Requested {
+    pub(super) fn new(stack: &Record, r: &Resource) -> Self {
+        Self {
+            region: stack.region.clone(),
+            stack_id: stack.id.clone(),
+            logical_id: r.logical_id.clone(),
+            physical_id: r.physical_id.clone(),
+            properties: r.properties.clone(),
+        }
+    }
+}
+
+pub trait Machines: Send + Sync {
+    /// The image that stands for a public AMI parameter of AWS.
+    fn image(&self, parameter: &str) -> Option<String>;
+    /// Refuses what this computer cannot run, before anything is saved.
+    fn check(&self, instance: &Requested) -> std::result::Result<(), String>;
+    /// Returns when the system inside runs. Ends early once `unwanted` is true.
+    fn start(
+        &self,
+        instance: &Requested,
+        unwanted: &dyn Fn() -> bool,
+    ) -> std::result::Result<(), String>;
+    /// Returns when the machine and its network connection are gone. An error
+    /// says why that is not known. Then the stack keeps what the machine uses.
+    fn stop(&self, instance: &Requested) -> std::result::Result<(), String>;
+}
+
+/// How far the instance of a stack got, in `Resource::launch`. Empty before
+/// its start. A step is saved before its effect, so no stack removes what a
+/// machine still uses, also after a restart.
+pub(super) const STARTING: &str = "STARTING";
+/// It runs, or nobody knows: stop it before anything is removed.
+pub(super) const LIVE: &str = "LIVE";
+pub(super) const STOPPED: &str = "STOPPED";
+
+pub(super) fn of(stack: &Record) -> Option<usize> {
+    stack
+        .resources
+        .iter()
+        .position(|r| r.kind == instance::KIND)
+}
+
+/// Whether this simulator can create the instance of a new stack.
+pub(super) fn admit(machines: Option<&dyn Machines>, stack: &mut Record) -> Result<()> {
+    let Some(i) = of(stack) else { return Ok(()) };
+    if stack.resources[i + 1..]
+        .iter()
+        .any(|r| r.kind == instance::KIND)
+    {
+        return Err(internal());
+    }
+    let Some(machines) = machines else {
+        return Err(Error(
+            "NotImplemented",
+            "A qualified local instance runtime is not configured.".into(),
+        ));
+    };
+    #[cfg(feature = "stack-rds")]
+    if stack
+        .resources
+        .iter()
+        .any(|r| r.kind == super::rds::INSTANCE)
+    {
+        return Err(Error(
+            "NotImplemented",
+            "The instance of a stack cannot run a database engine yet.".into(),
+        ));
+    }
+    machines
+        .check(&Requested::new(stack, &stack.resources[i]))
+        .map_err(Error::validation)?;
+    stack.status = "CREATE_IN_PROGRESS".into();
+    Ok(())
+}
+
+/// Removes the records of a stopped machine together with its stack.
+pub(super) fn retire(tx: &Transaction<'_>, stack: &Record, r: &Resource) -> Result<()> {
+    if !matches!(r.launch.as_str(), "" | STOPPED) {
+        return Err(internal());
+    }
+    let runtime = "aws_ec2_instance_runtime";
+    if tx.table_exists(None, runtime)?
+        && tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM aws_ec2_instance_runtime WHERE region=? AND instance=? AND stack_id<>?)",
+            params![stack.region, r.physical_id, stack.id],
+            |row| row.get(0),
+        )?
+    {
+        return Err(internal());
+    }
+    for table in [
+        "aws_ssm_inventory",
+        "aws_ec2_vm_nic_launches",
+        "aws_ec2_guest_attachments",
+        "aws_ec2_guest_leases",
+        "aws_ec2_vm_backend_intents",
+        runtime,
+    ] {
+        if tx.table_exists(None, table)? {
+            tx.execute(
+                &format!("DELETE FROM {table} WHERE region=? AND instance=?"),
+                params![stack.region, r.physical_id],
+            )?;
+        }
+    }
+    Ok(())
+}
