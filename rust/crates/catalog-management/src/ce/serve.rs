@@ -66,6 +66,7 @@ fn report(
 
 fn refusal(error: ReportError) -> Option<Failure> {
     let (code, message) = match error {
+        ReportError::InvalidPeriod(message) => ("ValidationException", message),
         ReportError::RequestChanged => (
             "RequestChangedException",
             "The Cost Explorer query or its measured data changed between pages.",
@@ -235,4 +236,44 @@ fn members(members: &Fields) -> Checked {
         ));
     }
     Ok(())
+}
+
+#[test]
+fn period_validation_preserves_the_first_date_error_and_exclusive_end() {
+    use super::{DAY, period};
+    use serde_json::json;
+
+    let today = time::macros::datetime!(2024-02-29 0:00 UTC).unix_timestamp();
+    let check = |start: &str, end: &str, forecast| {
+        period(&json!({"Start":start,"End":end}), today, forecast)
+    };
+    assert_eq!(
+        check("2024-01-30", "2024-03-01", false),
+        Ok((today - 30 * DAY, today + DAY))
+    );
+    assert_eq!(
+        check("2024-02-29", "2024-03-07", true),
+        Ok((today, today + 7 * DAY))
+    );
+    let start_error = "TimePeriod.Start must be a UTC date.";
+    let end_error = "TimePeriod.End must be an exclusive later UTC date.";
+    let window = "Cost Explorer reads the last 31 UTC days including today.";
+    let forecast_window =
+        "Local forecasts accept UNBLENDED_COST, DAILY and one to seven days starting today.";
+    for (start, end, forecast, expected) in [
+        ("2023-02-29", "2024-02-30", false, start_error),
+        ("10000-01-01", "2024-02-29", false, start_error),
+        ("2024-02-29", "2024-03-01T00:00:00Z", false, end_error),
+        ("2024-02-29", "2024-02-29", false, end_error),
+        ("2024-01-29", "2024-01-28", false, end_error),
+        ("0000-01-01", "9999-12-31", false, window),
+        ("2024-01-29", "2024-03-01", false, window),
+        ("2024-02-29", "2024-03-02", false, window),
+        ("2024-02-28", "2024-03-01", true, forecast_window),
+        ("2024-02-29", "2024-03-08", true, forecast_window),
+    ] {
+        let failure = refusal(check(start, end, forecast).unwrap_err()).unwrap();
+        assert_eq!(failure.code.as_deref(), Some("ValidationException"));
+        assert_eq!(failure.fault.message, expected, "{start} to {end}");
+    }
 }
