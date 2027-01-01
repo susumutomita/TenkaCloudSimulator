@@ -15,7 +15,6 @@ use tenka_sim_rules::roles::{PREFIX, role_name};
 use time::{OffsetDateTime, macros::format_description};
 
 mod archive;
-mod deflate;
 #[cfg(test)]
 mod tests;
 mod wire;

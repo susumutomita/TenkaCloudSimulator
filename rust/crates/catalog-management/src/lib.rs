@@ -2,6 +2,7 @@
 pub use tenka_sim_aws_catalog::sector::MANAGEMENT as SECTOR;
 
 mod appconfig;
+mod archive;
 pub mod budgets;
 pub mod ce;
 pub mod config;
