@@ -117,6 +117,23 @@ impl<R: Resource> Session<R> {
         let _gate = self.enter(ctx).await?;
         self.transaction(ctx, Payload::Frame(d, b), None, apply)
     }
+    /// Hands one frame to the guest while the owner holds its authority. To wait
+    /// for room comes before that, so a full cable holds up no revocation.
+    pub async fn send(&self, ctx: &Context, frame: &[u8]) -> Outcome {
+        let _io = self.io.try_read().map_err(|_| invalid())?;
+        let packet = frame::pack(frame).map_err(|_| invalid())?;
+        let mut sent = false;
+        while !sent {
+            self.current(ctx).map_err(Failure::new)?;
+            self.resource.writable().await.map_err(Failure::new)?;
+            self.commit_frame(ctx, TcpDirection::ToPeer, frame, || {
+                sent = self.resource.deliver(&packet)?;
+                Ok(())
+            })
+            .await?;
+        }
+        Ok(())
+    }
     /// For trusted, synchronous inbound delivery only. Caller provides an
     /// independent shared-owner check. No local exemption exists for writes.
     pub async fn inject(

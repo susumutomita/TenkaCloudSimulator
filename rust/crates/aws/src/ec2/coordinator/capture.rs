@@ -43,8 +43,11 @@ impl<R: Issued> owned::Resource for Captured<R> {
     async fn read(&self, buf: &mut [u8]) -> probe::Result<usize> {
         self.resource.read(buf).await
     }
-    async fn write(&self, buf: &[u8]) -> probe::Result<usize> {
-        self.resource.write(buf).await
+    async fn writable(&self) -> probe::Result<()> {
+        self.resource.writable().await
+    }
+    fn deliver(&self, packet: &[u8]) -> probe::Result<bool> {
+        self.resource.deliver(packet)
     }
     async fn close(&self) -> probe::Result<()> {
         self.resource.close().await

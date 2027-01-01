@@ -4,7 +4,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::String;
 
 pub const PER_USER: &str = "LICENSE_TYPE_PER_MONTH_PER_USER";
-type Labels = BTreeMap<String, String>;
+pub type Labels = BTreeMap<String, String>;
 type InvalidArgument = &'static str;
 
 #[derive(Clone, Default)]
@@ -15,7 +15,7 @@ pub struct Input {
     pub license_type: Option<String>,
     pub current: Option<i64>,
     pub next: Option<i64>,
-    pub labels: Labels,
+    pub labels: Option<Labels>,
 }
 
 fn label_byte(b: u8) -> bool {
@@ -43,7 +43,7 @@ impl TryFrom<Input> for Validated {
                 return Err("The license count must be between 1 and 5000.");
             }
         }
-        for (key, value) in &v.labels {
+        for (key, value) in v.labels.iter().flatten() {
             if !key.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
                 || key.len() > 63
                 || value.len() > 63
@@ -93,7 +93,7 @@ impl Validated {
         }
         let fields = Fields {
             display_name,
-            labels: v.labels,
+            labels: v.labels.unwrap_or_default(),
             current,
             next,
         };
@@ -140,7 +140,7 @@ impl Validated {
                         .clone()
                         .ok_or("displayName is required by the mask.")?;
                 }
-                "labels" => fields.labels.clone_from(&v.labels),
+                "labels" => fields.labels = v.labels.clone().unwrap_or_default(),
                 "currentBillingInfo" | "currentBillingInfo.userCountBilling.userCount" => {
                     fields.current = v
                         .current

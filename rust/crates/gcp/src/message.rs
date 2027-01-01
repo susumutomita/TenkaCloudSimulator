@@ -17,6 +17,8 @@ pub enum Kind {
     Text,
     Flag,
     Int32,
+    /// 64 bits too, but a list in its place is of the wrong type.
+    Int,
     Int64,
     Decimal,
     /// A google.protobuf.Duration that is not negative.
@@ -32,6 +34,9 @@ pub enum Kind {
     /// A name of the list or its number: the member in a refusal and the list
     /// as enumeration takes it.
     Enum(&'static str, &'static [&'static str]),
+    /// The same for an enum with gaps between its numbers: the names with their
+    /// numbers and the whole refusal. An unspecified value is left out.
+    Named(&'static [(&'static str, u32)], &'static str),
     Object(Fields),
     List(&'static Kind),
     /// Read by the service from its JSON text, also when that is null. An error
@@ -49,7 +54,7 @@ impl Kind {
     /// of its value checks every other kind.
     fn has_shape(self) -> bool {
         match self {
-            Self::Object(_) | Self::Int32 | Self::Int64 | Self::Decimal => true,
+            Self::Object(_) | Self::Int32 | Self::Int | Self::Int64 | Self::Decimal => true,
             Self::List(child) | Self::Nullable(child) => child.has_shape(),
             _ => false,
         }
@@ -156,7 +161,7 @@ impl Reader<'_> {
         }
         let (number, integer) = match kind {
             Kind::Nullable(child) => return self.check(raw, *child, at),
-            Kind::Int32 | Kind::Int64 => (true, true),
+            Kind::Int32 | Kind::Int | Kind::Int64 => (true, true),
             Kind::Decimal => (true, false),
             _ => (false, false),
         };
@@ -241,8 +246,8 @@ fn zero(kind: Kind) -> Value {
         Kind::Text | Kind::Bytes => "".into(),
         Kind::Duration => "0s".into(),
         Kind::Flag => false.into(),
-        Kind::Int32 | Kind::Int64 | Kind::Decimal => 0.into(),
-        Kind::Any | Kind::Time | Kind::Own(_) | Kind::Nullable(_) => Value::Null,
+        Kind::Int32 | Kind::Int | Kind::Int64 | Kind::Decimal => 0.into(),
+        Kind::Any | Kind::Time | Kind::Named(..) | Kind::Own(_) | Kind::Nullable(_) => Value::Null,
     }
 }
 
@@ -317,7 +322,7 @@ fn scalar(text: &str, kind: Kind) -> Result<Option<Value>, String> {
         Kind::Int64 if text.starts_with('[') => {
             return Err(format!("{} is not a 64-bit integer.", quoted(text, 32)));
         }
-        Kind::Int32 | Kind::Int64 | Kind::Decimal => {
+        Kind::Int32 | Kind::Int | Kind::Int64 | Kind::Decimal => {
             let found = plain(text, !matches!(kind, Kind::Decimal));
             return Ok(found.filter(|n| {
                 !matches!(kind, Kind::Int32) || n.as_i64().is_some_and(|n| i32::try_from(n).is_ok())
@@ -351,6 +356,18 @@ fn scalar(text: &str, kind: Kind) -> Result<Option<Value>, String> {
             enumeration(Some(&given), member, names)
                 .map_err(|refusal| refusal.message)?
                 .into()
+        }
+        Kind::Named(names, refusal) => {
+            let same = |(name, number): &&(&str, u32)| {
+                text == format!("\"{name}\"") || text == number.to_string()
+            };
+            match names.iter().find(same) {
+                Some((name, _)) => (*name).into(),
+                None if text == "0" || text.len() < 64 && text.ends_with("_UNSPECIFIED\"") => {
+                    return Ok(None);
+                }
+                None => return Err((*refusal).into()),
+            }
         }
         _ => return Ok(None),
     }))
