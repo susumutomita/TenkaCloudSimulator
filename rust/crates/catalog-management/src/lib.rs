@@ -6,6 +6,7 @@ pub mod budgets;
 pub mod ce;
 pub mod config;
 pub mod health;
+mod rbin;
 pub mod servicecatalog;
 pub mod ssm_incidents;
 pub mod wellarchitected;
@@ -20,6 +21,7 @@ pub fn hooks(model: &str) -> &'static [Attachment] {
         "ce" => ce::serve::HOOKS,
         "config" => config::serve::HOOKS,
         "health" => health::serve::HOOKS,
+        "rbin" => rbin::HOOKS,
         "servicecatalog" => servicecatalog::serve::HOOKS,
         "ssm-incidents" => ssm_incidents::serve::HOOKS,
         "wellarchitected" => wellarchitected::serve::HOOKS,

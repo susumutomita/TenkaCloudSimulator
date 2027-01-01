@@ -73,6 +73,10 @@ pub fn owns(request: &Request<Vec<u8>>) -> bool {
     };
     !native_ec2 && !tenka_sim_aws::sns::matches(request) && index().owns(request)
 }
+/// The bytes of a body that the catalog reads for this request, if it owns it.
+pub fn body_limit(request: &Request<Vec<u8>>) -> Option<usize> {
+    owns(request).then(|| index().body_limit(request))
+}
 pub fn capabilities() -> serde_json::Value {
     catalog::describe::capabilities(index())
 }

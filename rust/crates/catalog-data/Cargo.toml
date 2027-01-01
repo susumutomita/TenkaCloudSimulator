@@ -10,6 +10,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+base64.workspace = true
 constant_time_eq = "0.4"
 hmac = "0.13"
 regex = { version = "1", default-features = false, features = ["unicode"] }
