@@ -75,6 +75,14 @@ fn partial_service_lists_only_executable_operations() {
 
 #[test]
 fn implicit_workflows_are_not_generic_table_operations() {
+    let explorer = crate::load("resource-explorer-2")
+        .unwrap()
+        .attach(&crate::attach::own("resource-explorer-2"))
+        .unwrap();
+    assert!(explorer.whole("UpdateIndexType").is_some());
+    let (enabled, unavailable) = advertised(&explorer);
+    assert!(enabled.contains(&"UpdateIndexType") && !unavailable.contains(&"UpdateIndexType"));
+
     for (model, name) in [
         ("sesv2", "TestRenderEmailTemplate"),
         ("scheduler", "GetScheduleGroup"),

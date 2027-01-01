@@ -72,6 +72,7 @@ mod redshift;
 pub mod references;
 pub mod region;
 pub mod remove;
+mod resource_explorer;
 pub mod response;
 pub mod rest;
 pub mod route;

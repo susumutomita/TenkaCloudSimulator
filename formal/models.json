@@ -65046,6 +65046,7 @@
       ],
       "limits": "Checks the request-time scope, filter, authorization and refusal rules over a finite inventory. It does not parse the query text, model pagination or tags, or prove that the SQL reads and the Go handlers refine this model; native HTTP, SDK and fault-injection tests cover those.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/resource_explorer.rs",
         "internal/aws/catalog/resource_explorer.go",
         "internal/aws/catalog/resource_explorer_query.go",
         "internal/aws/catalog/engine.go",
