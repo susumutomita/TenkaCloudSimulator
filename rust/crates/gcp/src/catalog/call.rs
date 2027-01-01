@@ -391,7 +391,10 @@ impl Call<'_> {
         let raw: Map = if blank {
             Map::new()
         } else {
-            serde_json::from_slice(data).map_err(|_| invalid("Invalid JSON payload received."))?
+            // As in Go's decoder, null is an empty request.
+            serde_json::from_slice::<Option<Map>>(data)
+                .map_err(|_| invalid("Invalid JSON payload received."))?
+                .unwrap_or_default()
         };
         let schema = self
             .service
