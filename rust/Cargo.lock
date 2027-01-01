@@ -1755,6 +1755,7 @@ dependencies = [
  "http",
  "httpdate",
  "md-5",
+ "openssl",
  "percent-encoding",
  "regex",
  "roxmltree",

@@ -4,6 +4,8 @@ pub const COMPONENT: &str = "azure";
 pub mod dataplane;
 #[cfg(feature = "resource-groups")]
 pub mod expression;
+#[cfg(all(feature = "keyvault", not(target_family = "wasm")))]
+pub mod keyvault;
 #[cfg(feature = "queue")]
 pub mod queue;
 #[cfg(feature = "resource-groups")]

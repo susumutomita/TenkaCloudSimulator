@@ -85,5 +85,10 @@ pub fn bind(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
         storage_scope,
     )?;
     rules::table(&table)?;
+    #[cfg(all(feature = "keyvault", not(target_family = "wasm")))]
+    tx.execute(
+        crate::keyvault::EXPIRE,
+        [host.unix_millis().div_euclid(1000)],
+    )?;
     Ok(())
 }
