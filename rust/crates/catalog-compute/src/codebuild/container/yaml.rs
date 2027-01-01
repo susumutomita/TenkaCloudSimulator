@@ -1,6 +1,8 @@
 //! The nodes of one YAML document as a buildspec needs them: the spelling of a
 //! scalar, whether it is null, and the order of a mapping. Aliases stay
 //! aliases, because no key of a buildspec accepts one.
+use regex::Regex;
+use std::sync::LazyLock;
 use yaml_rust2::{
     parser::{Event, Parser, Tag},
     scanner::TScalarStyle,
@@ -11,7 +13,12 @@ const DEPTH: usize = 1000;
 
 #[derive(Debug, PartialEq)]
 pub enum Kind {
-    Scalar { text: String, null: bool },
+    Scalar {
+        text: String,
+        null: bool,
+        /// Whether its tag is that of a text.
+        string: bool,
+    },
     Sequence(Vec<Node>),
     Mapping(Vec<(Node, Node)>),
     Alias,
@@ -45,15 +52,39 @@ impl Node {
 }
 
 fn scalar(text: String, style: TScalarStyle, tag: Option<Tag>) -> Kind {
-    let null = match tag {
-        Some(t) if t.handle == "tag:yaml.org,2002:" || t.handle == "!!" => t.suffix == "null",
-        Some(_) => false,
-        None => {
-            style == TScalarStyle::Plain
-                && matches!(text.as_str(), "" | "~" | "null" | "Null" | "NULL")
+    let (null, string) = match tag {
+        Some(t) if t.handle == "tag:yaml.org,2002:" || t.handle == "!!" => {
+            (t.suffix == "null", t.suffix == "str")
         }
+        Some(_) => (false, false),
+        None if style == TScalarStyle::Plain => (
+            matches!(text.as_str(), "" | "~" | "null" | "Null" | "NULL"),
+            !resolves(&text),
+        ),
+        None => (false, true),
     };
-    Kind::Scalar { text, null }
+    Kind::Scalar { text, null, string }
+}
+
+/// Whether a plain scalar is something else than a text: a null, a boolean, a
+/// number, a date or the merge key.
+fn resolves(text: &str) -> bool {
+    static NUMBER: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^(?:[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?|[-+]?0[xX][0-9a-fA-F]+|[-+]?0[oO]?[0-7]+|[-+]?0[bB][01]+)$")
+            .expect("a static pattern")
+    });
+    static DATE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}(?:(?:[Tt][0-9]{1,2}:[0-9]{1,2}:[0-9]{1,2}(?:\.[0-9]+)?(?:Z|[-+][0-9]{2}:[0-9]{2}))| [0-9]{1,2}:[0-9]{1,2}:[0-9]{1,2}(?:\.[0-9]+)?)?$")
+            .expect("a static pattern")
+    });
+    let word = text.strip_prefix(['+', '-']).unwrap_or(text);
+    matches!(
+        text,
+        "" | "~" | "null" | "Null" | "NULL" | "<<" | ".nan" | ".NaN" | ".NAN"
+    ) || matches!(text, "true" | "True" | "TRUE" | "false" | "False" | "FALSE")
+        || matches!(word, ".inf" | ".Inf" | ".INF")
+        || NUMBER.is_match(&text.replace('_', ""))
+        || DATE.is_match(text)
 }
 
 struct Reader<'a>(Parser<std::str::Chars<'a>>);
@@ -100,7 +131,27 @@ impl Reader<'_> {
     }
 }
 
+/// Whether the directives at the start ask for no other YAML than 1.1, the one
+/// that the reference reads.
+fn readable(text: &str) -> bool {
+    text.lines()
+        .take_while(|line| matches!(line.trim_start().bytes().next(), None | Some(b'#' | b'%')))
+        .filter_map(|line| line.strip_prefix("%YAML"))
+        .all(|version| {
+            let mut numbers = version.trim_start().split(['.', ' ', '\t', '#']);
+            numbers
+                .by_ref()
+                .take(2)
+                .filter_map(|n| n.parse::<u32>().ok())
+                .eq([1, 1])
+        })
+}
+
 pub fn document(text: &str) -> Result<Node, Invalid> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    if !readable(text) {
+        return Err(Invalid::Document);
+    }
     let mut reader = Reader(Parser::new_from_str(text));
     let root = loop {
         match reader.next()? {

@@ -1,10 +1,17 @@
 //! StartBuild: a repeated token answers with the build that it started, and
 //! every other request admits a new one.
-use super::{Scope, admit, answer, build::select, invalid, limited, millis, stored};
+use super::{
+    Scope, admit, answer,
+    build::select,
+    finish::finish,
+    invalid, limited, millis,
+    ports::{Handoff, Ran},
+    stored,
+};
 use rusqlite::Transaction;
 use sha2::{Digest, Sha256};
 use tenka_sim_aws_catalog::{
-    attach::{Checked, Input, text},
+    attach::{Checked, Input, internal, text},
     dispatch::Fields,
     lookup::Lookup,
     mutation,
@@ -107,6 +114,9 @@ pub fn start(
     input: &Input,
     _: &mut Projection<'_, '_>,
 ) -> Result<Fields> {
+    if let Some(ran) = q.call.request.extensions().get::<Ran>() {
+        return finish(q, ran);
+    }
     let members = stored(input)?;
     let name = text(&members, "projectName");
     let arn = super::arn(&q.call.region, q.env.account, "project", name);
@@ -136,8 +146,15 @@ pub fn start(
         fingerprint: &fingerprint,
         pipeline: None,
     };
-    let admission = admit::admit(&mut Scope::of(q), &tx, &start)?;
+    let mut admission = admit::admit(&mut Scope::of(q), &tx, &start)?;
     mutation::commit(q.call.request, tx)?;
+    if let Some(emit) = admission.log.take() {
+        emit(q.db);
+    }
+    if let Some(job) = admission.job.take() {
+        let handoff = q.call.request.extensions().get::<Handoff>();
+        handoff.ok_or_else(internal)?.give(job);
+    }
     let build = admission.launch(None);
     answer(
         q,

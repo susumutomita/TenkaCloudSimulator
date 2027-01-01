@@ -84,7 +84,9 @@ fn fields<'a>(node: &'a Node, what: &str) -> Result<Vec<(&'a str, &'a Node)>> {
 
 fn text(node: &Node, what: &str) -> Result<String> {
     match &node.kind {
-        Kind::Scalar { text, null: false } if !text.contains('\0') => Ok(text.clone()),
+        Kind::Scalar {
+            text, null: false, ..
+        } if !text.contains('\0') => Ok(text.clone()),
         _ => Err(format!("{what} must be text")),
     }
 }
