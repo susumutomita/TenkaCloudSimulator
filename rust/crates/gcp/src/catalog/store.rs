@@ -1,86 +1,136 @@
-use super::*;
-use crate::page::Page;
-use rusqlite::{OptionalExtension, Transaction, params};
-use spec::{Input, Operation};
+//! Resources, operations and retry receipts of every API in one database.
+use super::{Failure, Map, Result, failure, internal};
+use rusqlite::{OptionalExtension, Row as Columns, Transaction, params};
+use serde_json::Value;
+use tenka_sim_rules::gcp::catalog as rules;
 
-fn document(value: &Value) -> Result<String> {
-    // Match Go encoding/json's escaping when enforcing the stored byte budget.
-    let s = value
-        .to_string()
-        .replace('&', "\\u0026")
-        .replace('<', "\\u003c")
-        .replace('>', "\\u003e")
-        .replace('\u{2028}', "\\u2028")
-        .replace('\u{2029}', "\\u2029");
-    if s.len() > catalog::DOCUMENT_LIMIT {
-        return Err(invalid(
+const COLUMNS: &str = "api, name, parent, collection, id, document, seq, generation";
+
+#[derive(Debug)]
+pub(super) struct Row {
+    pub api: String,
+    pub name: String,
+    pub collection: String,
+    pub id: String,
+    pub document: Map,
+    pub seq: i64,
+    pub generation: i64,
+}
+
+fn read(row: &Columns<'_>) -> rusqlite::Result<(Row, String)> {
+    Ok((
+        Row {
+            api: row.get(0)?,
+            name: row.get(1)?,
+            collection: row.get(3)?,
+            id: row.get(4)?,
+            document: Map::new(),
+            seq: row.get(6)?,
+            generation: row.get(7)?,
+        },
+        row.get(5)?,
+    ))
+}
+
+/// A damaged document is an error. It stays as it is for a repair by hand.
+fn whole((mut row, text): (Row, String)) -> Result<Row> {
+    row.document = serde_json::from_str(&text).map_err(|_| internal())?;
+    Ok(row)
+}
+
+fn rows(tx: &Transaction<'_>, filter: &str, values: &[&str]) -> Result<Vec<Row>> {
+    tx.prepare_cached(&format!(
+        "SELECT {COLUMNS} FROM gcp_catalog_resources WHERE api=? AND {filter} ORDER BY seq"
+    ))?
+    .query_map(rusqlite::params_from_iter(values), read)?
+    .map(|row| whole(row?))
+    .collect()
+}
+
+/// Names are unique per API, as the full names of Google's services differ.
+pub(super) fn find(tx: &Transaction<'_>, api: &str, name: &str) -> Result<Option<Row>> {
+    tx.prepare_cached(&format!(
+        "SELECT {COLUMNS} FROM gcp_catalog_resources WHERE api=? AND name=?"
+    ))?
+    .query_row([api, name], read)
+    .optional()?
+    .map(whole)
+    .transpose()
+}
+
+pub(super) fn children(
+    tx: &Transaction<'_>,
+    api: &str,
+    parent: &str,
+    collection: &str,
+) -> Result<Vec<Row>> {
+    rows(tx, "parent=? AND collection=?", &[api, parent, collection])
+}
+
+pub(super) fn collection(tx: &Transaction<'_>, api: &str, collection: &str) -> Result<Vec<Row>> {
+    rows(tx, "collection=?", &[api, collection])
+}
+
+/// The pattern of LIKE for everything below a name.
+fn below(name: &str) -> String {
+    let mut pattern = String::with_capacity(name.len() + 2);
+    for c in name.chars() {
+        if matches!(c, '\\' | '%' | '_') {
+            pattern.push('\\');
+        }
+        pattern.push(c);
+    }
+    pattern.push_str("/%");
+    pattern
+}
+
+pub(super) fn descendants(tx: &Transaction<'_>, api: &str, name: &str) -> Result<Vec<Row>> {
+    rows(tx, "name LIKE ? ESCAPE '\\'", &[api, &below(name)])
+}
+
+pub(super) fn count(
+    tx: &Transaction<'_>,
+    api: &str,
+    collection: &str,
+    parent: Option<&str>,
+) -> Result<i64> {
+    let (within, value) = match parent {
+        Some(parent) => ("parent=?", parent.to_owned()),
+        None => (
+            "name LIKE ? ESCAPE '\\'",
+            below(&format!("projects/{}", tenka_sim_rules::gcp::PROJECT)),
+        ),
+    };
+    Ok(tx.query_row(
+        &format!(
+            "SELECT count(*) FROM gcp_catalog_resources WHERE api=? AND collection=? AND {within}"
+        ),
+        [api, collection, &value],
+        |r| r.get(0),
+    )?)
+}
+
+fn encode(document: &Map) -> Result<String> {
+    let text = serde_json::to_string(document).map_err(|_| internal())?;
+    if text.len() > rules::DOCUMENT_LIMIT {
+        return Err(super::invalid(
             "The resource exceeds the simulator's 64 KiB metadata limit.",
         ));
     }
-    Ok(s)
+    Ok(text)
 }
-pub(super) fn exactly_one(n: usize) -> Result<()> {
-    if n != 1 {
-        return Err(Failure(
-            409,
+
+fn once(changed: usize) -> Result<()> {
+    if changed != 1 {
+        return Err(failure(
             "ABORTED",
-            "The resource changed concurrently; read it again before retrying.".into(),
-        ));
-    }
-    Ok(())
-}
-fn budget(tx: &Transaction<'_>) -> Result<()> {
-    let used: i64 = tx.query_row(
-        "SELECT coalesce(sum(length(document)),0) FROM gcp_catalog_resources",
-        [],
-        |r| r.get(0),
-    )?;
-    if used > catalog::STORAGE_LIMIT {
-        return Err(Failure(
-            429,
-            "RESOURCE_EXHAUSTED",
-            "The simulator catalog metadata budget is exhausted.".into(),
+            "The resource changed concurrently; read it again before retrying.",
         ));
     }
     Ok(())
 }
 
-fn list(
-    tx: &Transaction<'_>,
-    op: &Operation<'_>,
-    input: Input,
-    parent: &str,
-    kind: &str,
-) -> Result<Value> {
-    let history = op.api == "dataplex" && kind == "operations";
-    let option = |name: &str| input.query.get(name).map(|value| value.as_ref());
-    let (size, token) = (option("pageSize"), option("pageToken"));
-    // The pinned AIP operations list is unpaged unless a page option is supplied.
-    let whole = history && size.is_none() && token.is_none();
-    let mut page = Page::new(parent, kind, size, token).map_err(invalid)?;
-    if whole {
-        page.size = dataplex::history::LIMIT.into();
-    }
-    let sql = if history {
-        "SELECT seq,document FROM gcp_catalog_operations WHERE api=? AND scope=? AND 'operations'=? AND seq>? ORDER BY seq LIMIT ?"
-    } else {
-        "SELECT seq,document FROM gcp_catalog_resources WHERE api=? AND parent=? AND collection=? AND seq>? ORDER BY seq LIMIT ?"
-    };
-    let mut stmt = tx.prepare(sql)?;
-    let bindings = params![op.api, parent, kind, page.after, page.size + 1];
-    let rows = stmt.query_map(bindings, |row| Ok((row.get(0)?, row.get::<_, String>(1)?)))?;
-    let (items, next) = page.take(rows.map(|row| -> Result<_> {
-        let (seq, data) = row?;
-        Ok((seq, serde_json::from_str(&data).map_err(|_| internal())?))
-    }))?;
-    let mut out = json!({(op.list_key()?): items});
-    if let Some(token) = next {
-        out["nextPageToken"] = token.into();
-    }
-    Ok(out)
-}
-
-pub(super) fn next(tx: &Transaction<'_>) -> Result<i64> {
+pub(super) fn sequence(tx: &Transaction<'_>) -> Result<i64> {
     Ok(tx.query_row(
         "UPDATE gcp_catalog_sequence SET next=next+1 WHERE id=1 RETURNING next-1",
         [],
@@ -88,205 +138,211 @@ pub(super) fn next(tx: &Transaction<'_>) -> Result<i64> {
     )?)
 }
 
-pub(super) fn run(
+/// The budget counts the stored documents after the write, so an insertion
+/// and a replacement roll back alike.
+pub(super) fn budget(tx: &Transaction<'_>) -> Result<()> {
+    let total: i64 = tx.query_row(
+        "SELECT coalesce(sum(length(document)),0) FROM gcp_catalog_resources",
+        [],
+        |r| r.get(0),
+    )?;
+    if total > rules::STORAGE_LIMIT {
+        return Err(failure(
+            "RESOURCE_EXHAUSTED",
+            "The simulator catalog metadata budget is exhausted.",
+        ));
+    }
+    Ok(())
+}
+
+pub(super) fn insert(tx: &Transaction<'_>, row: &Row, parent: &str) -> Result<()> {
+    let document = encode(&row.document)?;
+    let seq = sequence(tx)?;
+    once(tx.execute(
+        "INSERT INTO gcp_catalog_resources VALUES(?,?,?,?,?,?,?,1)",
+        params![
+            row.api,
+            row.name,
+            parent,
+            row.collection,
+            row.id,
+            document,
+            seq
+        ],
+    )?)
+}
+
+/// Write a changed document. It must still be the one that was read.
+pub(super) fn update(tx: &Transaction<'_>, row: &Row) -> Result<()> {
+    once(tx.execute(
+        "UPDATE gcp_catalog_resources SET document=?, generation=generation+1 WHERE api=? AND name=? AND generation=?",
+        params![encode(&row.document)?, row.api, row.name, row.generation],
+    )?)
+}
+
+/// Check the size of a document that is not written.
+pub(super) fn fits(document: &Map) -> Result<()> {
+    encode(document).map(|_| ())
+}
+
+pub(super) fn delete(tx: &Transaction<'_>, row: &Row) -> Result<()> {
+    tx.execute(
+        "DELETE FROM gcp_catalog_resources WHERE api=? AND name LIKE ? ESCAPE '\\'",
+        [&row.api, &below(&row.name)],
+    )?;
+    once(tx.execute(
+        "DELETE FROM gcp_catalog_resources WHERE api=? AND name=? AND generation=?",
+        params![row.api, row.name, row.generation],
+    )?)
+}
+
+/// Keep an operation readable. Beyond the limit the oldest one goes that
+/// waits for nothing.
+pub(super) fn record(
     tx: &Transaction<'_>,
-    op: &Operation<'_>,
-    input: Input,
-    stamp: &str,
-    host: &dyn tenka_sim_core::Host,
-    dry: bool,
-) -> Result<Value> {
-    let api = op.api;
-    let mut parent = match op.location {
-        Some(loc) => format!("projects/{PROJECT}/locations/{loc}"),
-        None => format!("projects/{PROJECT}"),
-    };
-    let c = op.collection;
-    let kind = c["ID"].as_str().ok_or_else(internal)?;
-    if api == "dataplex" {
-        if kind == "operations" && op.action == Action::Get {
-            return dataplex::history::get(tx, &parent, op.id.ok_or_else(internal)?);
-        }
-        if let Some(ancestor) = c["Parent"].as_str() {
-            let parts: Vec<_> = op.resource.split('/').collect();
-            let end = parts
-                .len()
-                .checked_sub(if op.id.is_some() { 2 } else { 1 })
-                .ok_or_else(internal)?;
-            parent.push('/');
-            parent.push_str(&parts.get(4..end).ok_or_else(internal)?.join("/"));
-            if matches!(op.action, Action::List | Action::Create) {
-                let found: bool = tx.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM gcp_catalog_resources WHERE api=? AND name=? AND collection=?)",
-                    params![api, parent, ancestor],
-                    |r| r.get(0),
-                )?;
-                if !found {
-                    return Err(Failure(
-                        404,
-                        "NOT_FOUND",
-                        format!("Resource '{parent}' was not found."),
-                    ));
-                }
-            }
-        }
-    }
-    if op.action == Action::List {
-        return list(tx, op, input, &parent, kind);
-    }
-    let mut body = input.body;
-    let id = if op.action == Action::Create {
-        match c["IDParam"].as_str() {
-            Some(param) => input.query.get(param).map(String::as_str),
-            None => body["name"].as_str(),
-        }
-        .filter(|v| {
-            if api == "dataplex" {
-                dataplex::valid_id(v)
-            } else {
-                catalog::valid_id(api, v)
-            }
-        })
-        .ok_or_else(|| invalid("Invalid resource ID."))?
-        .to_owned()
-    } else {
-        op.id.ok_or_else(unsupported)?.to_owned()
-    };
-    let name = format!("{parent}/{kind}/{id}");
-    let display = if c["ShortName"] == true { &id } else { &name };
-    let row:Option<(String,i64)>=tx.query_row("SELECT document,generation FROM gcp_catalog_resources WHERE api=? AND name=? AND collection=? AND parent=? AND id=?",params![api,name,kind,parent,id],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;
-    if op.action == Action::Create {
-        if row.is_some() {
-            return Err(Failure(
-                409,
-                "ALREADY_EXISTS",
-                format!("Resource '{name}' already exists."),
-            ));
-        }
-        let count: i64 = tx.query_row(
-            "SELECT count(*) FROM gcp_catalog_resources WHERE api=? AND parent=? AND collection=?",
-            params![api, parent, kind],
-            |r| r.get(0),
-        )?;
-        let limit = c["Limit"].as_i64().ok_or_else(unsupported)?;
-        if count >= limit {
-            return Err(Failure(
-                429,
-                "RESOURCE_EXHAUSTED",
-                format!("The simulator allows at most {limit} {kind} per parent."),
-            ));
-        }
-        body["name"] = display.clone().into();
-        body["createTime"] = stamp.into();
-        body["updateTime"] = stamp.into();
-        if api == "dataplex" {
-            dataplex::history::generate(host, op, &mut body)?;
-        }
-        let data = document(&body)?;
-        if dry {
-            return Ok(body);
-        }
-        let seq = next(tx)?;
-        exactly_one(tx.execute("INSERT INTO gcp_catalog_resources(api,name,parent,collection,id,document,seq,generation) VALUES(?,?,?,?,?,?,?,1)",params![api,name,parent,kind,id,data,seq])?)?;
-        budget(tx)?;
-        return Ok(body);
-    }
-    let (data, generation) = row.ok_or_else(|| {
-        Failure(
-            404,
-            "NOT_FOUND",
-            format!("Resource '{name}' was not found."),
-        )
+    api: &str,
+    name: &str,
+    scope: &str,
+    operation: &Value,
+) -> Result<()> {
+    let seq = sequence(tx)?;
+    let count: i64 = tx.query_row("SELECT count(*) FROM gcp_catalog_operations", [], |r| {
+        r.get(0)
     })?;
-    let mut saved: Value = serde_json::from_str(&data).map_err(|_| internal())?;
-    if !saved.is_object() || saved["name"] != display.as_str() {
-        return Err(internal());
+    if count >= rules::OPERATIONS {
+        tx.execute(
+            "DELETE FROM gcp_catalog_operations WHERE seq=(SELECT min(seq) FROM gcp_catalog_operations WHERE name NOT IN (SELECT operation FROM gcp_catalog_waiting))",
+            [],
+        )?;
     }
-    if api == "dataplex" {
-        let tag = match op.action {
-            Action::Patch => body["etag"]
-                .as_str()
-                .filter(|_| saved.get("etag").is_some()),
-            Action::Delete => input
-                .query
-                .get("etag")
-                .map(String::as_str)
-                .filter(|s| !s.is_empty()),
-            _ => None,
-        };
-        if tag.is_some_and(|t| saved["etag"] != t) {
-            return Err(Failure(
-                409,
-                "ABORTED",
-                "The etag does not match the current resource.".into(),
-            ));
-        }
+    once(tx.execute(
+        "INSERT INTO gcp_catalog_operations VALUES(?,?,?,?,?)",
+        params![api, name, scope, operation.to_string(), seq],
+    )?)
+}
+
+pub(super) fn wait(tx: &Transaction<'_>, api: &str, operation: &str, resource: &str) -> Result<()> {
+    once(tx.execute(
+        "INSERT INTO gcp_catalog_waiting VALUES(?,?,?)",
+        [operation, api, resource],
+    )?)
+}
+
+/// End the operations that wait for a deleted resource or for one below it.
+/// Each takes a new place in the sequence, as its end is news: in the old
+/// place a full log would drop it before anyone reads the end.
+pub(super) fn withdraw(
+    tx: &Transaction<'_>,
+    api: &str,
+    name: &str,
+    error: &Value,
+    now: &str,
+) -> Result<()> {
+    let waiting: Vec<String> = tx
+        .prepare(
+            "SELECT operation FROM gcp_catalog_waiting WHERE api=? AND (resource=? OR resource LIKE ? ESCAPE '\\')",
+        )?
+        .query_map([api, name, &below(name)], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for operation in waiting {
+        let seq = sequence(tx)?;
+        tx.execute(
+            "UPDATE gcp_catalog_operations SET seq=?, document=json_set(document, '$.done', json('true'), '$.error', json(?), '$.metadata.endTime', ?, '$.metadata.statusMessage', ?) WHERE name=?",
+            params![seq, error.to_string(), now, error["message"].as_str(), operation],
+        )?;
+        once(tx.execute(
+            "DELETE FROM gcp_catalog_waiting WHERE operation=?",
+            [&operation],
+        )?)?;
     }
-    match op.action {
-        Action::Get => Ok(saved),
-        Action::Patch => {
-            let mutable = c["Mutable"].as_array().ok_or_else(unsupported)?;
-            let fields: Vec<&str> = match input.query.get("updateMask").map(String::as_str) {
-                None | Some("") => body
-                    .as_object()
-                    .ok_or_else(internal)?
-                    .keys()
-                    .map(String::as_str)
-                    .collect(),
-                Some(mask) => mask.split(',').map(str::trim).collect(),
-            };
-            let obj = saved.as_object_mut().ok_or_else(internal)?;
-            for key in fields {
-                if key == "etag" && api == "dataplex" {
-                    continue;
-                }
-                if key == "name" && body[key] == id {
-                    continue;
-                }
-                if !mutable.iter().any(|v| v == key) {
-                    return Err(invalid(&format!(
-                        "Field {key:?} cannot be updated by the simulator."
-                    )));
-                }
-                if let Some(v) = body.get(key) {
-                    obj.insert(key.into(), v.clone());
-                } else {
-                    obj.remove(key);
-                }
-            }
-            saved["updateTime"] = stamp.into();
-            if api == "dataplex" {
-                dataplex::history::generate(host, op, &mut saved)?;
-            }
-            let data = document(&saved)?;
-            if dry {
-                return Ok(saved);
-            }
-            exactly_one(tx.execute("UPDATE gcp_catalog_resources SET document=?,generation=generation+1 WHERE api=? AND name=? AND generation=?",params![data,api,name,generation])?)?;
-            budget(tx)?;
-            Ok(saved)
+    Ok(())
+}
+
+pub(super) fn operation(
+    tx: &Transaction<'_>,
+    api: Option<&str>,
+    name: &str,
+) -> Result<Option<Value>> {
+    tx.query_row(
+        "SELECT document FROM gcp_catalog_operations WHERE name=?1 AND api=coalesce(?2, api)",
+        params![name, api],
+        |r| r.get::<_, String>(0),
+    )
+    .optional()?
+    .map(|text| serde_json::from_str(&text).map_err(|_| internal()))
+    .transpose()
+}
+
+/// Operations of a scope after a place in the sequence, one more than asked.
+pub(super) fn operations(
+    tx: &Transaction<'_>,
+    api: &str,
+    scope: &str,
+    after: i64,
+    size: Option<i64>,
+) -> Result<Vec<(i64, Value)>> {
+    tx.prepare(
+        "SELECT seq, document FROM gcp_catalog_operations WHERE api=? AND scope=? AND seq>? ORDER BY seq LIMIT ?",
+    )?
+    .query_map(
+        params![api, scope, after, size.map_or(-1, |n| n + 1)],
+        |r| Ok((r.get(0)?, r.get::<_, String>(1)?)),
+    )?
+    .map(|row| {
+        let (seq, text) = row?;
+        Ok((seq, serde_json::from_str(&text).map_err(|_| internal())?))
+    })
+    .collect()
+}
+
+/// The answer that a request ID already got within its lifetime, with the
+/// fingerprint of that request.
+pub(super) fn receipt(
+    tx: &Transaction<'_>,
+    api: &str,
+    method: &str,
+    id: &str,
+    since: i64,
+) -> Result<Option<(String, Value)>> {
+    tx.query_row(
+        "SELECT fingerprint, response FROM gcp_catalog_requests WHERE api=? AND method=? AND request_id=? AND created>?",
+        params![api, method, id, since],
+        |r| Ok((r.get(0)?, r.get::<_, String>(1)?)),
+    )
+    .optional()?
+    .map(|(print, text)| Ok((print, serde_json::from_str(&text).map_err(|_| internal())?)))
+    .transpose()
+}
+
+pub(super) fn keep_receipt(
+    tx: &Transaction<'_>,
+    api: &str,
+    method: &str,
+    id: &str,
+    print: &str,
+    answer: &Value,
+    now: i64,
+) -> Result<()> {
+    tx.execute(
+        "INSERT OR REPLACE INTO gcp_catalog_requests VALUES(?,?,?,?,?,?)",
+        params![api, id, method, print, answer.to_string(), now],
+    )?;
+    Ok(())
+}
+
+impl From<rusqlite::Error> for Failure {
+    fn from(error: rusqlite::Error) -> Self {
+        // Only names and request IDs are unique.
+        if let rusqlite::Error::SqliteFailure(code, _) = &error
+            && code.code == rusqlite::ErrorCode::ConstraintViolation
+            && matches!(
+                code.extended_code.get(),
+                rusqlite::ffi::SQLITE_CONSTRAINT_PRIMARYKEY
+                    | rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE
+            )
+        {
+            return failure("ALREADY_EXISTS", "The resource already exists.");
         }
-        Action::Delete => {
-            let related:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM gcp_catalog_resources WHERE api=?1 AND instr(name,?2||'/')=1) OR EXISTS(SELECT 1 FROM gcp_catalog_waiting WHERE api=?1 AND (resource=?2 OR instr(resource,?2||'/')=1))",params![api,name],|r|r.get(0))?;
-            if related && api == "dataplex" {
-                return Err(Failure(
-                    400,
-                    "FAILED_PRECONDITION",
-                    format!("Resource '{name}' still has children."),
-                ));
-            }
-            if related {
-                return Err(unsupported());
-            }
-            if dry {
-                return Ok(json!({}));
-            }
-            exactly_one(tx.execute(
-                "DELETE FROM gcp_catalog_resources WHERE api=? AND name=? AND generation=?",
-                params![api, name, generation],
-            )?)?;
-            Ok(json!({}))
-        }
-        _ => Err(unsupported()),
+        internal()
     }
 }

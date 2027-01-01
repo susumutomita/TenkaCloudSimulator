@@ -46,6 +46,7 @@ func export() ([]fields, error) {
 		}
 		collections := map[string]fields{}
 		dependencies := map[string]hooks{}
+		order := []string{}
 		for _, c := range api.Collections {
 			if collections[c.ID] != nil {
 				return nil, fmt.Errorf("duplicate collection %s:%s", api.Key, c.ID)
@@ -56,7 +57,9 @@ func export() ([]fields, error) {
 			}
 			collections[c.ID] = data
 			dependencies[c.ID] = h
+			order = append(order, c.ID)
 		}
+		spec["Order"] = order
 		spec["Collections"] = collections
 		methods := map[string]fields{}
 		for _, b := range api.Bindings {

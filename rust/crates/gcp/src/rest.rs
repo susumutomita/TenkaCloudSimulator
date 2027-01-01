@@ -5,6 +5,17 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use tenka_sim_rules::gcp::rest::{Method, Project, Refusal, invalid};
 
+/// JSON as Go's encoding/json writes it, for stored bytes and their hashes.
+pub fn go_json(value: &impl serde::Serialize) -> serde_json::Result<String> {
+    let text = serde_json::to_string(value)?;
+    Ok(text
+        .replace('&', "\\u0026")
+        .replace('<', "\\u003c")
+        .replace('>', "\\u003e")
+        .replace('\u{2028}', "\\u2028")
+        .replace('\u{2029}', "\\u2029"))
+}
+
 pub fn reply(code: u16, body: &Value) -> Response<Vec<u8>> {
     Response::builder()
         .status(code)
