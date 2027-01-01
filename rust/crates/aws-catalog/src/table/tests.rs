@@ -559,16 +559,27 @@ fn project_auto_update_requires_an_explicit_moderation_feature() {
 
 #[cfg(feature = "all-services")]
 fn metadata_requests(service: &'static str) -> impl FnMut(&str, &str, Value, u16) -> Value {
+    with_metadata(service, store::testing::db())
+}
+
+#[cfg(feature = "all-services")]
+fn with_metadata(
+    service: &'static str,
+    db: Connection,
+) -> impl FnMut(&str, &str, Value, u16) -> Value {
     let model = crate::load(service).unwrap().with_service_checks();
     let unsupported = match service {
-        "appstream" => "CreateStreamingURL",
-        "tnb" => "InstantiateSolNetworkInstance",
-        "mediaconnect" => "StartFlow",
-        _ => unreachable!(),
+        "appstream" => Some("CreateStreamingURL"),
+        "tnb" => Some("InstantiateSolNetworkInstance"),
+        "mediaconnect" => Some("StartFlow"),
+        _ => None,
     };
-    assert!(!supported(&model, unsupported));
+    if let Some(op) = unsupported {
+        assert!(!supported(&model, op));
+    }
+    let prefix = model.model().metadata.target_prefix.clone();
+    let signing = model.model().signing_name().to_owned();
     let index = Index::new(vec![model]).unwrap();
-    let db = store::testing::db();
     let mut rng = Random(0);
     move |method, path, body, status| {
         let d = Dispatcher {
@@ -576,15 +587,15 @@ fn metadata_requests(service: &'static str) -> impl FnMut(&str, &str, Value, u16
             regions: &["us-east-1".into()],
             default_principal: "user",
         };
-        let request = if service == "appstream" {
+        let request = if let Some(prefix) = &prefix {
             Request::post("/")
-                .header("x-amz-target", format!("PhotonAdminProxyService.{path}"))
+                .header("x-amz-target", format!("{prefix}.{path}"))
                 .header("content-type", "application/x-amz-json-1.1")
         } else {
             Request::builder()
                 .method(method)
                 .uri(path)
-                .header("x-simulator-service", service)
+                .header("x-simulator-service", &signing)
                 .header("content-type", "application/json")
         };
         let req = request
@@ -835,6 +846,251 @@ fn mediaconnect_interface_metadata_uses_the_configuration_variant() {
             private["routerNetworkInterface"]["arn"].as_str().unwrap()
         ),
         Value::Null,
+        200,
+    );
+}
+
+#[cfg(feature = "all-services")]
+fn record(service: &str, kind: &str, id: &str, arn: &str, doc: Value) -> Connection {
+    let db = store::testing::db();
+    let tx = db.unchecked_transaction().unwrap();
+    write::insert_row(
+        &tx,
+        &Row {
+            service: service.into(),
+            kind: kind.into(),
+            region: "us-east-1".into(),
+            id: id.into(),
+            arn: arn.into(),
+            seq: write::next_seq(&tx).unwrap(),
+            document: crate::attach::document(&doc).unwrap(),
+            ..Row::default()
+        },
+    )
+    .unwrap();
+    tx.commit().unwrap();
+    db
+}
+
+#[cfg(feature = "all-services")]
+#[test]
+fn stored_resource_tag_routes_keep_their_own_checks() {
+    for (service, kind, id, suffix) in [
+        (
+            "repostspace",
+            "space",
+            "demo",
+            "repostspace:us-east-1:000000000000:space/demo",
+        ),
+        (
+            "workspaces-thin-client",
+            "device",
+            "aaaaaaaaaaaaaaaaaaaaaaaa",
+            "thinclient:us-east-1:000000000000:device/aaaaaaaaaaaaaaaaaaaaaaaa",
+        ),
+        (
+            "vpc-lattice",
+            "serviceNetwork",
+            "sn-11111111111111111",
+            "vpc-lattice:us-east-1:000000000000:servicenetwork/sn-11111111111111111",
+        ),
+        (
+            "resiliencehub",
+            "app",
+            "11111111-1111-4111-8111-111111111111",
+            "resiliencehub:us-east-1:000000000000:app/11111111-1111-4111-8111-111111111111",
+        ),
+    ] {
+        let arn = format!("arn:aws:{suffix}");
+        let mut doc = json!({"name":"sample"});
+        if service == "resiliencehub" {
+            doc["appArn"] = json!(arn);
+        } else {
+            doc["id"] = json!(id);
+            doc["arn"] = json!(arn);
+        }
+        let mut send = with_metadata(service, record(service, kind, id, &arn, doc));
+        let path = format!("/tags/{}", arn.replace('/', "%2F"));
+        match service {
+            "repostspace" => {
+                send("GET", &format!("{path}%2Fchannel%2Fa"), Value::Null, 400);
+            }
+            "resiliencehub" => {
+                send("GET", "/tags/invalid", Value::Null, 400);
+            }
+            _ => {
+                send("POST", &path, json!({"tags":{"aws:reserved":"test"}}), 400);
+            }
+        }
+        send("POST", &path, json!({"tags":{"team":"demo"}}), 200);
+        assert_eq!(
+            send("GET", &path, Value::Null, 200)["tags"],
+            json!({"team":"demo"})
+        );
+        send("DELETE", &format!("{path}?tagKeys=team"), Value::Null, 200);
+        assert_eq!(send("GET", &path, Value::Null, 200)["tags"], json!({}));
+        if service == "workspaces-thin-client" {
+            assert_eq!(
+                send("GET", "/devices", Value::Null, 200)["devices"][0]["id"],
+                id
+            );
+        }
+        if service == "resiliencehub" {
+            let app = send("POST", "/describe-app", json!({"appArn":arn}), 200);
+            assert_eq!(app["app"]["assessmentSchedule"], "Disabled");
+            assert_eq!(
+                send("GET", "/list-apps?name=sample", Value::Null, 200)["appSummaries"][0]["appArn"],
+                arn
+            );
+            assert_eq!(
+                send("GET", "/list-apps?name=other", Value::Null, 200)["appSummaries"],
+                json!([])
+            );
+        }
+    }
+}
+
+#[cfg(feature = "all-services")]
+#[test]
+fn metadata_policy_deletion_requires_an_arn() {
+    let id = "11111111-1111-4111-8111-111111111111";
+    let arn = format!("arn:aws:resiliencehub:us-east-1:000000000000:resiliency-policy/{id}");
+    let mut send = with_metadata(
+        "resiliencehub",
+        record(
+            "resiliencehub",
+            "resiliencyPolicy",
+            id,
+            &arn,
+            json!({"policyArn":arn,"policyName":"demo"}),
+        ),
+    );
+    send(
+        "POST",
+        "/delete-resiliency-policy",
+        json!({"policyArn":id}),
+        400,
+    );
+    let out = send(
+        "POST",
+        "/delete-resiliency-policy",
+        json!({"policyArn":arn}),
+        200,
+    );
+    assert_eq!(out["policyArn"], arn);
+    send(
+        "POST",
+        "/describe-resiliency-policy",
+        json!({"policyArn":arn}),
+        404,
+    );
+}
+
+#[cfg(feature = "all-services")]
+#[test]
+fn metadata_json_tags_use_the_modeled_shapes() {
+    for (service, kind, tags) in [
+        (
+            "comprehend",
+            "flywheel",
+            json!([{"Key":"team","Value":"demo"}]),
+        ),
+        ("rekognition", "collection", json!({"team":"demo"})),
+    ] {
+        let arn = format!("arn:aws:{service}:us-east-1:000000000000:{kind}/sample");
+        let mut send = with_metadata(service, record(service, kind, "sample", &arn, json!({})));
+        if service == "comprehend" {
+            send(
+                "POST",
+                "TagResource",
+                json!({"ResourceArn":arn,"Tags":[{"Key":"AwS:key","Value":"x"}]}),
+                400,
+            );
+        } else {
+            send(
+                "POST",
+                "ListTagsForResource",
+                json!({"ResourceArn":format!("{arn}/face/not-taggable")}),
+                400,
+            );
+        }
+        send(
+            "POST",
+            "TagResource",
+            json!({"ResourceArn":arn,"Tags":tags}),
+            200,
+        );
+        assert_eq!(
+            send(
+                "POST",
+                "ListTagsForResource",
+                json!({"ResourceArn":arn}),
+                200
+            )["Tags"],
+            tags
+        );
+        send(
+            "POST",
+            "UntagResource",
+            json!({"ResourceArn":arn,"TagKeys":["team"]}),
+            200,
+        );
+    }
+}
+
+#[cfg(feature = "all-services")]
+#[test]
+fn workspaces_metadata_rejects_unstorable_tags_and_invalid_addresses() {
+    let mut send = metadata_requests("workspaces");
+    let group = send(
+        "POST",
+        "CreateIpGroup",
+        json!({"GroupName":"office","UserRules":[{"ipRule":"192.0.2.0/24"}]}),
+        200,
+    );
+    let id = &group["GroupId"];
+    send(
+        "POST",
+        "UpdateRulesOfIpGroup",
+        json!({"GroupId":id,"UserRules":[{"ipRule":"192.0.2.0/33"}]}),
+        400,
+    );
+    let listed = send("POST", "DescribeIpGroups", json!({}), 200);
+    assert_eq!(
+        listed["Result"][0]["userRules"][0]["ipRule"],
+        "192.0.2.0/24"
+    );
+    send(
+        "POST",
+        "UpdateRulesOfIpGroup",
+        json!({"GroupId":id,"UserRules":[]}),
+        200,
+    );
+    assert_eq!(
+        send("POST", "DescribeIpGroups", json!({}), 200)["Result"][0]["userRules"],
+        json!([])
+    );
+    send("POST", "DeleteIpGroup", json!({"GroupId":id}), 200);
+    send(
+        "POST",
+        "CreateConnectionAlias",
+        json!({"ConnectionString":"example.test","Tags":[{"Key":"team","Value":"demo"}]}),
+        400,
+    );
+    let alias = send(
+        "POST",
+        "CreateConnectionAlias",
+        json!({"ConnectionString":"example.test","Tags":[]}),
+        200,
+    );
+    assert_eq!(
+        send("POST", "DescribeConnectionAliases", json!({}), 200)["ConnectionAliases"][0]["AliasId"],
+        alias["AliasId"]
+    );
+    send(
+        "POST",
+        "DeleteConnectionAlias",
+        json!({"AliasId":alias["AliasId"]}),
         200,
     );
 }

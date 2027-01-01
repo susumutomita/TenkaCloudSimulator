@@ -46,7 +46,7 @@ mod iotsitewise;
 pub(crate) mod ivs;
 pub(crate) mod ivschat;
 #[path = "checks/lattice.rs"]
-mod lattice;
+pub(crate) mod lattice;
 #[path = "checks/mediaconnect.rs"]
 pub(crate) mod mediaconnect;
 #[path = "checks/mediaconvert.rs"]
@@ -61,7 +61,7 @@ mod networkmanager;
 pub(crate) mod odb;
 mod profiler;
 #[path = "checks/resiliencehub.rs"]
-mod resiliencehub;
+pub(crate) mod resiliencehub;
 #[path = "checks/resource_groups.rs"]
 mod resource_groups;
 pub(crate) mod rtb;

@@ -244,6 +244,11 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "mediaconnect" => hooks.extend_from_slice(crate::table::mediaconnect::HOOKS),
         "mediatailor" => hooks.extend_from_slice(crate::table::mediatailor::HOOKS),
         "personalize" => hooks.extend_from_slice(crate::personalize::HOOKS),
+        "resiliencehub" => hooks.extend_from_slice(crate::table::resiliencehub::HOOKS),
+        "vpc-lattice" => hooks.push((
+            "vpc-lattice.TagResource.check",
+            Hook::Check(|fields| crate::table::lattice::validate_text(fields)),
+        )),
         "resource-explorer-2" => hooks.extend_from_slice(crate::resource_explorer::HOOKS),
         "security-ir" => hooks.extend_from_slice(crate::security_ir::HOOKS),
         "redshift" => hooks.extend(

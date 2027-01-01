@@ -59,6 +59,117 @@ pub(super) fn emr_serverless_image_scope(input: &Fields) -> Result<(), Fault> {
     Ok(())
 }
 
+pub(super) fn comprehend_tags(input: &mut Fields) -> Result<(), Fault> {
+    if let Some(Raw::Array(tags)) = input.get("Tags") {
+        for tag in tags {
+            if let Raw::Object(pair) = tag
+                && crate::attach::text(pair, "Key")
+                    .get(..4)
+                    .is_some_and(|p| p.eq_ignore_ascii_case("aws:"))
+            {
+                return Err(Fault::invalid(
+                    "Tag keys must not start with aws:, which is reserved.",
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn space_arn(input: &mut Fields) -> Result<(), Fault> {
+    static ARN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"\Aarn:[a-z-]+:repostspace:[a-z0-9-]*:[0-9]{12}:space/[^/]+\z").unwrap()
+    });
+    if !ARN.is_match(crate::attach::text(input, "resourceArn")) {
+        return Err(Fault::invalid("Only the ARN of a space can be tagged."));
+    }
+    Ok(())
+}
+
+pub(super) fn collection_arn(input: &mut Fields) -> Result<(), Fault> {
+    if crate::attach::text(input, "ResourceArn").contains("/face/") {
+        return Err(Fault::invalid("A face cannot be tagged."));
+    }
+    Ok(())
+}
+
+pub(super) fn workspace_no_tags(input: &mut Fields) -> Result<(), Fault> {
+    if matches!(input.get("Tags"), Some(Raw::Array(tags)) if !tags.is_empty()) {
+        return Err(Fault::invalid(
+            "The simulator does not implement the WorkSpaces tag APIs, so tags cannot be stored.",
+        ));
+    }
+    input.remove("Tags");
+    Ok(())
+}
+
+// Match Go's ParseIP/ParseCIDR followed by To4, including IPv4-mapped IPv6.
+// This validates the stored text only.
+fn ipv4_rule(value: &str) -> bool {
+    let (address, prefix) = value
+        .split_once('/')
+        .map_or((value, None), |(ip, bits)| (ip, Some(bits)));
+    let max = match address.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(_)) => 32,
+        Ok(std::net::IpAddr::V6(ip)) if ip.to_ipv4_mapped().is_some() => 128,
+        _ => return false,
+    };
+    prefix.is_none_or(|s| {
+        s.bytes().all(|b| b.is_ascii_digit()) && s.parse::<u8>().is_ok_and(|bits| bits <= max)
+    })
+}
+
+pub(super) fn workspace_rules(input: &mut Fields) -> Result<(), Fault> {
+    workspace_no_tags(input)?;
+    if let Some(Raw::Array(rules)) = input.get("UserRules") {
+        for rule in rules {
+            if !matches!(rule, Raw::Object(fields) if ipv4_rule(crate::attach::text(fields, "ipRule")))
+            {
+                return Err(Fault::invalid(
+                    "Each IP rule must be an IPv4 address or CIDR range.",
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+// These four requests carry only scalar values, tag keys, or the tag map.
+pub(super) fn thin_client_metadata(input: &mut Fields) -> Result<(), Fault> {
+    fn clean(value: &Raw, at: &str) -> Result<(), Fault> {
+        let invalid = || Fault::invalid(format!("{at} must not contain the character U+0000."));
+        match value {
+            Raw::String(text) if text.contains('\0') => return Err(invalid()),
+            Raw::Array(values) => {
+                for item in values {
+                    clean(item, at)?;
+                }
+            }
+            Raw::Object(fields) => {
+                for (key, item) in fields {
+                    if key.contains('\0') {
+                        return Err(invalid());
+                    }
+                    clean(item, &format!("{at}.{key}"))?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+    for (key, value) in input.iter() {
+        clean(value, key)?;
+    }
+    if let Some(Raw::Object(tags)) = input.get("tags")
+        && tags.keys().any(|key| key.starts_with("aws:"))
+    {
+        return Err(Fault::invalid(
+            "Tag keys that begin with aws: are reserved for AWS use.",
+        ));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

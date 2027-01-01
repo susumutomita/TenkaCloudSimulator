@@ -21,6 +21,10 @@ pub(super) fn service_network(input: &Fields) -> Result<(), Failure> {
             "The name must use a-z, 0-9 and hyphens, must not start or end with a hyphen or hold two hyphens in a row, and must not start with the identifier prefix of its resource type.",
         ));
     }
+    validate_text(input)
+}
+
+pub(crate) fn validate_text(input: &Fields) -> Result<(), Failure> {
     for key in ["clientToken", "customDomainName"] {
         if matches!(input.get(key), Some(Raw::String(s)) if s.chars().any(char::is_control)) {
             return Err(invalid(format!(
