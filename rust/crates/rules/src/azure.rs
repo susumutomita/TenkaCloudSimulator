@@ -3,6 +3,7 @@ pub mod blob;
 pub mod dataplane;
 pub mod expression;
 pub mod groups;
+pub mod network;
 pub mod queue;
 pub mod table;
 use alloc::string::String;

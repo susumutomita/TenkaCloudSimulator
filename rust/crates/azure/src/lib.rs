@@ -1,13 +1,13 @@
 #[cfg(feature = "blob")]
 pub mod blob;
 pub const COMPONENT: &str = "azure";
+#[cfg(feature = "arm")]
+pub mod arm;
 pub mod dataplane;
-#[cfg(feature = "resource-groups")]
+#[cfg(feature = "arm")]
 pub mod expression;
 #[cfg(feature = "queue")]
 pub mod queue;
-#[cfg(feature = "resource-groups")]
-pub mod resource_groups;
 pub mod schema;
 #[cfg(any(feature = "queue", feature = "table"))]
 mod storage;
@@ -16,32 +16,3 @@ pub mod table;
 
 #[cfg(feature = "appconfig")]
 pub mod appconfig;
-#[cfg(feature = "workspaces")]
-pub mod workspaces;
-
-#[cfg(any(feature = "resource-groups", feature = "workspaces"))]
-fn append_provider(
-    catalog: &mut serde_json::Value,
-    provider: serde_json::Value,
-    operations: &[&str],
-) {
-    use serde_json::{Value, json};
-    use tenka_sim_rules::azure::{SUBSCRIPTION, TENANT};
-    catalog["endpoint"] = json!("/_simulator/providers/azure-arm");
-    catalog["subscription"] = json!(SUBSCRIPTION);
-    catalog["tenant"] = json!(TENANT);
-    catalog["availability"] = json!("partial");
-    for (key, items) in [
-        (
-            "operations",
-            operations.iter().map(|op| json!(op)).collect::<Vec<_>>(),
-        ),
-        ("providers", vec![provider]),
-    ] {
-        if let Some(values) = catalog[key].as_array_mut() {
-            values.extend(items)
-        } else {
-            catalog[key] = Value::Array(items);
-        }
-    }
-}
