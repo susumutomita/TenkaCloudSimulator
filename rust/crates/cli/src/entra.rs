@@ -53,7 +53,7 @@ pub(crate) fn publish(record: &str) -> Result {
 
 /// One JSON document on one line. Markup characters are escaped, so that the
 /// text can stand in a page.
-pub(crate) fn json_line(value: &impl serde::Serialize) -> Result<String> {
+pub(crate) fn json_text(value: &impl serde::Serialize) -> Result<String> {
     let mut text = serde_json::to_string(value).map_err(|error| error.to_string())?;
     for (plain, escaped) in [
         ("&", "\\u0026"),
@@ -64,8 +64,11 @@ pub(crate) fn json_line(value: &impl serde::Serialize) -> Result<String> {
     ] {
         text = text.replace(plain, escaped);
     }
-    text.push('\n');
     Ok(text)
+}
+
+pub(crate) fn json_line(value: &impl serde::Serialize) -> Result<String> {
+    json_text(value).map(|text| text + "\n")
 }
 
 /// A UUID in the usual groups.
