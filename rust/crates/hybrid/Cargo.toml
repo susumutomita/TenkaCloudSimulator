@@ -11,3 +11,15 @@ workspace = true
 
 [dependencies]
 tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["hybrid"] }
+
+# A host without an emulator prepares no stacks.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+base64.workspace = true
+constant_time_eq = "0.4"
+crc32fast = "1.5.6"
+flate2.workspace = true
+hmac = "0.13"
+memchr = "2"
+regex.workspace = true
+sha2 = "0.11"
+tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["aws"] }

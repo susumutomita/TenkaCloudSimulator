@@ -12,6 +12,8 @@ pub use aws::apigateway;
 pub mod aws;
 #[cfg(feature = "azure")]
 pub mod azure;
+#[cfg(feature = "aws")]
+pub mod deflate;
 #[cfg(feature = "hybrid")]
 pub mod delegation;
 #[cfg(feature = "dynamodb")]
