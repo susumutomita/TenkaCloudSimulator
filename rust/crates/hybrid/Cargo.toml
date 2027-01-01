@@ -21,5 +21,27 @@ flate2.workspace = true
 hmac = "0.13"
 memchr = "2"
 regex.workspace = true
+anyhow.workspace = true
+form_urlencoded = "1"
+http = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+percent-encoding = "2"
+roxmltree = "0.20"
+serde.workspace = true
+serde_json.workspace = true
 sha2 = "0.11"
+time = { workspace = true, features = ["formatting", "macros"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util"] }
+tokio-openssl = "0.6.5"
 tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["aws"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+openssl = "0.10.83"
+
+[target.'cfg(not(any(target_os = "macos", target_family = "wasm")))'.dependencies]
+openssl = { version = "0.10.83", features = ["vendored"] }
+
+[dev-dependencies]
+tempfile.workspace = true
