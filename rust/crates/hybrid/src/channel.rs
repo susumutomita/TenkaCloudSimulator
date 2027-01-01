@@ -3,7 +3,9 @@
 //! each ResponseURL.
 pub mod asks;
 pub mod crew;
+mod domain;
 mod policies;
+mod pool;
 mod queue;
 pub mod request;
 pub mod starter;
