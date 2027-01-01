@@ -4,7 +4,8 @@ mod iot;
 mod location;
 
 /// What the operator can supply to these services.
-pub const CONTROLS: &[tenka_sim_aws_catalog::control::Control] = &[iot::rules::queue::ACTIONS];
+pub const CONTROLS: &[tenka_sim_aws_catalog::control::Control] =
+    &[iot::detect::CONTROL, iot::rules::queue::ACTIONS];
 
 /// The engine of AWS IoT rules, which the simulator drives.
 pub mod rules {
