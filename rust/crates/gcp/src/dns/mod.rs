@@ -332,7 +332,7 @@ fn page(
             )
         })
         .collect();
-    let scope = format!("{scope}?{}", serde_json::to_string(&filters)?);
+    let scope = format!("{PROJECT}/{scope}?{}", serde_json::to_string(&filters)?);
     let key: Vec<u8> = tx.query_row("SELECT key FROM gcp_dns_authority", [], |r| r.get(0))?;
     let mut offset = 0;
     if query.contains_key("pageToken") {
