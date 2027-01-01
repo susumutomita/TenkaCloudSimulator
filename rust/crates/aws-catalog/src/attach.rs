@@ -293,6 +293,20 @@ pub trait Platform {
     fn template(&self, _body: &str) -> std::result::Result<(), String> {
         Err("This provider has no local CloudFormation engine to validate templates.".into())
     }
+
+    /// The current text of the secret with this full ARN in the Region. The
+    /// caller has authorized the read. None when it does not exist.
+    fn secret(
+        &self,
+        _: &Transaction<'_>,
+        _region: &str,
+        _arn: &str,
+    ) -> std::result::Result<Option<String>, Failure> {
+        Err(refuse(
+            "SecretsErrorException",
+            "The simulator has no Secrets Manager to read the secret from.",
+        ))
+    }
 }
 /// A process with the catalog alone.
 pub struct Alone;
@@ -380,6 +394,11 @@ pub fn within<E>(
         .map_err(|error| failure(error).unwrap_or_else(crate::authorize::internal))?;
     crate::mutation::commit(q.call.request, tx)?;
     Ok(())
+}
+
+/// The other services of this process.
+pub fn platform<'a>(q: &Lookup<'a, '_, '_, '_>) -> &'a dyn Platform {
+    q.rds.platform.unwrap_or(&Alone)
 }
 
 /// What the operator of this process gave.

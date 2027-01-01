@@ -304,6 +304,15 @@ impl catalog::attach::Platform for Neighbors {
     fn template(&self, body: &str) -> Result<(), String> {
         tenka_sim_aws::cloudformation::check_declarations(body)
     }
+
+    fn secret(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        region: &str,
+        arn: &str,
+    ) -> Result<Option<String>, Failure> {
+        tenka_sim_aws::secretsmanager::current_value(tx, region, arn).map_err(|_| internal())
+    }
 }
 
 struct Objects<'a>(&'a dyn Host);

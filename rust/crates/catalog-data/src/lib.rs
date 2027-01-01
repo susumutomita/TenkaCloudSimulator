@@ -1,6 +1,7 @@
 //! AWS catalog: data.
 pub use tenka_sim_aws_catalog::sector::DATA as SECTOR;
 
+mod rds_data;
 #[path = "redshift-data/mod.rs"]
 pub mod redshift_data;
 
@@ -10,6 +11,7 @@ use tenka_sim_aws_catalog::attach::Attachment;
 pub fn hooks(model: &str) -> &'static [Attachment] {
     match model {
         "redshift-data" => redshift_data::HOOKS,
+        "rds-data" => rds_data::HOOKS,
         _ => &[],
     }
 }
