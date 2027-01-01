@@ -1,5 +1,7 @@
 //! The standalone flag boundary. Parsing opens no files or listeners and
 //! retains explicit empty values separately from omitted options.
+#[cfg(target_os = "linux")]
+pub mod official;
 pub mod ports;
 pub mod startup;
 

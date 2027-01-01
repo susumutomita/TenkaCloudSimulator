@@ -151,6 +151,7 @@ pub fn selected() -> Vec<Registration> {
         cfg!(feature = "gcp-telcoautomation")
     );
     add!("sakura", "sakura", "directory", cfg!(feature = "sakura"));
+    add!("gcp", "gcp", "appengine", cfg!(feature = "gcp-appengine"));
     add!("gcp", "gcp", "cloudsql", cfg!(feature = "gcp-cloudsql"));
     add!("gcp", "gcp", "catalog", cfg!(feature = "gcp-catalog"));
     add!("gcp", "gcp", "storage", cfg!(feature = "gcp-storage"));

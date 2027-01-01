@@ -1,6 +1,7 @@
 //! Standalone Azure fixtures may not adopt existing unbound state.
 pub mod blob;
 pub mod dataplane;
+pub mod expression;
 pub mod groups;
 pub mod queue;
 pub mod table;

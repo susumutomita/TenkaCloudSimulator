@@ -22337,11 +22337,20 @@ if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
         'rust/crates/rules/src/aws/codeconnections.rs',
     })
 
+if 'AppEngineTraffic' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AppEngineTraffic'].update({
+        'rust/crates/gcp/src/appengine/locations.rs',
+        'rust/crates/gcp/src/appengine/service.rs',
+        'rust/crates/rules/src/gcp/appengine/locations.rs',
+        'rust/crates/simulator/tests/gcp_appengine_locations.rs',
+    })
+
 if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
         'rust/crates/aws/src/cloudfront/service.rs',
         'rust/crates/gcp/src/cloudscheduler/service.rs',
         'rust/crates/catalog-integration/src/codeconnections/service.rs',
+        'rust/crates/gcp/src/appengine/service.rs',
         'rust/crates/gcp/src/catalog/service.rs',
         'rust/crates/gcp/src/telcoautomation/service.rs',
         'rust/crates/gcp/src/cloudsql/service.rs',

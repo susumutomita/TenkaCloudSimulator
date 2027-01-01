@@ -84,6 +84,8 @@ Rust 版のネイティブ CLI の `gcp-catalog` は Dataplex v1（Knowledge Cat
 
 どちらも1ページに最大100件の名前を返し、ラベルなしは名前を null で表します。`HEAD` はヘッダーだけを返します。Rust 版ではストアの作成、設定値の取得、書き込み、ロック、一覧の絞り込み、変更履歴の取得、スナップショットには対応していません。後述の Azure App Configuration の広い操作範囲は Go 版のものです。
 
+Rust 版のネイティブ CLI で `gcp-appengine` を有効にすると、設定済みプロジェクトの所有者は App Engine Admin v1 の2操作を利用できます。`GET /_simulator/providers/gcp/appengine/v1/apps/{project}/locations` は地域一覧（`apps.locations.list`）を返し、末尾に `/{locationId}` を付けると個別の地域（`apps.locations.get`）を取得できます。対象は `asia-northeast1`、`europe-west`、`us-central`、`us-east1` です。アプリの管理、バージョンのデプロイ、トラフィックの配信には対応していません。
+
 AWS を有効にしたネイティブ Rust 版は、認証後の `GET /_simulator/v1/capabilities` の `services.iam` に IAM の 35 操作と組み込み管理ポリシーを表示する。アクセスキーはメタデータのみで、認証には使えない。
 
 ネイティブ Rust 版の AWS Account Management は、単独アカウントの7操作に対応する。`GetAccountInformation` と `PutAccountName`、`GetContactInformation` と `PutContactInformation` はチーム DB の既存の `aws_account_profile` をリージョン間で共有する。作成日時が不明な旧 DB では日時を省く。主連絡先が未設定なら `ResourceNotFoundException` を返し、更新時は省略した任意項目を含めて全体を置き換える。`PutAlternateContact`、`GetAlternateContact`、`DeleteAlternateContact` は BILLING、OPERATIONS、SECURITY ごとに1件ずつ保存する。アカウント ARN と種類別の旧 ARN の既存の認可判定を使い、明示的な拒否を優先する。組織用の `AccountId` 指定、プライマリメール操作、リージョン管理には対応せず、通知や電話も行わない。

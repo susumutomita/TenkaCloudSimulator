@@ -2,6 +2,8 @@
 pub mod blob;
 pub const COMPONENT: &str = "azure";
 pub mod dataplane;
+#[cfg(feature = "resource-groups")]
+pub mod expression;
 #[cfg(feature = "queue")]
 pub mod queue;
 #[cfg(feature = "resource-groups")]

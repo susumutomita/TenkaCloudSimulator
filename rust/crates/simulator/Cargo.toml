@@ -50,6 +50,7 @@ aws = [
     "tenka-sim-web?/aws",
 ]
 gcp-alloydb = ["gcp-catalog"]
+gcp-appengine = ["dep:tenka-sim-gcp"]
 gcp-catalog = ["dep:tenka-sim-gcp"]
 gcp-cloudscheduler = ["dep:tenka-sim-gcp"]
 gcp-cloudsql = ["dep:tenka-sim-gcp"]
@@ -58,6 +59,7 @@ gcp-storage = ["dep:tenka-sim-gcp"]
 gcp-telcoautomation = ["dep:tenka-sim-gcp"]
 gcp = [
     "gcp-alloydb",
+    "gcp-appengine",
     "gcp-catalog",
     "gcp-cloudscheduler",
     "gcp-cloudsql",
