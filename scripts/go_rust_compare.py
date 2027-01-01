@@ -129,10 +129,13 @@ class Pairs:
     def translate(self, text):
         # The lines of a certificate or key are escaped in a JSON body.
         for go in [go for go in self.rust if '\n' in go]:
-            text = text.replace(json.dumps(go)[1:-1], json.dumps(self.rust[go])[1:-1])
+            text = text.replace(json.dumps(go.strip())[1:-1], json.dumps(self.rust[go].strip())[1:-1])
         for go in sorted((go for go in self.rust if go in text or urllib.parse.quote(go, safe='') in text), key=len, reverse=True):
             rust = self.rust[go]
             text = text.replace(go, rust).replace(urllib.parse.quote(go, safe=''), urllib.parse.quote(rust, safe=''))
+        # A client can write a long hexadecimal ID in capitals.
+        for go in set(re.findall(r'(?<![0-9A-Za-z])[0-9A-F]{32,}(?![0-9A-Za-z])', text)):
+            text = text.replace(go, self.rust.get(go.lower(), go).upper())
         return text
 
     def text(self, a, b):
