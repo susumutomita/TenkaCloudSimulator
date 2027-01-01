@@ -1,4 +1,5 @@
 use super::*;
+use time::OffsetDateTime;
 
 struct Fixture;
 impl crate::generate::Entropy for Fixture {
