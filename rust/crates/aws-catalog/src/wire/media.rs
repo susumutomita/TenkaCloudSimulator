@@ -21,33 +21,43 @@ fn extended(s: &str) -> Option<Vec<u8>> {
     }
 }
 
+/// The parameters of a header that ParseMediaType takes as this media type.
+fn parameters(header: &str, media: &str) -> Option<BTreeMap<String, String>> {
+    let (base, mut tail) = header.split_at(header.find(';').unwrap_or(header.len()));
+    if !base.trim().eq_ignore_ascii_case(media) {
+        return None;
+    }
+    let mut parts = BTreeMap::new();
+    while !matches!(tail.trim(), "" | ";") {
+        let (key, value, rest) = parameter(tail)?;
+        if parts.get(&key).is_some_and(|old| old != &value) {
+            return None;
+        }
+        parts.insert(key, value);
+        tail = rest;
+    }
+    Some(parts)
+}
+
+/// Whether a header names this media type, with any parameters.
+pub fn is_media(header: &str, media: &str) -> bool {
+    parameters(header, media).is_some()
+}
+
 // ParseMediaType combines RFC 2231 continuations up to the first gap.
 // Extended parameters replace plain ones only when decoding succeeds.
 pub(super) fn valid(header: &str) -> bool {
-    let (base, mut tail) = header.split_at(header.find(';').unwrap_or(header.len()));
-    if !base
-        .trim()
-        .eq_ignore_ascii_case("application/x-amz-json-1.1")
-    {
+    let Some(parts) = parameters(header, "application/x-amz-json-1.1") else {
         return false;
-    }
-    let mut parts = BTreeMap::new();
+    };
     let mut plain = BTreeMap::new();
     let mut bases = BTreeSet::new();
-    while !matches!(tail.trim(), "" | ";") {
-        let Some((key, value, rest)) = parameter(tail) else {
-            return false;
-        };
-        if parts.get(&key).is_some_and(|old| old != &value) {
-            return false;
-        }
+    for (key, value) in &parts {
         if let Some((name, _)) = key.split_once('*') {
             bases.insert(name.to_string());
         } else {
             plain.insert(key.clone(), value.as_bytes().to_vec());
         }
-        parts.insert(key, value);
-        tail = rest;
     }
     for key in bases {
         if let Some(s) = parts.get(&format!("{key}*")) {

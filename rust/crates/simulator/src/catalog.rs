@@ -1,6 +1,8 @@
 //! Route only after admission. Use the selected identity for both IAM and history.
 #[cfg(feature = "aws")]
 mod deliver;
+#[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
+pub mod guest;
 #[cfg(all(
     feature = "containers",
     feature = "python",
@@ -173,6 +175,8 @@ pub struct Runtime {
     pub given: catalog::attach::Operator,
     operator: OnceLock<catalog::attach::Operator>,
     pub ports: Option<catalog::ports::Directory>,
+    /// The Python code of services that runs now.
+    pub guests: catalog::guest::Running,
     #[cfg(feature = "aws")]
     pub mqtt: std::sync::Arc<tenka_sim_catalog_network::mqtt::Broker>,
 }
@@ -547,6 +551,28 @@ impl catalog::attach::Platform for Neighbors<'_> {
             Err(buckets::ObjectError::Refused(_)) => Ok(false),
             Err(buckets::ObjectError::Internal) => Err(internal()),
         }
+    }
+
+    fn object_version(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        region: &str,
+        object: (&str, &str, &str),
+        limit: i64,
+    ) -> Result<catalog::guest::Stored, Failure> {
+        use catalog::guest::Stored;
+        Ok(
+            match buckets::version(tx, region, object, limit).map_err(|_| internal())? {
+                buckets::Found::Missing => Stored::Missing,
+                buckets::Found::TooLarge => Stored::TooLarge,
+                buckets::Found::Data(data) => Stored::Data(data),
+            },
+        )
+    }
+
+    #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
+    fn interpreter(&self) -> Option<&dyn catalog::guest::Interpreter> {
+        Some(&guest::Sandbox)
     }
 
     fn store(

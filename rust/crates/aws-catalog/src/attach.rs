@@ -347,6 +347,23 @@ pub trait Platform {
         Ok(None)
     }
 
+    /// A version of an object of a local bucket of the Region, the current one
+    /// without a version ID.
+    fn object_version(
+        &self,
+        _: &Transaction<'_>,
+        _region: &str,
+        (_bucket, _key, _version): (&str, &str, &str),
+        _limit: i64,
+    ) -> std::result::Result<crate::guest::Stored, Failure> {
+        Ok(crate::guest::Stored::Missing)
+    }
+
+    /// What runs Python code of a service, if this process can.
+    fn interpreter(&self) -> Option<&dyn crate::guest::Interpreter> {
+        None
+    }
+
     /// Whether the Region has a local bucket of this name.
     fn bucket(
         &self,

@@ -19,14 +19,22 @@ service! {
             return Ok(Some(error(StatusCode::FORBIDDEN, "Forbidden")));
         }
         let turn = crate::catalog::turn(request, &sim.catalog);
-        let reply = crate::catalog::handle(db.get()?, &sim.host, &actor.selected, request, &sim.catalog).ok_or(())?;
-        let Some(turn) = turn.filter(|turn| turn.asked()) else {
-            return Ok(Some(reply));
-        };
-        // Nobody else waits for the database while the local model generates.
-        db.release();
-        crate::catalog::generate(&turn, request, &sim.catalog);
-        let reply = crate::catalog::handle(db.get()?, &sim.host, &actor.selected, request, &sim.catalog).ok_or(())?;
+        #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
+        let guest = crate::catalog::guest::turn(request, &sim.catalog);
+        let mut reply = crate::catalog::handle(db.get()?, &sim.host, &actor.selected, request, &sim.catalog).ok_or(())?;
+        // Nobody else waits for the database while the local model generates
+        // or the code of a service runs.
+        if let Some(turn) = turn.filter(|turn| turn.asked()) {
+            db.release();
+            crate::catalog::generate(&turn, request, &sim.catalog);
+            reply = crate::catalog::handle(db.get()?, &sim.host, &actor.selected, request, &sim.catalog).ok_or(())?;
+        }
+        #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
+        while guest.asked() {
+            db.release();
+            crate::catalog::guest::work(&guest, request, &sim.lambda_context("", false));
+            reply = crate::catalog::handle(db.get()?, &sim.host, &actor.selected, request, &sim.catalog).ok_or(())?;
+        }
         Ok(Some(reply))
     },
 }

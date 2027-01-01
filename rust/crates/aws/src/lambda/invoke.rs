@@ -11,6 +11,28 @@ const BALANCER_LIMIT: Duration = Duration::from_secs(1000);
 /// An event waits behind others for this long at most.
 const EVENT_LIMIT: Duration = Duration::from_secs(24 * 60 * 60);
 
+/// Python code of a service other than Lambda. It reaches the services of its
+/// Region as its role, like a function. It has no name, and so neither a log
+/// nor the HTTP that functions have.
+pub struct Guest<'a> {
+    pub region: &'a str,
+    pub role: &'a str,
+    pub code: &'a [u8],
+    pub handler: &'a str,
+    pub event: &'a [u8],
+    pub environment: &'a BTreeMap<String, String>,
+    pub context: &'a BTreeMap<String, String>,
+    /// The time for the whole run, with the wait for a sandbox.
+    pub limit: Duration,
+}
+
+/// Whose code a run has.
+#[derive(Clone, Copy)]
+enum Owner<'a> {
+    Function(&'a Destination),
+    Guest(&'a Guest<'a>),
+}
+
 #[derive(Clone, Copy)]
 struct Proxy<'a> {
     deadline: Instant,
@@ -173,13 +195,20 @@ fn run(
     ctx: &Context<'_>,
     runner: &Native,
     f: &Function,
-    dest: &Destination,
+    owner: Owner<'_>,
     event: Vec<u8>,
     mut background: Option<&mut Background<'_>>,
     proxy: Option<Proxy<'_>>,
 ) -> Result<Execution> {
     let (tx, rx) = mpsc::channel();
     let start = tx.clone();
+    let (context, timeout) = match owner {
+        Owner::Guest(guest) => (guest.context.clone(), guest.limit),
+        Owner::Function(dest) => {
+            let seconds = f.timeout.try_into().map_err(|_| Error::internal())?;
+            (execution::context(f, dest), Duration::from_secs(seconds))
+        }
+    };
     let input = Invocation {
         background: background.is_some() || proxy.is_some_and(|p| p.background),
         nested: proxy.is_some_and(|p| p.nested),
@@ -191,8 +220,8 @@ fn run(
         handler: f.handler.clone(),
         event,
         environment: f.environment.clone().unwrap_or_default(),
-        context: execution::context(f, dest),
-        timeout: Duration::from_secs(f.timeout.try_into().map_err(|_| Error::internal())?),
+        context,
+        timeout,
         modules: bridge::modules(),
         begin: Some(Box::new(move || {
             let (ack, wait) = mpsc::channel();
@@ -281,7 +310,7 @@ fn run(
                         ctx,
                         &body,
                         &mut http_count,
-                        !proxy.is_some_and(|p| p.nested),
+                        matches!(owner, Owner::Function(_)) && !proxy.is_some_and(|p| p.nested),
                         deadline,
                         &stop,
                     ) {
@@ -325,7 +354,7 @@ fn run(
         }
         Ok(result)
     })?;
-    if let Some((started_ms, start)) = began {
+    if let (Some((started_ms, start)), Owner::Function(dest)) = (began, owner) {
         execution::logs(
             ctx.state,
             ctx.host,
@@ -441,6 +470,40 @@ impl Context<'_> {
         };
         self.execute_with(f, event, None, Some(proxy))
     }
+    /// Start the interpreter, unless it has started before.
+    pub fn start_interpreter(&self) -> bool {
+        self.runner().is_ok()
+    }
+    /// Run the code of another service until `stopping`. Nothing when it could
+    /// not run at all.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The guest's own limit bounds the run"
+    )]
+    pub fn run_guest(&self, guest: &Guest<'_>, stopping: &dyn Fn() -> bool) -> Option<Execution> {
+        let function = Function {
+            region: guest.region.into(),
+            role: guest.role.into(),
+            code: guest.code.into(),
+            handler: guest.handler.into(),
+            environment: Some(guest.environment.clone()),
+            ..Function::default()
+        };
+        let deadline = Instant::now() + BALANCER_LIMIT;
+        let proxy = Proxy {
+            deadline,
+            caller: Some(Caller {
+                answer: Duration::ZERO,
+                deadline,
+                stop: stopping,
+            }),
+            nested: false,
+            background: false,
+        };
+        let (runner, owner) = (self.runner().ok()?, Owner::Guest(guest));
+        let event = guest.event.to_vec();
+        run(self, runner, &function, owner, event, None, Some(proxy)).ok()
+    }
     pub(crate) fn run_custom(&self, mut work: Work, stopping: &dyn Fn() -> bool) -> Completion {
         let event = std::mem::take(&mut work.event);
         let mut b = Background {
@@ -495,6 +558,7 @@ impl Context<'_> {
             dest.request_id = b.work.request.reference.invocation_id.clone();
         }
         check()?;
-        run(self, runner, f, &dest, event, background, proxy)
+        let owner = Owner::Function(&dest);
+        run(self, runner, f, owner, event, background, proxy)
     }
 }

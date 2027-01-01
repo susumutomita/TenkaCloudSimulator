@@ -164,7 +164,7 @@ fn apply(q: &Lookup<'_, '_, '_, '_>, row: &mut Row, add: bool) -> Result<()> {
 
 pub fn run(q: &mut Lookup<'_, '_, '_, '_>, projection: &mut Projection<'_, '_>) -> Result<Fields> {
     let call = q.call;
-    if !call.spec["Handle"].is_null() {
+    if !call.spec["Handle"].is_null() && call.service.attached(call.spec, "Handle").is_none() {
         return Err(unavailable(q));
     }
     let model = &call.service.definition().model;

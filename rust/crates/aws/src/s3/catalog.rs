@@ -46,6 +46,56 @@ pub fn with_prefix(
     .collect()
 }
 
+/// What a reader of one version finds.
+pub enum Found {
+    Missing,
+    TooLarge,
+    Data(Vec<u8>),
+}
+
+/// A version of an object, the current one without a version ID. Its size is
+/// known before its bytes are read.
+pub fn version(
+    tx: &Transaction<'_>,
+    region: &str,
+    (bucket, key, version): (&str, &str, &str),
+    limit: i64,
+) -> Result<Found, ObjectError> {
+    match check_bucket(tx, region, bucket) {
+        Ok(()) => {}
+        Err(ObjectError::Refused(_)) => return Ok(Found::Missing),
+        Err(error) => return Err(error),
+    }
+    versions::import(tx, bucket, key).map_err(|_| ObjectError::Internal)?;
+    let found = tx
+        .query_row(
+            "SELECT seq,length(data) FROM aws_s3_versions
+             WHERE bucket=?1 AND key=?2 AND (?3='' OR version=?3) ORDER BY seq DESC LIMIT 1",
+            [bucket, key, version],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+        )
+        .optional()
+        .map_err(|_| ObjectError::Internal)?;
+    let Some((seq, size)) = found else {
+        return Ok(Found::Missing);
+    };
+    if size > limit {
+        return Ok(Found::TooLarge);
+    }
+    tx.query_row(
+        "SELECT marker,data FROM aws_s3_versions WHERE seq=?",
+        [seq],
+        |row| {
+            Ok(if row.get(0)? {
+                Found::Missing
+            } else {
+                Found::Data(row.get(1)?)
+            })
+        },
+    )
+    .map_err(|_| ObjectError::Internal)
+}
+
 pub fn write_json(
     tx: &Transaction<'_>,
     host: &dyn Host,

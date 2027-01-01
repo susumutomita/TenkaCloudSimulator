@@ -49,6 +49,7 @@ mod forecast;
 pub mod form;
 mod frauddetector;
 pub mod generate;
+pub mod guest;
 pub mod handover;
 pub mod history;
 pub mod inference;

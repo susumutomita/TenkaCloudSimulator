@@ -11,6 +11,8 @@ mod invoke;
 #[cfg(target_family = "wasm")]
 pub use browser::{Pending, Start};
 use execution::{Mode, Prepared};
+#[cfg(not(target_family = "wasm"))]
+pub use invoke::Guest;
 pub mod policy;
 pub(crate) mod source;
 pub(crate) mod store;
