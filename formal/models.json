@@ -90759,6 +90759,8 @@
         "rust/crates/aws-catalog/src/route/bind.rs",
         "rust/crates/aws-catalog/src/route/tests.rs",
         "rust/crates/aws-catalog/src/spec.rs",
+        "rust/crates/aws-catalog/src/table.rs",
+        "rust/crates/aws-catalog/src/table/tests.rs",
         "rust/crates/aws-catalog/src/validate.rs",
         "rust/crates/aws-catalog/src/validate/tests.rs",
         "rust/crates/aws-catalog/src/wire.rs",
