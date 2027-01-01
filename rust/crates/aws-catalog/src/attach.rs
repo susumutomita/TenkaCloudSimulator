@@ -309,6 +309,17 @@ pub trait Platform {
         Err(Fault::invalid("This provider has no local object store.").into())
     }
 
+    /// The ARN of a customer managed key of the Region, and whether it is
+    /// enabled. The key is named by its ID or its ARN.
+    fn kms_key(
+        &self,
+        _: &Transaction<'_>,
+        _region: &str,
+        _key: &str,
+    ) -> std::result::Result<Option<(String, bool)>, Failure> {
+        Ok(None)
+    }
+
     /// Why the local CloudFormation engine refuses a template.
     fn template(&self, _body: &str) -> std::result::Result<(), String> {
         Err("This provider has no local CloudFormation engine to validate templates.".into())

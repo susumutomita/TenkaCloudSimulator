@@ -394,6 +394,15 @@ impl catalog::attach::Platform for Neighbors<'_> {
         buckets::write(tx, self.0, region, bucket, key, content_type, data).map_err(object_error)
     }
 
+    fn kms_key(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        region: &str,
+        key: &str,
+    ) -> Result<Option<(String, bool)>, Failure> {
+        tenka_sim_aws::kms::customer_key(tx, region, key).map_err(|_| internal())
+    }
+
     fn template(&self, body: &str) -> Result<(), String> {
         tenka_sim_aws::cloudformation::check_declarations(body)
     }

@@ -77,7 +77,16 @@ pub fn error(
         _ => None,
     };
     let mut fields = BTreeMap::new();
-    if service == "pcs"
+    // Aurora DSQL names the resource only in the exceptions that model it.
+    let named = match service {
+        "pcs" => true,
+        "dsql" => {
+            matches!(code, "ResourceNotFoundException" | "ConflictException")
+                && !crate::attach::text(&failure.fields, "resourceId").is_empty()
+        }
+        _ => false,
+    };
+    if named
         && let (Some(resource), Some(kind)) = (
             failure.fields.get("resourceId"),
             failure.fields.get("resourceType"),
@@ -90,7 +99,9 @@ pub fn error(
         return result;
     }
     if let Some((key, value)) = special {
-        fields.insert(key.to_owned(), Raw::String(value.to_owned()));
+        let given = failure.fields.get(key).cloned();
+        let value = given.unwrap_or_else(|| Raw::String(value.to_owned()));
+        fields.insert(key.to_owned(), value);
         let mut result = response::error_fields(Some(model), code, status, message, &fields, id);
         result.body_mut().push(b'\n');
         return result;
