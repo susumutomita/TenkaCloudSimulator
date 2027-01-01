@@ -167,13 +167,15 @@ pub fn revisions(call: &Call<'_>) -> Result<Answer> {
     Ok(answer)
 }
 
-/// Read "items=first-last". A page is the most that a range returns.
+/// Read "items=first-last", where the last can be missing. A page is the most
+/// that a range returns.
 fn item_range(header: &str) -> Result<Option<(i64, i64)>> {
     if header.is_empty() {
         return Ok(None);
     }
     let read = || {
-        let (first, last) = header.strip_prefix("items=")?.split_once('-')?;
+        let range = header.strip_prefix("items=")?;
+        let (first, last) = range.split_once('-').unwrap_or((range, ""));
         let first: i64 = first.parse().ok()?;
         let end = match last {
             "" => first.wrapping_add(PAGE as i64 - 1),

@@ -7,6 +7,8 @@ mod problem;
 mod request;
 mod snapshot;
 mod store;
+#[cfg(test)]
+mod tests;
 use crate::dataplane;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use http::{HeaderValue, Request, Response, header};
