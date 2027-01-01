@@ -1,16 +1,20 @@
-//! Text-only AWS translation at the local Ollama boundary. No I/O, credentials,
-//! retries or storage. The caller owns admission, transport bounds and entropy.
+//! Text-only Bedrock Runtime and Claude messages through one backend that the
+//! operator selected on this machine.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod apple;
 mod failure;
 mod gateway;
 mod input;
-pub use failure::{Error, Reason, Stream};
-pub use gateway::handle;
+pub mod ollama;
+mod runtime;
+pub use failure::{Error, Kind, Reason};
+pub use gateway::{capabilities, claude, handle, selected};
+pub use runtime::{Backend, Inference, Limit, Prompt, Stop, Text, Turn};
 
 use http::{Response, StatusCode};
-use serde::Deserialize;
+use serde::Serialize;
 use serde_json::{Value, json};
-use std::time::Duration;
-use tenka_sim_rules::startup::Bedrock;
+use tenka_sim_rules::aws::bedrock_runtime::REQUEST_LIMIT;
 
 #[derive(Clone, Copy)]
 pub enum Operation<'a> {
@@ -27,154 +31,92 @@ enum Protocol {
     Claude,
 }
 
-// Avoid Debug on both sides of generation: text must stay out of logs.
+/// A decoded request for a mapped model. It has no Debug on purpose: text
+/// stays out of logs.
 pub struct Call {
-    /// The transport shares these operator limits across both APIs.
-    pub timeout: Duration,
-    pub concurrency: u8,
+    /// The model ID that the caller used.
     model: String,
+    /// The operator's model behind it.
+    pub local: String,
+    pub prompt: Prompt,
     protocol: Protocol,
-    payload: Vec<u8>,
 }
 
-/// Invoke only after IAM or workspace admission. The URL never comes from the
-/// request. An Apple configuration cannot fall through to Ollama.
-pub fn prepare_after_admission(
-    config: &Bedrock<'_>,
+/// Decodes an admitted request. Bedrock names the model in the path, so its
+/// mapping comes before the body. Claude names it in the body, and its mapping
+/// comes before the conversation turns.
+pub fn prepare(
+    inference: &Inference,
     operation: Operation<'_>,
     body: &[u8],
 ) -> Result<Call, Error> {
-    config.validate().map_err(|_| Error::Configuration)?;
     let claude = matches!(operation, Operation::Claude(_));
-    let mappings = if claude { config.claude } else { config.models };
-    if config.backend != Some("ollama") || mappings.is_empty() {
+    let enabled = if claude {
+        !inference.claude_model_ids().is_empty()
+    } else {
+        !inference.model_ids().is_empty()
+    };
+    if !enabled {
         return Err(Error::Disabled);
     }
-    if body.len() > 1 << 20 {
+    if body.len() > REQUEST_LIMIT {
         return Err(Error::TooLarge);
     }
     let lookup = |id: &str| {
-        mappings
-            .iter()
-            .filter_map(|s| s.split_once('='))
-            .find_map(|(name, tag)| (name == id).then_some(tag))
+        inference
+            .local(claude, id)
+            .map(str::to_owned)
             .ok_or_else(|| Error::MissingModel(id.to_owned()))
     };
-    // Bedrock resolves the path before decoding. Claude resolves the body
-    // model after envelope validation but before parsing conversation turns.
-    let (model, fields, tag) = match operation {
+    // Go replaces an unpaired surrogate escape.
+    let normal;
+    let (model, fields, local) = match operation {
         Operation::InvokeModel(id) | Operation::Converse(id) => {
-            let tag = lookup(id)?;
-            let (model, fields) = input::decode(operation, body)?;
-            (model, fields, tag)
+            let local = lookup(id)?;
+            normal = input::normal(body)?;
+            let (model, fields) = input::decode(operation, &normal)?;
+            (model, fields, local)
         }
         Operation::Claude(_) => {
-            let (model, fields) = input::decode(operation, body)?;
-            let tag = lookup(&model)?;
-            (model, fields, tag)
+            normal = input::normal(body)?;
+            let (model, fields) = input::decode(operation, &normal)?;
+            let local = lookup(&model)?;
+            (model, fields, local)
         }
     };
-    let converse = matches!(operation, Operation::Converse(_));
+    let (protocol, converse) = match operation {
+        Operation::InvokeModel(_) => (Protocol::InvokeModel, false),
+        Operation::Converse(_) => (Protocol::Converse, true),
+        Operation::Claude(_) => (Protocol::Claude, false),
+    };
     Ok(Call {
-        timeout: Duration::from_nanos(config.timeout_ns.unwrap_or(60_000_000_000) as u64),
-        concurrency: config.concurrency.unwrap_or(2) as u8,
+        prompt: input::prompt(&fields, converse)?,
         model,
-        protocol: match operation {
-            Operation::InvokeModel(_) => Protocol::InvokeModel,
-            Operation::Converse(_) => Protocol::Converse,
-            Operation::Claude(_) => Protocol::Claude,
-        },
-        payload: input::chat(fields, tag, converse)?,
+        local,
+        protocol,
     })
 }
 
-#[derive(Deserialize)]
-struct Chat {
-    message: Option<Message>,
-    done: Option<bool>,
-    done_reason: Option<String>,
-    prompt_eval_count: Option<i64>,
-    eval_count: Option<i64>,
-    remote_model: Option<String>,
-    remote_host: Option<String>,
-    error: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct Message {
-    role: Option<String>,
-    content: Option<String>,
-    thinking: Option<String>,
-    tool_calls: Option<Vec<serde::de::IgnoredAny>>,
-    images: Option<Vec<serde::de::IgnoredAny>>,
-}
-
 impl Call {
-    /// Body for the operator-selected loopback POST /api/chat only.
-    pub fn payload(&self) -> &[u8] {
-        &self.payload
-    }
-
-    /// Supply the generated public message ID and measured latency. The
-    /// gateway supplies the request ID headers and calls Error::response on failure.
-    pub fn finish(
-        self,
-        status: u16,
-        media: &str,
-        body: &[u8],
-        id: &str,
-        latency_ms: u64,
-    ) -> Result<Response<Value>, Error> {
-        let failure = |reason| Error::Backend(status, reason);
-        if body.len() > 1 << 20 {
-            return Err(failure(Reason::Oversize));
-        }
-        match status {
-            404 => return Err(Error::LocalModelMissing),
-            429 | 503 => return Err(Error::Busy),
-            200..=299 => {}
-            _ => return Err(failure(Reason::Http)),
-        }
-        if !media.is_empty() && !media.to_ascii_lowercase().starts_with("application/json") {
-            return Err(failure(Reason::Media));
-        }
-        let result: Chat = serde_json::from_slice(body).map_err(|_| failure(Reason::Malformed))?;
-        let present = |s: Option<String>| s.is_some_and(|v| !v.is_empty());
-        if present(result.error) {
-            return Err(failure(Reason::Reported));
-        }
-        if present(result.remote_model) || present(result.remote_host) {
-            return Err(failure(Reason::Remote));
-        }
-        let message = result
-            .message
-            .filter(|m| result.done == Some(true) && m.role.as_deref() == Some("assistant"))
-            .ok_or_else(|| failure(Reason::Incomplete))?;
-        let text = message.content.ok_or_else(|| failure(Reason::Incomplete))?;
-        if present(message.thinking)
-            || message.tool_calls.is_some_and(|v| !v.is_empty())
-            || message.images.is_some_and(|v| !v.is_empty())
-        {
-            return Err(failure(Reason::NonText));
-        }
-        let stop = match result.done_reason.as_deref() {
-            Some("stop") => "end_turn",
-            Some("length") => "max_tokens",
-            _ => return Err(failure(Reason::Completion)),
+    /// The public answer. The caller supplies the message ID and the latency.
+    pub fn reply(self, text: Text, id: &str, latency_ms: u64, backend: &str) -> Response<Value> {
+        let stop = match text.stop {
+            Stop::End => "end_turn",
+            Stop::Length => "max_tokens",
         };
-        let input = result.prompt_eval_count.unwrap_or_default().max(0) as u64;
-        let output = result.eval_count.unwrap_or_default().max(0) as u64;
+        let (input, output) = (text.input_tokens, text.output_tokens);
+        let converse = matches!(self.protocol, Protocol::Converse);
         let mut content = Vec::new();
-        if !text.is_empty() {
-            let mut part = json!({"text":text});
-            if !matches!(self.protocol, Protocol::Converse) {
+        if !text.text.is_empty() {
+            let mut part = json!({"text": text.text});
+            if !converse {
                 part["type"] = "text".into();
             }
             content.push(part);
         }
-        let body = if matches!(self.protocol, Protocol::Converse) {
+        let body = if converse {
             json!({"output":{"message":{"role":"assistant","content":content}},
-                "stopReason":stop,"usage":{"inputTokens":input,"outputTokens":output,"totalTokens":input+output},
+                "stopReason":stop,"usage":{"inputTokens":input,"outputTokens":output,"totalTokens":input.saturating_add(output)},
                 "metrics":{"latencyMs":latency_ms}})
         } else {
             json!({"id":id,"type":"message","role":"assistant","model":self.model,
@@ -192,13 +134,60 @@ impl Call {
                 headers.insert("x-amzn-bedrock-invocation-latency", latency_ms.into());
             }
             Protocol::Claude => {
-                headers.insert(
-                    "x-simulator-inference",
-                    http::HeaderValue::from_static("a local ollama model answers, not Claude"),
-                );
+                if let Ok(notice) = format!("a local {backend} model answers, not Claude").parse() {
+                    headers.insert("x-simulator-inference", notice);
+                }
             }
             Protocol::Converse => {}
         }
-        Ok(reply)
+        reply
     }
+}
+
+fn role(turn: &Turn) -> &'static str {
+    if turn.assistant { "assistant" } else { "user" }
+}
+
+/// One JSON line as Go's encoder writes it without HTML escaping: the line and
+/// paragraph separators are still escaped.
+fn encode(value: &impl Serialize) -> Option<Vec<u8>> {
+    let mut text = serde_json::to_string(value).ok()?;
+    if text.contains(['\u{2028}', '\u{2029}']) {
+        text = text
+            .replace('\u{2028}', r"\u2028")
+            .replace('\u{2029}', r"\u2029");
+    }
+    text.push('\n');
+    Some(text.into_bytes())
+}
+
+/// Runs one exchange with a local engine under its limit. The exchange ends
+/// with this call: its tasks, its sockets and its process do not outlive it.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn bounded<T>(
+    limit: &Limit<'_>,
+    exchange: impl Future<Output = Result<T, Error>>,
+) -> Result<T, Error> {
+    use std::time::Duration;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|_| Error::Unavailable)?;
+    let canceled = async {
+        let mut tick = tokio::time::interval(Duration::from_millis(20));
+        while !limit.canceled() {
+            tick.tick().await;
+        }
+    };
+    let result = runtime.block_on(async {
+        tokio::select! {
+            biased;
+            () = canceled => Err(Error::Canceled),
+            result = tokio::time::timeout(limit.timeout, exchange) => {
+                result.unwrap_or(Err(Error::Timeout(limit.timeout)))
+            }
+        }
+    });
+    runtime.shutdown_background();
+    result
 }

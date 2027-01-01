@@ -14,7 +14,7 @@ fn lower_label(value: &str, max: usize) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
-fn bedrock_id(value: &str) -> bool {
+pub(crate) fn bedrock_id(value: &str) -> bool {
     let mut parts = value.split(':');
     let name = parts.next().unwrap_or_default();
     (2..=4).contains(&name.split('.').count())

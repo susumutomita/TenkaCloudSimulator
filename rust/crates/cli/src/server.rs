@@ -104,6 +104,7 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
                 == Some(name)
     };
     let simpledb = service == "sdb" && field("x-amz-target").is_empty();
+    let inference = tenka_simulator::bedrock_runtime_selected(&parts.headers, parts.uri.path());
     let limit = if parts
         .uri
         .path()
@@ -117,6 +118,8 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
         (32 << 10) + 1
     } else if parts.uri.path().starts_with("/_simulator/v1/lambda/") {
         6 * (1 << 20) + 1025
+    } else if inference {
+        tenka_sim_rules::aws::bedrock_runtime::REQUEST_LIMIT + 1
     } else if !signed
         && (field("x-amz-target").starts_with("DynamoDB_20120810.")
             || simpledb
@@ -272,6 +275,7 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
             }
             let _cancel = (simpledb
                 || catalog
+                || inference
                 || request
                     .headers()
                     .get("x-amz-target")
@@ -379,6 +383,9 @@ pub async fn run(opts: Options) -> Result<()> {
         return Ok(());
     }
     let startup = tenkacloud_simulator::startup::schema_options(&opts)?;
+    // An Apple helper answers a check before the simulator makes any file.
+    let inference = tokio::task::block_in_place(|| tenkacloud_simulator::startup::inference(&opts))?
+        .map(Arc::new);
     let address = opts.get("listen").unwrap();
     let remote = opts.get("allow-remote") == Some("true");
     let development = opts.get("unsafe-no-auth") == Some("true");
@@ -468,6 +475,7 @@ pub async fn run(opts: Options) -> Result<()> {
         .and_then(|sim| sim.with_code_connections(connections))
         .and_then(|sim| sim.with_codecatalyst_fixture(codecatalyst.as_deref()))
         .and_then(|sim| sim.with_health_events(health_events))
+        .and_then(|sim| sim.with_inference(inference.clone()))
         .map_err(anyhow::Error::msg)?,
     );
     // The SDK endpoint file is observable before the startup line.
@@ -504,6 +512,23 @@ pub async fn run(opts: Options) -> Result<()> {
             out,
             "TenkaCloud Simulator · independent local simulation\nConsole {scheme}://{addr}/_simulator/console/\nAWS simulation endpoint {scheme}://{addr}"
         )?;
+        if let Some(inference) = &inference {
+            let backend = inference.backend_name();
+            let models = inference.model_ids().len();
+            if models > 0 {
+                writeln!(
+                    out,
+                    "Bedrock Runtime: local {backend} backend, {models} mapped model(s); no cloud or synthetic fallback"
+                )?;
+            }
+            let models = inference.claude_model_ids().len();
+            if models > 0 {
+                writeln!(
+                    out,
+                    "Claude Platform on AWS: a local {backend} model, not Claude, answers for {models} mapped model ID(s)"
+                )?;
+            }
+        }
     }
     let mut workers = JoinSet::new();
     tokio::pin!(stop);
@@ -545,6 +570,10 @@ pub async fn run(opts: Options) -> Result<()> {
     };
     drop(listener);
     close.send_replace(true);
+    // A generation may take minutes. End each one as soon as the stop begins.
+    if let Some(inference) = &inference {
+        inference.close();
+    }
     let drained = tokio::time::timeout(Duration::from_secs(8), async {
         while workers.join_next().await.is_some() {}
     })

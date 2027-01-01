@@ -9,7 +9,7 @@ mod fixtures;
 mod validation;
 pub use connections::connections;
 pub use fixtures::{codecatalyst, operator_file};
-pub use validation::listen_host;
+pub use validation::{inference, listen_host};
 
 use tenka_sim_rules::startup::standalone;
 
@@ -69,6 +69,13 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
                 | "code-connection"
                 | "codecatalyst-fixture"
                 | "health-events-file"
+                | "bedrock-runtime-backend"
+                | "bedrock-ollama-url"
+                | "bedrock-apple-helper"
+                | "bedrock-model"
+                | "claude-platform-model"
+                | "bedrock-runtime-timeout"
+                | "bedrock-runtime-concurrency"
                 | "rds-private-postgres-topology"
                 | "token-file"
                 | "ssm-key-file"

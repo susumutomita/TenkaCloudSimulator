@@ -133,6 +133,8 @@ pub const CATALOG_SECTORS: &[&str] = &[
 
 #[cfg(feature = "aws-route53")]
 pub use tenka_sim_aws::route53::selected as route53_selected;
+#[cfg(feature = "aws-bedrock-runtime")]
+pub use tenka_sim_aws::bedrock_runtime::{Inference, selected as bedrock_runtime_selected};
 
 #[cfg(all(feature = "aws", not(target_family = "wasm")))]
 pub use tenka_sim_aws::{cfn::stack_user_data, ec2::repair};
