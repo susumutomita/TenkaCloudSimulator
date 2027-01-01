@@ -11,7 +11,7 @@ license = "MIT"
 
 [workspace.dependencies]
 barbacane-libinjection = "=0.1.4"
-smoltcp = { version = "=0.14.0", default-features = false, features = ["alloc", "medium-ip", "proto-ipv4", "socket-tcp"] }
+smoltcp = { version = "=0.14.0", default-features = false, features = ["alloc", "async", "medium-ip", "proto-ipv4", "socket-tcp"] }
 anyhow = "1"
 base64 = "0.23"
 clap = { version = "4", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
@@ -71,6 +71,14 @@ opt-level = 1
 
 [profile.release.package.miniz_oxide]
 opt-level = 1
+
+# An image of a virtual machine is unpacked and hashed when the simulator
+# starts: almost two gigabytes.
+[profile.release.package.sha2]
+opt-level = 3
+
+[profile.release.package.zlib-rs]
+opt-level = 3
 
 [profile.release.package.libsqlite3-sys]
 opt-level = 1

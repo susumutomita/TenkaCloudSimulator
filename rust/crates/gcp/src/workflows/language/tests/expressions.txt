@@ -1,0 +1,254 @@
+math.min(1, 2)	1
+text.substring("hello", 2, 4)	"ll"
+text.encode("é", "US-ASCII")	The charset does not have the character 'é'
+1 + 2 * 3 - 4	3
+text.replace_all("Hello World", "Hello", "Goodbye")	"Goodbye World"
+text.split("baaab", "aa")	["b","ab"]
+time.parse("2024-05-08T12:01:00.000000Z")	1715169660
+m.b[2]	IndexError: index out of range: 2 of 2 elements
+"a" < "b"	The operands of '<' must be numbers; got: string and string
+not (1 == 2) and 1.0 == 1	true
+default(map.get(m, "x"), "none")	"none"
+sys.get_env("GOOGLE_CLOUD_LOCATION")	"asia-northeast1"
+3 in [1, 2 + 1]	true
+time.format(1720788633, "Europe/Paris")	"2024-07-12T14:50:33.000000+02:00"
+7 % 4	3
+m.b[1] + m["b"][0]	5
+if(1 < 2, "y", "n")	"y"
+[1, "a"][1]	"a"
+text.replace_all_regex("one two", "one|two", "three")	"three three"
+nothing + 1	error evaluating return value: symbol 'nothing' is neither a variable nor a sub-workflow name
+map.get(m, ["a", "c"])	7
+json.encode_to_string(m.a)	"{\"c\":7}"
+map.delete(m, "b")	{"a":{"c":7}}
+text.find_all_regex("HelloWorld", "Hello|World")	[{"index":0,"match":"Hello"},{"index":5,"match":"World"}]
+m.zz	KeyError: key not found: zz
+int("42") + int(2.9)	44
+double("2.5")	2.5
+list.prepend(m.b, 4)	[4,2,3]
+text.find_all("00000", "00")	[0,2]
+text.encode("e")	Bytes cannot be encoded as JSON. Encode them with base64.encode or decode them with text.decode
+sys.log("a")	error evaluating return value: sys.log waits or writes, so only a call step can call it
+-7 // 2	-4
+2 * 1.5	3
+false or 2 > 1	true
+3 in m.b	true
+9223372036854775807 + 1	OverflowError: the result does not fit into a number
+time.format(1, "localtime")	The timezone is not one of the tz database: "localtime"
+get_type(m)	"map"
+map.merge_nested(m, json.decode("{\"a\":{\"d\":1}}"))	{"a":{"c":7,"d":1},"b":[2,3]}
+text.url_decode("a%2Fb%2Fc%3Fitem%3Dd%2Be")	"a/b/c?item=d+e"
+http.default_retry_predicate(json.decode("{\"code\":503}"))	true
+base64.decode("*")	The data is not valid Base64
+"b" in m	true
+list.concat(m.b, 4)	[2,3,4]
+text.to_upper("aé")	"AÉ"
+text.substring("a", 1)	error evaluating return value: text.substring needs the argument "end"
+(1 + 2) * 3	9
+keys(m)	["a","b"]
+base64.encode(hash.compute_checksum(text.encode("Hello World"), "SHA256"))	"pZGm1Av0IEBKARczz7exkNYsZb8LzaMrV7J32a2fFG4="
+json.decode("{\"n\": [1, 2.5, null]}")	{"n":[1,2.5,null]}
+text.match_regex("HelloWorld", "Goodbye")	false
+text.url_encode("a/b/c?item=d+e f")	"a%2Fb%2Fc%3Fitem%3Dd%2Be%20f"
+1 / 0	ZeroDivisionError: division by zero
+m == m	Cannot compare map and map with '=='
+7 / 2	3.5
+string(1.5)	"1.5"
+text.find_all("Hello World", "l")	[2,3,9]
+1 in null	The argument of 'in' must be a dict or an array; got: null
+http.get("https://example.com")	error evaluating return value: The simulator makes no HTTP requests from a workflow. It cannot call http.get
+"\u0041\"\n"	"A\"\n"
+base64.encode(hash.compute_hmac(text.encode("key"), text.encode("Hello World", "UTF-8"), "SHA256"))	"QidPcoCDkuWLV9co1+PA5RY+rwfRZdwDEF9iq74afRE="
+map.merge(m, m.a)	{"a":{"c":7},"b":[2,3],"c":7}
+text.substring("hello", -10, 10)	"hello"
+"a" + 1 + true + 2.5	"a1true2.5"
+null == 1	false
+len("héllo")	5
+text.decode(base64.decode("SGVsbG8gV29ybGQ="))	"Hello World"
+text.url_encode_plus("a/b/c?item=d+e f")	"a%2Fb%2Fc%3Fitem%3Dd%2Be+f"
+sys.now()	1767323045
+text.match_regex("a", "(")	The regular expression is not valid
+get_type(1.0)	"double"
+list.concat([1], 2)	[1,2]
+math.abs(-123)	123
+math.floor(-23.67)	-24
+math.max(123, -456.7)	123
+text.split("a", "")	The separator must not be an empty string
+sys.get_env("X", "d")	"d"
+[]	[]
+text.replace_all("ab", "", "-")	"-a-b-"
+time.format(1720788633, "GMT")	"2024-07-12T12:50:33.000000Z"
+1 + true	Cannot use '+' with integer and boolean
+(1	error parsing return value: expected ")", not "end", in the expression
+(len)(m)	error parsing return value: only a function can be called in an expression
+"\q"	error parsing return value: a string in the expression has the unknown escape \q
+m.b.c.d	The index of a list must be an integer; got: string
+true == true	true
+1 >= 2	false
+m.1	error parsing return value: unexpected ".1" in the expression
+len(m	error parsing return value: expected ",", not "end", in the expression
+)	error parsing return value: unexpected ")" in the expression
+1 +	error parsing return value: unexpected "end" in the expression
+true and 1	The operands of 'and' must be booleans; got: integer
+1[0]	Only a list or a map has elements; got: integer
+9 in m.b	false
+[1 2]	error parsing return value: expected ",", not "2", in the expression
+"\u12"	error parsing return value: a string in the expression has an incomplete \u escape
+-(-9223372036854775807 - 1)	OverflowError: the result does not fit into a number
+"\t\r\\/"	"\t\r\\/"
+1e999	error parsing return value: 1e999 is not a double
+[1	error parsing return value: expected ",", not "end", in the expression
+m[	error parsing return value: unexpected "end" in the expression
+-"a"	The operand of '-' must be a number; got: string
+m.b["a"]	The index of a list must be an integer; got: string
+m.a.c.d	Only a list or a map has elements; got: integer
+1 in m	The key of a map must be a string; got: integer
+true == 1	Cannot compare boolean and integer with '=='
+1e308 * 10	OverflowError: the result does not fit into a number
+"\ud800"	error parsing return value: a string in the expression has a \u escape that is not a character
+1 $ 2	error parsing return value: unexpected character '$' in the expression
+not 1	The operand of 'not' must be a boolean; got: integer
+m[1]	The key of a map must be a string; got: integer
+1 <= 1	true
+"a	error parsing return value: a string in the expression has no end
+99999999999999999999	error parsing return value: 99999999999999999999 is not an integer of 64 bits
+m b	error parsing return value: unexpected "b" in the expression
+time.parse("2024")	The time is not one of RFC 3339: "2024"
+time.format(1e15)	The time is not in the years 1 to 9999
+int(7)	7
+base64.encode(text.encode("a"), false)	"YQ"
+http.default_retry_predicate_non_idempotent(json.decode("{\"code\":502}"))	false
+math.abs(-9223372036854775807 - 1)	The integer has no absolute value of 64 bits
+math.floor(1e300)	The number does not fit into an integer of 64 bits
+double("x")	The string is not a double: "x"
+text.url_decode("%zz")	The text has a % that no two hexadecimal characters follow
+hash.compute_checksum(text.encode("a"), "CRC")	The hashing algorithm is not supported: "CRC"
+json.encode_to_string([1], true)	"[\n    1\n]"
+math.abs(-1.5)	1.5
+len(m)	2
+default(1, 2)	1
+text.to_lower("AB")	"ab"
+text.decode(text.encode("é", "ISO-8859-1"), "LATIN1")	"é"
+text.decode(base64.decode("YQ", false))	"a"
+map.get(m, ["a", "x", "y"])	null
+text.decode(json.encode(m.b))	"[2,3]"
+math.floor(3)	3
+if(null, 1, 2)	2
+int("4x")	The string is not an integer: "4x"
+text.encode("a", "EBCDIC")	The simulator does not support the charset "EBCDIC". It has UTF-8, US-ASCII and ISO-8859-1
+json.encode_to_string([1], json.decode("{\"prefix\":\"-\",\"indent\":\" \"}"))	"[\n- 1\n-]"
+text.decode(text.encode("é"), "US-ASCII")	"��"
+http.default_retry_predicate(json.decode("{\"tags\":[\"ConnectionError\"]}"))	true
+http.default_retry_predicate("x")	false
+time.format(0, "America/New_York")	"1969-12-31T19:00:00.000000-05:00"
+time.format(1710054000, "America/New_York")	"2024-03-10T03:00:00.000000-04:00"
+time.format(1710053999, "America/New_York")	"2024-03-10T01:59:59.000000-05:00"
+time.format(1730613599.5, "America/New_York")	"2024-11-03T01:59:59.500000-04:00"
+time.format(4102444800, "America/New_York")	"2099-12-31T19:00:00.000000-05:00"
+time.format(-2717650800, "America/New_York")	"1883-11-18T12:00:00.000000-05:00"
+time.format(1e10, "Australia/Lord_Howe")	"2286-11-21T04:46:40.000000+11:00"
+time.format(1720788633, "Asia/Kolkata")	"2024-07-12T18:20:33.000000+05:30"
+time.format(1720788633, "america/new_york")	The timezone is not one of the tz database: "america/new_york"
+time.format(1720788633, "Europe/Dublin")	"2024-07-12T13:50:33.000000+01:00"
+time.format(1700000000.123456)	"2023-11-14T22:13:20.123456Z"
+time.format(-62135596800)	"0001-01-01T00:00:00.000000Z"
+time.format(253402300799)	"9999-12-31T23:59:59.000000Z"
+time.format(253402300800)	The time is not in the years 1 to 9999
+time.parse("2024-05-08T12:01:00+09:30")	1715135460
+time.parse("2024-02-30T12:01:00Z")	The time is not one of RFC 3339: "2024-02-30T12:01:00Z"
+time.parse("2024-05-08t12:01:00.25z")	1715169660.25
+5.9604644775390625e-8	5.960464477539063e-8
+9007199254740993.0	9007199254740992
+1e21	1e+21
+123456789012345680000.0	123456789012345680000
+1e-7	1e-7
+0.000001	0.000001
+4.35	4.35
+-0.0	-0
+1e23	1e+23
+0.1 + 0.2	0.30000000000000004
+5e-324	5e-324
+1.7976931348623157e308	1.7976931348623157e+308
+9223372036854775807	9223372036854775807
+-9223372036854775807 - 1	-9223372036854775808
+-7 % 4	-3
+7 % -4	3
+-7.5 % 4	-3.5
+7.5 // 2	3
+9223372036854775807 * 2	OverflowError: the result does not fit into a number
+int(-2.9)	-2
+int("-0042")	-42
+int(" 1")	The string is not an integer: " 1"
+int("0x10")	The string is not an integer: "0x10"
+double("1_0")	10
+double("0x1p4")	16
+double("inf")	The string is not a double: "inf"
+string(1e21)	"1e+21"
+string(null)	The argument of 'string' must be a number, a boolean or a string; got: null
+string([1])	The argument of 'string' must be a number, a boolean or a string; got: list
+text.find_all_regex("abcabc", "(a|ab)(c|bcd)?")	[{"index":0,"match":"abc"},{"index":3,"match":"abc"}]
+text.find_all_regex("aaa", "a*?")	[{"index":0,"match":"aaa"}]
+text.find_all_regex("héllo wörld", "\\w+")	[{"index":0,"match":"h"},{"index":2,"match":"llo"},{"index":6,"match":"w"},{"index":8,"match":"rld"}]
+text.find_all_regex("héllo", "\\pL+")	[{"index":0,"match":"héllo"}]
+text.find_all_regex("aβγ", "[[:^ascii:]]")	[{"index":1,"match":"β"},{"index":2,"match":"γ"}]
+text.find_all_regex("a1b22", "[[:digit:]]{2}|\\d")	[{"index":1,"match":"1"},{"index":3,"match":"22"}]
+text.find_all_regex("foo.bar", "\\bbar\\b|^foo")	[{"index":0,"match":"foo"},{"index":4,"match":"bar"}]
+text.find_all_regex("aXbx", "(?i)x")	[{"index":1,"match":"X"},{"index":3,"match":"x"}]
+text.find_all_regex("aſSs", "(?i:s)")	[{"index":1,"match":"ſ"},{"index":2,"match":"S"},{"index":3,"match":"s"}]
+text.find_all_regex("ab\nab", "(?m)b$")	[{"index":1,"match":"b"},{"index":4,"match":"b"}]
+text.find_all_regex("ab\nab", "b$")	[{"index":4,"match":"b"}]
+text.match_regex("a", "a{1001}")	The regular expression is not valid
+text.match_regex("a", "(a{100}){11}")	The regular expression is not valid
+text.match_regex("a", "(?<n>a)(?P<n>b)")	false
+text.match_regex("a", "\\8")	The regular expression is not valid
+text.match_regex("a", "[z-a]")	The regular expression is not valid
+text.match_regex("a", "(?=a)")	The regular expression is not valid
+text.match_regex("a", "a**")	The regular expression is not valid
+text.replace_all_regex("abc", "(b)", "[\\1]")	"a[\\1]c"
+text.replace_all_regex("abc", "(b)", "$1")	"a$1c"
+text.replace_all_regex("abc", "", "-")	"-a-b-c-"
+json.decode("{\"a\":1,\"a\":2}")	{"a":2}
+json.decode("[1.0, 1e2, -0, 12345678901234567890]")	[1,100,0,12345678901234567000]
+json.decode("\"\\ud83d\\ude00 \\ud800\"")	"😀 �"
+json.decode("[1,]")	The text is not valid JSON
+json.decode("")	The text is not valid JSON
+json.decode("1 2")	The text is not one JSON value
+json.encode_to_string("<&>\u2028\u0007é")	"\"<&>\\u2028\\u0007é\""
+json.encode_to_string(m, true)	"{\n    \"a\": {\n        \"c\": 7\n    },\n    \"b\": [\n        2,\n        3\n    ]\n}"
+json.encode_to_string({})	error parsing return value: unexpected character '{' in the expression
+text.substring("héllo", 1, 2)	"é"
+text.to_upper("ßŉǆ")	"ßŉǄ"
+text.to_lower("İΣ")	"iσ"
+text.split("a,b,", ",")	["a","b",""]
+text.url_encode("é~-_. *")	"%C3%A9%7E-_.%20%2A"
+text.url_decode("%C3%A9+%e3%81")	"é �"
+base64.encode(text.encode("é?>"), true)	"w6k/Pg=="
+hash.compute_checksum(text.encode("a"), "MD5")	Bytes cannot be encoded as JSON. Encode them with base64.encode or decode them with text.decode
+base64.encode(hash.compute_checksum(text.encode("a"), "MD5"))	"DMF1ucDxtqgxw5niaXcmYQ=="
+base64.encode(hash.compute_checksum(text.encode("a"), "SHA1"))	"hvfkN/qlp/zhXR3cuerq6jd2Z7g="
+base64.encode(hash.compute_checksum(text.encode("a"), "SHA384"))	"VKWbnyKwuAiA2EJ+VIt8I6vYc0huHwNdzpzWl+hRdQM8qojm1XvDXvrgta/TFF8x"
+base64.encode(hash.compute_checksum(text.encode("a"), "SHA512"))	"H0D8ktokFpR1CXnubPWC8tXX0o4YM13gWrxU0FYOD1MChgxlK/CNVgJSql50IQVG82n7u86MEs/HlXsmUv6adQ=="
+base64.encode(hash.compute_hmac(text.encode("k"), text.encode("a"), "MD5"))	"3c89IQBJ5xNfYa/65zcxzQ=="
+base64.encode(hash.compute_hmac(text.encode("k"), text.encode("a"), "SHA1"))	"QOfUQcrbF7B/BQNBqiOmgg7YHIs="
+base64.encode(hash.compute_hmac(text.encode("k"), text.encode("a"), "SHA512"))	"guDBXg1iqxeYS+oiW/fSitVPND3WUgwoPDos1DhSovecNJzJt1gzFzme441yJIm0WpQmZ+Vbw4xCpbsgPAkAxw=="
+map.merge(m, 1)	Only two maps can be merged; got: map and integer
+map.get(m, 1)	The key of map.get must be a string or a list of strings; got: integer
+keys(1)	The argument of 'keys' must be a map; got: integer
+len(1)	The argument of 'len' must be a list, a map or a string; got: integer
+list.concat(1, 2)	The first argument must be a list; got: integer
+math.max("a", 1)	The operands of '>' must be numbers; got: string and integer
+math.max(1, 1.0)	1
+not m	The operand of 'not' must be a boolean; got: map
+"a" + m	Cannot add string and map
+m + 1	Cannot use '+' with map and integer
+text.encode("a") == text.encode("a")	Cannot compare bytes and bytes with '=='
+uuid.generate()	"4257fc4f-f540-4fec-adf4-1861d1452a74"
+uuid.generate() == uuid.generate()	false
+1 < 2 < 3	The operands of '<' must be numbers; got: boolean and integer
+1 if 2	error parsing return value: unexpected "if" in the expression
+"é" in {}	error parsing return value: unexpected character '{' in the expression
+if(true, 1 / 0, 2)	ZeroDivisionError: division by zero
+True and False	false
+a.b	error evaluating return value: symbol 'a' is neither a variable nor a sub-workflow name
+m.a.c.d.e	Only a list or a map has elements; got: integer
+m["a"]["c"] + m.b[0] * m.b[1]	13

@@ -12,12 +12,8 @@ pub struct LaunchResult<R> {
 /// types are visible through this API. All effects must recheck live authority
 /// and the supplied context. Stop is idempotent even before launch returns.
 pub trait Machine: lease::Backend + 'static {
+    /// Everything that a caller does with a running machine starts here.
     type Receipt: Source;
-    type Stream: Send;
-    type Command: Send;
-    type Output: Send;
-    type Session: Send;
-    type Terminal: Send;
     fn launch(
         &self,
         ctx: &Context,
@@ -35,59 +31,24 @@ pub trait Machine: lease::Backend + 'static {
         ctx: &Context,
         receipt: Option<&Self::Receipt>,
     ) -> impl Future<Output = Result<()>> + Send;
-    fn dial(
-        &self,
-        ctx: &Context,
-        receipt: &Self::Receipt,
-        port: u16,
-        opened: Option<Opened<'_>>,
-    ) -> impl Future<Output = Result<Self::Stream>> + Send;
-    fn run(
-        &self,
-        ctx: &Context,
-        receipt: &Self::Receipt,
-        command: Self::Command,
-    ) -> impl Future<Output = Result<Self::Output>> + Send;
-    fn terminal(
-        &self,
-        ctx: &Context,
-        receipt: &Self::Receipt,
-        request: Self::Session,
-    ) -> impl Future<Output = Result<Self::Terminal>> + Send;
 }
 
 /// Historical lookup is never an operation permit. The AWS side must check
-/// policy before dial and supply the same source for client-port admission.
+/// policy before it uses the receipt.
 pub struct Target<M: Machine> {
     pub(super) entry: Arc<Entry<M>>,
     pub(super) lifetime: Context,
 }
 impl<M: Machine> Target<M> {
-    fn current(&self, ctx: &Context) -> Result<(Arc<M>, Arc<M::Receipt>)> {
+    pub fn plan(&self) -> &Plan {
+        &self.entry.plan
+    }
+    /// The receipt of the machine, while it runs.
+    pub fn receipt(&self, ctx: &Context) -> Result<Arc<M::Receipt>> {
         ensure!(
             !ctx.is_cancelled() && !self.lifetime.is_cancelled(),
             PENDING
         );
         self.entry.available()
-    }
-    pub fn plan(&self) -> &Plan {
-        &self.entry.plan
-    }
-    pub async fn dial(
-        &self,
-        ctx: &Context,
-        port: u16,
-        opened: Option<Opened<'_>>,
-    ) -> Result<M::Stream> {
-        let (machine, receipt) = self.current(ctx)?;
-        machine.dial(ctx, &receipt, port, opened).await
-    }
-    pub async fn run(&self, ctx: &Context, command: M::Command) -> Result<M::Output> {
-        let (machine, receipt) = self.current(ctx)?;
-        machine.run(ctx, &receipt, command).await
-    }
-    pub async fn terminal(&self, ctx: &Context, request: M::Session) -> Result<M::Terminal> {
-        let (machine, receipt) = self.current(ctx)?;
-        machine.terminal(ctx, &receipt, request).await
     }
 }

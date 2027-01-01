@@ -8,3 +8,28 @@ license.workspace = true
 
 [lints]
 workspace = true
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+base64.workspace = true
+flate2.workspace = true
+http = "1"
+percent-encoding = "2"
+regex.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tenka-sim-core = { version = "0.1.0", path = "../core" }
+tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["entra"] }
+tenka-sim-wire = { version = "0.1.0", path = "../wire" }
+time = { workspace = true, features = ["formatting", "macros"] }
+
+# The command that owns the listeners links the same library.
+[target.'cfg(all(not(target_family = "wasm"), target_os = "macos"))'.dependencies]
+openssl = "0.10.83"
+
+[target.'cfg(all(not(target_family = "wasm"), not(target_os = "macos")))'.dependencies]
+openssl = { version = "0.10.83", features = ["vendored"] }
+
+[dev-dependencies]
+tempfile.workspace = true

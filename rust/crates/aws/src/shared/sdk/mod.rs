@@ -11,6 +11,8 @@ use time::{PrimitiveDateTime, macros::format_description};
 type Hmac256 = Hmac<Sha256>;
 type Input = Request<Vec<u8>>;
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod instances;
 mod mqtt;
 pub mod ports;
 // Keep the signature implementation inside the SDK privacy boundary.

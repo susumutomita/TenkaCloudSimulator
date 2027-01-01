@@ -8,7 +8,7 @@ mod connections;
 mod fixtures;
 mod validation;
 pub use connections::connections;
-pub use fixtures::{codecatalyst, operator_file};
+pub use fixtures::{codecatalyst, ledger_key, operator_file};
 pub use validation::listen_host;
 
 use tenka_sim_rules::startup::standalone;
@@ -31,7 +31,8 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
     let vmware = opts
         .get("vmware-cloud-owner")
         .filter(|name| !name.is_empty());
-    standalone::owners(unauthenticated, rosa, vmware).map_err(Error::msg)?;
+    let cloud_owner = opts.get("cloud-storage-owner").unwrap_or_default();
+    standalone::owners(unauthenticated, cloud_owner, rosa, vmware).map_err(Error::msg)?;
     let sakura = schema::Sakura::configure(
         opts.get("enable-sakura-disks") == Some("true"),
         unauthenticated,
@@ -87,12 +88,18 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
                 | "ce-s3-microusd-per-byte-day"
                 | "repostspace-member"
                 | "enable-license-manager"
+                | "license-manager-product"
+                | "enable-firebase-storage"
+                | "cloud-storage-owner"
+                | "gcp-project"
+                | "gcp-project-number"
                 | "enable-telco-automation"
                 | "bedrock-runtime-backend"
                 | "bedrock-ollama-url"
                 | "bedrock-runtime-timeout"
                 | "bedrock-runtime-concurrency"
                 | "bedrock-model"
+                | "universal-ledger-operator-key-file"
         ) {
             bail!("unsupported startup option: --{name}");
         }
@@ -107,10 +114,15 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
         bail!("unsupported startup option: --bedrock-model {mapping}");
     }
     Ok(schema::Options {
+        cloud_owner: Some(cloud_owner),
+        gcp_project: opts.get("gcp-project").zip(opts.get("gcp-project-number")),
         sakura,
         cost_explorer,
         license_manager,
+        license_products: opts.values("license-manager-product"),
+        firebase_storage: opts.get("enable-firebase-storage") == Some("true"),
         telco_automation: opts.get("enable-telco-automation") == Some("true"),
+        universal_ledger_key: None,
         rosa,
         vmware_cloud: vmware,
         repostspace: opts.values("repostspace-member"),

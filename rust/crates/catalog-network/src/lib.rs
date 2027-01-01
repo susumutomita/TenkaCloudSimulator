@@ -1,5 +1,6 @@
 //! AWS catalog: network.
 pub use tenka_sim_aws_catalog::sector::NETWORK as SECTOR;
+mod devicefarm;
 mod iot;
 mod iotfleetwise;
 mod iottwinmaker;
@@ -24,6 +25,7 @@ pub mod mqtt {
 
 pub fn hooks(model: &str) -> &'static [tenka_sim_aws_catalog::attach::Attachment] {
     match model {
+        "devicefarm" => devicefarm::HOOKS,
         "iot" => &iot::HOOKS,
         "iot-data" => iot::data::HOOKS,
         "iot-jobs-data" => iot::jobs::DEVICE,

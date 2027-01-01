@@ -13,8 +13,8 @@ pub struct Registration {
 }
 
 macro_rules! service {
-    (name: $name:literal, requires: $requires:expr, owns: $owns:expr,
-     $(catalog: $factory:path,)? $(configure: $configure:expr,)? $(visible: $visible:expr,)? $(console: $console:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
+    (name: $name:literal, requires: $requires:expr, owns: $owns:expr, $(worker: $worker:expr,)?
+     $(catalog: $factory:path,)? $(configure: $configure:expr,)? $(visible: $visible:expr,)? $(console: $console:expr,)? $(describe: $describe:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
         Registration {
             name: $name,
             requires: $requires,
@@ -23,6 +23,16 @@ macro_rules! service {
             catalog: [$(stringify!($factory))?].first().copied(),
             provider: "",
             source: "",
+        }
+    };
+}
+
+/// A Google Cloud service whose module answers all of its paths.
+macro_rules! google {
+    (module: $module:ident, name: $name:literal, tables: $($tables:literal)|+, capability: $about:literal $(, worker: $worker:expr)? $(, state: $state:ident)? $(,)?) => {
+        service! {
+            name: $name, requires: &[], owns: |name: &str| [$($tables),+].iter().any(|t| name.starts_with(t)),
+            capabilities: (), before: (), handle: (),
         }
     };
 }
@@ -137,6 +147,13 @@ pub fn selected() -> Vec<Registration> {
         "appconfig",
         cfg!(feature = "azure-appconfig")
     );
+    // Its keys need a library that has no WebAssembly build.
+    add!(
+        "azure-keyvault",
+        "azure",
+        "keyvault",
+        cfg!(feature = "azure-keyvault") && !wasm
+    );
     add!("aws", "aws", "ssm", cfg!(feature = "aws-ssm"));
     add!(
         "gcp",
@@ -157,8 +174,74 @@ pub fn selected() -> Vec<Registration> {
         "vmware_cloud",
         cfg!(feature = "vmware-cloud")
     );
-    add!("gcp", "gcp", "appengine", cfg!(feature = "gcp-appengine"));
+    add!(
+        "gcp",
+        "gcp",
+        "appengine",
+        !wasm && cfg!(feature = "gcp-appengine")
+    );
     add!("gcp", "gcp", "cloudsql", cfg!(feature = "gcp-cloudsql"));
+    // The catalog has the rest of the paths that one of these serves in part.
+    add!("gcp", "gcp", "dns", cfg!(feature = "gcp-dns"));
+    add!(
+        "gcp",
+        "gcp",
+        "errorreporting",
+        cfg!(feature = "gcp-errorreporting")
+    );
+    add!("gcp", "gcp", "profiler", cfg!(feature = "gcp-profiler"));
+    add!("gcp", "gcp", "trace", cfg!(feature = "gcp-trace"));
+    add!(
+        "gcp",
+        "gcp",
+        "firebasestorage",
+        cfg!(feature = "gcp-firebasestorage")
+    );
+    add!(
+        "gcp",
+        "gcp",
+        "licensemanager",
+        cfg!(feature = "gcp-licensemanager")
+    );
+    add!(
+        "gcp",
+        "gcp",
+        "earthengine",
+        cfg!(feature = "gcp-earthengine")
+    );
+    add!("gcp", "gcp", "mediacdn", cfg!(feature = "gcp-mediacdn"));
+    add!(
+        "gcp",
+        "gcp",
+        "universalledger",
+        !wasm && cfg!(feature = "gcp-universalledger")
+    );
+    add!(
+        "gcp",
+        "gcp",
+        "secretmanager",
+        cfg!(feature = "gcp-secretmanager")
+    );
+    add!("gcp", "gcp", "kms", !wasm && cfg!(feature = "gcp-kms"));
+    add!(
+        "gcp",
+        "gcp",
+        "privateca",
+        !wasm && cfg!(feature = "gcp-privateca")
+    );
+    add!(
+        "gcp",
+        "gcp",
+        "dataflow",
+        cfg!(feature = "gcp-dataflow") && !wasm
+    );
+    add!(
+        "gcp",
+        "gcp",
+        "workflows",
+        cfg!(feature = "gcp-workflows") && !wasm
+    );
+    add!("gcp", "gcp", "bigtable", cfg!(feature = "gcp-bigtable"));
     add!("gcp", "gcp", "catalog", cfg!(feature = "gcp-catalog"));
     add!("gcp", "gcp", "storage", cfg!(feature = "gcp-storage"));
     add!("gcp", "gcp", "pubsub", cfg!(feature = "gcp-pubsub"));

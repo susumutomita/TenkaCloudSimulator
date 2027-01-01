@@ -6,7 +6,7 @@ const USER: &str = "aws:userid";
 
 // Go uses strings.EqualFold for context and variable lookup. Unicode simple
 // folding equates σ and ς, but never expands ß to two characters.
-pub(super) fn equal_fold(a: &str, b: &str) -> bool {
+pub fn equal_fold(a: &str, b: &str) -> bool {
     fn fold(c: char) -> u32 {
         unicode_case_mapping::case_folded(c).map_or(c as u32, |v| v.get())
     }

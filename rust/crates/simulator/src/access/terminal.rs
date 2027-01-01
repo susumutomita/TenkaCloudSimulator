@@ -1,5 +1,7 @@
 //! The terminal entry page and standalone requests without a live STS
 //! handoff. The browser never receives a code in a URL or in this page.
+#[cfg(has_machines)]
+pub(crate) mod bound;
 use super::{Access, Input, MAX_BODY, Reply, empty, error, valid_form};
 use http::{Response, header};
 use percent_encoding::{percent_decode, percent_decode_str};
@@ -61,13 +63,32 @@ fn destination(body: &[u8]) -> Option<(String, String)> {
     Some((region?, target?))
 }
 
+/// The shell of an instance is open to a role session that may start one there.
+#[cfg(has_aws)]
+pub(super) fn may_start(
+    session: &tenka_sim_aws::sdk::Session,
+    state: &std::sync::Mutex<crate::schema::Database>,
+    region: &str,
+    instance: &str,
+) -> bool {
+    use tenka_sim_rules::{
+        policy::{Decision, PolicyContext},
+        ssm::session::start,
+    };
+    let Some(snapshot) = state.lock().ok().and_then(|db| session.snapshot(&db)) else {
+        return false;
+    };
+    let values = PolicyContext::from([("aws:userid".into(), session.user_id().into())]);
+    let [(action, resource), _] = start(region, instance);
+    snapshot.decision_known(action, &resource, &values, &[]) == Decision::Allowed
+}
+
 impl Access {
-    /// After host/origin checks and before public console asset dispatch.
-    pub(crate) fn terminal_entry(&self, request: &Input) -> Option<Reply> {
+    fn terminal_route(&self, request: &Input) -> Entry {
         let raw = request.uri().path();
         let path = percent_decode_str(raw).decode_utf8_lossy();
         let has = |name: &str| request.headers().get(name).is_some_and(|v| !v.is_empty());
-        let route = rules::entry(rules::Request {
+        rules::entry(rules::Request {
             path: &path,
             method: request.method().as_str(),
             query: request.uri().query().is_some_and(|q| !q.is_empty()),
@@ -78,8 +99,12 @@ impl Access {
                 || has("x-amz-security-token"),
             terminal_cookie: self.cookie_value(request, true).is_some(),
             console_cookie: self.cookie_value(request, false).is_some(),
-        });
-        Some(match route {
+        })
+    }
+
+    /// After host/origin checks and before public console asset dispatch.
+    pub(crate) fn terminal_entry(&self, request: &Input) -> Option<Reply> {
+        Some(match self.terminal_route(request) {
             Entry::Continue => return None,
             Entry::Navigation => Response::builder()
                 .header(header::CONTENT_TYPE, "text/html; charset=utf-8")

@@ -16,7 +16,7 @@ use std::{
 };
 
 #[derive(Default)]
-pub struct Invocation {
+pub struct Invocation<'a> {
     pub code: Vec<u8>,
     pub handler: String,
     pub event: Vec<u8>,
@@ -27,7 +27,7 @@ pub struct Invocation {
     pub answer: Duration,
     pub background: bool,
     pub nested: bool,
-    pub begin: Option<Box<dyn FnOnce() -> Result<()> + Send>>,
+    pub begin: Option<Box<dyn FnOnce() -> Result<()> + Send + 'a>>,
     pub exchange: Option<Exchange>,
     pub cancelled: Arc<AtomicBool>,
 }
@@ -53,7 +53,7 @@ impl Slots {
         self.acquire(&Invocation::default(), Some(deadline))
     }
 
-    fn acquire(&self, input: &Invocation, deadline: Option<Instant>) -> Result<Permit<'_>> {
+    fn acquire(&self, input: &Invocation<'_>, deadline: Option<Instant>) -> Result<Permit<'_>> {
         let indices: &'static [usize] = if input.nested {
             &[2]
         } else if input.background {
@@ -107,7 +107,7 @@ impl Native {
 
     /// Execute an admitted ZIP in its own interpreter. A terminal failure can
     /// carry bounded log output, including a guest-initiated nonzero exit.
-    pub fn run(&self, mut input: Invocation) -> Result<Execution> {
+    pub fn run(&self, mut input: Invocation<'_>) -> Result<Execution> {
         ensure!(
             !self.slots.closed.load(Ordering::Acquire),
             "context canceled"

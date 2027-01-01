@@ -2,13 +2,54 @@
 //! subject and a bounded body, and parses the media type before dispatch.
 use http::Response;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, io};
 use tenka_sim_rules::gcp::rest::{Method, Project, Refusal, invalid};
+
+/// Numbers as Go writes them: 5 and not 5.0, and an exponent only for those
+/// that are very large or small.
+struct GoNumbers;
+
+impl serde_json::ser::Formatter for GoNumbers {
+    fn write_f64<W: io::Write + ?Sized>(&mut self, out: &mut W, value: f64) -> io::Result<()> {
+        // As many digits as are needed. Of two that are as near, Go takes the
+        // even one, and so does a format with a precision. Below a power of two
+        // that can be the text of another number.
+        let shortest = format!("{value:e}");
+        let point = shortest.find('.').unwrap_or(shortest.len());
+        let decimals = shortest[point..].find('e').unwrap_or(1) - 1;
+        let even = format!("{value:.decimals$e}");
+        let text = match even.parse::<f64>() {
+            Ok(same) if value == same => even,
+            _ => shortest,
+        };
+        let (digits, power) = text.split_once('e').unwrap_or((&text, "0"));
+        let power: i32 = power.parse().unwrap_or(0);
+        if !(-6..21).contains(&power) {
+            let plus = if power > 0 { "+" } else { "" };
+            return write!(out, "{digits}e{plus}{power}");
+        }
+        let (sign, digits) = match digits.strip_prefix('-') {
+            Some(digits) => ("-", digits.replace('.', "")),
+            None => ("", digits.replace('.', "")),
+        };
+        let Ok(power) = usize::try_from(power) else {
+            let zeros = power.unsigned_abs() as usize;
+            return write!(out, "{sign}0.{:0>1$}", digits, zeros + digits.len() - 1);
+        };
+        match digits.split_at_checked(power + 1) {
+            Some((whole, part)) if !part.is_empty() => write!(out, "{sign}{whole}.{part}"),
+            _ => write!(out, "{sign}{digits:0<0$}", power + 1),
+        }
+    }
+}
 
 /// JSON as Go's encoding/json writes it, for stored bytes and their hashes.
 pub fn go_json(value: &impl serde::Serialize) -> serde_json::Result<String> {
-    let text = serde_json::to_string(value)?;
-    Ok(text
+    let mut text = Vec::new();
+    value.serialize(&mut serde_json::Serializer::with_formatter(
+        &mut text, GoNumbers,
+    ))?;
+    Ok(String::from_utf8_lossy(&text)
         .replace('&', "\\u0026")
         .replace('<', "\\u003c")
         .replace('>', "\\u003e")
@@ -88,7 +129,8 @@ impl Checked<'_> {
     }
 }
 
-fn decode(raw: &str, query: bool) -> Option<String> {
+/// A percent-encoded part of a path or query.
+pub fn decode(raw: &str, query: bool) -> Option<String> {
     let mut bytes = raw.bytes();
     let mut out = Vec::with_capacity(raw.len());
     while let Some(byte) = bytes.next() {
@@ -105,16 +147,23 @@ fn decode(raw: &str, query: bool) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-fn query(raw: &str, method: &Method<'_>) -> Result<BTreeMap<String, String>, Refusal<'static>> {
-    let malformed = || invalid("Malformed query parameters.");
+/// The decoded parameters of a query in their order, None when it is malformed.
+pub fn pairs(raw: &str) -> Option<Vec<(String, String)>> {
     if raw.contains(';') {
-        return Err(malformed());
+        return None;
     }
+    raw.split('&')
+        .filter(|p| !p.is_empty())
+        .map(|pair| {
+            let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+            Some((decode(name, true)?, decode(value, true)?))
+        })
+        .collect()
+}
+
+fn query(raw: &str, method: &Method<'_>) -> Result<BTreeMap<String, String>, Refusal<'static>> {
     let mut values = BTreeMap::new();
-    for pair in raw.split('&').filter(|p| !p.is_empty()) {
-        let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
-        let name = decode(name, true).ok_or_else(malformed)?;
-        let value = decode(value, true).ok_or_else(malformed)?;
+    for (name, value) in pairs(raw).ok_or_else(|| invalid("Malformed query parameters."))? {
         let entry = values.entry(name).or_insert((value, 0));
         entry.1 += 1;
     }
@@ -207,6 +256,27 @@ impl Api<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn numbers_are_written_as_go_does() {
+        let text = go_json(&[
+            5.0,
+            -0.0,
+            0.1,
+            1e-6,
+            1e-7,
+            -1.5e-9,
+            1e20,
+            1.25e21,
+            2f64.powi(50) + 0.25,
+            1_000_000_000_000_000_200.0,
+            2f64.powi(-24),
+            0.00015,
+        ]);
+        assert_eq!(
+            text.unwrap(),
+            "[5,-0,0.1,0.000001,1e-7,-1.5e-9,100000000000000000000,1.25e+21,1125899906842624.2,1000000000000000300,5.960464477539063e-8,0.00015]"
+        );
+    }
     #[test]
     fn checks_before_service_dispatch() {
         let api = Api {

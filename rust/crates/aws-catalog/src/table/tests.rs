@@ -466,3 +466,55 @@ fn rds_describe_uses_the_checked_identifier() {
         );
     }
 }
+
+#[test]
+fn repository_suffix_rule_matches_the_literal_go_suffix() {
+    let check = |s: &str| {
+        repository_name(&Fields::from([(
+            "repositoryName".into(),
+            crate::raw::Raw::String(s.into()),
+        )]))
+    };
+    assert!(check("fixture.git.backup").is_ok());
+    assert!(check("fixture.GIT").is_ok());
+    assert_eq!(
+        check("fixture.git").err().unwrap().code.as_deref(),
+        Some("InvalidRepositoryNameException")
+    );
+}
+
+#[test]
+fn portal_metadata_requires_the_whole_portal_identifier() {
+    use crate::raw::Raw;
+    let lookup = |value: &str| {
+        portal_lookup(&Fields::from([(
+            "portalArn".into(),
+            Raw::String(value.into()),
+        )]))
+    };
+    let portal =
+        "arn:aws:workspaces-web:us-east-1:000000000000:portal/12345678-1234-1234-1234-123456789abc";
+    assert!(lookup(portal).is_ok());
+    assert!(lookup(&format!("{portal}/settings")).is_err());
+    assert!(lookup(&portal.replace("portal/", "browserSettings/")).is_err());
+    assert!(change::requires_workflow(
+        "workspaces-web",
+        "delete",
+        "portal",
+        "DeletePortal"
+    ));
+}
+
+#[test]
+fn empty_package_tags_preserve_go_character_limits() {
+    use crate::raw::Raw;
+    let check = |key: &str, text: &str| {
+        let tags = Fields::from([(key.into(), Raw::String(text.into()))]);
+        package_tags(&Fields::from([("tags".into(), Raw::Object(tags))]))
+    };
+    assert!(package_tags(&Fields::new()).is_ok());
+    assert!(check(&"月".repeat(128), "fixture").is_ok());
+    assert!(check(&"月".repeat(129), "fixture").is_err());
+    assert!(check("aws:reserved", "fixture").is_err());
+    assert!(check("label", "two\nlines").is_err());
+}

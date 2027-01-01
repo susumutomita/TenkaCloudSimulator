@@ -32,7 +32,18 @@ pub const TUPLE_QUARANTINE: Duration = Duration::from_secs(4 * 60);
 pub const MAX_SESSION_FRAMES: usize = 8192;
 pub const MAX_SESSION_BYTES: usize = 2 << 20;
 const QUEUE_SIZE: usize = 64;
-static REGISTRIES: Semaphore = Semaphore::const_new(8);
+/// At most eight registries in the process.
+#[cfg(not(test))]
+fn registries() -> &'static Semaphore {
+    static ALL: Semaphore = Semaphore::const_new(8);
+    &ALL
+}
+/// Each test has its own eight: tests run side by side in one process.
+#[cfg(test)]
+fn registries() -> &'static Semaphore {
+    thread_local!(static ALL: &'static Semaphore = Box::leak(Box::new(Semaphore::new(8))));
+    ALL.with(|all| *all)
+}
 
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum ProbeError {
@@ -90,7 +101,7 @@ fn check(ctx: &Context) -> Result<()> {
     })
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProbeNic {
     pub local_ip: Ipv4Addr,
     pub peer_ip: Ipv4Addr,
@@ -192,7 +203,9 @@ impl TcpProbeSessions {
             return Err(ProbeError::Deadline);
         }
         nic.validate()?;
-        let permit = REGISTRIES.try_acquire().map_err(|_| ProbeError::Capacity)?;
+        let permit = registries()
+            .try_acquire()
+            .map_err(|_| ProbeError::Capacity)?;
         let life = Arc::new(Life::new(ctx, deadline)?);
         let registry = Self {
             state: Arc::new(Mutex::new(Registry::new(life.clone(), nic, permit))),

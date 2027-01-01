@@ -2,8 +2,6 @@ use super::*;
 use crate::net::packet::test_frame;
 use tokio::time::advance;
 
-// These tests exercise one shared process-wide limit.
-static TEST: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 fn nic() -> ProbeNic {
     ProbeNic {
         local_ip: Ipv4Addr::new(192, 0, 2, 10),
@@ -33,7 +31,6 @@ fn frame(route: TcpRoute, incoming: bool, n: usize) -> Vec<u8> {
 
 #[tokio::test(start_paused = true)]
 async fn constructor_limits_and_cancellation_before_watchers_run() {
-    let _lock = TEST.lock().await;
     let ctx = Context::default();
     let deadline = Instant::now() + Duration::from_secs(60);
     for bad in [
@@ -83,7 +80,6 @@ async fn constructor_limits_and_cancellation_before_watchers_run() {
 
 #[tokio::test(start_paused = true)]
 async fn copied_queues_isolation_backpressure_and_retirement() {
-    let _lock = TEST.lock().await;
     let ctx = Context::default();
     let r = registry();
     let a = r.open(&ctx, 80).unwrap();
@@ -114,7 +110,6 @@ async fn copied_queues_isolation_backpressure_and_retirement() {
 
 #[tokio::test(start_paused = true)]
 async fn no_live_or_recent_tuple_reuse_across_wraparound() {
-    let _lock = TEST.lock().await;
     let ctx = Context::default();
     let r = registry();
     let first = r.open(&ctx, 80).unwrap();
@@ -145,7 +140,6 @@ async fn no_live_or_recent_tuple_reuse_across_wraparound() {
 
 #[tokio::test(start_paused = true)]
 async fn registry_capacity_remains_charged_while_delivery_is_pending() {
-    let _lock = TEST.lock().await;
     let ctx = Context::default();
     let registries: Vec<_> = (0..8).map(|_| registry()).collect();
     let r = &registries[0];
@@ -198,7 +192,6 @@ async fn registry_capacity_remains_charged_while_delivery_is_pending() {
 
 #[tokio::test(start_paused = true)]
 async fn invalid_ownership_or_failed_delivery_revokes_all_sessions() {
-    let _lock = TEST.lock().await;
     let ctx = Context::default();
     for mode in 0..5 {
         let r = registry();
@@ -244,7 +237,6 @@ async fn invalid_ownership_or_failed_delivery_revokes_all_sessions() {
 
 #[tokio::test(start_paused = true)]
 async fn separate_clocks_and_retired_connection_budgets() {
-    let _lock = TEST.lock().await;
     let ctx = Context::default();
     for n in [0, 1024] {
         let r = registry();
@@ -267,7 +259,6 @@ async fn separate_clocks_and_retired_connection_budgets() {
 
 #[tokio::test(start_paused = true)]
 async fn per_call_deadlines_do_not_extend_or_consume_admission() {
-    let _lock = TEST.lock().await;
     let ctx = Context::default();
     let r = registry();
     let short = Context::until(Instant::now() + Duration::from_secs(2));
@@ -295,7 +286,6 @@ async fn per_call_deadlines_do_not_extend_or_consume_admission() {
 
 #[tokio::test(start_paused = true)]
 async fn abandoned_delivery_retains_watcher_until_drained() {
-    let _lock = TEST.lock().await;
     let ctx = Context::default();
     let registry = registry();
     let session = registry.open(&ctx, 80).unwrap();

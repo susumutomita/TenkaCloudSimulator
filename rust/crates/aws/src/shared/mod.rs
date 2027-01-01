@@ -11,6 +11,7 @@ pub mod sdk;
 pub(crate) mod unique;
 pub(crate) mod wire;
 
+#[derive(Clone, Copy)]
 pub enum Principal<'a> {
     Local(&'a str),
     Live(&'a crate::sdk::Session, Option<&'a Scope>),

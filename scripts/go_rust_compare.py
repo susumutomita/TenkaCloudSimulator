@@ -50,11 +50,17 @@ from datetime import datetime, timezone
 # What the operator of a team supplies to one service. AWS has no operation for it.
 CONTROL = re.compile(r'/_simulator/v1/(?!iam/)[\w-]+/[\w-]+')
 UUID = r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
-WORD = re.compile(UUID + r'|[A-Za-z0-9_]+')
+REVISION = r'\b\d{6}-[0-9a-f]{3}\b'  # of a workflow: its number and three made-up digits
+WORD = re.compile(UUID + '|' + REVISION + r'|[A-Za-z0-9_]+')
 OPAQUE = re.compile(r'(?<![\w-])(?=[\w-]*\d)(?=[\w-]*[a-z])(?=[\w-]*[A-Z])[A-Za-z0-9_-]{64,}')
 REST = re.compile(r'(?<![\w.])\d+\.\d+s\b')
 STAMP = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)|\d{8}T\d{6}Z')
-HEADERS = ('content-type', 'location', 'x-amzn-errortype', 'x-amzn-error-type', 'x-simulator-gcp-permission', 'x-ms-error-code')
+HEADERS = ('content-type', 'location', 'x-amzn-errortype', 'x-amzn-error-type', 'x-simulator-gcp-permission', 'x-ms-error-code',
+           'etag', 'x-ms-popreceipt', 'x-ms-time-next-visible')
+# A continuation token that the simulator signs: both say the same before the signature.
+SIGNED = re.compile(r'([\w-]{20,}\.)[\w-]{43}')
+# An entity tag of Azure Table Storage holds the time of the change.
+CHANGED = re.compile(r'''W/"datetime'[^'"]+'"''')
 # Bedrock Runtime, the Claude Platform and the chats of Amazon Q Business.
 INFERENCE = re.compile(r'/(?:model|async-invoke|guardrail)(?:/|$)|/v1/(?:messages|complete)(?:/|$)|/conversations(?:/|$)')
 HOPS = {'connection', 'transfer-encoding', 'content-length', 'keep-alive'}
@@ -80,6 +86,8 @@ def made_up(a, b):
     """Whether two different words look like values that a server makes up."""
     if len(a) != len(b) or len(a) < 5:
         return False
+    if re.fullmatch(REVISION, a):
+        return a[:7] == b[:7]
     if a.isdigit() and b.isdigit():
         return len(a) >= 8 or 32768 <= int(a) < 61000 and 32768 <= int(b) < 61000  # an ID or a local port
     if len(a) == 5:
@@ -167,6 +175,9 @@ class Pairs:
         x, y = OPAQUE.findall(a), OPAQUE.findall(b)
         if x and [len(p) for p in x] == [len(q) for q in y]:
             return all(p == q or self.pair(p, q) for p, q in zip(x, y)) and self.text(OPAQUE.sub('', a), OPAQUE.sub('', b))
+        x, y = SIGNED.fullmatch(a), SIGNED.fullmatch(b)
+        if x and y and x.group(1) == y.group(1) or CHANGED.fullmatch(a) and CHANGED.fullmatch(b):
+            return self.pair(a, b)
         x, y = WORD.findall(a), WORD.findall(b)
         if len(x) != len(y) or WORD.sub('', a) != WORD.sub('', b):
             # An opaque token may have another length.

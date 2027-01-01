@@ -198,7 +198,7 @@ pub fn error(
     }
     if matches!(
         service,
-        "deadline" | "nova-act" | "repostspace" | "vpc-lattice" | "odb"
+        "deadline" | "nova-act" | "repostspace" | "vpc-lattice" | "odb" | "security-ir"
     ) || PASSED.contains(&service)
     {
         for (k, v) in &failure.fields {

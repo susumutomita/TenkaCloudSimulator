@@ -16,6 +16,8 @@ pub mod azure;
 pub mod delegation;
 #[cfg(feature = "dynamodb")]
 pub use aws::dynamodb;
+#[cfg(feature = "entra")]
+pub mod entra;
 #[cfg(feature = "gcp")]
 pub mod gcp;
 pub mod handoff;

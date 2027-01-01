@@ -8683,6 +8683,7 @@ REQUIRED_MUTANTS['SecurityIRCases'] = {
     'AcceptUndocumentedTransitionEverywhere',
 }
 REQUIRED_SOURCE_SCOPES['SecurityIRCases'] = {
+    'rust/crates/aws-catalog/src/security_ir.rs',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/models/security-ir.json',
     'internal/aws/catalog/protocol.go',
@@ -9099,6 +9100,7 @@ REQUIRED_MUTANTS['CodeArtifactPackages'] = {
 }
 REQUIRED_SOURCE_SCOPES['CodeArtifactPackages'] = {
     'internal/aws/catalog/protocol.go',
+    'rust/crates/aws-catalog/src/codeartifact.rs',
     'internal/aws/catalog/codeartifact_packages.go',
     'internal/aws/catalog/codeartifact_packages_test.go',
     'internal/aws/catalog/services_compute.go',
@@ -9418,6 +9420,7 @@ REQUIRED_MUTANTS['ResourceExplorerSearch'] = {
     'AllowSecondAggregator',
 }
 REQUIRED_SOURCE_SCOPES['ResourceExplorerSearch'] = {
+    'rust/crates/aws-catalog/src/resource_explorer.rs',
     'internal/aws/catalog/resource_explorer.go',
     'internal/aws/catalog/resource_explorer_query.go',
     'internal/aws/catalog/engine.go',
@@ -14653,6 +14656,7 @@ REQUIRED_MUTANTS['ConnectTaskContacts'] = {
     'PublishInvalidContent',
 }
 REQUIRED_SOURCE_SCOPES['ConnectTaskContacts'] = {
+    'rust/crates/aws-catalog/src/connect.rs',
     'internal/aws/catalog/connect_contacts.go',
     'internal/aws/catalog/connect_flows.go',
     'internal/aws/catalog/connect_contacts_test.go',
@@ -14819,6 +14823,8 @@ REQUIRED_MUTANTS['DeviceFarmDevicePools'] = {
     'KeepCapOfDeletedPool',
 }
 REQUIRED_SOURCE_SCOPES['DeviceFarmDevicePools'] = {
+    'rust/crates/catalog-network/src/devicefarm/mod.rs',
+    'test/e2e/devicefarm_projects.py',
     'internal/aws/catalog/devicefarm_pool.go',
     'internal/aws/catalog/devicefarm_pool_test.go',
     'internal/aws/catalog/devicefarm_runs.go',
@@ -15187,6 +15193,8 @@ REQUIRED_SOURCE_SCOPES['TNBPackageOnboarding'] = {
     'internal/aws/catalog/tnb.go',
     'internal/aws/catalog/tnb_test.go',
     'internal/server/web/app.js',
+    'rust/crates/aws-catalog/src/table.rs',
+    'rust/crates/aws-catalog/src/table/tests.rs',
     'test/e2e/aws_catalog_fixtures.py',
     'test/e2e/catalog_fixtures/tnb.json',
     'test/e2e/tnb_packages.py',
@@ -22339,10 +22347,8 @@ if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
 
 if 'AppEngineTraffic' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['AppEngineTraffic'].update({
-        'rust/crates/gcp/src/appengine/locations.rs',
         'rust/crates/gcp/src/appengine/service.rs',
         'rust/crates/rules/src/gcp/appengine/locations.rs',
-        'rust/crates/simulator/tests/gcp_appengine_locations.rs',
     })
 
 if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
@@ -22579,6 +22585,10 @@ for _owner, _files in {
         'rust/crates/guest/src/probe/operation/tests.rs',
         'rust/crates/guest/src/probe/scope.rs',
         'rust/crates/guest/src/probe/scope/tests.rs',
+        'rust/crates/guest/src/probe/nic.rs',
+        'rust/crates/guest/src/probe/nic/exchange.rs',
+        'rust/crates/guest/src/probe/nic/stream.rs',
+        'rust/crates/guest/src/probe/nic/tests.rs',
         'rust/crates/guest/src/probe/wire.rs',
         'rust/crates/guest/src/probe/wire/tests.rs',
     },
@@ -22611,6 +22621,7 @@ for _owner, _files in {
         'rust/crates/guest/src/lib.rs',
         'rust/crates/guest/src/net.rs',
         'rust/crates/guest/src/net/tcp.rs',
+        'rust/crates/guest/src/net/tcp/connection.rs',
         'rust/crates/guest/src/net/tcp/link.rs',
         'rust/crates/guest/src/net/tcp/tests.rs',
     },
@@ -25356,6 +25367,10 @@ for _owners, _files in (
             'rust/crates/guest/src/probe/operation/tests.rs',
             'rust/crates/guest/src/probe/scope.rs',
             'rust/crates/guest/src/probe/scope/tests.rs',
+            'rust/crates/guest/src/probe/nic.rs',
+            'rust/crates/guest/src/probe/nic/exchange.rs',
+            'rust/crates/guest/src/probe/nic/stream.rs',
+            'rust/crates/guest/src/probe/nic/tests.rs',
             'rust/crates/guest/src/probe/wire.rs',
             'rust/crates/guest/src/probe/wire/tests.rs',
         ),
@@ -26126,15 +26141,12 @@ for _owners, _files in (
             'rust/crates/rules/src/gcp/cloudscheduler/mod.rs',
             'rust/crates/rules/src/gcp/cloudtasks/mod.rs',
             'rust/crates/rules/src/gcp/dataflow.rs',
-            'rust/crates/rules/src/gcp/earthengine.rs',
             'rust/crates/rules/src/gcp/eventarc.rs',
             'rust/crates/rules/src/gcp/profiler.rs',
             'rust/crates/rules/src/gcp/pubsub.rs',
             'rust/crates/rules/src/gcp/rest.rs',
             'rust/crates/rules/src/gcp/rest/mask.rs',
             'rust/crates/rules/src/gcp/retry.rs',
-            'rust/crates/rules/src/gcp/universalledger.rs',
-            'rust/crates/rules/src/gcp/workflows.rs',
             'rust/crates/wire/src/google_azure_json.rs',
             'rust/crates/wire/tests/google_azure.rs',
         ),
@@ -26232,6 +26244,676 @@ for _owners, _files in (
             'rust/crates/gcp/src/catalog/value.rs',
             'rust/crates/rules/src/gcp/catalog/lustre.rs',
             'rust/crates/rules/src/gcp/catalog/psc.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Six Google Cloud services of the Rust build (#1271)
+for _owners, _files in (
+    (
+        (
+            'CloudDNSAtomicChange',
+        ),
+        (
+            'rust/crates/gcp/src/dns/service.rs',
+        ),
+    ),
+    (
+        (
+            'CloudDNSAtomicChange',
+            'CloudDNSChildToken',
+        ),
+        (
+            'rust/crates/gcp/src/dns/mod.rs',
+        ),
+    ),
+    (
+        (
+            'CloudDNSAtomicChange',
+            'CloudDNSChildToken',
+            'CloudTraceObservations',
+            'GCPErrorReporting',
+            'RegionalLicenseManager',
+        ),
+        (
+            'rust/crates/simulator/tests/gcp_services.rs',
+        ),
+    ),
+    (
+        (
+            'CloudDNSAtomicChange',
+            'CloudTraceObservations',
+            'GCPErrorReporting',
+            'RegionalLicenseManager',
+        ),
+        (
+            'rust/crates/gcp/src/front.rs',
+        ),
+    ),
+    (
+        (
+            'CloudTraceObservations',
+        ),
+        (
+            'rust/crates/gcp/src/trace/mod.rs',
+            'rust/crates/gcp/src/trace/service.rs',
+        ),
+    ),
+    (
+        (
+            'CloudTraceObservations',
+            'GCPErrorReporting',
+            'RegionalLicenseManager',
+        ),
+        (
+            'rust/crates/gcp/src/moment.rs',
+        ),
+    ),
+    (
+        (
+            'GCPErrorReporting',
+        ),
+        (
+            'rust/crates/gcp/src/errorreporting/mod.rs',
+            'rust/crates/gcp/src/errorreporting/service.rs',
+        ),
+    ),
+    (
+        (
+            'GCPErrorReporting',
+            'RegionalLicenseManager',
+        ),
+        (
+            'rust/crates/gcp/src/message.rs',
+        ),
+    ),
+    (
+        (
+            'RegionalLicenseManager',
+        ),
+        (
+            'rust/crates/gcp/src/licensemanager/mod.rs',
+            'rust/crates/gcp/src/licensemanager/service.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Azure data services and the synthetic Entra directory in Rust.
+for _owners, _files in (
+    (
+        (
+            'AzureConditionalCRCRead',
+        ),
+        (
+            'rust/crates/azure/src/blob/request.rs',
+            'rust/crates/azure/src/blob/store.rs',
+            'rust/crates/rules/src/azure/blob/read.rs',
+        ),
+    ),
+    (
+        (
+            'AzureConditionalCRCRead',
+            'AzureStructuredReadAdmission',
+        ),
+        (
+            'rust/crates/azure/src/blob/structured.rs',
+        ),
+    ),
+    (
+        (
+            'AzureQueueLifecycle',
+        ),
+        (
+            'rust/crates/azure/src/queue/accounts.rs',
+            'rust/crates/azure/src/queue/store.rs',
+        ),
+    ),
+    (
+        (
+            'AzureQueueLifecycle',
+            'AzureQueueOwnerAccess',
+        ),
+        (
+            'rust/crates/azure/src/queue/body.rs',
+            'rust/crates/azure/src/storage/admit.rs',
+            'rust/crates/azure/src/storage/date.rs',
+            'rust/crates/azure/src/storage/date/parse.rs',
+            'rust/crates/azure/src/storage/scoped.rs',
+            'rust/crates/azure/src/storage/wire.rs',
+        ),
+    ),
+    (
+        (
+            'CloudFrontViewerRouting',
+            'EntraApplicationGrant',
+            'EntraDirectorySAML',
+            'LocalBrowserAdmission',
+            'LocalSAMLManagedSetup',
+            'LocalSAMLSignout',
+            'LocalSSOSyntheticLifecycle',
+            'SSMSecureString',
+        ),
+        (
+            'rust/crates/cli/src/identity.rs',
+        ),
+    ),
+    (
+        (
+            'EntraApplicationGrant',
+        ),
+        (
+            'rust/crates/entra/src/native/graph/consent.rs',
+            'rust/crates/entra/src/native/graph/filter.rs',
+            'rust/crates/entra/src/native/graph/query.rs',
+            'rust/crates/entra/src/native/graph/tenant.rs',
+            'rust/crates/entra/src/native/graph/token.rs',
+            'rust/crates/entra/src/native/graph/users.rs',
+        ),
+    ),
+    (
+        (
+            'EntraApplicationGrant',
+            'EntraDirectorySAML',
+        ),
+        (
+            'rust/crates/cli/src/entra/client.rs',
+            'rust/crates/cli/src/entra/register.rs',
+            'rust/crates/entra/src/native/claims.rs',
+            'rust/crates/entra/src/native/graph/answer.rs',
+            'rust/crates/entra/src/native/graph/applications.rs',
+            'rust/crates/entra/src/native/graph/json.rs',
+            'rust/crates/entra/src/native/graph/principals.rs',
+            'rust/crates/entra/src/native/graph/wire.rs',
+            'rust/crates/rules/src/entra/permissions.rs',
+        ),
+    ),
+    (
+        (
+            'EntraApplicationGrant',
+            'EntraDirectorySAML',
+            'EntraTenantSignIn',
+        ),
+        (
+            'rust/crates/cli/src/entra/graph.rs',
+            'rust/crates/entra/src/native/graph/mod.rs',
+            'rust/crates/entra/src/native/graph/operations.rs',
+            'rust/crates/entra/src/native/graph/store.rs',
+            'rust/crates/entra/src/native/graph/templates.rs',
+            'rust/crates/entra/src/native/graph/tests.rs',
+            'rust/crates/rules/src/entra.rs',
+            'rust/crates/rules/src/entra/directory.rs',
+        ),
+    ),
+    (
+        (
+            'EntraApplicationGrant',
+            'EntraDirectorySAML',
+            'EntraTenantSignIn',
+            'LocalBrowserAdmission',
+            'LocalSAMLSignout',
+            'LocalSSOSyntheticLifecycle',
+        ),
+        (
+            'rust/crates/entra/src/native/mod.rs',
+        ),
+    ),
+    (
+        (
+            'EntraApplicationGrant',
+            'EntraDirectorySAML',
+            'EntraTenantSignIn',
+            'LocalBrowserAdmission',
+            'LocalSSOSyntheticLifecycle',
+        ),
+        (
+            'rust/crates/cli/src/entra.rs',
+        ),
+    ),
+    (
+        (
+            'EntraApplicationGrant',
+            'EntraDirectorySAML',
+            'LocalBrowserAdmission',
+            'LocalSAMLManagedSetup',
+            'LocalSAMLSignout',
+            'LocalSSOSyntheticLifecycle',
+        ),
+        (
+            'rust/crates/cli/src/entra/files.rs',
+            'rust/crates/cli/src/entra/listener.rs',
+            'rust/crates/cli/src/entra/pace.rs',
+            'rust/crates/cli/src/entra/private.rs',
+        ),
+    ),
+    (
+        (
+            'EntraApplicationGrant',
+            'EntraTenantSignIn',
+        ),
+        (
+            'rust/crates/rules/src/entra/address.rs',
+        ),
+    ),
+    (
+        (
+            'EntraDirectorySAML',
+        ),
+        (
+            'rust/crates/cli/src/entra/operations.rs',
+            'rust/crates/entra/src/native/graph/certificates.rs',
+            'rust/crates/entra/src/native/graph/policies.rs',
+            'rust/crates/entra/src/native/signing.rs',
+        ),
+    ),
+    (
+        (
+            'EntraDirectorySAML',
+            'EntraTenantSignIn',
+        ),
+        (
+            'rust/crates/entra/src/native/graph/saml.rs',
+            'rust/crates/entra/src/native/graph/settings.rs',
+        ),
+    ),
+    (
+        (
+            'EntraDirectorySAML',
+            'EntraTenantSignIn',
+            'LocalBrowserAdmission',
+            'LocalSAMLSignout',
+            'LocalSSOSyntheticLifecycle',
+        ),
+        (
+            'rust/crates/entra/src/native/idp/address.rs',
+            'rust/crates/entra/src/native/idp/answer.rs',
+            'rust/crates/entra/src/native/idp/certificate.rs',
+            'rust/crates/entra/src/native/idp/document.rs',
+            'rust/crates/entra/src/native/idp/fixture.rs',
+            'rust/crates/entra/src/native/idp/forms.rs',
+            'rust/crates/entra/src/native/idp/mod.rs',
+            'rust/crates/entra/src/native/idp/moment.rs',
+            'rust/crates/entra/src/native/idp/redirect.rs',
+            'rust/crates/entra/src/native/idp/request.rs',
+            'rust/crates/entra/src/native/idp/secret.rs',
+            'rust/crates/entra/src/native/idp/service_provider.rs',
+            'rust/crates/entra/src/native/idp/sign_in.rs',
+            'rust/crates/entra/src/native/idp/tests.rs',
+            'rust/crates/entra/src/native/idp/web.rs',
+            'rust/crates/entra/src/native/idp/xml/mod.rs',
+            'rust/crates/entra/src/native/idp/xml/names.rs',
+            'rust/crates/entra/src/native/idp/xml/stable.rs',
+            'rust/crates/entra/src/native/idp/xml/tests.rs',
+            'rust/crates/entra/src/native/idp/xml/tokens.rs',
+        ),
+    ),
+    (
+        (
+            'EntraDirectorySAML',
+            'LocalBrowserAdmission',
+            'LocalSSOSyntheticLifecycle',
+        ),
+        (
+            'rust/crates/cli/src/entra/enrollment.rs',
+            'rust/crates/cli/src/entra/saml.rs',
+        ),
+    ),
+    (
+        (
+            'EntraTenantSignIn',
+        ),
+        (
+            'rust/crates/entra/src/native/idp/member.rs',
+            'rust/crates/entra/src/native/idp/message.rs',
+            'rust/crates/entra/src/native/idp/tenant.rs',
+        ),
+    ),
+    (
+        (
+            'EntraTenantSignIn',
+            'LocalSAMLManagedSetup',
+        ),
+        (
+            'rust/crates/entra/src/native/idp/page/address.html',
+            'rust/crates/entra/src/native/idp/page/code.html',
+            'rust/crates/entra/src/native/idp/page/frame.html',
+            'rust/crates/entra/src/native/idp/page/mod.rs',
+            'rust/crates/entra/src/native/idp/page/settings.html',
+            'rust/crates/entra/src/native/idp/page/step.html',
+            'rust/crates/entra/src/native/idp/page/style.css',
+        ),
+    ),
+    (
+        (
+            'EntraVerificationFixture',
+        ),
+        (
+            'rust/crates/cli/src/entra/fixture.rs',
+            'rust/crates/entra/src/native/verification.rs',
+        ),
+    ),
+    (
+        (
+            'LocalSAMLSignout',
+        ),
+        (
+            'rust/crates/entra/src/native/idp/sign_out.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Bigtable, Dataflow and Workflows of the Rust build (#1271)
+for _owners, _files in (
+    (
+        (
+            'GCPServiceOperations',
+        ),
+        (
+            'rust/crates/gcp/src/bigtable/admin.rs',
+            'rust/crates/gcp/src/bigtable/data.rs',
+            'rust/crates/gcp/src/bigtable/mod.rs',
+            'rust/crates/gcp/src/bigtable/pattern.rs',
+            'rust/crates/gcp/src/bigtable/service.rs',
+            'rust/crates/gcp/src/bigtable/store.rs',
+            'rust/crates/gcp/src/bigtable/tests.rs',
+            'rust/crates/gcp/src/bigtable/wire.rs',
+            'rust/crates/gcp/src/dataflow/jobs.rs',
+            'rust/crates/gcp/src/dataflow/service.rs',
+            'rust/crates/gcp/src/dataflow/worker.rs',
+            'rust/crates/gcp/src/jobs.rs',
+            'rust/crates/gcp/src/storage/source.rs',
+            'rust/crates/gcp/tests/dataflow.rs',
+            'rust/crates/rules/src/gcp/bigtable/admin.rs',
+            'rust/crates/rules/src/gcp/bigtable/filter.rs',
+            'rust/crates/rules/src/gcp/bigtable/row.rs',
+            'rust/crates/rules/src/gcp/bigtable/table.rs',
+            'rust/crates/rules/src/gcp/bigtable/tests.rs',
+            'rust/crates/rules/src/gcp/dataflow/wordcount.rs',
+            'rust/crates/rules/src/gcp/re2.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Earth Engine and Media CDN in Rust
+for _owners, _files in (
+    (
+        (
+            'GCPServiceOperations',
+        ),
+        (
+            'rust/crates/gcp/src/earthengine/assets.rs',
+            'rust/crates/gcp/src/earthengine/imports.rs',
+            'rust/crates/simulator/tests/gcp_earthengine.rs',
+            'rust/crates/gcp/src/mediacdn/store.rs',
+            'rust/crates/simulator/tests/gcp_mediacdn.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# App Engine: the whole service
+for _owners, _files in (
+    (
+        (
+            'AppEngineTraffic',
+        ),
+        (
+            'rust/crates/gcp/src/appengine/admin.rs',
+            'rust/crates/gcp/src/appengine/apps.rs',
+            'rust/crates/gcp/src/appengine/appspot.rs',
+            'rust/crates/gcp/src/appengine/deploy.rs',
+            'rust/crates/gcp/src/appengine/firewall.rs',
+            'rust/crates/gcp/src/appengine/internal.rs',
+            'rust/crates/gcp/src/appengine/model.rs',
+            'rust/crates/gcp/src/appengine/serve.rs',
+            'rust/crates/gcp/src/appengine/services.rs',
+            'rust/crates/gcp/src/appengine/store.rs',
+            'rust/crates/gcp/src/appengine/target.rs',
+            'rust/crates/gcp/src/appengine/versions.rs',
+            'rust/crates/gcp/src/dataplane.rs',
+            'rust/crates/gcp/src/text.rs',
+            'rust/crates/rules/src/gcp/appengine/firewall.rs',
+            'rust/crates/rules/src/gcp/appengine/source.rs',
+            'rust/crates/rules/src/gcp/appengine/traffic.rs',
+            'rust/crates/simulator/tests/gcp_appengine.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# BigQuery: the reader of statements
+for _owners, _files in (
+    (
+        (
+            'GCPServiceOperations',
+        ),
+        (
+            'rust/crates/gcp/src/bigquery/parse.rs',
+            'rust/crates/gcp/src/bigquery/value.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Machines that run: EC2 instances, their commands and terminals.
+for _owners, _files in (
+    (
+        (
+            'AWSServiceRouting',
+            'DelegatedRoleRouting',
+            'IAMConditionEvaluation',
+            'ParticipantSessionLifecycle',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/rules/src/aws/s3/sdk/endpoint.rs',
+        ),
+    ),
+    (
+        (
+            'CFNPhysicalResourceACK',
+            'CanonicalVMComposition',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/machines.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+        ),
+        (
+            'rust/crates/guest/src/qga/boot.rs',
+            'rust/crates/simulator/src/vm.rs',
+            'rust/crates/wire/src/private.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'CloudShellEnvironment',
+            'DurableGuestLease',
+            'ParticipantSessionLifecycle',
+        ),
+        (
+            'rust/crates/guest/src/vm/recover/exit.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'DurableGuestLease',
+        ),
+        (
+            'rust/crates/aws/src/ec2/machine.rs',
+            'rust/crates/aws/src/ec2/machine/qemu.rs',
+            'rust/crates/aws/src/ec2/machine/receipt.rs',
+            'rust/crates/aws/src/ec2/machine/stacks.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'InstanceMetadataTokens',
+        ),
+        (
+            'rust/crates/simulator/src/ingress/guest.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'NativeCommandIssuer',
+            'SSMDurableCommands',
+        ),
+        (
+            'rust/crates/aws/src/ec2/machine/commands.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'OwnedProbeSessionLifecycle',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/aws/src/ec2/machine/card.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/shared/sdk/instances.rs',
+        ),
+    ),
+    (
+        (
+            'ConsoleHandoff',
+            'ParticipantSessionLifecycle',
+        ),
+        (
+            'rust/crates/simulator/src/access/terminal/bound.rs',
+        ),
+    ),
+    (
+        (
+            'ParticipantSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/ec2/machine/terminals.rs',
+            'rust/crates/aws/src/ssm/sessions.rs',
+            'rust/crates/aws/src/ssm/sessions/tests.rs',
+            'rust/crates/rules/src/aws/ssm/session.rs',
+            'rust/crates/simulator/src/vm/terminal.rs',
+            'rust/crates/simulator/src/vm/terminal/page.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# The web ports of a machine, and the way of a load balancer to them.
+for _owners, _files in (
+    (
+        (
+            'CanonicalVMComposition',
+            'ELBTargetLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/ec2/web.rs',
+            'rust/crates/rules/src/aws/ec2/mod.rs',
+            'rust/crates/rules/src/aws/ec2/web.rs',
+            'rust/crates/wire/src/outbound.rs',
+        ),
+    ),
+    (
+        (
+            'ELBTargetLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/elb/traffic/tests.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# The database of a stack in its machine, and a port that closes while it runs.
+for _owners, _files in (
+    (
+        (
+            'CFNCustomResourceStack',
+            'RDSStackDatabase',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/driver/tests.rs',
+        ),
+    ),
+    (
+        (
+            'CFNEventHistory',
+            'CanonicalVMComposition',
+            'RDSStackDatabase',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/rds/engine.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'RDSStackDatabase',
+        ),
+        (
+            'rust/crates/aws/src/ec2/machine/engine.rs',
+        ),
+    ),
+    (
+        (
+            'RDSStackDatabase',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/driver/settle.rs',
+        ),
+    ),
+    (
+        (
+            'RDSStackDatabase',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/machines.rs',
+        ),
+    ),
+    (
+        (
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/aws/src/ec2/machine/stacks.rs',
+            'rust/crates/aws/src/ec2/service.rs',
         ),
     ),
 ):

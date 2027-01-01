@@ -81,9 +81,13 @@ fn canonical_query(r: &Input) -> Result<String, Error> {
         return Err(Error::Unrouted);
     }
     let query = query(uri.query().unwrap_or_default())?;
+    let styled = match r.extensions().get::<rules::HostBucket>() {
+        Some(bucket) => [b"/", bucket.0.as_bytes(), &decoded].concat(),
+        None => decoded,
+    };
     Target {
         method: r.method().as_str(),
-        path: &decoded,
+        path: &styled,
         query: &query,
         copy: headers.contains_key("x-amz-copy-source"),
     }
@@ -248,10 +252,25 @@ impl Verified {
     }
 }
 
+/// Writes the bucket of the host into the path, as every handler expects it.
+fn path_style(r: &mut Input) -> Result<(), Error> {
+    let Some(rules::HostBucket(bucket)) = r.extensions_mut().remove() else {
+        return Ok(());
+    };
+    let mut parts = r.uri().clone().into_parts();
+    let rest = parts.path_and_query.as_ref().map_or("/", |p| p.as_str());
+    let target = format!("/{bucket}{rest}").parse();
+    parts.path_and_query = Some(target.map_err(|_| Error::Unrouted)?);
+    *r.uri_mut() = http::Uri::from_parts(parts).map_err(|_| Error::Unrouted)?;
+    Ok(())
+}
+
 impl Verified {
-    /// Apply the SDK framing only after the signature check. Preserve any
-    /// object encoding that preceded the aws-chunked wrapper.
+    /// Apply the SDK framing only after the signature check, which covers the
+    /// request as it was sent. Preserve any object encoding that preceded the
+    /// aws-chunked wrapper.
     pub fn finish_s3(&self, r: &mut Input) -> Result<(), Error> {
+        path_style(r)?;
         if self.service() != Service::S3 || !trailer(r) {
             return Ok(());
         }

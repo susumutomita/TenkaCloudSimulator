@@ -2,6 +2,7 @@
 //! with any remaining callback stays out of the table dispatcher.
 use crate::{dispatch::Fields, raw::Fault, value::Failure};
 use std::{collections::BTreeSet, sync::OnceLock};
+mod batch_metadata;
 pub(crate) mod personalize;
 pub(crate) mod sagemaker_config;
 mod sagemaker_metadata;
@@ -61,6 +62,24 @@ static CHECKS: &[Check] = &[
 
 /// Checks of services that are served operation by operation.
 static ATTACHED: &[Check] = &[
+    Check {
+        sites: &[
+            "macie2.CreateAllowList.check",
+            "macie2.UpdateAllowList.check",
+        ],
+        code: Some("ValidationException"),
+        run: |input| service::allow_list(input),
+    },
+    Check {
+        sites: &[
+            "macie2.CreateFindingsFilter.check",
+            "macie2.UpdateFindingsFilter.check",
+        ],
+        code: Some("ValidationException"),
+        run: |input| service::findings_filter(input),
+    },
+    batch_metadata::SCHEDULING_POLICY,
+    batch_metadata::CONSUMABLE_RESOURCE,
     personalize::DATASET,
     personalize::GROUP,
     personalize::SCHEMA,

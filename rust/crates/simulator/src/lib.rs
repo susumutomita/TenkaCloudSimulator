@@ -6,15 +6,7 @@ pub const COMPONENTS: &[&str] = &[
     tenka_sim_cognito::COMPONENT,
     #[cfg(has_catalog)]
     tenka_sim_aws_catalog::COMPONENT,
-    #[cfg(any(
-        feature = "gcp-appengine",
-        feature = "gcp-cloudscheduler",
-        feature = "gcp-cloudsql",
-        feature = "gcp-catalog",
-        feature = "gcp-pubsub",
-        feature = "gcp-storage",
-        feature = "gcp-telcoautomation"
-    ))]
+    #[cfg(has_gcp)]
     tenka_sim_gcp::COMPONENT,
     #[cfg(feature = "azure")]
     tenka_sim_azure::COMPONENT,
@@ -104,6 +96,8 @@ pub use tenka_sim_aws_catalog::ports as catalog_ports;
 #[cfg(feature = "aws")]
 pub use tenka_sim_aws_catalog::redis as catalog_redis;
 mod ingress;
+#[cfg(has_machines)]
+pub mod vm;
 #[cfg(feature = "sakura")]
 pub use tenka_sim_sakura::directory::literal_query as sakura_directory_query;
 pub mod schema;

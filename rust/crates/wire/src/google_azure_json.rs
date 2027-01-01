@@ -21,6 +21,8 @@ pub enum Shape<'a> {
     Boolean,
     Integer,
     Decimal,
+    /// Any value, whose own members must not repeat either.
+    Any,
 }
 
 struct Members<'a>(Vec<(String, &'a RawValue)>);
@@ -47,7 +49,7 @@ impl<'de> Deserialize<'de> for Members<'de> {
 
 // Simple case equivalence for field names, including long s and Kelvin sign.
 // Do not expand one character into multiple characters.
-fn fold(name: &str) -> String {
+pub fn fold(name: &str) -> String {
     name.chars()
         .map(|c| {
             if matches!(c, 'ı' | 'İ') {
@@ -183,6 +185,13 @@ impl Protocol {
                 }
                 Ok(Value::Array(list))
             }
+            Shape::Any if s.starts_with('{') => {
+                self.read(raw, Shape::Map(&Shape::Any), path, depth, tags)
+            }
+            Shape::Any if s.starts_with('[') => {
+                self.read(raw, Shape::List(&Shape::Any), path, depth, tags)
+            }
+            Shape::Any => serde_json::from_str(s).map_err(|_| self.error()),
             Shape::Text => serde_json::from_str::<String>(s)
                 .map(Value::String)
                 .map_err(|_| self.error()),

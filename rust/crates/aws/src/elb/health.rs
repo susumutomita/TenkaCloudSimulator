@@ -82,7 +82,7 @@ pub(crate) fn due_checks(db: &Connection, now_seconds: i64, limit: i64) -> Resul
     let mut stmt = db.prepare(
         "SELECT t.target_group,t.function_arn,t.epoch,g.document
          FROM aws_elb_targets t JOIN aws_elb_target_groups g ON g.arn=t.target_group
-         WHERE g.checks=1 AND t.epoch=g.epoch AND t.due<=? AND t.function_arn NOT GLOB 'i-*'
+         WHERE g.checks=1 AND t.epoch=g.epoch AND t.due<=?
          AND EXISTS(SELECT 1 FROM aws_elb_listeners l WHERE l.target_group=t.target_group)
          ORDER BY t.due,t.target_group LIMIT ?",
     )?;

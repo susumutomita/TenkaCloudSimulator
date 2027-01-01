@@ -1,8 +1,9 @@
 //! Read-only projects.locations methods. Job routes remain unregistered.
+use crate::{OWNER, PROJECT};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use http::{Request, Response};
 use serde_json::{Value, json};
-use tenka_sim_rules::gcp::{OWNER, PROJECT, scheduler_locations as rules};
+use tenka_sim_rules::gcp::scheduler_locations as rules;
 
 pub fn capabilities() -> Value {
     json!({"project":PROJECT,"locations":rules::REGIONS,"console":false,

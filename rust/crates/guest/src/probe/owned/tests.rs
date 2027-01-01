@@ -13,6 +13,7 @@ struct Memory {
     stall: bool,
     failed: bool,
     mode: AtomicUsize,
+    sent: Mutex<Vec<Vec<u8>>>,
 }
 impl Resource for Memory {
     fn admit_exchange(&self, _: &Context, _: u16, _: u16) -> Result<Permit> {
@@ -50,8 +51,14 @@ impl Resource for Memory {
         self.release.cancelled().await;
         Ok(0)
     }
-    async fn write(&self, buf: &[u8]) -> Result<usize> {
-        Ok(buf.len())
+    async fn writable(&self) -> Result<()> {
+        Ok(())
+    }
+    fn deliver(&self, packet: &[u8]) -> Result<bool> {
+        let mut sent = self.sent.lock().unwrap();
+        sent.push(packet.to_vec());
+        // The first guess that there is room is wrong.
+        Ok(sent.len() > 1)
     }
     async fn close(&self) -> Result<()> {
         self.closes.fetch_add(1, SeqCst);
@@ -130,14 +137,24 @@ async fn policy_and_rolling_evidence() {
     let mut wrong = observation(200);
     wrong.path = "/".into();
     assert!(s.commit(&ctx, wrong).await.is_err());
+    let out = test_frame(
+        (r.local_mac, r.local_ip, r.local_port),
+        (r.peer_mac, r.peer_ip, r.peer_port),
+        b"",
+    );
+    s.send(&ctx, &out).await.unwrap();
+    assert_eq!(m.sent.lock().unwrap().len(), 2, "one try without room");
     m.mode.store(5, SeqCst);
     assert!(s.commit(&ctx, observation(204)).await.is_err());
+    assert!(s.send(&ctx, &out).await.is_err());
     assert!(!s.lifetime().is_cancelled());
     s.revoke();
     s.close().await.unwrap();
     assert_eq!(s.evidence(&ctx).await.unwrap()[1].status, 503);
     assert_eq!(m.closes.load(SeqCst), 1);
-    assert!(s.write(&[1]).await.is_err());
+    m.mode.store(0, SeqCst);
+    assert!(s.send(&ctx, &out).await.is_err());
+    assert_eq!(m.sent.lock().unwrap().len(), 2, "nothing without authority");
 }
 #[tokio::test(start_paused = true)]
 async fn provider_failures_revoke_and_restore() {

@@ -53,7 +53,7 @@ pub(crate) mod mediaconvert;
 #[path = "checks/medialive.rs"]
 mod medialive;
 #[path = "checks/mediatailor.rs"]
-mod mediatailor;
+pub(crate) mod mediatailor;
 #[path = "checks/msk.rs"]
 pub(crate) mod msk;
 mod networkmanager;
@@ -276,6 +276,42 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)
         }
+        ("codecommit", "create", "codecommit.CreateRepository.check", "")
+            if spec["Name"] == "CreateRepository" && spec["Resource"] == "repository" =>
+        {
+            Some(repository_name)
+        }
+        ("tnb", "create", "tnb.CreateSolFunctionPackage.check", "")
+            if spec["Name"] == "CreateSolFunctionPackage"
+                && spec["Resource"] == "functionPackage" =>
+        {
+            Some(package_tags)
+        }
+        ("tnb", "create", "tnb.CreateSolNetworkPackage.check", "")
+            if spec["Name"] == "CreateSolNetworkPackage"
+                && spec["Resource"] == "networkPackage" =>
+        {
+            Some(package_tags)
+        }
+        ("workspaces-web", "create", "workspaces-web.CreatePortal.check", "")
+            if spec["Name"] == "CreatePortal" && spec["Resource"] == "portal" =>
+        {
+            Some(portal_create)
+        }
+        ("workspaces-web", "read", "workspaces-web.GetPortal.check", "")
+            if spec["Name"] == "GetPortal"
+                && spec["Resource"] == "portal"
+                && spec["Lookup"] == "portalArn" =>
+        {
+            Some(portal_lookup)
+        }
+        ("workspaces-web", "update", "workspaces-web.UpdatePortal.check", "")
+            if spec["Name"] == "UpdatePortal"
+                && spec["Resource"] == "portal"
+                && spec["Lookup"] == "portalArn" =>
+        {
+            Some(portal_lookup)
+        }
         ("deadline", _, _, "") => crate::deadline::check(spec),
         ("mediapackage-vod", "create", "mediapackage-vod.CreatePackagingGroup.check", "")
             if spec["Name"] == "CreatePackagingGroup" && spec["Resource"] == "packagingGroup" =>
@@ -307,6 +343,93 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         }
         _ => None,
     }
+}
+
+// The common resource lifecycle validates the modeled pattern. Go also
+// reserves the literal suffix used in clone URLs.
+fn repository_name(fields: &Fields) -> std::result::Result<(), Failure> {
+    if matches!(fields.get("repositoryName"),Some(crate::raw::Raw::String(name)) if name.ends_with(".git"))
+    {
+        return Err(Failure {
+            fields: Fields::new(),
+            fault: Fault::invalid("Repository names cannot end in .git."),
+            code: Some("InvalidRepositoryNameException".into()),
+        });
+    }
+    Ok(())
+}
+
+// Empty package records only. Content and instance workflows have separate handlers.
+fn package_tags(fields: &Fields) -> std::result::Result<(), Failure> {
+    use crate::raw::Raw;
+    let invalid = |msg: &str| Failure {
+        fields: Fields::new(),
+        fault: Fault::invalid(msg),
+        code: Some("ValidationException".into()),
+    };
+    if let Some(Raw::Object(tags)) = fields.get("tags") {
+        for (key, value) in tags {
+            if key.starts_with("aws:") || !(1..=128).contains(&key.chars().count()) {
+                return Err(invalid(
+                    "Tag keys have 1 to 128 characters and can't start with aws:.",
+                ));
+            }
+            if key.chars().any(char::is_control)
+                || matches!(value, Raw::String(text) if text.chars().any(char::is_control))
+            {
+                return Err(invalid("Tags can't contain control characters."));
+            }
+        }
+    }
+    Ok(())
+}
+
+// Portal metadata only. Deletion with associated settings requires its own transaction.
+fn portal_create(fields: &Fields) -> std::result::Result<(), Failure> {
+    use crate::raw::Raw;
+    if let Some(Raw::Array(tags)) = fields.get("tags") {
+        for tag in tags {
+            if let Raw::Object(item) = tag
+                && let Some(Raw::String(key)) = item.get("Key")
+                && key.to_ascii_lowercase().starts_with("aws:")
+            {
+                return Err(Fault::invalid(format!(
+                    "The tag key {key} uses the reserved prefix aws:."
+                ))
+                .into());
+            }
+        }
+    }
+    for member in ["customerManagedKey", "additionalEncryptionContext"] {
+        if fields.contains_key(member) {
+            return Err(Fault::invalid(format!("{member} is not supported: the simulator does not encrypt WorkSpaces Secure Browser data with customer managed keys.")).into());
+        }
+    }
+    portal_metadata(fields)
+}
+fn portal_metadata(fields: &Fields) -> std::result::Result<(), Failure> {
+    if fields.contains_key("authenticationType") {
+        return Err(Fault {
+            kind: "unimplemented".into(),
+            message: "Portal authentication configuration is not supported.".into(),
+        }
+        .into());
+    }
+    Ok(())
+}
+fn portal_lookup(fields: &Fields) -> std::result::Result<(), Failure> {
+    static ARN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"\Aarn:aws:workspaces-web:[a-z0-9-]+:[0-9]{12}:portal/[0-9a-fA-F-]+\z")
+            .unwrap()
+    });
+    if !matches!(fields.get("portalArn"),Some(crate::raw::Raw::String(arn)) if ARN.is_match(arn)) {
+        return Err(Failure {
+            fields: Fields::new(),
+            fault: Fault::invalid("portalArn must be a whole portal ARN."),
+            code: Some("ValidationException".into()),
+        });
+    }
+    portal_metadata(fields)
 }
 
 // The catalog supplies SINGLE_MASTER when ChannelType is omitted.

@@ -83,6 +83,7 @@ impl Command {
 pub struct Options {
     command: &'static Command,
     flags: BTreeMap<&'static str, Vec<String>>,
+    malformed: bool,
 }
 
 impl Options {
@@ -97,6 +98,12 @@ impl Options {
     }
     pub fn command(&self) -> &'static str {
         self.command.name
+    }
+
+    /// The command line has an error after these options. Only a command that
+    /// reports another problem first gets such options.
+    pub fn malformed(&self) -> bool {
+        self.malformed
     }
 
     pub fn supplied(&self, name: &str) -> bool {
@@ -257,8 +264,66 @@ pub enum Invocation {
     Run(Options),
 }
 
+/// Reads the options in front of the first other argument, and returns the rest.
+/// `None` stands for a request for help.
+fn read<'a>(
+    mut args: &'a [String],
+    options: &mut Options,
+) -> Result<Option<&'a [String]>, Failure> {
+    let command = options.command;
+    let invalid = |message: String| match command.diagnostic() {
+        Some(generic) => Failure::plain(generic),
+        None => Failure {
+            stdout: format!("{message}\n{}", command.usage()),
+            message,
+        },
+    };
+    while let Some((arg, rest)) = args.split_first() {
+        if arg == "--" {
+            args = rest;
+            break;
+        }
+        if arg == "-" || !arg.starts_with('-') {
+            break;
+        }
+        args = rest;
+        let raw = arg.strip_prefix("--").unwrap_or(&arg[1..]);
+        if raw.starts_with(['-', '=']) {
+            return Err(invalid(format!("bad flag syntax: {arg}")));
+        }
+        let (name, inline) = raw
+            .split_once('=')
+            .map_or((raw, None), |(key, v)| (key, Some(v)));
+        if matches!(name, "h" | "help") {
+            if command.usage.is_empty()
+                && (command.name.starts_with("entra-graph ")
+                    || command.name.starts_with("github-app "))
+            {
+                return Err(Failure::plain(command.diagnostic().unwrap()));
+            }
+            return Ok(None);
+        }
+        let flag = command
+            .flag(name)
+            .ok_or_else(|| invalid(format!("flag provided but not defined: -{name}")))?;
+        let value = match inline {
+            Some(v) => v,
+            None if matches!(flag.1, Kind::Bool) => "true",
+            None => {
+                let (v, rest) = args
+                    .split_first()
+                    .ok_or_else(|| invalid(format!("flag needs an argument: -{name}")))?;
+                args = rest;
+                v
+            }
+        };
+        options.push(flag, value).map_err(invalid)?;
+    }
+    Ok(Some(args))
+}
+
 pub fn parse(args: &[String]) -> Result<Invocation, Failure> {
-    let (command, mut args) = COMMANDS
+    let (command, args) = COMMANDS
         .iter()
         .filter_map(|cmd| {
             let mut rest = args;
@@ -287,68 +352,31 @@ pub fn parse(args: &[String]) -> Result<Invocation, Failure> {
             "repair-ec2-native-main-route requires plan or apply",
         ));
     }
-    let invalid = |message: String| match command.diagnostic() {
-        Some(generic) => Failure::plain(generic),
-        None => Failure {
-            stdout: format!("{message}\n{}", command.usage()),
-            message,
-        },
-    };
     let mut options = Options {
         command,
         flags: BTreeMap::new(),
+        malformed: false,
     };
-    while let Some((arg, rest)) = args.split_first() {
-        if arg == "--" {
-            args = rest;
-            break;
+    // These two name other problems before a malformed line.
+    let registers = command.name == "entra-graph register-application";
+    let patient = registers || command.name == "entra-saml";
+    match read(args, &mut options) {
+        Ok(None) => return Ok(Invocation::Help(command.usage())),
+        Ok(Some([])) => {}
+        Ok(Some(_)) if patient => options.malformed = true,
+        Ok(Some(_)) => {
+            let message = match command.name {
+                "local-sso" => "local-sso takes no arguments",
+                "entra-verification-fixture" => "unexpected verification fixture arguments",
+                name if name.starts_with("repair-") => "unexpected repair arguments",
+                _ => command
+                    .diagnostic()
+                    .unwrap_or("unexpected positional arguments"),
+            };
+            return Err(Failure::plain(message));
         }
-        if arg == "-" || !arg.starts_with('-') {
-            break;
-        }
-        args = rest;
-        let raw = arg.strip_prefix("--").unwrap_or(&arg[1..]);
-        if raw.starts_with(['-', '=']) {
-            return Err(invalid(format!("bad flag syntax: {arg}")));
-        }
-        let (name, inline) = raw
-            .split_once('=')
-            .map_or((raw, None), |(key, v)| (key, Some(v)));
-        if matches!(name, "h" | "help") {
-            if command.usage.is_empty()
-                && (command.name.starts_with("entra-graph ")
-                    || command.name.starts_with("github-app "))
-            {
-                return Err(Failure::plain(command.diagnostic().unwrap()));
-            }
-            return Ok(Invocation::Help(command.usage()));
-        }
-        let flag = command
-            .flag(name)
-            .ok_or_else(|| invalid(format!("flag provided but not defined: -{name}")))?;
-        let value = match inline {
-            Some(v) => v,
-            None if matches!(flag.1, Kind::Bool) => "true",
-            None => {
-                let (v, rest) = args
-                    .split_first()
-                    .ok_or_else(|| invalid(format!("flag needs an argument: -{name}")))?;
-                args = rest;
-                v
-            }
-        };
-        options.push(flag, value).map_err(invalid)?;
-    }
-    if !args.is_empty() {
-        let message = match command.name {
-            "local-sso" => "local-sso takes no arguments",
-            "entra-verification-fixture" => "unexpected verification fixture arguments",
-            name if name.starts_with("repair-") => "unexpected repair arguments",
-            _ => command
-                .diagnostic()
-                .unwrap_or("unexpected positional arguments"),
-        };
-        return Err(Failure::plain(message));
+        Err(_) if registers => options.malformed = true,
+        Err(failure) => return Err(failure),
     }
     Ok(Invocation::Run(options))
 }
