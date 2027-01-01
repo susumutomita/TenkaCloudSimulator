@@ -1,5 +1,5 @@
 //! The checks of a request before it is authorized.
-use crate::iot::registry::{request, target};
+use crate::iot::{refuse, target};
 use tenka_sim_aws_catalog::{
     attach::{Checked, fault, text},
     dispatch::Fields,
@@ -44,7 +44,7 @@ const UNSUPPORTED: &[(&str, &str)] = &[
 
 fn refuse_unsupported(input: &Fields) -> Checked {
     match UNSUPPORTED.iter().find(|(key, _)| input.contains_key(*key)) {
-        Some((member, reason)) => Err(request(format!(
+        Some((member, reason)) => Err(refuse(format!(
             "{member} is not supported by the simulator: {reason}."
         ))),
         None => Ok(()),
@@ -54,12 +54,12 @@ fn refuse_unsupported(input: &Fields) -> Checked {
 pub(super) fn create(input: &mut Fields) -> Checked {
     refuse_unsupported(input)?;
     if text(input, "targetSelection") == "CONTINUOUS" {
-        return Err(request(
+        return Err(refuse(
             "targetSelection CONTINUOUS is not supported by the simulator: only SNAPSHOT jobs, whose targets are resolved when the job is created, are simulated.",
         ));
     }
     let Some(Raw::String(document)) = input.get("document") else {
-        return Err(request(
+        return Err(refuse(
             "document is required: the simulator does not read job documents from documentSource.",
         ));
     };
@@ -67,7 +67,7 @@ pub(super) fn create(input: &mut Fields) -> Checked {
         .chars()
         .any(|c| c < ' ' && !matches!(c, '\t' | '\n' | '\r') || c == '\x7f')
     {
-        return Err(request("document must not contain control characters."));
+        return Err(refuse("document must not contain control characters."));
     }
     let targets = match input.get("targets") {
         Some(Raw::Array(items)) => items.as_slice(),
@@ -86,7 +86,7 @@ pub(super) fn create(input: &mut Fields) -> Checked {
             _ => "",
         };
         if target(arn).is_none() {
-            return Err(request(format!(
+            return Err(refuse(format!(
                 "Each target must be the ARN of a thing or a thing group: {arn}."
             )));
         }
@@ -101,7 +101,7 @@ pub(super) fn update(input: &mut Fields) -> Checked {
 
 pub(super) fn no_namespace(input: &Fields) -> Checked {
     if input.contains_key("namespaceId") {
-        return Err(request(
+        return Err(refuse(
             "namespaceId is not supported by the simulator: no job has a namespace.",
         ));
     }
@@ -118,13 +118,13 @@ fn details(input: &Fields) -> Checked {
         return Ok(());
     };
     if details.len() > MAX_DETAILS {
-        return Err(request(format!(
+        return Err(refuse(format!(
             "statusDetails holds at most {MAX_DETAILS} name/value pairs."
         )));
     }
     for (key, value) in details {
         if matches!(value, Raw::String(text) if text.chars().count() > MAX_DETAIL_VALUE) {
-            return Err(request(format!(
+            return Err(refuse(format!(
                 "The statusDetails value of {key} exceeds {MAX_DETAIL_VALUE} characters."
             )));
         }
@@ -134,7 +134,7 @@ fn details(input: &Fields) -> Checked {
 
 pub(super) fn device(input: &mut Fields) -> Checked {
     if input.contains_key("stepTimeoutInMinutes") {
-        return Err(request(
+        return Err(refuse(
             "stepTimeoutInMinutes is not supported by the simulator: execution timers are not simulated.",
         ));
     }
@@ -144,7 +144,7 @@ pub(super) fn device(input: &mut Fields) -> Checked {
 pub(super) fn progress(input: &mut Fields) -> Checked {
     let status = text(input, "status");
     if from(status).is_empty() {
-        return Err(request(format!(
+        return Err(refuse(format!(
             "A device sets status IN_PROGRESS, SUCCEEDED, FAILED or REJECTED; {status} is set only by AWS IoT Jobs."
         )));
     }

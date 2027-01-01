@@ -1,6 +1,6 @@
 //! Jobs and executions as rows. What a caller sees of their states depends on
 //! other rows, so the states are computed where the rows are read.
-use crate::iot::registry::{missing, sql};
+use crate::iot::not_found;
 use rusqlite::{Connection, OptionalExtension, Transaction, params, params_from_iter, types};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -8,7 +8,7 @@ use tenka_sim_aws_catalog::{
     attach::document,
     raw::{Raw, encode},
     references::Result,
-    store::{self, write::exactly_one},
+    store::{self, Error::Database, write::exactly_one},
     value::Failure,
 };
 
@@ -94,11 +94,11 @@ pub(super) struct Execution {
 const CORRUPT: store::Error = store::Error::Invalid("corrupt AWS IoT job state");
 
 pub(super) fn jobs(db: &Connection, tail: &str, args: Vec<types::Value>) -> Result<Vec<Job>> {
-    let mut statement = db.prepare(&format!("{JOB}{tail}")).map_err(sql)?;
-    let mut rows = statement.query(params_from_iter(args)).map_err(sql)?;
+    let mut statement = db.prepare(&format!("{JOB}{tail}")).map_err(Database)?;
+    let mut rows = statement.query(params_from_iter(args)).map_err(Database)?;
     let mut found = Vec::new();
-    while let Some(row) = rows.next().map_err(sql)? {
-        found.push(job(row).map_err(sql)?);
+    while let Some(row) = rows.next().map_err(Database)? {
+        found.push(job(row).map_err(Database)?);
     }
     for job in &mut found {
         let Value::String(text) = &job.targets else {
@@ -131,7 +131,7 @@ pub(super) fn load(db: &Connection, region: &str, id: &str) -> Result<Job> {
     let args = vec![region.to_owned().into(), id.to_owned().into()];
     jobs(db, "j.region=? AND j.job_id=?", args)?
         .pop()
-        .ok_or_else(|| missing(format!("Job {id} does not exist.")).into())
+        .ok_or_else(|| not_found(format!("Job {id} does not exist.")).into())
 }
 
 /// How many executions of a job are in each state.
@@ -140,11 +140,11 @@ pub(super) fn counts(db: &Connection, region: &str, id: &str) -> Result<BTreeMap
         .prepare(&format!(
             "SELECT {EFFECTIVE}, COUNT(*) FROM aws_iot_job_executions x WHERE x.region=? AND x.job_id=? GROUP BY 1"
         ))
-        .map_err(sql)?;
+        .map_err(Database)?;
     statement
         .query_map([region, id], |row| Ok((row.get(0)?, row.get(1)?)))
         .and_then(Iterator::collect)
-        .map_err(sql)
+        .map_err(|error| Database(error).into())
 }
 
 pub(super) fn executions(
@@ -152,11 +152,13 @@ pub(super) fn executions(
     tail: &str,
     args: Vec<types::Value>,
 ) -> Result<Vec<Execution>> {
-    let mut statement = db.prepare(&format!("{EXECUTION}{tail}")).map_err(sql)?;
-    let mut rows = statement.query(params_from_iter(args)).map_err(sql)?;
+    let mut statement = db
+        .prepare(&format!("{EXECUTION}{tail}"))
+        .map_err(Database)?;
+    let mut rows = statement.query(params_from_iter(args)).map_err(Database)?;
     let mut found = Vec::new();
-    while let Some(row) = rows.next().map_err(sql)? {
-        let (mut execution, details) = execution(row).map_err(sql)?;
+    while let Some(row) = rows.next().map_err(Database)? {
+        let (mut execution, details) = execution(row).map_err(Database)?;
         if let Some(text) = details {
             execution.details = serde_json::from_str(&text).map_err(|_| CORRUPT)?;
         }
@@ -199,7 +201,7 @@ pub(super) fn load_execution(
 }
 
 pub(super) fn no_execution(job: &str, thing: &str) -> Failure {
-    missing(format!("Job {job} has no execution on thing {thing}."))
+    not_found(format!("Job {job} has no execution on thing {thing}."))
 }
 
 /// The pending executions of a thing: those that run before those that wait,
@@ -249,7 +251,18 @@ pub(super) fn exists(db: &Connection, region: &str, id: &str) -> Result<bool> {
     )
     .optional()
     .map(|found| found.is_some())
-    .map_err(sql)
+    .map_err(|error| Database(error).into())
+}
+
+/// The name of the live thing group with this identifier.
+pub(super) fn group_name(db: &Connection, region: &str, id: &str) -> Result<Option<String>> {
+    db.query_row(
+        "SELECT name FROM aws_catalog_resources WHERE service='iot' AND region=? AND kind='thingGroup' AND parent='' AND id=?",
+        [region, id],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(|error| Database(error).into())
 }
 
 /// What a Region holds: jobs, executions and the bytes of its texts.
@@ -261,15 +274,11 @@ pub(super) fn held(db: &Connection, region: &str) -> Result<(i64, i64, i64)> {
         [region],
         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
     )
-    .map_err(sql)
+    .map_err(|error| Database(error).into())
 }
 
 /// The names and identifiers of the live things of a group, as added.
-pub(super) fn members(
-    db: &Connection,
-    region: &str,
-    group: &str,
-) -> Result<Vec<(String, String)>> {
+pub(super) fn members(db: &Connection, region: &str, group: &str) -> Result<Vec<(String, String)>> {
     db.prepare(
         "SELECT r.name, r.id FROM aws_iot_group_members m JOIN aws_catalog_resources r
          ON r.service='iot' AND r.region=m.region AND r.kind='thing' AND r.parent='' AND r.id=m.thing_id
@@ -280,5 +289,5 @@ pub(super) fn members(
             .query_map([region, group], |row| Ok((row.get(0)?, row.get(1)?)))?
             .collect()
     })
-    .map_err(sql)
+    .map_err(|error| Database(error).into())
 }

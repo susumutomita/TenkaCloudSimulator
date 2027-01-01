@@ -1,10 +1,10 @@
 //! The operations of an operator on the executions of a job.
 use super::{
-    Page,
+    Page, stamped,
     store::{self as jobs, EFFECTIVE, Execution},
     validate::no_namespace,
 };
-use crate::iot::registry::{arn, millis, missing, sql, stamped};
+use crate::iot::{millis, named, not_found};
 use rusqlite::types;
 use serde_json::{Map, Value, json};
 use tenka_sim_aws_catalog::{
@@ -15,6 +15,7 @@ use tenka_sim_aws_catalog::{
     project::Projection,
     raw::Raw,
     references::Result,
+    store::Error::Database,
     value::{Canonical, Failure},
 };
 
@@ -37,7 +38,7 @@ pub(super) fn details(fields: &Fields) -> Result<Option<Map<String, Value>>> {
 
 pub(super) fn check_number(input: &Input, job: &str, thing: &str) -> Result<()> {
     match integer(input, "executionNumber") {
-        Some(n) if n != NUMBER => Err(missing(format!(
+        Some(n) if n != NUMBER => Err(not_found(format!(
             "Job execution {n} of job {job} on thing {thing} does not exist."
         ))
         .into()),
@@ -50,10 +51,10 @@ pub(super) fn transition(message: impl Into<String>) -> Failure {
 }
 
 /// The job and the thing that a request names, after both are authorized.
-fn named<'a>(q: &mut Lookup<'a, '_, '_, '_>, input: &Input) -> Result<(&'a str, &'a str)> {
+fn subjects<'a>(q: &mut Lookup<'a, '_, '_, '_>, input: &Input) -> Result<(&'a str, &'a str)> {
     let fields = q.input;
     let (job, thing) = (text(fields, "jobId"), text(fields, "thingName"));
-    for target in [arn(q, "job", job), arn(q, "thing", thing)] {
+    for target in [named(q, "job", job), named(q, "thing", thing)] {
         q.auth.authorize(&target)?;
     }
     check_number(input, job, thing)?;
@@ -65,10 +66,10 @@ pub(super) fn describe(
     input: &Input,
     _: &mut Projection<'_, '_>,
 ) -> Result<Fields> {
-    let (job, thing) = named(q, input)?;
+    let (job, thing) = subjects(q, input)?;
     let x = jobs::load_execution(q.db, &q.call.region, job, thing)?;
     let mut out = json!({
-        "jobId": x.job, "status": x.status, "thingArn": arn(q, "thing", &x.thing), "queuedAt": stamped(x.queued),
+        "jobId": x.job, "status": x.status, "thingArn": named(q, "thing", &x.thing), "queuedAt": stamped(x.queued),
         "lastUpdatedAt": stamped(x.updated), "executionNumber": NUMBER, "versionNumber": x.version,
     });
     if x.status == "CANCELED" {
@@ -102,15 +103,15 @@ pub(super) fn list(
     let (job, thing) = (text(fields, "jobId"), text(fields, "thingName"));
     let of_job = q.call.name == "ListJobExecutionsForJob";
     let (own, key, value) = if of_job {
-        (arn(q, "job", job), "job_id", job)
+        (named(q, "job", job), "job_id", job)
     } else {
-        (arn(q, "thing", thing), "thing_name", thing)
+        (named(q, "thing", thing), "thing_name", thing)
     };
     q.auth.authorize(&own)?;
     no_namespace(fields)?;
     let page = Page::read(q, input)?;
     if of_job && !jobs::exists(q.db, region, job)? {
-        return Err(missing(format!("Job {job} does not exist.")).into());
+        return Err(not_found(format!("Job {job} does not exist.")).into());
     }
     let mut tail = format!("x.region=? AND x.{key}=? AND x.rowid>?");
     let mut args: Vec<types::Value> = vec![
@@ -132,7 +133,7 @@ pub(super) fn list(
     let next = page.close(q, &mut found, |x| x.seq);
     let items = found.iter().map(|x| {
         if of_job {
-            json!({"thingArn": arn(q, "thing", &x.thing), "jobExecutionSummary": summary(x)})
+            json!({"thingArn": named(q, "thing", &x.thing), "jobExecutionSummary": summary(x)})
         } else {
             json!({"jobId": x.job, "jobExecutionSummary": summary(x)})
         }
@@ -173,7 +174,7 @@ pub(super) fn change(
     input: &Input,
     _: &mut Projection<'_, '_>,
 ) -> Result<Fields> {
-    let (job, thing) = named(q, input)?;
+    let (job, thing) = subjects(q, input)?;
     let region = q.call.region.as_str();
     let force = q.input.get("force") == Some(&Raw::Bool(true));
     let now = millis(q.env.now);
@@ -189,7 +190,7 @@ pub(super) fn change(
             "DELETE FROM aws_iot_job_executions WHERE region=? AND job_id=? AND thing_name=?",
             [region, job, thing],
         )
-        .map_err(sql)?;
+        .map_err(Database)?;
     } else {
         if let Some(refusal) = cancelable(&x, integer(input, "expectedVersion"), force) {
             return Err(refusal.into());

@@ -1,10 +1,10 @@
 //! The operations of an operator on whole jobs.
 use super::{
-    Page,
+    Page, stamped,
     store::{self as jobs, JOB_EFFECTIVE, Job, LIVE},
     validate::no_namespace,
 };
-use crate::iot::registry::{arn, group_name, millis, request, row, sql, stamped, target};
+use crate::iot::{given, millis, named, refuse, registered, target};
 use rusqlite::{Transaction, params, types};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -16,6 +16,7 @@ use tenka_sim_aws_catalog::{
     project::Projection,
     raw::Raw,
     references::Result,
+    store::Error::Database,
     value::Failure,
 };
 
@@ -23,13 +24,6 @@ const MAX_JOBS: i64 = 100_000;
 // These two bound the database of a team and are no quotas of AWS.
 const MAX_EXECUTIONS: i64 = 10_000;
 const MAX_STORED_BYTES: i64 = 32 << 20;
-
-fn string<'a>(fields: &'a Fields, member: &str) -> Option<&'a str> {
-    match fields.get(member) {
-        Some(Raw::String(text)) => Some(text),
-        _ => None,
-    }
-}
 
 fn limit(message: String) -> Failure {
     fault("validation", "LimitExceededException", message)
@@ -60,7 +54,7 @@ pub(super) fn create(
 ) -> Result<Fields> {
     let input = q.input;
     let id = text(input, "jobId");
-    let own = arn(q, "job", id);
+    let own = named(q, "job", id);
     q.auth.authorize(&own)?;
     let mut targets = Vec::new();
     if let Some(Raw::Array(items)) = input.get("targets") {
@@ -72,7 +66,7 @@ pub(super) fn create(
             q.auth.authorize(target)?;
         }
     }
-    let description = string(input, "description");
+    let description = given(input, "description");
     let tx = mutation::begin(q.call.request, q.db)?;
     if jobs::exists(&tx, &q.call.region, id)? {
         return Err(fault(
@@ -94,13 +88,13 @@ pub(super) fn create(
         "INSERT INTO aws_iot_jobs(region, job_id, status, force_canceled, targets, document, description, created_ms, updated_ms) VALUES(?,?,'IN_PROGRESS',0,?,?,?,?,?)",
         params![q.call.region, id, list, document, description, now, now],
     )
-    .map_err(sql)?;
+    .map_err(Database)?;
     for (name, thing) in things {
         tx.execute(
             "INSERT INTO aws_iot_job_executions(region, job_id, thing_name, thing_id, status, force_canceled, queued_ms, updated_ms, version) VALUES(?,?,?,?,'QUEUED',0,?,?,1)",
             params![q.call.region, id, name, thing, now, now],
         )
-        .map_err(sql)?;
+        .map_err(Database)?;
     }
     mutation::commit(q.call.request, tx)?;
     let mut out = json!({"jobArn": own, "jobId": id});
@@ -120,11 +114,11 @@ fn things(
     let mut things = Vec::new();
     let mut seen = BTreeSet::new();
     for arn in targets {
-        let found = if target(arn).is_some_and(|t| t.kind == "thing") {
-            let thing = row(tx, region, account, arn, "thing")?;
+        let found = if target(arn).is_some_and(|[_, _, kind, _]| kind == "thing") {
+            let thing = registered(tx, region, account, arn, "thing")?;
             vec![(thing.name, thing.id)]
         } else {
-            let group = row(tx, region, account, arn, "thingGroup")?;
+            let group = registered(tx, region, account, arn, "thingGroup")?;
             jobs::members(tx, region, &group.id)?
         };
         things.extend(
@@ -138,7 +132,7 @@ fn things(
 
 fn summary(q: &Lookup<'_, '_, '_, '_>, job: &Job) -> Value {
     let mut out = json!({
-        "jobArn": arn(q, "job", &job.id), "jobId": job.id, "targetSelection": "SNAPSHOT", "status": job.status,
+        "jobArn": named(q, "job", &job.id), "jobId": job.id, "targetSelection": "SNAPSHOT", "status": job.status,
         "createdAt": stamped(job.created), "lastUpdatedAt": stamped(job.updated), "isConcurrent": false,
     });
     if let Some(at) = job.completed() {
@@ -153,7 +147,7 @@ pub(super) fn describe(
     _: &mut Projection<'_, '_>,
 ) -> Result<Fields> {
     let id = text(q.input, "jobId");
-    q.auth.authorize(&arn(q, "job", id))?;
+    q.auth.authorize(&named(q, "job", id))?;
     let job = jobs::load(q.db, &q.call.region, id)?;
     if q.call.name == "GetJobDocument" {
         return reply(q, &json!({"document": job.document}));
@@ -193,15 +187,15 @@ pub(super) fn list(
     let page = Page::read(q, input)?;
     let mut tail = String::from("j.region=? AND j.rowid>?");
     let mut args: Vec<types::Value> = vec![q.call.region.clone().into(), page.after.into()];
-    if let Some(status) = string(q.input, "status") {
+    if let Some(status) = given(q.input, "status") {
         tail += &format!(" AND {JOB_EFFECTIVE}=?");
         args.push(status.to_owned().into());
     }
-    let mut none = string(q.input, "targetSelection").is_some_and(|s| s != "SNAPSHOT");
-    let mut group = string(q.input, "thingGroupName").map(str::to_owned);
-    if let Some(id) = string(q.input, "thingGroupId") {
+    let mut none = given(q.input, "targetSelection").is_some_and(|s| s != "SNAPSHOT");
+    let mut group = given(q.input, "thingGroupName").map(str::to_owned);
+    if let Some(id) = given(q.input, "thingGroupId") {
         // The identifier names the live group; its jobs list it by ARN.
-        let name = group_name(q.db, &q.call.region, id)?;
+        let name = jobs::group_name(q.db, &q.call.region, id)?;
         none |= name.is_none() || group.is_some() && group != name;
         group = group.or(name);
     }
@@ -210,7 +204,7 @@ pub(super) fn list(
     }
     if let Some(group) = group {
         tail += " AND EXISTS (SELECT 1 FROM json_each(j.targets) t WHERE t.value=?)";
-        args.push(arn(q, "thinggroup", &group).into());
+        args.push(named(q, "thinggroup", &group).into());
     }
     tail += " ORDER BY j.rowid LIMIT ?";
     args.push((page.limit + 1).into());
@@ -230,7 +224,7 @@ pub(super) fn change(
 ) -> Result<Fields> {
     let (input, region) = (q.input, q.call.region.as_str());
     let id = text(input, "jobId");
-    let own = arn(q, "job", id);
+    let own = named(q, "job", id);
     q.auth.authorize(&own)?;
     let force = input.get("force") == Some(&Raw::Bool(true));
     let now = millis(q.env.now);
@@ -239,12 +233,12 @@ pub(super) fn change(
     let mut out = json!({});
     match q.call.name {
         "UpdateJob" => {
-            if let Some(description) = string(input, "description") {
+            if let Some(description) = given(input, "description") {
                 tx.execute(
                     "UPDATE aws_iot_jobs SET description=?, updated_ms=? WHERE region=? AND job_id=?",
                     params![description, now, region, id],
                 )
-                .map_err(sql)?;
+                .map_err(Database)?;
             }
         }
         "DeleteJob" => {
@@ -260,11 +254,11 @@ pub(super) fn change(
                 "DELETE FROM aws_iot_jobs WHERE region=? AND job_id=?",
                 [region, id],
             )
-            .map_err(sql)?;
+            .map_err(Database)?;
         }
         _ => {
             if job.status != "IN_PROGRESS" {
-                return Err(request(format!(
+                return Err(refuse(format!(
                     "Job {id} is {}; only an IN_PROGRESS job can be canceled.",
                     job.status
                 ))
@@ -294,14 +288,14 @@ fn cancel(
         "UPDATE aws_iot_jobs SET status='CANCELED', force_canceled=?, reason_code=?, comment=?, updated_ms=? WHERE region=? AND job_id=?",
         params![
             i64::from(force),
-            string(input, "reasonCode"),
-            string(input, "comment"),
+            given(input, "reasonCode"),
+            given(input, "comment"),
             now,
             region,
             id
         ],
     )
-    .map_err(sql)?;
+    .map_err(Database)?;
     let statuses = if force {
         "('QUEUED','IN_PROGRESS')"
     } else {
@@ -314,7 +308,7 @@ fn cancel(
         ),
         params![i64::from(force), now, region, id],
     )
-    .map_err(sql)?;
+    .map_err(Database)?;
     Ok(())
 }
 

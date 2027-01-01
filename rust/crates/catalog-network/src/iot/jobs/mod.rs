@@ -7,13 +7,13 @@ mod executions;
 mod store;
 mod validate;
 
-use super::registry::request;
+use super::{moment, number, refuse, scope};
 use tenka_sim_aws_catalog::{
-    attach::{Attachment, Hook, Input},
+    attach::{Attachment, Hook, Input, text},
     lookup::Lookup,
     references::Result,
-    store::{fingerprint, page},
-    value::{Canonical, Failure},
+    store::page,
+    value::stamp,
 };
 
 pub(super) const HOOKS: &[Attachment] = &[
@@ -80,6 +80,11 @@ pub(crate) const DEVICE: &[Attachment] = &[
     ),
 ];
 
+/// A stored moment in the text form that the output projection reads.
+fn stamped(ms: i64) -> String {
+    moment(ms).map(stamp::format).unwrap_or_default()
+}
+
 /// One page of a list, whose token belongs to the caller and the request.
 struct Page {
     limit: i64,
@@ -89,21 +94,14 @@ struct Page {
 
 impl Page {
     fn read(q: &Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Self> {
-        let scope = format!(
-            "{}\0{}",
-            q.call.principal,
-            fingerprint(input, &["nextToken", "maxResults"]).map_err(Failure::from)?
-        );
-        let limit = match input.get("maxResults") {
-            Some(Canonical::Integer(n)) => *n,
-            _ => 100,
-        };
-        let after = match input.get("nextToken") {
-            Some(Canonical::String(token)) => {
-                page::page_after(token, q.call.name, &q.call.region, &scope)
-                    .ok_or_else(|| request("The nextToken was not issued for this request."))?
-            }
-            _ => 0,
+        let scope = format!("{}\0{}", q.call.principal, scope(input)?);
+        let limit = number(q.input, "maxResults").unwrap_or(100);
+        let after = if q.input.contains_key("nextToken") {
+            let token = text(q.input, "nextToken");
+            page::page_after(token, q.call.name, &q.call.region, &scope)
+                .ok_or_else(|| refuse("The nextToken was not issued for this request."))?
+        } else {
+            0
         };
         Ok(Self {
             limit,

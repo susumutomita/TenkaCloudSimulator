@@ -5,7 +5,7 @@ use super::{
     store::{self as jobs, Execution, no_execution},
     validate::from,
 };
-use crate::iot::registry::{arn, millis, request, row, sql};
+use crate::iot::{millis, named, refuse, registered};
 use rusqlite::Connection;
 use serde_json::{Value, json};
 use tenka_sim_aws_catalog::{
@@ -16,7 +16,7 @@ use tenka_sim_aws_catalog::{
     project::Projection,
     raw::Raw,
     references::Result,
-    store::Row,
+    store::{Error::Database, Row},
 };
 
 /// The times of the data plane are whole seconds.
@@ -49,18 +49,18 @@ fn document(db: &Connection, region: &str, job: &str) -> Result<String> {
         [region, job],
         |row| row.get(0),
     )
-    .map_err(sql)
+    .map_err(|error| Database(error).into())
 }
 
 fn authorized<'a>(q: &mut Lookup<'a, '_, '_, '_>) -> Result<&'a str> {
     let thing = text(q.input, "thingName");
-    q.auth.authorize(&arn(q, "thing", thing))?;
+    q.auth.authorize(&named(q, "thing", thing))?;
     Ok(thing)
 }
 
 fn live(q: &Lookup<'_, '_, '_, '_>, db: &Connection, thing: &str) -> Result<Row> {
-    let own = arn(q, "thing", thing);
-    row(db, &q.call.region, q.env.account, &own, "thing")
+    let own = named(q, "thing", thing);
+    registered(db, &q.call.region, q.env.account, &own, "thing")
 }
 
 pub(super) fn pending(
@@ -138,13 +138,7 @@ pub(super) fn describe(
 }
 
 /// The execution of this thing and not of a former one with its name.
-fn own(
-    db: &Connection,
-    region: &str,
-    job: &str,
-    thing: &str,
-    live: &Row,
-) -> Result<Execution> {
+fn own(db: &Connection, region: &str, job: &str, thing: &str, live: &Row) -> Result<Execution> {
     let x = jobs::load_execution(db, region, job, thing)?;
     if x.thing_id != live.id {
         return Err(no_execution(job, thing).into());
@@ -166,7 +160,7 @@ pub(super) fn update(
     let mut x = own(&tx, region, job, thing, &live)?;
     check_number(input, job, thing)?;
     if let Some(expected) = integer(input, "expectedVersion").filter(|n| *n != x.version) {
-        return Err(request(format!(
+        return Err(refuse(format!(
             "VersionMismatch: the job execution is at version {}, not {expected}.",
             x.version
         ))

@@ -1,106 +1,206 @@
-//! What every part of AWS IoT shares: the names of its resources, the rows of
-//! the registry and the refusals.
-use rusqlite::{Connection, OptionalExtension};
+//! Things, thing groups, policies and security profiles as stored metadata:
+//! what the registry refuses before the common lifecycle stores a row.
+use super::{flag, refuse};
+use rusqlite::Transaction;
+use std::collections::BTreeSet;
 use tenka_sim_aws_catalog::{
-    attach::fault,
+    attach::{Attachment, Checked, Hook, fault, text},
+    dispatch::Fields,
     lookup::Lookup,
-    references::{Error, Result},
-    store::{self, Row, read},
-    value::{Failure, stamp},
+    raw::{self, Raw},
+    references::Result,
+    store::{Error::Database, Row},
 };
-use time::OffsetDateTime;
 
-pub(super) fn sql(error: rusqlite::Error) -> Error {
-    store::Error::from(error).into()
-}
+pub(super) const HOOKS: &[Attachment] = &[
+    ("iot.CreateThing.check", Hook::Check(thing)),
+    ("iot.UpdateThing.check", Hook::Check(thing)),
+    ("iot.DeleteThing.check", Hook::Check(version)),
+    (
+        "iot.DeleteThing.checkDelete",
+        Hook::Stored(thing_unattached),
+    ),
+    ("iot.CreatePolicy.check", Hook::Check(policy)),
+    (
+        "iot.DeletePolicy.checkDelete",
+        Hook::Stored(policy_unattached),
+    ),
+    ("iot.CreateThingGroup.check", Hook::Check(group)),
+    ("iot.UpdateThingGroup.check", Hook::Check(group)),
+    ("iot.DeleteThingGroup.check", Hook::Check(version)),
+    ("iot.CreateSecurityProfile.check", Hook::Check(profile)),
+    ("iot.UpdateSecurityProfile.check", Hook::Check(profile)),
+    ("iot.DeleteSecurityProfile.check", Hook::Check(version)),
+    ("iot.TagResource.check", Hook::Check(taggable)),
+    ("iot.UntagResource.check", Hook::Check(taggable)),
+    ("iot.ListTagsForResource.check", Hook::Check(taggable)),
+];
 
-pub(super) fn request(message: impl Into<String>) -> Failure {
-    fault("validation", "InvalidRequestException", message)
-}
-
-pub(super) fn missing(message: impl Into<String>) -> Failure {
-    fault("notfound", "ResourceNotFoundException", message)
-}
-
-pub(super) fn arn(q: &Lookup<'_, '_, '_, '_>, kind: &str, name: &str) -> String {
-    named(&q.call.region, q.env.account, kind, name)
-}
-
-pub(super) fn named(region: &str, account: &str, kind: &str, name: &str) -> String {
-    format!("arn:aws:iot:{region}:{account}:{kind}/{name}")
-}
-
-pub(super) fn millis(now: OffsetDateTime) -> i64 {
-    now.unix_timestamp_nanos().div_euclid(1_000_000) as i64
-}
-
-/// A stored moment in the text form that the output projection reads.
-pub(super) fn stamped(ms: i64) -> String {
-    OffsetDateTime::from_unix_timestamp_nanos(i128::from(ms) * 1_000_000)
-        .map(stamp::format)
-        .unwrap_or_default()
-}
-
-pub(super) struct Target<'a> {
-    region: &'a str,
-    account: &'a str,
-    pub kind: &'a str,
-    name: &'a str,
-}
-
-/// Split the ARN of a thing or a thing group of this partition.
-pub(super) fn target(arn: &str) -> Option<Target<'_>> {
-    let rest = arn.strip_prefix("arn:aws:iot:")?;
-    let mut parts = rest.splitn(3, ':');
-    let (region, account) = (parts.next()?, parts.next()?);
-    let (kind, name) = parts.next()?.split_once('/')?;
-    let plain = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b':' | b'_' | b'-');
-    (matches!(kind, "thing" | "thinggroup")
-        && (1..=128).contains(&name.len())
-        && name.bytes().all(plain))
-    .then_some(Target {
-        region,
-        account,
-        kind,
-        name,
-    })
-}
-
-/// The live row of a thing or a thing group that an ARN of this Region and
-/// account names.
-pub(super) fn row(
-    db: &Connection,
-    region: &str,
-    account: &str,
-    arn: &str,
-    kind: &str,
-) -> Result<Row> {
-    let label = if kind == "thing" {
-        "Thing"
-    } else {
-        "Thing group"
-    };
-    let found = target(arn).filter(|t| {
-        t.region == region && t.account == account && t.kind.eq_ignore_ascii_case(kind)
-    });
-    let Some(found) = found else {
-        return Err(missing(format!("{label} {arn} does not exist.")).into());
-    };
-    match read::find_by(db, "iot", region, kind, "", found.name, "name") {
-        Err(store::Error::Database(rusqlite::Error::QueryReturnedNoRows)) => {
-            Err(missing(format!("{label} {} does not exist.", found.name)).into())
-        }
-        other => Ok(other?),
+/// Every registry resource keeps its first version.
+fn version(input: &mut Fields) -> Checked {
+    if super::number(input, "expectedVersion").is_some_and(|version| version != 1) {
+        return Err(fault(
+            "validation",
+            "VersionConflictException",
+            "The simulator stores version 1 of every IoT registry resource.",
+        ));
     }
+    Ok(())
 }
 
-/// The name of the live thing group with this identifier.
-pub(super) fn group_name(db: &Connection, region: &str, id: &str) -> Result<Option<String>> {
-    db.query_row(
-        "SELECT name FROM aws_catalog_resources WHERE service='iot' AND region=? AND kind='thingGroup' AND parent='' AND id=?",
-        [region, id],
-        |row| row.get(0),
-    )
-    .optional()
-    .map_err(sql)
+/// The attributes that a payload stores. An empty value removes its attribute.
+fn attributes(payload: &Fields) -> std::result::Result<Raw, tenka_sim_aws_catalog::value::Failure> {
+    if flag(payload, "merge") {
+        return Err(refuse(
+            "Attribute merging is not supported by the simulator; send the complete attribute map.",
+        ));
+    }
+    let sent = match payload.get("attributes") {
+        Some(Raw::Object(sent)) => sent.clone(),
+        _ => Fields::new(),
+    };
+    Ok(Raw::Object(
+        sent.into_iter()
+            .filter(|(_, value)| *value != Raw::String(String::new()))
+            .collect(),
+    ))
+}
+
+fn thing(input: &mut Fields) -> Checked {
+    version(input)?;
+    if input.contains_key("billingGroupName") {
+        return Err(refuse(
+            "Billing groups are not implemented by the simulator.",
+        ));
+    }
+    if flag(input, "removeThingType") {
+        return Err(refuse("removeThingType is not supported by the simulator."));
+    }
+    input.remove("removeThingType");
+    if let Some(Raw::Object(payload)) = input.get("attributePayload") {
+        let attributes = attributes(payload)?;
+        input.remove("attributePayload");
+        input.insert("attributes".into(), attributes);
+    }
+    Ok(())
+}
+
+fn group(input: &mut Fields) -> Checked {
+    version(input)?;
+    if input.contains_key("parentGroupName") {
+        return Err(refuse(
+            "Thing group hierarchies are not modeled by the simulator.",
+        ));
+    }
+    if let Some(Raw::Object(properties)) = input.get_mut("thingGroupProperties")
+        && let Some(Raw::Object(payload)) = properties.get("attributePayload")
+    {
+        let attributes = Fields::from([("attributes".into(), attributes(payload)?)]);
+        properties.insert("attributePayload".into(), Raw::Object(attributes));
+    }
+    Ok(())
+}
+
+fn policy(input: &mut Fields) -> Checked {
+    let text = text(input, "policyDocument");
+    // The stored document must be one JSON value without anything after it.
+    let complete = serde_json::from_str::<&serde_json::value::RawValue>(text).is_ok();
+    let stated = raw::json_object(text.as_bytes())
+        .is_ok_and(|document| !matches!(document.get("Statement"), None | Some(Raw::Null)));
+    let written = text.split_whitespace().map(str::len).sum::<usize>();
+    if !complete || !stated || written > 2048 {
+        return Err(fault(
+            "validation",
+            "MalformedPolicyException",
+            "The policy document must be a JSON object with a Statement and at most 2048 characters excluding whitespace.",
+        ));
+    }
+    Ok(())
+}
+
+fn profile(input: &mut Fields) -> Checked {
+    version(input)?;
+    for member in [
+        "deleteBehaviors",
+        "deleteAlertTargets",
+        "deleteAdditionalMetricsToRetain",
+        "deleteMetricsExportConfig",
+    ] {
+        if flag(input, member) {
+            return Err(refuse(
+                "Security profile delete flags are not supported by the simulator; send the replacement members instead.",
+            ));
+        }
+        input.remove(member);
+    }
+    let mut names = BTreeSet::new();
+    if let Some(Raw::Array(behaviors)) = input.get("behaviors") {
+        for behavior in behaviors {
+            let name = match behavior {
+                Raw::Object(behavior) => text(behavior, "name"),
+                _ => "",
+            };
+            if !names.insert(name) {
+                return Err(refuse(
+                    "Behavior names must be unique within a security profile.",
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Things carry attributes, not tags.
+fn taggable(input: &mut Fields) -> Checked {
+    let arn = text(input, "resourceArn");
+    if arn.contains(":thing/") {
+        return Err(refuse("Things cannot be tagged; use thing attributes."));
+    }
+    if arn.ends_with(":auditconfiguration") {
+        return Err(refuse(
+            "The audit configuration has no ARN and cannot be tagged.",
+        ));
+    }
+    Ok(())
+}
+
+fn attached(tx: &Transaction<'_>, query: &str, arn: &str) -> Result<bool> {
+    let count: i64 = tx
+        .query_row(query, [arn], |row| row.get(0))
+        .map_err(Database)?;
+    Ok(count > 0)
+}
+
+fn policy_unattached(
+    _: &mut Lookup<'_, '_, '_, '_>,
+    tx: &Transaction<'_>,
+    row: &mut Row,
+) -> Result<()> {
+    let query = "SELECT count(*) FROM aws_iot_policy_targets WHERE policy=?";
+    if attached(tx, query, &row.arn)? {
+        return Err(fault(
+            "conflict",
+            "DeleteConflictException",
+            "The policy is attached to a certificate; detach it with DetachPolicy first.",
+        )
+        .into());
+    }
+    Ok(())
+}
+
+/// The reference does not say what AWS does. Refuse, so that no attachment is
+/// lost silently.
+fn thing_unattached(
+    _: &mut Lookup<'_, '_, '_, '_>,
+    tx: &Transaction<'_>,
+    row: &mut Row,
+) -> Result<()> {
+    let query = "SELECT count(*) FROM aws_iot_thing_principals WHERE thing=?";
+    if attached(tx, query, &row.arn)? {
+        return Err(refuse(
+            "The thing has attached principals; detach them with DetachThingPrincipal first.",
+        )
+        .into());
+    }
+    Ok(())
 }
