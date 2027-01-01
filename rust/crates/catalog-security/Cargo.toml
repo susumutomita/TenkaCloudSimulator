@@ -10,6 +10,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+regex.workspace = true
 rusqlite.workspace = true
 serde_json.workspace = true
 tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["aws"] }
@@ -20,4 +21,4 @@ tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", default-fe
 tempfile.workspace = true
 anyhow.workspace = true
 http = "1"
-tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", default-features = false, features = ["service-securityhub"] }
+tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", default-features = false, features = ["service-securityhub", "service-securitylake"] }

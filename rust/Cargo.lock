@@ -1798,7 +1798,9 @@ dependencies = [
 name = "tenka-sim-catalog-compute"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "base64",
+ "http",
  "regex",
  "rusqlite",
  "serde_json",
@@ -1915,6 +1917,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "http",
+ "regex",
  "rusqlite",
  "serde_json",
  "tempfile",

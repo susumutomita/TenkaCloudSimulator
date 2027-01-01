@@ -11183,6 +11183,8 @@ REQUIRED_MUTANTS['EVSEnvironments'] = {
 }
 REQUIRED_SOURCE_SCOPES['EVSEnvironments'] = {
     'internal/aws/catalog/evs.go',
+    'rust/crates/catalog-compute/src/evs.rs',
+    'rust/crates/catalog-compute/tests/evs.rs',
     'internal/aws/catalog/evs_test.go',
     'internal/aws/catalog/models/evs.json',
     'internal/aws/catalog/selection.json',
@@ -13869,6 +13871,8 @@ REQUIRED_SOURCE_SCOPES['SecurityLakeSubscribers'] = {
     'internal/aws/catalog/securitylake_records.go',
     'internal/aws/catalog/securitylake_sources.go',
     'internal/aws/catalog/securitylake_subscribers.go',
+    'rust/crates/catalog-security/src/lake_tags.rs',
+    'rust/crates/catalog-security/tests/lake_tags.rs',
     'internal/aws/catalog/securitylake_test.go',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/services_security2.go',
