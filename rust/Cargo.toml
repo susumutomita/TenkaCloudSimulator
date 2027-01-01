@@ -10,6 +10,7 @@ rust-version = "1.100"
 license = "MIT"
 
 [workspace.dependencies]
+barbacane-libinjection = "=0.1.4"
 smoltcp = { version = "=0.14.0", default-features = false, features = ["alloc", "medium-ip", "proto-ipv4", "socket-tcp"] }
 anyhow = "1"
 base64 = "0.23"

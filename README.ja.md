@@ -2,22 +2,6 @@
 
 [English](README.md) | 日本語
 
-Rust 版 CLI の AWS カタログでは、Textract、Proton、EMR Containers、Clean Rooms ML、Chime SDK Voice、Chime SDK Media Pipelines、App Mesh、Amplify、EMR Serverless、Step Functions、MediaPackage v2、Translate、ECR、CodeConnections、B2BI、Service Quotas、ElastiCache、MemoryDB、RDS の計 303 操作を実行できます。認証後に `GET /_simulator/v1/capabilities` の `services.catalog` でサービスごとの操作数を確認できます。`GET /_simulator/v1/catalog/aws` の資料には移植中のサービスも含まれます。
-
-Rust 版 CLI はローカル KMS の対称鍵、エイリアス、権限付与、暗号化コンテキスト、削除予約にも対応します。鍵のデータは状態データベースに保存されるため、演習用のダミーデータだけを使ってください。
-
-RDS の Query API ではインスタンスとクラスタの設定、スナップショット、パラメーターグループ、イベントを扱えます。認証付きのループバックで `--rds-private-postgres-topology` を指定すると、明示的に非公開とした単体の PostgreSQL の配置を EC2 の保存情報と照合します。この設定だけでは PostgreSQL は起動しません。Rust 版 CLI の Aurora SQL Data API は未対応です。
-
-Rust 版 CLI では CloudFormation から `AWS::RDS::DBSubnetGroup` を作成・削除できます。同じスタック内の VPC に、2 つ以上のアベイラビリティーゾーンにまたがるサブネットを宣言してください。DB インスタンスには PostgreSQL を実行する EC2 インスタンスが必要です。現在の Rust 版は宣言を検証し、VM の起動が必要になると `NotImplemented` を返します。
-
-EC2 の起動スクリプトをオフラインで取り出すには、`rust/` で `cargo run --locked -p tenkacloud-simulator --example stack-user-data -- STACK TEMPLATE [Parameter=Value ...]` を実行します。公開 AMI のパラメーターはローカルで解決し、復号した UserData を実行せずに標準出力に書きます。
-
-認証付きのループバックでは、DocumentDB クラスタとそのインスタンスが利用可能になると、クラスタの接続先に MongoDB クライアントから TLS で接続できます。演習用のアクセスキー ID とシークレットを使い、接続先のローカル CA で証明書を検証してください。接続には対象クラスタの `rds:ModifyDBCluster` 権限が必要です。エンジンが 8.0.2 より古い場合は `retryWrites=false` を指定します。
-
-認証を有効にしてループバックで起動した Rust 版 CLI では、`GET /_simulator/v1/local-ports` でポート一覧、`GET /_simulator/v1/local-ports/ca.pem` で公開 CA 証明書を取得できます。Redis または Valkey を使う ElastiCache のクラスターとレプリケーショングループ、および MemoryDB クラスターには、一覧のポートから Redis クライアントで接続できます。ElastiCache と open-access の MemoryDB ではパスワードにシミュレーターのトークンを指定します。独自の ACL を使う MemoryDB では IAM ユーザー名と署名付きの接続トークンを指定します。TLS 接続ではこの接続に限ってローカル CA を指定します。
-
-運営者の PATH に Git がある場合、`--code-connection demo=https://example.invalid` を指定すると、作成時または再起動時に GitHub 接続 `demo` が AVAILABLE になります。この処理ではリポジトリを取得しません。
-
 クラウドのアカウントなしで、APIやコンソールの操作をローカルで練習できる、非公式の学習用シミュレーターです。
 AWSを中心に、Google Cloud・Azure・任意で有効化するSakuraの一部にも対応しています。
 対応する画面とAPIは、同じSQLiteのデータを操作します。
@@ -198,6 +182,24 @@ Rust 版の CloudWatch Logs では、AWS JSON 1.1 で `X-Amz-Target` の先頭�
   結果は検査した版にだけ適用されます。有限モデルの検査は、実装全体の証明ではありません。
 - 再ビルド手順：[コンソール](tools/console/README.md)、[Scalar](tools/scalar/README.md)、
   [Python/WASI](tools/python/README.md)。開発用ツールはバイナリの実行時には不要です。
+
+## Rust 版で今できること
+
+Rust 版では、AWS カタログの 145 サービスを実行できます。RDS、ElastiCache、MemoryDB、Service Quotas、B2BI、Translate もその中にあります。認証後に `GET /_simulator/v1/capabilities` の `services.catalog` で、サービスごとの操作数を確認できます。`GET /_simulator/v1/catalog/aws` の資料には、まだ移植していないサービスも載っています。
+
+Rust 版 CLI はローカル KMS の対称鍵、エイリアス、権限付与、暗号化コンテキスト、削除予約にも対応します。鍵のデータは状態データベースに保存されるため、演習用のダミーデータだけを使ってください。
+
+RDS の Query API ではインスタンスとクラスタの設定、スナップショット、パラメーターグループ、イベントを扱えます。認証付きのループバックで `--rds-private-postgres-topology` を指定すると、明示的に非公開とした単体の PostgreSQL の配置を EC2 の保存情報と照合します。この設定だけでは PostgreSQL は起動しません。Rust 版 CLI の Aurora SQL Data API は未対応です。
+
+Rust 版 CLI では CloudFormation から `AWS::RDS::DBSubnetGroup` を作成・削除できます。同じスタック内の VPC に、2 つ以上のアベイラビリティーゾーンにまたがるサブネットを宣言してください。DB インスタンスには PostgreSQL を実行する EC2 インスタンスが必要です。現在の Rust 版は宣言を検証し、VM の起動が必要になると `NotImplemented` を返します。
+
+EC2 の起動スクリプトをオフラインで取り出すには、`rust/` で `cargo run --locked -p tenkacloud-simulator --example stack-user-data -- STACK TEMPLATE [Parameter=Value ...]` を実行します。公開 AMI のパラメーターはローカルで解決し、復号した UserData を実行せずに標準出力に書きます。
+
+認証付きのループバックでは、DocumentDB クラスタとそのインスタンスが利用可能になると、クラスタの接続先に MongoDB クライアントから TLS で接続できます。演習用のアクセスキー ID とシークレットを使い、接続先のローカル CA で証明書を検証してください。接続には対象クラスタの `rds:ModifyDBCluster` 権限が必要です。エンジンが 8.0.2 より古い場合は `retryWrites=false` を指定します。
+
+認証を有効にしてループバックで起動した Rust 版 CLI では、`GET /_simulator/v1/local-ports` でポート一覧、`GET /_simulator/v1/local-ports/ca.pem` で公開 CA 証明書を取得できます。Redis または Valkey を使う ElastiCache のクラスターとレプリケーショングループ、および MemoryDB クラスターには、一覧のポートから Redis クライアントで接続できます。ElastiCache と open-access の MemoryDB ではパスワードにシミュレーターのトークンを指定します。独自の ACL を使う MemoryDB では IAM ユーザー名と署名付きの接続トークンを指定します。TLS 接続ではこの接続に限ってローカル CA を指定します。
+
+運営者の PATH に Git がある場合、`--code-connection demo=https://example.invalid` を指定すると、作成時または再起動時に GitHub 接続 `demo` が AVAILABLE になります。この処理ではリポジトリを取得しません。
 
 ## ライセンスとKumoへの謝辞
 

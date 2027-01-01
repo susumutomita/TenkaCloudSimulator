@@ -292,6 +292,10 @@ fn operate(
     })
 }
 
+pub fn capabilities() -> serde_json::Value {
+    serde_json::from_str(include_str!("capabilities.json")).expect("WAF capabilities")
+}
+
 #[cfg(all(
     feature = "python",
     any(not(target_family = "wasm"), feature = "browser-stack")
@@ -306,12 +310,9 @@ pub(crate) fn blocked(
     let Some((acl, token)) = store::protecting(tx, region, stage)? else {
         return Ok(false);
     };
-    // A missing detector cannot yield a usable decision. Propagate the failure
-    // before committing any counters or delivering the event to the integration.
-
     let decision = acl.evaluate(
         traffic,
-        |_| Err(internal()),
+        |data| Ok(libinjectionrs::detect_sqli(data).is_injection()),
         |name, address, rate| rate::count(tx, host, region, &acl.id, &token, name, address, rate),
     )?;
 

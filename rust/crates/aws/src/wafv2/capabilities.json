@@ -1,0 +1,49 @@
+{
+  "actions": [
+    "Allow",
+    "Block",
+    "Count"
+  ],
+  "bodyInspectionBytes": 16384,
+  "cloudFormation": true,
+  "cloudWatchDelivery": false,
+  "loadBalancerBodyInspectionBytes": 8192,
+  "operations": [
+    "CreateWebACL",
+    "GetWebACL",
+    "UpdateWebACL",
+    "DeleteWebACL",
+    "ListWebACLs",
+    "AssociateWebACL",
+    "DisassociateWebACL",
+    "GetWebACLForResource",
+    "ListResourcesForWebACL",
+    "ListTagsForResource",
+    "GetRateBasedStatementManagedKeys"
+  ],
+  "protectedResourceTypes": [
+    "API_GATEWAY",
+    "APPLICATION_LOAD_BALANCER"
+  ],
+  "rateAggregateKeyTypes": [
+    "IP",
+    "CONSTANT"
+  ],
+  "sampledRequests": false,
+  "scope": "REGIONAL",
+  "sensitivityLevels": [
+    "LOW"
+  ],
+  "sqlInjectionDetector": "libinjection (Rust port barbacane-libinjection 0.1.4); not AWS detection parity",
+  "statements": [
+    "AndStatement",
+    "ByteMatchStatement",
+    "RateBasedStatement",
+    "SqliMatchStatement"
+  ],
+  "tagMutations": false,
+  "textTransformations": [
+    "NONE",
+    "URL_DECODE"
+  ]
+}

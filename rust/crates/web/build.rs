@@ -59,26 +59,32 @@ fn collect(root: &Path, folder: &Path, names: &mut Vec<String>) {
     reason = "build-time embedded redistribution notices"
 )]
 fn notices(output: &Path) {
-    let root = Path::new("../../../internal/legal/assets");
-    println!("cargo:rerun-if-changed={}", root.display());
     let mut names = Vec::new();
-    for entry in fs::read_dir(root).unwrap() {
-        let entry = entry.unwrap();
-        let name = entry.file_name().into_string().unwrap();
-        assert!(
-            entry.file_type().unwrap().is_file()
-                && name
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)),
-            "unsupported notice path: {name}"
-        );
-        names.push(name);
+    // The second folder holds notices of packages that only the Rust program has.
+    for folder in ["../../../internal/legal/assets", "notices"] {
+        println!("cargo:rerun-if-changed={folder}");
+        for entry in fs::read_dir(folder).unwrap() {
+            let entry = entry.unwrap();
+            let name = entry.file_name().into_string().unwrap();
+            assert!(
+                entry.file_type().unwrap().is_file()
+                    && name
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)),
+                "unsupported notice path: {name}"
+            );
+            names.push((name, folder));
+        }
     }
     assert!(!names.is_empty(), "redistribution notices are missing");
     names.sort();
+    assert!(
+        names.windows(2).all(|pair| pair[0].0 != pair[1].0),
+        "two notices share a name"
+    );
     let mut code = String::from("&[\n");
-    for name in names {
-        let relative = format!("/../../../internal/legal/assets/{name}");
+    for (name, folder) in names {
+        let relative = format!("/{folder}/{name}");
         code.push_str(&format!(
             r#"({name:?}, include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), {relative:?}))),
 "#

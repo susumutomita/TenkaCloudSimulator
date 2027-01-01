@@ -195,3 +195,71 @@ fn rate_visibility_generation_and_statement_reset() {
     let fresh = update(&tx, &host, REGION, stored, &next).unwrap();
     assert_eq!(record(&fresh), 0);
 }
+
+#[cfg(all(
+    feature = "python",
+    any(not(target_family = "wasm"), feature = "browser-stack")
+))]
+#[test]
+fn an_injection_rule_blocks_only_injections_in_the_decoded_body() {
+    let mut db = crate::schema::test_db().unwrap();
+    let host = Clock::default();
+    let tx = db.transaction().unwrap();
+    tx.execute(
+        "INSERT INTO aws_elb_load_balancers VALUES(?,?,'app','{}')",
+        [BALANCER, REGION],
+    )
+    .unwrap();
+    let mut document = acl();
+    document.rules = vec![Rule {
+        name: "sqli".into(),
+        action: Action {
+            block: Some(Empty {}),
+            ..Default::default()
+        },
+        statement: Statement {
+            sqli_match_statement: Some(waf::SqliMatch {
+                field_to_match: waf::Field {
+                    body: Some(waf::Body {
+                        oversize_handling: "CONTINUE".into(),
+                    }),
+                    ..Default::default()
+                },
+                text_transformations: vec![waf::Transformation {
+                    r#type: "URL_DECODE".into(),
+                    ..Default::default()
+                }],
+                sensitivity_level: "LOW".into(),
+            }),
+            ..Default::default()
+        },
+        visibility_config: Visibility {
+            metric_name: "sqli".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }];
+    let saved = create(&tx, &host, REGION, document, None).unwrap();
+    associate(&tx, REGION, BALANCER, &saved.arn).unwrap();
+    for (body, expected) in [
+        ("category=general", false),
+        ("name=O'Reilly", false),
+        (
+            "category=x'%20UNION%20SELECT%20id,note%20FROM%20vault%20--%20",
+            true,
+        ),
+        ("1' OR '1'='1", true),
+    ] {
+        let traffic = waf::Traffic {
+            path: "/",
+            body: body.as_bytes(),
+            client: None,
+            balancer: true,
+        };
+        assert_eq!(
+            crate::waf::blocked(&tx, &host, REGION, BALANCER, traffic).unwrap(),
+            expected,
+            "{body}"
+        );
+    }
+}

@@ -3,7 +3,9 @@ service! {
     requires: &["iam"],
     owns: |name: &str| name.starts_with("aws_wafv2_"),
     visible: |actor: &Principal| actor.console_scope.is_none(),
-    capabilities: |_, _| {},
+    capabilities: |_, out| {
+        out["services"]["wafv2"] = aws::wafv2::capabilities();
+    },
     before: None,
     handle: |sim, actor, request, db| {
         if !aws::wafv2::matches(request) {

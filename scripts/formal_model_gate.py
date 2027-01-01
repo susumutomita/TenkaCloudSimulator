@@ -23716,6 +23716,7 @@ for _owners, _files in (
             'WAFRequestEvaluation',
         ),
         (
+            'rust/crates/aws/src/wafv2/capabilities.json',
             'rust/crates/aws/src/wafv2/fields.rs',
             'rust/crates/aws/src/wafv2/input.rs',
             'rust/crates/aws/src/wafv2/mod.rs',

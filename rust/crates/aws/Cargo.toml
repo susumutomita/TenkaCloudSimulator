@@ -10,6 +10,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+barbacane-libinjection = { workspace = true, optional = true }
 tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", optional = true, default-features = false, features = ["service-rds"] }
 regex = { version = "1", default-features = false, features = ["unicode"] }
 serde.workspace = true
@@ -45,7 +46,7 @@ default = ["dynamodb"]
 dynamodb = ["serde_json/unbounded_depth", "tenka-sim-rules/dynamodb"]
 browser-stack = ["python"]
 stack-rds = ["dep:tenka-sim-aws-catalog"]
-python = ["dep:tenka-sim-python"]
+python = ["dep:tenka-sim-python", "dep:barbacane-libinjection"]
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 tenka-sim-python = { version = "0.1.0", path = "../python", optional = true, features = ["browser-package"] }
