@@ -1,7 +1,8 @@
 //! The options of the operator for builds in local containers.
+use super::companion::{self, Chosen};
 use anyhow::{Error, Result, ensure};
 use std::{net::SocketAddr, path::Path, sync::Arc};
-use tenka_simulator::containers::{self, Setup};
+use tenka_simulator::containers::{self, Prepare, Setup};
 use tenkacloud_simulator::Options;
 
 fn text(opts: &Options, name: &str) -> String {
@@ -9,14 +10,26 @@ fn text(opts: &Options, name: &str) -> String {
 }
 
 /// Check the engine and its images before the simulator opens its listener.
-pub async fn setup(opts: &Options) -> Result<Option<Arc<Setup>>> {
+pub async fn setup(opts: &Options, chosen: &Chosen) -> Result<Option<Arc<Setup>>> {
+    let builds = &chosen.choice.builds;
+    let when = if builds.later {
+        Prepare::Later
+    } else {
+        Prepare::Now
+    };
+    // A start whose output is closed still gets its images.
+    let progress = |line: &str| drop(companion::tell(line));
     let options = containers::Options {
-        engine: text(opts, "build-engine"),
+        engine: builds.engine.clone(),
+        settings: builds.settings.clone(),
         images: opts.values("build-image").to_vec(),
-        network: text(opts, "build-network"),
+        network: builds.network.clone(),
         hosts: opts.values("build-host").to_vec(),
-        privileged: opts.get("build-privileged") == Some("true"),
-        prepare: None,
+        privileged: builds.privileged,
+        prepare: chosen
+            .support
+            .as_ref()
+            .map(|_| (when, Arc::new(progress) as _)),
     };
     // No part of this program reaches an AWS Emulator yet. Only its IAM, STS
     // and role sessions can give a build its service role.

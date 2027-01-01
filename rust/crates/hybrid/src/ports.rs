@@ -2,6 +2,7 @@
 //! need a part leaves it out.
 use crate::{
     Input, Reply,
+    browser::site::Site,
     clock::Ctx,
     emulator::{Call, OBJECT_LIMIT},
     form::Form,
@@ -185,6 +186,41 @@ pub trait Names: Sync + std::marker::Send {
     fn registry(&self, ctx: &Ctx, region: &str);
 }
 
+/// The services that belong to this computer under the name that AWS gives them, or
+/// at 127.0.0.1 with a port.
+pub type Sites = BTreeMap<String, Arc<dyn Site>>;
+
+/// What a browser or a container reaches by an address.
+pub trait Addresses: Sync + std::marker::Send {
+    /// The names that a certificate for these addresses needs, such as
+    /// "*.cloudfront.net", and 127.0.0.1. None if Tenka serves none of them.
+    fn zones(&self) -> Vec<String>;
+    /// The distributions that exist now. Nothing if the emulator does not answer, or
+    /// if nobody asked for them.
+    fn distributions(&self, ctx: &Ctx) -> Option<Sites>;
+    /// The APIs, the sign-in domains, the documents of the user pools and the
+    /// services that a sign-in leads to. Nothing as above.
+    fn entries(&self, ctx: &Ctx) -> Option<Sites>;
+    /// Answers the requests for the hosts in `browser::entra::HOSTS` from the local
+    /// Entra directory, if the operator has one. It can start and end at any time.
+    fn entra(&self) -> Option<Arc<dyn Site>>;
+}
+
+/// The container registry of a region in the emulator.
+#[derive(Clone)]
+pub struct Registry {
+    /// The host in the URI of a repository, and its port.
+    pub name: String,
+    pub port: u16,
+    /// Passes the requests to the emulator. A client on this machine can also name
+    /// localhost with the port.
+    pub service: Arc<dyn Site>,
+}
+
+pub trait Registries: Sync + std::marker::Send {
+    fn registry(&self, ctx: &Ctx, region: &str) -> Result<Option<Registry>>;
+}
+
 /// The federated sign-in of the user pools.
 pub trait SignIns: Sync + std::marker::Send {
     /// Tenka's answer to GetSigningCertificate, in place of the emulator's.
@@ -320,8 +356,8 @@ pub trait Image: Sync + std::marker::Send {
     }
 
     /// Copies the image into the container engine, which needs no access to the
-    /// registry. `engine` is the absolute path of its command.
-    fn load(&self, ctx: &Ctx, engine: &std::path::Path) -> Result<()>;
+    /// registry. `engine` is its command `load --quiet`.
+    fn load(&self, ctx: &Ctx, engine: tokio::process::Command) -> Result<()>;
 }
 
 /// The images of functions in the registries of the emulator.

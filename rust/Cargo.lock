@@ -2183,6 +2183,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "nix",
  "openssl",
  "rusqlite",
  "rustix",

@@ -11,18 +11,20 @@ mod tests;
 mod translate;
 mod upload;
 
-pub use body::{Body, Error};
 pub use path::Place;
 
-use crate::{clock::Ctx, emulator::Emulator, failure::unanswered, say};
+use crate::{
+    browser::site::{Body, Later, Site, empty, incoming, plain},
+    clock::Ctx,
+    emulator::Emulator,
+    failure::unanswered,
+    ports, say,
+};
 use anyhow::{Result, anyhow, bail};
-use body::{collect, empty, refusal};
 use http::{
     HeaderMap, HeaderName, HeaderValue, Method, Request, Response, StatusCode,
     header::{AUTHORIZATION, CONNECTION, HOST, WWW_AUTHENTICATE},
 };
-use http_body_util::{BodyExt, Limited};
-use hyper::body::{Body as HttpBody, Bytes};
 use layers::LargeLayers;
 use path::Admission;
 use serde_json::{Value, json};
@@ -30,11 +32,9 @@ use std::{pin::Pin, sync::Arc};
 
 const MEDIA: &str = "application/x-amz-json-1.1";
 pub(crate) const ECR: &str = "AmazonEC2ContainerRegistry_V20150921.";
-/// The main endpoint of the AWS Emulator accepts no larger request.
-const REQUEST_LIMIT: usize = 16 << 20;
 
 /// Sends a request to the main endpoint of the emulator. Its answer is a stream.
-type Exchange = Arc<dyn Fn(Request<Bytes>) -> Answer + Send + Sync>;
+type Exchange = Arc<dyn Fn(Request<Body>) -> Answer + Send + Sync>;
 type Answer = Pin<Box<dyn Future<Output = Result<Response<Body>>> + Send>>;
 /// An operation of Amazon ECR, as the operator.
 type Ask = Box<dyn Fn(&Ctx, &str, &str, &Value) -> Result<Value> + Send + Sync>;
@@ -72,8 +72,8 @@ impl Registries {
         let exchange: Exchange = Arc::new(move |request| {
             let emulator = emulator.clone();
             Box::pin(async move {
-                let answer = emulator.stream(request.map(Vec::from)).await?;
-                Ok(answer.map(body::stream))
+                let answer = emulator.stream(request).await?;
+                Ok(answer.map(incoming))
             })
         });
         Ok(Arc::new(Self {
@@ -112,6 +112,17 @@ impl Registries {
     }
 }
 
+impl ports::Registries for Registries {
+    fn registry(&self, ctx: &Ctx, region: &str) -> Result<Option<ports::Registry>> {
+        let found = self.registry(ctx, region)?;
+        Ok(found.map(|registry| ports::Registry {
+            name: registry.place.name.clone(),
+            port: registry.place.port,
+            service: Arc::new(registry.at_localhost()),
+        }))
+    }
+}
+
 /// The container registry of one Region.
 #[derive(Clone)]
 pub struct Registry {
@@ -120,19 +131,15 @@ pub struct Registry {
 }
 
 impl Registry {
-    /// The same one for a client on this machine that cannot resolve the name.
+    /// The same one, also for a client on this machine that cannot resolve the name.
     #[must_use]
-    pub fn local(mut self, host: &str) -> Self {
-        self.place.local = host.into();
+    fn at_localhost(mut self) -> Self {
+        self.place.local = format!("localhost:{}", self.place.port);
         self
     }
 
     /// Passes the requests of a registry client on.
-    pub async fn serve<B>(&self, request: Request<B>) -> Response<Body>
-    where
-        B: HttpBody<Data = Bytes> + Send + Unpin,
-        B::Error: Into<Error>,
-    {
+    pub async fn serve(&self, request: Request<Body>) -> Response<Body> {
         let tokens = request.headers().get_all(AUTHORIZATION);
         let tokens = tokens.iter().map(HeaderValue::as_bytes).collect::<Vec<_>>();
         let (method, uri) = (request.method().as_str(), request.uri());
@@ -144,13 +151,13 @@ impl Registry {
                     r#"Basic realm="https://{}/",service="ecr.amazonaws.com""#,
                     host.to_lowercase()
                 );
-                let mut reply = refusal(StatusCode::UNAUTHORIZED, "Not Authorized");
+                let mut reply = plain(StatusCode::UNAUTHORIZED, "Not Authorized");
                 if let Ok(realm) = HeaderValue::from_str(&realm) {
                     reply.headers_mut().insert(WWW_AUTHENTICATE, realm);
                 }
                 reply
             }
-            Admission::Foreign => refusal(
+            Admission::Foreign => plain(
                 StatusCode::NOT_FOUND,
                 "not a request for the container registry",
             ),
@@ -163,15 +170,9 @@ impl Registry {
         }
     }
 
-    async fn pass<B>(&self, request: Request<B>) -> Result<Response<Body>>
-    where
-        B: HttpBody<Data = Bytes> + Send + Unpin,
-        B::Error: Into<Error>,
-    {
+    async fn pass(&self, request: Request<Body>) -> Result<Response<Body>> {
         let host = HeaderValue::from_str(&self.place.known(host(&request)))?;
         let (mut parts, content) = request.into_parts();
-        let content = Limited::new(content, REQUEST_LIMIT).collect().await;
-        let content = content.map_err(|error| anyhow!(error))?.to_bytes();
         // A Connection header can name other headers, and those are dropped.
         let token = parts.headers.remove(AUTHORIZATION);
         drop_connection(&mut parts.headers);
@@ -209,6 +210,12 @@ impl Registry {
     }
 }
 
+impl Site for Registry {
+    fn handle<'a>(&'a self, request: Request<Body>) -> Later<'a> {
+        Box::pin(self.serve(request))
+    }
+}
+
 /// The host of a request, as its client wrote it.
 fn host<T>(request: &Request<T>) -> &str {
     let stated = request.headers().get(HOST);
@@ -238,12 +245,12 @@ fn drop_connection(headers: &mut HeaderMap) {
 }
 
 /// A GET request of this simulator itself. The caller adds the headers.
-fn get(host: &str, path: &str) -> Result<Request<Bytes>> {
+fn get(host: &str, path: &str) -> Result<Request<Body>> {
     Ok(Request::builder()
         .method(Method::GET)
         .uri(path)
         .header(HOST, host)
-        .body(Bytes::new())?)
+        .body(empty())?)
 }
 
 fn cannot_keep(error: &std::io::Error) {

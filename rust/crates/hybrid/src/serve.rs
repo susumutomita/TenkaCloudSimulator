@@ -1,38 +1,17 @@
 //! More HTTPS listeners on 127.0.0.1, for the addresses that the AWS Emulator, a
 //! browser or a container needs besides the one of the simulator.
-use crate::{Input, Reply, clock};
+use crate::{
+    Input, Reply,
+    browser::site::{self, Body, Ending, Later, Site, Unread, collect, full, plain},
+};
 use anyhow::{Context, Result};
-use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
-use hyper::{
-    Request, Response, StatusCode,
-    body::{Bytes, Incoming},
-    server::conn::http1,
-    service::service_fn,
-};
-use hyper_util::rt::{TokioIo, TokioTimer};
-use openssl::ssl::{Ssl, SslAcceptor};
-use std::{
-    convert::Infallible,
-    net::{Ipv4Addr, SocketAddr},
-    pin::Pin,
-    sync::Arc,
-    time::Duration,
-};
-use tokio::{
-    net::{TcpListener, TcpStream},
-    runtime::Handle,
-    sync::{Semaphore, watch},
-};
-use tokio_openssl::SslStream;
-
-const CONNECTIONS: usize = 256;
+use hyper::{Request, StatusCode};
+use openssl::ssl::SslAcceptor;
+use std::{net::SocketAddr, sync::Arc, time::Duration};
+use tokio::{runtime::Handle, sync::watch};
 
 /// Answers one request on a thread that may wait.
 pub type Handler = Arc<dyn Fn(Input) -> Reply + Send + Sync>;
-
-/// Gives the certificate of a listener on 127.0.0.1 and of these host names. It
-/// comes from the authority of the SDK profile.
-pub type Certify = Arc<dyn Fn(&[String]) -> Result<SslAcceptor> + Send + Sync>;
 
 /// What a listener accepts.
 #[derive(Clone)]
@@ -62,127 +41,55 @@ pub fn open(
     stop: watch::Receiver<bool>,
     handler: Handler,
 ) -> Result<SocketAddr> {
-    let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-    let bind = || -> Result<TcpListener> {
-        let socket = tokio::net::TcpSocket::new_v4()?;
-        #[cfg(unix)]
-        socket.set_reuseaddr(true)?;
-        socket.bind(address)?;
-        Ok(socket.listen(1024)?)
-    };
-    let listener = {
-        let _inside = runtime.enter();
-        bind().with_context(|| format!("cannot listen on {address}"))?
-    };
+    let listener =
+        site::bind(runtime, port).with_context(|| format!("cannot listen on 127.0.0.1:{port}"))?;
     let address = listener.local_addr()?;
-    runtime.spawn(accept(listener, tls, limits, stop, handler));
+    let site = Arc::new(Bounded { limits, handler });
+    runtime.spawn(site::serve(listener, tls, site, stop, Ending::Drained));
     Ok(address)
 }
 
-async fn accept(
-    listener: TcpListener,
-    tls: Option<SslAcceptor>,
-    limits: Limits,
-    mut stop: watch::Receiver<bool>,
-    handler: Handler,
-) {
-    let places = Arc::new(Semaphore::new(CONNECTIONS));
-    loop {
-        let Ok(place) = places.clone().acquire_owned().await else {
-            return;
-        };
-        let socket = tokio::select! {
-            accepted = listener.accept() => match accepted {
-                Ok((socket, _)) => socket,
-                Err(_) => {
-                    tokio::time::sleep(clock::TICK).await;
-                    continue;
-                }
-            },
-            () = ended(&mut stop) => return,
-        };
-        let (tls, limits) = (tls.clone(), limits.clone());
-        let (stop, handler) = (stop.clone(), handler.clone());
-        tokio::spawn(async move {
-            let _place = place;
-            let _ = connection(socket, tls, limits, stop, handler).await;
-        });
-    }
+/// A handler that gets the whole content of a request.
+pub struct Bounded {
+    pub limits: Limits,
+    pub handler: Handler,
 }
 
-async fn ended(stop: &mut watch::Receiver<bool>) {
-    let _ = stop.wait_for(|stopped| *stopped).await;
-}
-
-async fn connection(
-    socket: TcpStream,
-    tls: Option<SslAcceptor>,
-    limits: Limits,
-    mut stop: watch::Receiver<bool>,
-    handler: Handler,
-) -> Result<()> {
-    socket.set_nodelay(true)?;
-    let service = service_fn(move |request| {
-        let (limits, handler) = (limits.clone(), handler.clone());
-        async move { Ok::<_, Infallible>(answer(request, limits, handler).await) }
-    });
-    let mut server = http1::Builder::new();
-    server
-        .timer(TokioTimer::new())
-        .header_read_timeout(Duration::from_secs(30))
-        .max_buf_size(64 << 10);
-    macro_rules! serve {
-        ($stream:expr) => {{
-            let connection = server.serve_connection(TokioIo::new($stream), service);
-            tokio::pin!(connection);
-            tokio::select! {
-                done = connection.as_mut() => done?,
-                () = ended(&mut stop) => {
-                    connection.as_mut().graceful_shutdown();
-                    connection.await?;
+impl Site for Bounded {
+    fn handle<'a>(&'a self, request: Request<Body>) -> Later<'a> {
+        Box::pin(async move {
+            let (parts, body) = request.into_parts();
+            let content = collect(body, self.limits.body);
+            match tokio::time::timeout(self.limits.arrival, content).await {
+                Err(_) => refuse(StatusCode::REQUEST_TIMEOUT),
+                Ok(Err(Unread::Large)) => refuse(StatusCode::PAYLOAD_TOO_LARGE),
+                Ok(Err(Unread::Broken)) => refuse(StatusCode::BAD_REQUEST),
+                Ok(Ok(content)) => {
+                    let request = Request::from_parts(parts, content);
+                    let handler = self.handler.clone();
+                    tokio::task::spawn_blocking(move || handler(request))
+                        .await
+                        .map_or_else(
+                            |_| refuse(StatusCode::INTERNAL_SERVER_ERROR),
+                            |reply| reply.map(full),
+                        )
                 }
             }
-        }};
+        })
     }
-    match tls {
-        Some(tls) => {
-            let mut stream = SslStream::new(Ssl::new(tls.context())?, socket)?;
-            tokio::time::timeout(Duration::from_secs(5), Pin::new(&mut stream).accept()).await??;
-            serve!(stream)
-        }
-        None => serve!(socket),
-    }
-    Ok(())
 }
 
-async fn answer(
-    request: Request<Incoming>,
-    limits: Limits,
-    handler: Handler,
-) -> Response<Full<Bytes>> {
-    let plain = |status: StatusCode| {
-        let text = status.canonical_reason().unwrap_or_default();
-        crate::failure::plain(status, text)
-    };
-    let (parts, body) = request.into_parts();
-    let content = tokio::time::timeout(limits.arrival, Limited::new(body, limits.body).collect());
-    let reply = match content.await {
-        Err(_) => plain(StatusCode::REQUEST_TIMEOUT),
-        Ok(Err(error)) if error.is::<LengthLimitError>() => plain(StatusCode::PAYLOAD_TOO_LARGE),
-        Ok(Err(_)) => plain(StatusCode::BAD_REQUEST),
-        Ok(Ok(content)) => {
-            let request = Request::from_parts(parts, content.to_bytes().to_vec());
-            tokio::task::spawn_blocking(move || handler(request))
-                .await
-                .unwrap_or_else(|_| plain(StatusCode::INTERNAL_SERVER_ERROR))
-        }
-    };
-    reply.map(|body| Full::new(Bytes::from(body)))
+fn refuse(status: StatusCode) -> hyper::Response<Body> {
+    plain(status, status.canonical_reason().unwrap_or_default())
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_listener_answers_bounds_its_requests_and_ends() {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use hyper::Response;
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpStream,
+    };
     let (stop, stopped) = watch::channel(false);
     let limits = Limits {
         body: 4,
@@ -206,7 +113,7 @@ async fn a_listener_answers_bounds_its_requests_and_ends() {
         if TcpStream::connect(address).await.is_err() {
             return;
         }
-        tokio::time::sleep(clock::TICK).await;
+        tokio::time::sleep(crate::clock::TICK).await;
     }
     panic!("the listener did not end");
 }

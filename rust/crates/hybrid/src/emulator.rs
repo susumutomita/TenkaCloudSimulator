@@ -6,6 +6,7 @@ mod keys;
 
 use crate::{
     Input, Reply,
+    browser::site::Body,
     clock::{self, Ctx},
     failure::{EmulatorFailure, unanswered},
     form::{Form, escape_path},
@@ -15,10 +16,11 @@ use crate::{
 };
 use anyhow::{Context as _, Result, bail};
 use http::{
-    HeaderMap, HeaderName, HeaderValue, Method, Request, Response, Uri,
+    HeaderMap, HeaderName, HeaderValue, Method, Request, Uri,
     header::{CONTENT_LENGTH, HOST},
 };
 use hyper::body::Incoming;
+use openssl::x509::X509;
 use serde_json::Value;
 use std::path::Path;
 use tokio::runtime::Handle;
@@ -210,10 +212,14 @@ impl Emulator {
         }
     }
 
-    /// Sends a finished request. Its answer is a stream, which can be larger than what
-    /// `exchange` holds.
-    pub async fn stream(&self, request: Input) -> Result<Response<Incoming>> {
+    /// Sends a request whose content or answer can be a stream.
+    pub async fn stream(&self, request: Request<Body>) -> Result<http::Response<Incoming>> {
         self.client.stream(request).await
+    }
+
+    /// The certificate that the emulator has now. Its private key never leaves it.
+    pub fn certificate(&self) -> Result<X509> {
+        self.runtime.block_on(self.client.certificate())
     }
 
     pub fn call_as(&self, ctx: &Ctx, signer: &Signer, call: Call<'_>) -> Result<Reply> {

@@ -1,16 +1,18 @@
 //! Gives the emulator its own digests, and clients theirs.
 use super::{
     Line,
-    body::{Body, collect, empty, file, full},
+    body::file,
     layers::{LargeLayer, To, digest_of},
 };
-use crate::form::Form;
+use crate::{
+    browser::site::{Body, collect, empty, full},
+    form::Form,
+};
 use anyhow::{Context, Result};
 use http::{
     HeaderMap, HeaderValue, Method, Request, Response, StatusCode, Uri,
     header::{CONTENT_LENGTH, RANGE},
 };
-use hyper::body::Bytes;
 
 /// The largest manifest that is read into memory.
 pub const MANIFEST_LIMIT: usize = 4 << 20;
@@ -39,7 +41,7 @@ impl<'a> Kind<'a> {
 }
 
 impl Line {
-    pub async fn send(&self, mut request: Request<Bytes>) -> Result<Response<Body>> {
+    pub async fn send(&self, mut request: Request<Body>) -> Result<Response<Body>> {
         if self.layers.is_idle() {
             return (self.exchange)(request).await;
         }
@@ -50,14 +52,17 @@ impl Line {
             request.method() == Method::HEAD,
         );
         let path = if kind == Kind::Manifest && request.method() == Method::PUT {
-            let content = std::mem::take(request.body_mut());
-            anyhow::ensure!(content.len() <= MANIFEST_LIMIT, UNREADABLE);
+            let content = std::mem::replace(request.body_mut(), empty());
+            let content = collect(content, MANIFEST_LIMIT)
+                .await
+                .ok()
+                .context(UNREADABLE)?;
             // One text decides about the content and about the digest in the path,
             // because other uploads can add a name at any moment.
             let stored = self.layers.stored(&content);
             self.layers.same(&content, &stored);
             let path = asked.replacen(&digest_of(&content), &digest_of(&stored), 1);
-            *request.body_mut() = stored.into();
+            *request.body_mut() = full(stored);
             path
         } else if kind == Kind::Referrers {
             asked.clone() // They name their subject as clients do.
@@ -103,7 +108,10 @@ impl Line {
 
     async fn manifest(&self, answer: Response<Body>, tells: bool) -> Result<Response<Body>> {
         let (mut parts, content) = answer.into_parts();
-        let content = collect(content, MANIFEST_LIMIT).await.context(UNREADABLE)?;
+        let content = collect(content, MANIFEST_LIMIT)
+            .await
+            .ok()
+            .context(UNREADABLE)?;
         let text = self.layers.named(&content, To::Client);
         if tells {
             self.layers.same(&text, &content);

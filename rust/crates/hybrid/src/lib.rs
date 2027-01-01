@@ -1,6 +1,8 @@
 pub const COMPONENT: &str = "hybrid";
 
 #[cfg(not(target_family = "wasm"))]
+pub mod browser;
+#[cfg(not(target_family = "wasm"))]
 pub mod channel;
 #[cfg(not(target_family = "wasm"))]
 pub mod clock;
@@ -37,12 +39,16 @@ pub mod serve;
 #[cfg(not(target_family = "wasm"))]
 pub mod sign;
 #[cfg(not(target_family = "wasm"))]
+pub mod signin;
+#[cfg(not(target_family = "wasm"))]
 pub mod stacks;
 #[cfg(not(target_family = "wasm"))]
 pub mod start;
 #[cfg(not(target_family = "wasm"))]
 pub mod support;
 mod universe;
+#[cfg(not(target_family = "wasm"))]
+pub mod zones;
 use std::{
     collections::BTreeSet,
     io::{self, Write},

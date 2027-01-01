@@ -1,5 +1,6 @@
 mod beside;
 mod builds;
+mod companion;
 mod containers;
 mod pipelines;
 mod sakura;
@@ -427,7 +428,8 @@ pub async fn run(opts: Options) -> Result<()> {
         anyhow::bail!("unsupported startup option: --battle-runtime-config");
     }
     let plan = beside::plan(&opts)?;
-    let containers = containers::setup(&opts).await?;
+    let chosen = companion::open(&opts, plan.as_ref()).await?;
+    let containers = containers::setup(&opts, &chosen).await?;
     let listener = match numeric {
         Ok(ip) => TcpListener::bind(std::net::SocketAddr::new(ip, port)).await?,
         Err(_) if name.is_empty() => {
@@ -480,8 +482,15 @@ pub async fn run(opts: Options) -> Result<()> {
     } else {
         Some(operator_token(Path::new(path), &host)?)
     };
+    let sdk = opts.get("aws-sdk-dir").filter(|dir| !dir.is_empty());
+    let identity = sdk
+        .map(|_| crate::profile::Identity::create())
+        .transpose()?;
     let beside = match &plan {
-        Some(plan) => Some(beside::Beside::open(&opts, plan).await?),
+        Some(plan) => {
+            let tls = identity.as_ref().map(|one| one.beside.clone());
+            Some(beside::Beside::open(&opts, plan, chosen, tls).await?)
+        }
         None => None,
     };
     let routes = plan
@@ -519,14 +528,20 @@ pub async fn run(opts: Options) -> Result<()> {
     }
     // The SDK endpoint file is observable before the startup line.
     let stop = shutdown()?;
-    let profile = opts
-        .get("aws-sdk-dir")
-        .filter(|dir| !dir.is_empty())
-        .map(|dir| {
+    let profile = sdk
+        .zip(identity.as_ref())
+        .map(|(dir, identity)| {
             crate::profile::Profile::create(
                 Path::new(dir),
                 addr,
                 token.as_deref().unwrap_or_default(),
+                identity,
+                |dir| match &beside {
+                    Some(beside) => {
+                        tokio::task::block_in_place(|| beside.serve(dir, &identity.authority))
+                    }
+                    None => Ok(()),
+                },
             )
         })
         .transpose()?;

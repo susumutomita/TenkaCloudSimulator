@@ -2,6 +2,7 @@
 //! names.
 use anyhow::{Error, Result, ensure};
 use hyper::StatusCode;
+use openssl::ssl::SslAcceptor;
 use std::{net::SocketAddr, path::Path, sync::Arc};
 use tenka_simulator::{
     NativeHost, Simulator, StackTags,
@@ -22,6 +23,7 @@ use tenka_simulator::{
         roles::{RoleCalls, RolePolicies, StandIns},
         routes::{Assignments, Plan},
         start::Start,
+        support::KeptSettings,
     },
 };
 use tenkacloud_simulator::{Options, startup::SIGNING_NAMES};
@@ -98,13 +100,12 @@ impl Beside {
     pub async fn open(opts: &Options, plan: &Plan) -> Result<Self> {
         let (stop, stopped) = watch::channel(false);
         let directory = Path::new(opts.get("aws-emulator-dir").unwrap_or_default());
-        let certify = Arc::new(|_: &[String]| Err(Error::msg("no certificate yet")));
         let start = Start::open(
             plan,
             SIGNING_NAMES,
             directory,
             Handle::current(),
-            certify,
+            tls,
             stopped,
         )?;
         let policies = Arc::new(RolePolicies(start.emulator.clone()));
