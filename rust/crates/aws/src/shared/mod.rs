@@ -10,6 +10,7 @@ pub mod sdk;
 pub(crate) mod unique;
 pub use unique::members;
 pub(crate) mod wire;
+pub mod worker;
 
 pub enum Principal<'a> {
     Local(&'a str),

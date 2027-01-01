@@ -26825,3 +26825,19 @@ for _owners, _files in (
     for _owner in _owners:
         if _owner in REQUIRED_SOURCE_SCOPES:
             REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# The operations of the isolated build worker
+for _owners, _files in (
+    (
+        (
+            'AWSServiceRouting',
+            'CodeBuildBuildLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/shared/worker.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
