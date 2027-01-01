@@ -15,7 +15,7 @@ pub use exchange::Exchange;
 #[cfg(any(not(target_family = "wasm"), feature = "browser-package"))]
 pub use execution::{Execution, Termination};
 #[cfg(not(target_family = "wasm"))]
-pub use native::run::Invocation;
+pub use native::run::{Invocation, Waited};
 #[cfg(all(target_family = "wasm", feature = "browser-host"))]
 mod browser;
 #[cfg(any(

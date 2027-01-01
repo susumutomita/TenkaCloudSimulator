@@ -25,12 +25,27 @@ pub struct Invocation<'a> {
     pub modules: BTreeMap<String, Vec<u8>>,
     pub timeout: Duration,
     pub answer: Duration,
+    /// The longest wait for the interpreter, zero for no limit but the others.
+    /// A run that did not get it fails with Waited.
+    pub wait: Duration,
+    /// Bounds the wait and the run together, zero for no such limit.
+    pub total: Duration,
     pub background: bool,
     pub nested: bool,
     pub begin: Option<Box<dyn FnOnce() -> Result<()> + Send + 'a>>,
     pub exchange: Option<Exchange>,
     pub cancelled: Arc<AtomicBool>,
 }
+
+/// The interpreter stayed busy with other runs for as long as the caller waits.
+#[derive(Debug)]
+pub struct Waited;
+impl std::fmt::Display for Waited {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("context deadline exceeded")
+    }
+}
+impl std::error::Error for Waited {}
 
 #[derive(Default)]
 pub(super) struct Slots {
@@ -68,7 +83,7 @@ impl Slots {
             let mut wait = Duration::from_millis(10);
             if let Some(limit) = deadline {
                 wait = wait.min(limit.saturating_duration_since(Instant::now()));
-                ensure!(!wait.is_zero(), "context deadline exceeded");
+                ensure!(!wait.is_zero(), Waited);
             }
             if indices.iter().all(|&i| used[i] < [2, 1, 1][i]) {
                 for &i in indices {
@@ -138,12 +153,19 @@ impl Native {
                 <= 8192,
             "Function environment and context exceed 8 KiB"
         );
-        let limit = (!input.background && !input.nested).then(|| Instant::now() + input.timeout);
-        let _slot = self.slots.acquire(&input, limit)?;
+        let asked = Instant::now();
+        let within = |most: Duration| (!most.is_zero()).then(|| asked + most);
+        let total = within(input.total);
+        let limit = (!input.background && !input.nested).then(|| asked + input.timeout);
+        let turn = [limit, total, within(input.wait)];
+        let _slot = self
+            .slots
+            .acquire(&input, turn.into_iter().flatten().min())?;
         if let Some(begin) = input.begin.take() {
             begin()?;
         }
         let deadline = limit.unwrap_or_else(|| Instant::now() + input.timeout);
+        let deadline = total.map_or(deadline, |total| deadline.min(total));
         if input.exchange.is_some() {
             for (path, data) in input.modules {
                 ensure!(

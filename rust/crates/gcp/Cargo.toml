@@ -11,7 +11,7 @@ workspace = true
 
 [features]
 # The services that run Python of the user, such as the scripts of Batch.
-python = ["dep:tenka-sim-python"]
+python = ["dep:tar", "dep:tenka-sim-python"]
 
 [dependencies]
 base64.workspace = true
@@ -32,4 +32,5 @@ tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["gcp"] }
 tenka-sim-wire = { version = "0.1.0", path = "../wire" }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
+tar = { version = "0.4.47", default-features = false, optional = true }
 tenka-sim-python = { version = "0.1.0", path = "../python", optional = true }

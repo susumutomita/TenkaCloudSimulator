@@ -106,6 +106,40 @@ fn check_descriptor(code: &[u8], offset: Option<u64>, compressed: u64, crc: u32)
     Ok(())
 }
 
+/// The checked content of a member, or its first bytes when it has more than
+/// most of them.
+fn content(
+    code: &[u8],
+    zip: &mut ZipArchive<Cursor<&[u8]>>,
+    member: usize,
+    most: usize,
+) -> Result<Vec<u8>> {
+    let file = zip.by_index(member).map_err(|_| anyhow!(FORMAT))?;
+    let size = usize::try_from(file.size()).unwrap_or(usize::MAX);
+    let descriptor = file.flags().is_using_data_descriptor();
+    let crc = file.crc32();
+    let start = file.data_start();
+    let compressed = file.compressed_size();
+    let mut bytes = Vec::with_capacity(size.min(most));
+    // Read one extra byte to verify EOF/CRC, even on zero-length entries.
+    let read = file.take(size.min(most) as u64 + 1).read_to_end(&mut bytes);
+    // archive/zip permits an absent CRC only on non-streamed files.
+    if let Err(e) = read
+        && (descriptor || crc != 0 || e.to_string() != "Invalid checksum")
+    {
+        return Err(read_error(e));
+    }
+    ensure!(bytes.len() <= size, FORMAT);
+    if bytes.len() > most {
+        return Ok(bytes);
+    }
+    ensure!(bytes.len() == size, "unexpected EOF");
+    if descriptor {
+        check_descriptor(code, start, compressed, crc)?
+    }
+    Ok(bytes)
+}
+
 pub fn validate_code(code: &[u8], handler: &str) -> Result<Package> {
     ensure!(!code.is_empty() && code.len() <= MAX_CODE_BYTES, BAD_INPUT);
     let target = module(handler)?;
@@ -141,26 +175,7 @@ pub fn validate_code(code: &[u8], handler: &str) -> Result<Package> {
                 ),
                 "zip: unsupported compression algorithm"
             );
-            let file = zip.by_index(i).map_err(|_| anyhow!(FORMAT))?;
-            let descriptor = file.flags().is_using_data_descriptor();
-            let crc = file.crc32();
-            let start = file.data_start();
-            let compressed = file.compressed_size();
-            let mut bytes = Vec::with_capacity(size);
-            // Read one extra byte to verify EOF/CRC, even on zero-length entries.
-            let read = file.take(size as u64 + 1).read_to_end(&mut bytes);
-            // archive/zip permits an absent CRC only on non-streamed files.
-            if let Err(e) = read
-                && (descriptor || crc != 0 || e.to_string() != "Invalid checksum")
-            {
-                return Err(read_error(e));
-            }
-            ensure!(bytes.len() <= size, FORMAT);
-            ensure!(bytes.len() == size, "unexpected EOF");
-            if descriptor {
-                check_descriptor(code, start, compressed, crc)?
-            }
-            Some(bytes)
+            Some(content(code, &mut zip, i, size)?)
         };
         entries.push(Entry { name, content });
     }
@@ -178,6 +193,87 @@ fn add(writer: &mut ZipWriter<Cursor<Vec<u8>>>, name: &str, source: &[u8]) -> Re
     writer.start_file(name, options)?;
     writer.write_all(source)?;
     Ok(())
+}
+
+/// A file of an archive that has names of any kind.
+pub struct Found<'a> {
+    pub name: &'a [u8],
+    pub regular: bool,
+    member: usize,
+}
+
+/// An archive of the user, read file by file in the order of its directory.
+pub struct Files<'a> {
+    code: &'a [u8],
+    zip: ZipArchive<Cursor<&'a [u8]>>,
+}
+
+impl<'a> Files<'a> {
+    pub fn open(code: &'a [u8]) -> Result<Self> {
+        let zip = ZipArchive::new(Cursor::new(code)).map_err(|_| anyhow!(INVALID))?;
+        Ok(Self { code, zip })
+    }
+
+    /// All files but the directories. Two members may have one name.
+    pub fn list(&self) -> Result<Vec<Found<'a>>> {
+        // zip knows each name only once, so the names come from the directory.
+        let mut at = usize::try_from(self.zip.central_directory_start())?;
+        let mut all = Vec::new();
+        while let Some(header) = self.code.get(at..at + 46)
+            && header.starts_with(b"PK\x01\x02")
+        {
+            let size = |i: usize| usize::from(u16::from_le_bytes([header[i], header[i + 1]]));
+            let end = at + 46 + size(28);
+            let name = self
+                .code
+                .get(at + 46..end)
+                .ok_or_else(|| anyhow!(INVALID))?;
+            at = end + size(30) + size(32);
+            let member = self
+                .zip
+                .index_for_name_raw(name)
+                .ok_or_else(|| anyhow!(INVALID))?;
+            let info = self
+                .zip
+                .by_index_data(member)
+                .map_err(|_| anyhow!(INVALID))?;
+            let text = String::from_utf8_lossy(name);
+            let kind = directory(&text, info.system(), info.external_attributes());
+            if !matches!(kind, Ok(true)) {
+                all.push(Found {
+                    name,
+                    regular: kind.is_ok(),
+                    member,
+                });
+            }
+        }
+        Ok(all)
+    }
+
+    /// Fails for a file that cannot be read, whatever its name is.
+    pub fn check(&mut self, file: &Found<'_>) -> Result<()> {
+        let member = self.zip.by_index(file.member);
+        let how = member.map_err(|_| anyhow!(FORMAT))?.compression();
+        ensure!(
+            matches!(how, CompressionMethod::Stored | CompressionMethod::Deflated),
+            "zip: unsupported compression algorithm"
+        );
+        Ok(())
+    }
+
+    /// The content of a file, or its first bytes when it has more than most.
+    pub fn read(&mut self, file: &Found<'_>, most: usize) -> Result<Vec<u8>> {
+        content(self.code, &mut self.zip, file.member, most)
+    }
+}
+
+/// A new archive of files.
+pub fn pack<'a>(files: impl IntoIterator<Item = (&'a str, &'a [u8])>) -> Result<Vec<u8>> {
+    let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, data) in files {
+        add(&mut writer, name, data)?;
+    }
+    Ok(writer.finish()?.into_inner())
 }
 
 /// Copy compressed members without recompressing guest code. The extra module
