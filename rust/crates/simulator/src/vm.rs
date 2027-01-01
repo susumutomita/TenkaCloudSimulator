@@ -55,6 +55,8 @@ impl machine::Calls for Calls {
 
 pub struct Machines {
     instances: Arc<Instances>,
+    /// The image that the console offers first.
+    image: Option<String>,
     run: ssm::commands::Api<commands::Backend<Commands>>,
     running: Arc<commands::Backend<Commands>>,
     /// Without a shell in the image there is none.
@@ -87,6 +89,7 @@ impl Machines {
             i128::from(command.valid_until_ms) * 1_000_000,
         )?;
         let lifetime = runtime.lifetime;
+        let first = runtime.image_ids.first().cloned();
         let image = Some(runtime.session_image_sha256.clone()).filter(|s| !s.is_empty());
         let machines = Arc::new(machine::Host {
             db: db.clone(),
@@ -143,6 +146,7 @@ impl Machines {
             Commands::api(instances.clone(), || NativeHost::default().unix_millis())?;
         Ok(Arc::new(Self {
             instances,
+            image: first,
             run,
             running,
             shells,
@@ -178,8 +182,14 @@ impl Machines {
             request,
         ))
     }
-    /// What machines add to the capabilities of a simulator without them.
-    pub(crate) fn describe(&self, document: &mut serde_json::Value) {
+    /// What machines add to the capabilities of a simulator without them. The
+    /// console `launches` an instance only for the operator at this computer.
+    pub(crate) fn describe(&self, launches: bool, document: &mut serde_json::Value) {
+        if launches && self.instances.configured() {
+            let ec2 = &mut document["services"]["ec2"];
+            ec2["instanceStackImageId"] = self.image.as_deref().unwrap_or_default().into();
+            ec2["instanceStackLaunch"] = "CloudFormation/CreateStack".into();
+        }
         let services = document.pointer_mut("/consoleHandoff/services");
         if let Some(services) = services.and_then(serde_json::Value::as_array_mut) {
             services.extend(["ec2-instance".into(), "ssm-inventory".into()]);
@@ -193,7 +203,10 @@ impl Machines {
         ssm["customInventory"]["operations"] =
             serde_json::json!(["PutInventory", "ListInventoryEntries"]);
         ssm["interactiveSession"]["enabled"] = self.shells.is_some().into();
-        ssm["interactiveSession"]["transport"] = "signed ssmmessages data channel for the AWS session-manager-plugin; bounded local WebSocket for the console".into();
+        if self.shells.is_some() {
+            ssm["interactiveSession"]["operations"] =
+                serde_json::json!(["StartSession", "ResumeSession", "TerminateSession"]);
+        }
     }
     /// Answers a Run Command request of a role.
     pub(crate) fn run_command(

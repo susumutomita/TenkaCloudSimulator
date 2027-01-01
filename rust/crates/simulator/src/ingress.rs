@@ -919,12 +919,20 @@ impl<H: Host> Simulator<H> {
                         });
                         #[cfg(has_services)]
                         self.describe_services(&principal, &mut capabilities);
+                        #[cfg(has_machines)]
+                        let launches = principal.is_operator()
+                            && access::operator(&principal.selected)
+                            && principal.console_scope.is_none()
+                            && request
+                                .extensions()
+                                .get::<std::net::SocketAddr>()
+                                .is_some_and(|peer| peer.ip().to_canonical().is_loopback());
                         if let Some(scope) = principal.console_scope {
                             capabilities["consoleScope"] = serde_json::json!(scope);
                         }
                         #[cfg(has_machines)]
                         if let Some(vm) = &self.vm {
-                            vm.describe(&mut capabilities);
+                            vm.describe(launches, &mut capabilities);
                         }
                         let mut body = capabilities.to_string().into_bytes();
                         body.push(b'\n');

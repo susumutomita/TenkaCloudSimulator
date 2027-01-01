@@ -161,8 +161,10 @@ It neither downloads an AMI nor configures public access. Delete the stack
 through CloudFormation to remove its resources.
 
 The console distinguishes an accepted stack ID from confirmed completion.
-After acknowledgement it checks `DescribeStacks` at that exact ID, requires
-`CREATE_COMPLETE`, and matches the typed instance, VPC, subnet, group, image
+After acknowledgement it checks `DescribeStacks` at that exact ID. The Go
+binary answers `CreateStack` when the guest is ready, the Rust one before its
+start, so the form asks every two seconds for up to five minutes while the
+status is `CREATE_IN_PROGRESS`. It requires `CREATE_COMPLETE` and matches the typed instance, VPC, subnet, group, image
 and instance type against the same region’s existing `DescribeInstances` read.
 An uncertain response is not replayed; with a valid receipt, **Check stack and
 instance status** repeats only the reads. An accepted or complete stack and the

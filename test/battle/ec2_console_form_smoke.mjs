@@ -61,7 +61,7 @@ try {
     }, options);
     stage = 'readback';
     const verified = await confirmInstanceStack(request, input.region, receipt, options);
-    if (operations.join('|') !== 'CreateStack|DescribeStacks|DescribeInstances') throw Error('Unexpected action/retry.');
+    if (!/^CreateStack\|(DescribeStacks\|)+DescribeInstances$/.test(operations.join('|'))) throw Error('Unexpected action/retry.');
     const row = verified.instance;
     process.stdout.write(JSON.stringify({stackId:verified.stackId, id:row.id, image:row.image, type:row.type,
       vpc:row.vpc, subnet:row.subnet, groups:row.groupIds}));

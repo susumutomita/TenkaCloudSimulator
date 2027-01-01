@@ -7,6 +7,8 @@ export const instanceType = 't3.micro';
 export const vpcCidr = '10.91.0.0/16';
 export const subnetCidr = '10.91.1.0/24';
 const responseByteLimit = 8 * 1024 * 1024;
+// CreateStack may answer before the instance runs. Ask for at most five minutes.
+const startPollMs = 2000, startPolls = 150;
 const outputID = {
   InstanceId: /^i-[0-9a-f]{17}$/, VpcId: /^vpc-[0-9a-f]{17}$/,
   SubnetId: /^subnet-[0-9a-f]{17}$/, GroupId: /^sg-[0-9a-f]{17}$/,
@@ -136,17 +138,25 @@ export async function submitInstanceStack(request, region, form, {allowed, signa
   return {stackId: parseStackReceipt(doc, region, form.stackName), stackName: form.stackName, imageId: form.imageId};
 }
 
-export async function confirmInstanceStack(request, region, receipt, {allowed, signal, parse} = {}) {
+async function completedStack(request, region, receipt, {signal, parse, pause}) {
+  const body = new URLSearchParams({Action: 'DescribeStacks', Version: '2010-05-15', StackName: receipt.stackId});
+  for (let asked = 1; ; asked++) {
+    const root = result(await queryDocument(request, region, 'cloudformation', body, {signal, parse}), 'DescribeStacks');
+    const member = one(one(root, 'Stacks'), 'member');
+    if (fields(root, 'NextToken').length || value(member, 'StackId') !== receipt.stackId ||
+        value(member, 'StackName') !== receipt.stackName) invalid();
+    const status = value(member, 'StackStatus');
+    if (status === 'CREATE_COMPLETE') return member;
+    if (status !== 'CREATE_IN_PROGRESS' || asked === startPolls) throw Error('CloudFormation did not report CREATE_COMPLETE.');
+    await pause();
+  }
+}
+
+export async function confirmInstanceStack(request, region, receipt, {allowed, signal, parse,
+  pause = () => new Promise(resolve => setTimeout(resolve, startPollMs))} = {}) {
   if (allowed !== true || !regionNames.has(region)) throw Error('The instance stack readback is unavailable.');
   if (!isStackID(receipt.stackId, region, receipt.stackName)) invalid();
-  const doc = await queryDocument(request, region, 'cloudformation', new URLSearchParams({
-    Action: 'DescribeStacks', Version: '2010-05-15', StackName: receipt.stackId,
-  }), {signal, parse});
-  const root = result(doc, 'DescribeStacks');
-  const member = one(one(root, 'Stacks'), 'member');
-  if (fields(root, 'NextToken').length || value(member, 'StackId') !== receipt.stackId ||
-      value(member, 'StackName') !== receipt.stackName) invalid();
-  if (value(member, 'StackStatus') !== 'CREATE_COMPLETE') throw Error('CloudFormation did not report CREATE_COMPLETE.');
+  const member = await completedStack(request, region, receipt, {signal, parse, pause});
   const outputs = fields(one(member, 'Outputs'), 'member');
   if (outputs.length !== Object.keys(outputID).length) invalid();
   const ids = new Map();

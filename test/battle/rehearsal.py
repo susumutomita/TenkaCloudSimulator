@@ -595,7 +595,7 @@ def console_form_smoke(ec2, before_instances):
         if cleanup is not None:
             client('cloudformation', read_timeout=120).delete_stack(StackName=cleanup['StackId'])
         deadline = time.monotonic() + 30
-        while (qemu_processes() or supervisor_processes()) and time.monotonic() < deadline:
+        while (exact_stack() or qemu_processes() or supervisor_processes()) and time.monotonic() < deadline:
             time.sleep(0.5)
         roles = sorted(role['RoleName'] for role in client('iam').list_roles()['Roles'])
         check(p, 'console-form-stack-process-and-state-cleanup', exact_stack() is None
