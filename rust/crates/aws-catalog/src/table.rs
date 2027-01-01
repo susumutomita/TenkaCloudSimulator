@@ -886,9 +886,9 @@ impl Executor for Tables<'_> {
                 && call.name == "TagResource"
                 && err.fault.kind == "notfound"
                 && err.fields.is_empty()
-                && let Some(arn @ crate::raw::Raw::String(_)) = fields.get("resourceArn")
+                && let Some(crate::raw::Raw::String(arn)) = fields.get("resourceArn")
             {
-                err.fields.insert("resourceId".into(), arn.clone());
+                lattice::missing_tag_details(arn, self.account, &mut err);
             }
             if call.service.definition().model == "odb" {
                 odb::details(&q, err)

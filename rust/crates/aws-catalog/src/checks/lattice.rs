@@ -72,6 +72,25 @@ fn service_network_metadata_only() {
     super::validator(&service, spec).unwrap()(&fields).unwrap();
 }
 
+// Match latticeFault: the tagged ARN supplies the type, including the
+// nested type for a four-part path such as service/<id>/listener/<id>.
+pub(super) fn missing_tag_details(arn: &str, account: &str, error: &mut Failure) {
+    let resource = arn
+        .split_once(&format!(":{account}:"))
+        .map_or("", |(_, path)| path);
+    let parts: Vec<_> = resource.splitn(5, '/').collect();
+    let kind = match parts.as_slice() {
+        [_, _, child, _] => *child,
+        _ => parts[0],
+    };
+    error
+        .fields
+        .insert("resourceId".into(), Raw::String(arn.into()));
+    error
+        .fields
+        .insert("resourceType".into(), Raw::String(kind.into()));
+}
+
 // Creation has no stored row yet. Go reports the submitted name on these faults.
 pub(super) fn create_details(input: &Fields, error: &mut Failure) {
     if error.fields.is_empty()
