@@ -669,11 +669,8 @@ impl Executor for Tables<'_> {
             region: &call.region,
             account: self.account,
             principal: call.principal,
-            now: if call.service.definition().model == "rds" {
-                crate::rds::clock(self.now)
-            } else {
-                self.now
-            },
+            // The reference truncates the clock of every request.
+            now: crate::rds::clock(self.now),
             entropy: self.entropy,
         };
         let mut q = Lookup {

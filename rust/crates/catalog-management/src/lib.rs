@@ -6,11 +6,14 @@ pub mod budgets;
 pub mod ce;
 pub mod config;
 pub mod health;
+mod paged;
+mod seal;
 pub mod servicecatalog;
+mod ssm_contacts;
 pub mod ssm_incidents;
 pub mod wellarchitected;
 
-use tenka_sim_aws_catalog::attach::Attachment;
+use tenka_sim_aws_catalog::{attach::Attachment, control::Sink};
 
 /// The functions of a service of this crate, for the sites of its declaration.
 pub fn hooks(model: &str) -> &'static [Attachment] {
@@ -21,8 +24,12 @@ pub fn hooks(model: &str) -> &'static [Attachment] {
         "config" => config::serve::HOOKS,
         "health" => health::serve::HOOKS,
         "servicecatalog" => servicecatalog::serve::HOOKS,
+        "ssm-contacts" => ssm_contacts::HOOKS,
         "ssm-incidents" => ssm_incidents::serve::HOOKS,
         "wellarchitected" => wellarchitected::serve::HOOKS,
         _ => &[],
     }
 }
+
+/// What the services of this crate keep for the operator in place of sending.
+pub const SINKS: &[Sink] = &[ssm_incidents::sink::SINK];

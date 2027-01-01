@@ -25,6 +25,21 @@ pub struct Control {
     pub serve: fn(&mut Desk<'_>, &Body<'_>) -> Result<Vec<u8>, Stop>,
 }
 
+/// What a service kept in this process in place of sending it, which only the
+/// operator may read at `<prefix><region>/<last>`.
+pub struct Sink {
+    pub prefix: &'static str,
+    pub last: &'static str,
+    pub serve: fn(&mut Desk<'_>, region: &str) -> Result<Vec<u8>, Stop>,
+}
+impl Sink {
+    /// The Region of a path below the prefix. None when nothing is there.
+    pub fn region<'a>(&self, path: &'a str, regions: &[&str]) -> Option<&'a str> {
+        let (region, last) = path.strip_prefix(self.prefix)?.split_once('/')?;
+        (last == self.last && regions.contains(&region)).then_some(region)
+    }
+}
+
 /// What a control works with.
 pub struct Desk<'a> {
     pub db: &'a Connection,
