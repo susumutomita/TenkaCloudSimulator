@@ -5,7 +5,9 @@ service! {
     visible: |actor: &Principal| actor.console_scope.is_none()
         && actor.selected == tenka_sim_rules::azure::OWNER,
     capabilities: |_, out| {
-        out["azureData"]["services"]["azure-keyvault"] = tenka_sim_azure::keyvault::capabilities();
+        let data = &mut out["azureData"];
+        data["services"]["azure-keyvault"] = tenka_sim_azure::keyvault::capabilities();
+        tenka_sim_azure::dataplane::about(data);
     },
     before: None,
     handle: |sim, actor, request, db| {

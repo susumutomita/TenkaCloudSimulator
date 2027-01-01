@@ -304,8 +304,8 @@ fn an_imported_key_is_stored_in_the_form_of_every_other_key() {
             |row| row.get(0),
         )
         .unwrap();
-    // What the standard library of Go writes for this key. A state file goes
-    // both ways.
+    // PKCS #8 with the curve in the algorithm only, and with the public point.
+    // Every program that opens a state file expects this form.
     let form = "308187020100301306072A8648CE3D020106082A8648CE3D030107046D306B0201010420\
         0000000000000000000000000000000000000000000000000000000000000007A144034200048E533B6FA0BF7B46\
         25BB30667C01FB607EF9F8B8A80FEF5B300628703187B2A373EB1DBDE03318366D069F83A6F5900053C73633CB04\
