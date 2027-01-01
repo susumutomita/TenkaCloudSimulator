@@ -14,11 +14,16 @@ fn decision(text: &str, arn: &str, publisher: &str) -> Option<bool> {
     let policy: rules::Policy = serde_json::from_str(text).ok()?;
     policy.allows(arn, publisher)
 }
-fn standard(tx: &Transaction<'_>, arn: &str) -> Result<()> {
-    if store::get_topic(tx, arn)?.fifo {
+/// The Standard topic on which a service of this process publishes.
+pub(crate) fn topic(tx: &Transaction<'_>, arn: &str) -> Result<store::Topic> {
+    let topic = store::get_topic(tx, arn)?;
+    if topic.fifo {
         return Err(invalid("Notification policies require a Standard topic."));
     }
-    Ok(())
+    Ok(topic)
+}
+fn standard(tx: &Transaction<'_>, arn: &str) -> Result<()> {
+    topic(tx, arn).map(drop)
 }
 pub fn grant(tx: &Transaction<'_>, arn: &str, publisher: &str) -> Result<(i64, bool)> {
     standard(tx, arn)?;

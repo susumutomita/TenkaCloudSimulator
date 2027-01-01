@@ -1,4 +1,6 @@
 //! Route only after admission. Use the selected identity for both IAM and history.
+#[cfg(feature = "aws")]
+mod deliver;
 #[cfg(all(
     feature = "containers",
     feature = "python",
@@ -72,6 +74,10 @@ pub fn owns(request: &Request<Vec<u8>>) -> bool {
         _ => catalog::route::credential_service(request) == "ec2",
     };
     !native_ec2 && !tenka_sim_aws::sns::matches(request) && index().owns(request)
+}
+/// The bytes of a body that the catalog reads for this request, if it owns it.
+pub fn body_limit(request: &Request<Vec<u8>>) -> Option<usize> {
+    owns(request).then(|| index().body_limit(request))
 }
 pub fn capabilities() -> serde_json::Value {
     catalog::describe::capabilities(index())
@@ -269,6 +275,15 @@ pub fn control_limit(path: &str) -> Option<usize> {
     }
 }
 
+/// What a service keeps for the operator in place of sending it, by path.
+#[cfg(feature = "aws")]
+pub fn sink(path: &str) -> Option<&'static catalog::control::Sink> {
+    [tenka_sim_catalog_management::SINKS]
+        .into_iter()
+        .flatten()
+        .find(|sink| path.starts_with(sink.prefix))
+}
+
 /// Serve a control. The caller has checked that its operator asks.
 #[cfg(feature = "aws")]
 pub fn operate(
@@ -277,26 +292,48 @@ pub fn operate(
     host: &dyn Host,
     body: &[u8],
 ) -> Result<Vec<u8>, catalog::control::Stop> {
-    use catalog::control::{Desk, Stop, serve};
+    desk(db, host, |desk| {
+        catalog::control::serve(control, desk, body)
+    })
+}
+
+/// Read a sink. The caller has checked that its operator asks.
+#[cfg(feature = "aws")]
+pub fn inspect(
+    sink: &catalog::control::Sink,
+    db: &Connection,
+    host: &dyn Host,
+    region: &str,
+) -> Result<Vec<u8>, catalog::control::Stop> {
+    desk(db, host, |desk| (sink.serve)(desk, region))
+}
+
+#[cfg(feature = "aws")]
+fn desk(
+    db: &Connection,
+    host: &dyn Host,
+    serve: impl FnOnce(&mut catalog::control::Desk<'_>) -> Result<Vec<u8>, catalog::control::Stop>,
+) -> Result<Vec<u8>, catalog::control::Stop> {
+    use catalog::control::{Desk, Stop};
     let regions = REGIONS
         .iter()
         .map(|region| region.to_string())
         .collect::<Vec<_>>();
     let now =
         OffsetDateTime::from_unix_timestamp_nanos(host.unix_nanos()).map_err(|_| Stop::Internal)?;
-    let mut desk = Desk {
+    serve(&mut Desk {
         db,
         account: ACCOUNT,
         regions: &regions,
+        services: index(),
         now,
         entropy: &mut |bytes: &mut [u8]| host.random(bytes),
         platform: &Neighbors(host),
-    };
-    serve(control, &mut desk, body)
+    })
 }
 
 /// The native services of this process that catalog services look up.
-struct Neighbors<'a>(&'a dyn Host);
+pub(crate) struct Neighbors<'a>(pub &'a dyn Host);
 impl catalog::attach::Platform for Neighbors<'_> {
     fn budget_targets(
         &self,
@@ -347,6 +384,19 @@ impl catalog::attach::Platform for Neighbors<'_> {
         }
     }
 
+    fn bucket(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        region: &str,
+        bucket: &str,
+    ) -> Result<bool, Failure> {
+        match buckets::check_bucket(tx, region, bucket) {
+            Ok(()) => Ok(true),
+            Err(buckets::ObjectError::Refused(_)) => Ok(false),
+            Err(buckets::ObjectError::Internal) => Err(internal()),
+        }
+    }
+
     fn store(
         &self,
         tx: &rusqlite::Transaction<'_>,
@@ -359,8 +409,47 @@ impl catalog::attach::Platform for Neighbors<'_> {
         buckets::write(tx, self.0, region, bucket, key, content_type, data).map_err(object_error)
     }
 
+    fn kms_key(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        region: &str,
+        key: &str,
+    ) -> Result<Option<(String, bool)>, Failure> {
+        tenka_sim_aws::kms::customer_key(tx, region, key).map_err(|_| internal())
+    }
+
     fn template(&self, body: &str) -> Result<(), String> {
         tenka_sim_aws::cloudformation::check_declarations(body)
+    }
+
+    fn announce(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        service: &str,
+        topic: &str,
+        message: &str,
+    ) -> Result<String, Failure> {
+        tenka_sim_aws::sns::announce(tx, self.0, service, topic, message)
+            .map_err(|_| internal())?
+            .map_err(|reason| catalog::attach::fault("unsupported", "", reason))
+    }
+
+    fn evaluate_alarms(&self, tx: &rusqlite::Transaction<'_>) -> Result<(), Failure> {
+        tenka_sim_aws::cloudwatch::evaluate_actions(tx, self.0).map_err(|_| internal())
+    }
+
+    #[cfg(feature = "aws")]
+    fn deliveries(&self) -> &dyn catalog::deliver::Deliveries {
+        self
+    }
+
+    fn secret(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        region: &str,
+        arn: &str,
+    ) -> Result<Option<String>, Failure> {
+        tenka_sim_aws::secretsmanager::current_value(tx, region, arn).map_err(|_| internal())
     }
 }
 

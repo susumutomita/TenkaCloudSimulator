@@ -64,7 +64,7 @@ pub fn tagged(q: &mut Lookup<'_, '_, '_, '_>) -> Result<Row> {
     } else {
         raw.to_owned()
     };
-    if matches!(spec.model.as_str(), "pcs" | "dsql") {
+    if spec.model == "pcs" {
         return Err(unavailable(q));
     }
     if spec.model == "sesv2"

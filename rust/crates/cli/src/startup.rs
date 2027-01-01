@@ -13,6 +13,12 @@ pub use validation::listen_host;
 
 use tenka_sim_rules::startup::standalone;
 
+/// What Cost Explorer charges for a local S3 byte and day. Zero is off.
+pub fn byte_day_price(opts: &Options) -> Result<i64> {
+    let price = opts.get("ce-s3-microusd-per-byte-day").unwrap_or("0");
+    Ok(price.parse()?)
+}
+
 pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
     ensure!(
         opts.command().is_empty(),
@@ -41,11 +47,7 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
     validation::runtime(opts)?;
     validation::listener(opts, sakura.is_some())?;
     validation::workers(opts)?;
-    let rate = opts
-        .get("ce-s3-microusd-per-byte-day")
-        .unwrap_or("0")
-        .parse::<i64>()?;
-    let cost_explorer = standalone::cost_explorer(rate).map_err(Error::msg)?;
+    let cost_explorer = standalone::cost_explorer(byte_day_price(opts)?).map_err(Error::msg)?;
     validation::projects(opts)?;
     let license_manager = opts.get("enable-license-manager") == Some("true");
     standalone::enrollment(license_manager, opts.values("license-manager-product"))
@@ -69,6 +71,7 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
                 | "code-connection"
                 | "codecatalyst-fixture"
                 | "health-events-file"
+                | "continuum-package-file"
                 | "rds-private-postgres-topology"
                 | "token-file"
                 | "ssm-key-file"

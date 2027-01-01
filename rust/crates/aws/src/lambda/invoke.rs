@@ -8,6 +8,8 @@ mod tests;
 
 /// Longer than any function may run, so only the function's own limit counts.
 const BALANCER_LIMIT: Duration = Duration::from_secs(1000);
+/// An event waits behind others for this long at most.
+const EVENT_LIMIT: Duration = Duration::from_secs(24 * 60 * 60);
 
 #[derive(Clone, Copy)]
 struct Proxy<'a> {
@@ -15,6 +17,8 @@ struct Proxy<'a> {
     caller: Option<Caller<'a>>,
     /// A REST call from inside another function. A load balancer is no function.
     nested: bool,
+    /// Nobody waits for the answer, so it may wait for a free runtime.
+    background: bool,
 }
 impl<'a> Proxy<'a> {
     fn new(now: Instant, caller: Option<Caller<'a>>) -> Self {
@@ -23,6 +27,7 @@ impl<'a> Proxy<'a> {
             deadline: caller.map_or(limit, |c| limit.min(c.deadline)),
             caller,
             nested: caller.is_some(),
+            background: false,
         }
     }
     fn finish(self, completed: Instant, result: &mut Execution) {
@@ -176,7 +181,7 @@ fn run(
     let (tx, rx) = mpsc::channel();
     let start = tx.clone();
     let input = Invocation {
-        background: background.is_some(),
+        background: background.is_some() || proxy.is_some_and(|p| p.background),
         nested: proxy.is_some_and(|p| p.nested),
         answer: proxy
             .and_then(|p| p.caller)
@@ -407,6 +412,32 @@ impl Context<'_> {
             deadline,
             caller: Some(caller),
             nested: false,
+            background: false,
+        };
+        self.execute_with(f, event, None, Some(proxy))
+    }
+    /// Run a function for an event that was taken before, until `stopping`.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The deadline only bounds the wait for a free runtime"
+    )]
+    pub(crate) fn execute_event(
+        &self,
+        f: &Function,
+        event: Vec<u8>,
+        stopping: &dyn Fn() -> bool,
+    ) -> Result<Execution> {
+        let deadline = Instant::now() + EVENT_LIMIT;
+        let caller = Caller {
+            answer: Duration::ZERO,
+            deadline,
+            stop: stopping,
+        };
+        let proxy = Proxy {
+            deadline,
+            caller: Some(caller),
+            nested: false,
+            background: true,
         };
         self.execute_with(f, event, None, Some(proxy))
     }

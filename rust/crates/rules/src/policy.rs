@@ -3,7 +3,7 @@ use serde::Serialize;
 
 mod evaluate;
 mod validate;
-pub use evaluate::lower;
+pub use evaluate::{lower, upper};
 pub use validate::{Node, quoted_key, validate};
 
 pub const ADMINISTRATOR: &str = "simulator-admin";
@@ -31,6 +31,25 @@ pub struct Policy {
     statement: Option<Vec<Statement>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     boundary: Option<Vec<Statement>>,
+}
+
+impl Policy {
+    /// The denied actions and resources of a document that is not an identity
+    /// policy and has its own limits, such as the policy of a resource.
+    pub fn denying(statements: Vec<[Vec<String>; 2]>) -> Self {
+        let statements = statements.into_iter().map(|[action, resource]| Statement {
+            sid: String::new(),
+            effect: "Deny".into(),
+            action,
+            resource,
+            condition: Conditions::new(),
+        });
+        Self {
+            version: "2012-10-17".into(),
+            statement: Some(statements.collect()),
+            boundary: None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

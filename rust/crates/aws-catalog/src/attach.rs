@@ -49,6 +49,8 @@ pub enum Hook {
     Replacement(fn(&Fields, &Fields) -> Checked),
     /// The stored row and the one that replaces it, in the transaction.
     Update(fn(&mut Lookup<'_, '_, '_, '_>, &Transaction<'_>, &Row, &Row) -> Result<()>),
+    /// The same, for a check that also completes the new row.
+    Amend(fn(&mut Lookup<'_, '_, '_, '_>, &Transaction<'_>, &Row, &mut Row) -> Result<()>),
     /// The row in the transaction that inserts, changes or removes it.
     Stored(fn(&mut Lookup<'_, '_, '_, '_>, &Transaction<'_>, &mut Row) -> Result<()>),
     /// The row that refers and the one it refers to.
@@ -68,6 +70,9 @@ pub enum Hook {
     /// What an answer shows of a row besides its document. Its site is the
     /// kind itself, such as `apprunner.Resources.autoScalingConfiguration`.
     View(fn(&Viewed<'_>, &mut Fields) -> Checked),
+    /// The records of a kind that no operation creates, in place of its rows.
+    /// A record of a single Region names it in the member `$region`.
+    Supplied(fn(&Operator) -> std::result::Result<Vec<Fields>, Failure>),
 }
 
 /// A generated site such as `polly.PutLexicon.handle`. A bare
@@ -118,7 +123,7 @@ fn fits(hook: Hook, key: &str) -> bool {
         Hook::Patch(_) => key == "patch",
         Hook::Merged(_) => key == "merged",
         Hook::Replacement(_) => key == "checkReplacement",
-        Hook::Update(_) => key == "checkUpdate",
+        Hook::Update(_) | Hook::Amend(_) => key == "checkUpdate",
         Hook::Stored(_) => matches!(key, "checkCreate" | "checkDelete" | "checkInUse" | "record"),
         Hook::Reference(_) => key == "checkRef",
         Hook::Keep(_) => key == "keep",
@@ -128,6 +133,7 @@ fn fits(hook: Hook, key: &str) -> bool {
         Hook::Document(_) => matches!(key, "initDocument" | "projectResponse"),
         Hook::Gone(_) => key == "gone",
         Hook::View(_) => false,
+        Hook::Supplied(_) => key == "supplied",
     }
 }
 
@@ -289,6 +295,16 @@ pub trait Platform {
         Ok(None)
     }
 
+    /// Whether the Region has a local bucket of this name.
+    fn bucket(
+        &self,
+        _: &Transaction<'_>,
+        _region: &str,
+        _bucket: &str,
+    ) -> std::result::Result<bool, Failure> {
+        Ok(false)
+    }
+
     /// Store an object in a local bucket of the Region. A refusal that is not
     /// internal says what its owner can correct.
     fn store(
@@ -303,9 +319,58 @@ pub trait Platform {
         Err(Fault::invalid("This provider has no local object store.").into())
     }
 
+    /// The ARN of a customer managed key of the Region, and whether it is
+    /// enabled. The key is named by its ID or its ARN.
+    fn kms_key(
+        &self,
+        _: &Transaction<'_>,
+        _region: &str,
+        _key: &str,
+    ) -> std::result::Result<Option<(String, bool)>, Failure> {
+        Ok(None)
+    }
+
     /// Why the local CloudFormation engine refuses a template.
     fn template(&self, _body: &str) -> std::result::Result<(), String> {
         Err("This provider has no local CloudFormation engine to validate templates.".into())
+    }
+
+    /// Publish a message of a service on a topic whose policy lets that
+    /// service publish, and return its ID. A refusal that is not internal says
+    /// why it was not published.
+    fn announce(
+        &self,
+        _: &Transaction<'_>,
+        _service: &str,
+        _topic: &str,
+        _message: &str,
+    ) -> std::result::Result<String, Failure> {
+        let reason = "Amazon SNS is not served by this simulator process.";
+        Err(fault("unsupported", "", reason))
+    }
+
+    /// Evaluate the alarms that start incidents.
+    fn evaluate_alarms(&self, _: &Transaction<'_>) -> std::result::Result<(), Failure> {
+        Ok(())
+    }
+
+    /// The services that take a message from another one.
+    fn deliveries(&self) -> &dyn crate::deliver::Deliveries {
+        &Alone
+    }
+
+    /// The current text of the secret with this full ARN in the Region. The
+    /// caller has authorized the read. None when it does not exist.
+    fn secret(
+        &self,
+        _: &Transaction<'_>,
+        _region: &str,
+        _arn: &str,
+    ) -> std::result::Result<Option<String>, Failure> {
+        Err(refuse(
+            "SecretsErrorException",
+            "The simulator has no Secrets Manager to read the secret from.",
+        ))
     }
 }
 /// A process with the catalog alone.
@@ -396,6 +461,11 @@ pub fn within<E>(
     Ok(())
 }
 
+/// The other services of this process.
+pub fn platform<'a>(q: &Lookup<'a, '_, '_, '_>) -> &'a dyn Platform {
+    q.rds.platform.unwrap_or(&Alone)
+}
+
 /// What the operator of this process gave.
 pub fn operator<'a>(q: &Lookup<'a, '_, '_, '_>) -> &'a Operator {
     q.rds.operator.unwrap_or_else(|| Operator::none())
@@ -417,6 +487,9 @@ pub struct Operator {
     pub files: BTreeMap<&'static str, Vec<u8>>,
     /// Signs the page tokens of this process.
     pub key: [u8; 32],
+    /// What Cost Explorer charges for a local S3 byte and day, in millionths
+    /// of a US dollar. Zero when this process records no costs.
+    pub byte_day_price: i64,
 }
 impl Operator {
     /// A process without any option.
@@ -562,6 +635,12 @@ pub fn timestream_records(
     let (stored, rejected) = crate::table::timestream_records(tx, table, now, common, records)?;
     let rejected = rejected.into_iter().map(|(at, why, _)| (at, why));
     Ok((stored, rejected.collect()))
+}
+
+/// Give a JSON reply a header that the official shape does not have.
+pub fn header(reply: &mut Fields, name: &str, value: impl Into<String>) {
+    let member = format!("{}{name}", crate::response::HEADER);
+    reply.insert(member, Raw::String(value.into()));
 }
 
 /// The declared work of the operation, for a function that only adds to it.

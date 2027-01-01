@@ -72,6 +72,10 @@ pub(crate) fn startup(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
     tx.execute_batch("RELEASE monitoring_actions")?;
     Ok(())
 }
+/// Evaluate the alarms with actions, which start incidents when they are due.
+pub fn evaluate_actions(tx: &Transaction<'_>, host: &dyn Host) -> Result<()> {
+    store::evaluate_all(tx, host, now(host), true)
+}
 struct Context<'a, 'db> {
     tx: &'a Transaction<'db>,
     host: &'a dyn Host,

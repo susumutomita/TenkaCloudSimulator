@@ -6,35 +6,40 @@ use tenka_sim_aws_catalog::{
     dispatch::Fields,
     lookup::Lookup,
     raw::Raw,
-    references::{Error, Result},
+    references::Result,
     store::{self, Row, page, read},
-    value::{Canonical, Failure, project, stamp},
+    value::{Failure, project, stamp},
 };
 use time::OffsetDateTime;
 
+mod audit;
+mod certificates;
+pub(crate) mod detect;
 mod groups;
+pub(super) mod jobs;
+mod message;
+mod principals;
 mod registry;
+pub(super) mod rules;
+mod targets;
+mod x509;
 
 const PARTS: &[&[Attachment]] = &[
-    &[("iot.preflight", Hook::Preflight(preflight))],
+    &[("iot.preflight", Hook::Preflight(rules::preflight))],
     registry::HOOKS,
     groups::HOOKS,
+    jobs::HOOKS,
+    rules::HOOKS,
+    certificates::HOOKS,
+    principals::HOOKS,
+    targets::HOOKS,
+    audit::HOOKS,
+    audit::SETTINGS,
+    audit::FINDINGS,
+    detect::HOOKS,
 ];
 
 pub(super) static HOOKS: LazyLock<Vec<Attachment>> = LazyLock::new(|| PARTS.concat());
-
-/// Only a topic rule is checked against its targets before it is stored.
-fn preflight(q: &mut Lookup<'_, '_, '_, '_>) -> Result<()> {
-    if !matches!(q.call.name, "CreateTopicRule" | "ReplaceTopicRule") {
-        return Ok(());
-    }
-    Err(fault(
-        "unimplemented",
-        "",
-        "The simulator does not implement the actions of AWS IoT topic rules.",
-    )
-    .into())
-}
 
 fn refuse(message: impl Into<String>) -> Failure {
     fault("validation", "InvalidRequestException", message)

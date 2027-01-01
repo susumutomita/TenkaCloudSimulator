@@ -201,6 +201,18 @@ impl Index {
 }
 
 impl Index {
+    /// The bytes that the operation of this request accepts as its body. Most
+    /// have the common limit. An upload declares its own.
+    pub fn body_limit(&self, r: &Request<Vec<u8>>) -> usize {
+        let declared = self.resolve(r).ok().and_then(|found| {
+            let Route::Declared { spec, .. } = found.service.route(&found.name) else {
+                return None;
+            };
+            spec["BodyLimit"].as_u64()
+        });
+        declared.map_or(crate::form::MAX_REQUEST_BYTES, |bytes| bytes as usize)
+    }
+
     pub(crate) fn cbor(&self, r: &Request<Vec<u8>>) -> Option<&Service> {
         if header(r, "smithy-protocol") != "rpc-v2-cbor" || !header(r, "x-amz-target").is_empty() {
             return None;

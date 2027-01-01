@@ -69,7 +69,7 @@ pub(crate) mod schemas;
 mod stepfunctions;
 #[cfg(all(test, any(feature = "all-services", feature = "service-textract")))]
 mod tests;
-mod timestream;
+pub mod timestream;
 pub(crate) use timestream::store_records as timestream_records;
 
 type Input = BTreeMap<String, Canonical>;
@@ -452,7 +452,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
     // overrides that are not represented as generated callback fields.
     if matches!(
         model,
-        "service-quotas" | "rds" | "lexv2-models" | "dsql" | "auditmanager" | "cur" | "mgh"
+        "service-quotas" | "rds" | "lexv2-models" | "dsql" | "auditmanager" | "mgh"
     ) || matches!(
         (model, resource),
         ("bedrock", "foundationModel") | ("sesv2", "domainIdentity") | ("batch", "jobDefinition")
@@ -670,11 +670,8 @@ impl Executor for Tables<'_> {
             region: &call.region,
             account: self.account,
             principal: call.principal,
-            now: if call.service.definition().model == "rds" {
-                crate::rds::clock(self.now)
-            } else {
-                self.now
-            },
+            // The reference truncates the clock of every request.
+            now: crate::rds::clock(self.now),
             entropy: self.entropy,
         };
         let mut q = Lookup {

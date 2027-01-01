@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 base64 = "0.23"
+flate2.workspace = true
 hmac = "0.13"
 md-5 = "0.10.6"
 percent-encoding = "2"
@@ -24,4 +25,7 @@ tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["aws"] }
 tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", default-features = false }
 
 [dev-dependencies]
+anyhow.workspace = true
+http = "1"
 tempfile.workspace = true
+tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", default-features = false, features = ["service-continuum", "service-ssm-incidents"] }

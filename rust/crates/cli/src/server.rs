@@ -83,7 +83,7 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
     }
     // The catalog selector uses only signed scope and protocol headers.
     let envelope = Request::from_parts(parts, Vec::new());
-    let catalog = tenka_simulator::catalog_selected(&envelope);
+    let catalog = tenka_simulator::catalog_body_limit(&envelope);
     let (parts, _) = envelope.into_parts();
     // Keep one byte past the form limit. The authenticated route chooses the
     // exact error (including method and permission checks before decoding).
@@ -145,8 +145,8 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
         )
     {
         tenka_sim_rules::logs::LIMIT + 1
-    } else if catalog {
-        tenka_sim_rules::sdk::SIGNED_BODY_LIMIT + 1
+    } else if let Some(limit) = catalog {
+        limit + 1
     } else if aws_path.as_deref().is_some_and(|path| {
         tenka_sim_rules::apigateway::matches(service, path, auth)
             || (service.is_empty() && path.starts_with("/_lambda-url/"))
@@ -273,7 +273,7 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
                 }
             }
             let _cancel = (simpledb
-                || catalog
+                || catalog.is_some()
                 || request
                     .headers()
                     .get("x-amz-target")
@@ -356,6 +356,8 @@ fn shutdown() -> Result<impl Future<Output = Result<()>>> {
 }
 
 const HEALTH_FILE: &str = "--health-events-file must name a regular JSON file of at most 1 MiB";
+const PACKAGE_FILE: &str =
+    "--continuum-package-file must name a regular JSON file of at most 1 MiB";
 
 #[tokio::main]
 pub async fn run(opts: Options) -> Result<()> {
@@ -381,6 +383,7 @@ pub async fn run(opts: Options) -> Result<()> {
         return Ok(());
     }
     let startup = tenkacloud_simulator::startup::schema_options(&opts)?;
+    let price = tenkacloud_simulator::startup::byte_day_price(&opts)?;
     let address = opts.get("listen").unwrap();
     let remote = opts.get("allow-remote") == Some("true");
     let development = opts.get("unsafe-no-auth") == Some("true");
@@ -434,6 +437,11 @@ pub async fn run(opts: Options) -> Result<()> {
     let health_events =
         tenkacloud_simulator::startup::operator_file(opts.get("health-events-file"), HEALTH_FILE)
             .map_err(anyhow::Error::msg)?;
+    let packages = tenkacloud_simulator::startup::operator_file(
+        opts.get("continuum-package-file"),
+        PACKAGE_FILE,
+    )
+    .map_err(anyhow::Error::msg)?;
     let local_ports =
         if !development && !remote && opts.get("battle-runtime").unwrap_or_default().is_empty() {
             Some(tenkacloud_simulator::ports::LocalPorts::new(
@@ -470,7 +478,12 @@ pub async fn run(opts: Options) -> Result<()> {
         .and_then(|sim| sim.with_code_connections(connections))
         .and_then(|sim| sim.with_codecatalyst_fixture(codecatalyst.as_deref()))
         .and_then(|sim| sim.with_health_events(health_events))
-        .map_err(anyhow::Error::msg)?,
+        .map(|sim| sim.with_cost_explorer(price))
+        .map_err(anyhow::Error::msg)
+        .and_then(|sim| {
+            sim.with_continuum_packages(packages)
+                .map_err(anyhow::Error::msg)
+        })?,
     );
     // The SDK endpoint file is observable before the startup line.
     let stop = shutdown()?;
@@ -513,6 +526,7 @@ pub async fn run(opts: Options) -> Result<()> {
     let port_worker = local_ports.map(|p| tokio::spawn(p.run(sim.clone(), closing.clone())));
     let stacks = tokio::spawn(stack_worker(sim.clone(), closing.clone()));
     let health = tokio::spawn(health_worker(sim.clone(), closing.clone()));
+    let iot = tokio::spawn(iot_worker(sim.clone(), closing.clone()));
     let lifecycle = tokio::spawn(lifecycle_worker(sim.clone(), closing));
     let result = loop {
         tokio::select! {
@@ -520,6 +534,7 @@ pub async fn run(opts: Options) -> Result<()> {
             _=workers.join_next(),if !workers.is_empty()=>{}
             socket=listener.accept(),if workers.len()<1024=>{
                 let (socket,peer)=match socket { Ok(pair)=>pair, Err(e)=>break Err(e.into()) };
+                let arrived=socket.local_addr().map(tenka_sim_rules::sdk::Arrived);
                 let sim=sim.clone();
                 let sakura_zone = startup.sakura.map(|s| s.zone.to_owned());
                 let tls=profile.as_ref().map(|p|p.acceptor.clone());
@@ -533,7 +548,13 @@ pub async fn run(opts: Options) -> Result<()> {
                     let active = closing.clone();
                     let service = service_fn(move |req: Request<Incoming>| {
                         let sim = sim.clone();
-                        dispatch(secure, peer, active.clone(), req, move |request| sim.handle(request))
+                        let arrived = arrived.as_ref().ok().copied();
+                        dispatch(secure, peer, active.clone(), req, move |mut request| {
+                            if let Some(arrived) = arrived {
+                                request.extensions_mut().insert(arrived);
+                            }
+                            sim.handle(request)
+                        })
                     });
                     let connection=server.serve_connection(TokioIo::new(socket),service).with_upgrades();
                     tokio::pin!(connection);
@@ -567,6 +588,7 @@ pub async fn run(opts: Options) -> Result<()> {
     }
     stacks.await??;
     health.await??;
+    iot.await??;
     worker_result??;
     result?;
     drained.map_err(|_| anyhow::anyhow!("context deadline exceeded"))?;
@@ -591,6 +613,42 @@ async fn health_worker(
             }
         }
     }
+}
+
+// Functions run beside the rules, so a slow one delays no other action.
+async fn iot_worker(
+    sim: Arc<Simulator<NativeHost>>,
+    mut closing: tokio::sync::watch::Receiver<bool>,
+) -> Result<()> {
+    let mut timer = tokio::time::interval(Duration::from_secs(1));
+    timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    timer.tick().await;
+    let mut counted = false;
+    let runner = sim.event_runner().map_err(anyhow::Error::msg)?;
+    let mut functions = JoinSet::new();
+    loop {
+        tokio::select! {
+            biased;
+            _=closing.changed()=>break,
+            _=timer.tick()=>{
+                let (rules,stop)=(sim.clone(),closing.clone());
+                counted=tokio::task::spawn_blocking(move||{
+                    let counted=counted||rules.count_iot_start();
+                    rules.run_iot_rules(&||*stop.borrow());
+                    counted
+                }).await?;
+                while functions.try_join_next().is_some() {}
+                if functions.is_empty() {
+                    let (events,stop)=(sim.clone(),closing.clone());
+                    functions.spawn_blocking(move||events.run_iot_functions(runner,&||*stop.borrow()));
+                }
+            }
+        }
+    }
+    while let Some(ended) = functions.join_next().await {
+        ended?;
+    }
+    Ok(())
 }
 
 // The first tick is immediate. Wait for each blocking sweep to finish before
