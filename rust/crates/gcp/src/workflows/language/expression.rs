@@ -134,7 +134,7 @@ pub fn parse(text: &str) -> Result<Node, String> {
     }
     let tokens = scan(text)?;
     let mut parser = Parser { tokens, next: 0 };
-    let node = parser.binary(0)?;
+    let node = parser.read()?;
     if parser.peek().kind != END {
         return Err(parser.unexpected());
     }
@@ -285,6 +285,18 @@ fn binary(kind: &Kind) -> Option<(u8, What)> {
     })
 }
 
+/// What surrounds a part of an expression.
+enum Open {
+    /// An operator in front of its operand.
+    Before(What),
+    /// An operator with its level and what stands left of it.
+    Between(u8, What, Node),
+    Group,
+    Index(Node),
+    /// A list or a call up to the closing sign, with the items before.
+    Items(What, &'static str, Vec<Node>),
+}
+
 impl Parser<'_> {
     fn peek(&self) -> &Token<'_> {
         // The last token is the end, and nothing passes it.
@@ -310,82 +322,107 @@ impl Parser<'_> {
         format!("unexpected {text} in the expression")
     }
 
-    /// Reads operators that bind at least so tight.
-    fn binary(&mut self, least: u8) -> Parsed {
-        let mut left = self.unary()?;
-        while let Some((level, what)) = binary(&self.peek().kind).filter(|(l, _)| *l >= least) {
-            self.next += 1;
-            let right = self.binary(level + 1)?;
-            left = Node::new(what, vec![left, right]);
-        }
-        Ok(left)
-    }
-    fn unary(&mut self) -> Parsed {
-        for (sign, what) in [("not", What::Not), ("-", What::Negate)] {
-            if self.take(sign) {
-                return Ok(Node::new(what, vec![self.unary()?]));
-            }
-        }
-        self.postfix()
-    }
-    fn postfix(&mut self) -> Parsed {
-        let mut node = self.primary()?;
-        loop {
-            if self.take(".") {
-                let token = self.peek();
-                if token.kind != Kind::Name && word(token.text).is_none() {
-                    let text = quoted(token.text, usize::MAX);
-                    return Err(format!("expected a field after the dot, not {text}"));
+    /// Reads an expression up to what cannot belong to it. What surrounds the
+    /// part that is read stands in a list, so that no nesting is too deep.
+    fn read(&mut self) -> Parsed {
+        let mut open = Vec::new();
+        'operand: loop {
+            let token = self.peek();
+            let what = match &token.kind {
+                Kind::Literal => What::Literal(token.literal.clone()),
+                Kind::Name => What::Variable(token.text.into(), 0),
+                Kind::Sign("[") if self.tokens[self.next + 1].kind == Kind::Sign("]") => {
+                    self.next += 1;
+                    What::List
                 }
-                let what = What::Field(token.text.into());
-                self.next += 1;
-                node = Node::new(what, vec![node]);
-            } else if self.take("[") {
-                let index = self.binary(0)?;
-                node = Node::new(What::Index, vec![node, index]);
-                self.want("]")?;
-            } else if self.take("(") {
-                let Some(name) = node.dotted() else {
-                    return Err("only a function can be called in an expression".into());
+                Kind::Sign(sign) => {
+                    open.push(match *sign {
+                        "not" => Open::Before(What::Not),
+                        "-" => Open::Before(What::Negate),
+                        "(" => Open::Group,
+                        "[" => Open::Items(What::List, "]", Vec::new()),
+                        _ => return Err(self.unexpected()),
+                    });
+                    self.next += 1;
+                    continue;
+                }
+            };
+            self.next += 1;
+            let mut node = Node::new(what, Vec::new());
+            loop {
+                if self.take(".") {
+                    node = Node::new(self.field()?, vec![node]);
+                    continue;
+                }
+                if self.take("[") {
+                    open.push(Open::Index(node));
+                    continue 'operand;
+                }
+                if self.take("(") {
+                    let Some(name) = node.dotted() else {
+                        return Err("only a function can be called in an expression".into());
+                    };
+                    let what = What::Call(name, None);
+                    if !self.take(")") {
+                        open.push(Open::Items(what, ")", Vec::new()));
+                        continue 'operand;
+                    }
+                    node = Node::new(what, Vec::new());
+                    continue;
+                }
+                let next = binary(&self.peek().kind);
+                let least = next.as_ref().map_or(0, |(level, _)| *level);
+                // The operators that bind tighter, or as tight and came first.
+                while let Some(before) = open.pop_if(|o| match o {
+                    Open::Before(_) => true,
+                    Open::Between(level, ..) => *level >= least,
+                    _ => false,
+                }) {
+                    node = match before {
+                        Open::Between(_, what, left) => Node::new(what, vec![left, node]),
+                        Open::Before(what) => Node::new(what, vec![node]),
+                        _ => node,
+                    };
+                }
+                if let Some((level, what)) = next {
+                    self.next += 1;
+                    open.push(Open::Between(level, what, node));
+                    continue 'operand;
+                }
+                node = match open.pop() {
+                    None => return Ok(node),
+                    Some(Open::Index(list)) => {
+                        self.want("]")?;
+                        Node::new(What::Index, vec![list, node])
+                    }
+                    Some(Open::Items(what, closing, mut all)) => {
+                        all.push(node);
+                        if !self.take(closing) {
+                            self.want(",")?;
+                            open.push(Open::Items(what, closing, all));
+                            continue 'operand;
+                        }
+                        Node::new(what, all)
+                    }
+                    // A group ends a chain of names, so (a).b is a field and not
+                    // a function.
+                    Some(_) => {
+                        self.want(")")?;
+                        Node::new(What::Group, vec![node])
+                    }
                 };
-                node = Node::new(What::Call(name, None), self.until(")")?);
-            } else {
-                return Ok(node);
             }
         }
     }
-    /// Reads expressions with commas between them up to the closing sign.
-    fn until(&mut self, closing: &'static str) -> Result<Vec<Node>, String> {
-        let mut all = Vec::new();
-        while !self.take(closing) {
-            if !all.is_empty() {
-                self.want(",")?;
-            }
-            all.push(self.binary(0)?);
-        }
-        Ok(all)
-    }
-    fn primary(&mut self) -> Parsed {
+    fn field(&mut self) -> Result<What, String> {
         let token = self.peek();
-        let (what, args) = match token.kind {
-            Kind::Literal => (What::Literal(token.literal.clone()), Vec::new()),
-            Kind::Name => (What::Variable(token.text.into(), 0), Vec::new()),
-            Kind::Sign("[") => {
-                self.next += 1;
-                return Ok(Node::new(What::List, self.until("]")?));
-            }
-            Kind::Sign("(") => {
-                self.next += 1;
-                let inner = self.binary(0)?;
-                self.want(")")?;
-                // A group ends a chain of names, so (a).b is a field and not a
-                // function.
-                return Ok(Node::new(What::Group, vec![inner]));
-            }
-            Kind::Sign(_) => return Err(self.unexpected()),
-        };
+        if token.kind != Kind::Name && word(token.text).is_none() {
+            let text = quoted(token.text, usize::MAX);
+            return Err(format!("expected a field after the dot, not {text}"));
+        }
+        let what = What::Field(token.text.into());
         self.next += 1;
-        Ok(Node::new(what, args))
+        Ok(what)
     }
 }
 

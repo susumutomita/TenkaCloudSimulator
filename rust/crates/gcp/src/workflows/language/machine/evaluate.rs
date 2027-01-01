@@ -46,12 +46,13 @@ impl<'p> Thread<'p> {
     /// all are.
     fn each<T>(&self, all: &[T], compute: impl Fn(&T) -> R<Value>) -> R<Vec<Value>> {
         let mut held = self.m.ground.held();
-        let each = all.iter().map(|one| {
+        let mut values = Vec::with_capacity(all.len());
+        for one in all {
             let v = compute(one)?;
             held.add(v.size())?;
-            Ok(v)
-        });
-        each.collect()
+            values.push(v);
+        }
+        Ok(values)
     }
 
     /// The same as fill_now, when a part of the value can wait.
