@@ -784,3 +784,57 @@ fn mediaconnect_gateway_metadata() {
     }
     send("DELETE", &path, Value::Null, 200);
 }
+
+#[cfg(feature = "all-services")]
+#[test]
+fn mediaconnect_interface_metadata_uses_the_configuration_variant() {
+    let mut send = metadata_requests("mediaconnect");
+    let path = "/v1/routerNetworkInterface";
+    let public = |cidr: &str| json!({"name":"edge","configuration":{"public":{"allowRules":[{"cidr":cidr}]}}});
+    send("POST", path, public("invalid"), 400);
+    let mut input = public("192.0.2.0/24");
+    input["regionName"] = json!("unknown");
+    send("POST", path, input.clone(), 400);
+    input.as_object_mut().unwrap().remove("regionName");
+    input["tags"] = json!({"AWS:reserved":"a"});
+    send("POST", path, input.clone(), 400);
+    input["tags"] = json!({"team":"demo"});
+    let created = send("POST", path, input, 201);
+    let record = &created["routerNetworkInterface"];
+    assert_eq!(record["networkInterfaceType"], "PUBLIC");
+    assert_eq!(record["regionName"], "us-east-1");
+    let private = send(
+        "POST",
+        path,
+        json!({"name":"private","regionName":"us-east-1","configuration":{"vpc":{"securityGroupIds":["sg-1"],"subnetId":"subnet-1"}}}),
+        201,
+    );
+    assert_eq!(
+        private["routerNetworkInterface"]["networkInterfaceType"],
+        "VPC"
+    );
+    let detail = format!("{path}/{}", record["arn"].as_str().unwrap());
+    send("PUT", &detail, json!({"name":"renamed"}), 202);
+    send("PUT", &detail, json!({"configuration":{}}), 400);
+    assert_eq!(
+        send("GET", &detail, Value::Null, 200)["routerNetworkInterface"]["name"],
+        "renamed"
+    );
+    assert_eq!(
+        send("POST", "/v1/routerNetworkInterfaces", json!({}), 200)["routerNetworkInterfaces"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    send("DELETE", &detail, Value::Null, 200);
+    send(
+        "DELETE",
+        &format!(
+            "{path}/{}",
+            private["routerNetworkInterface"]["arn"].as_str().unwrap()
+        ),
+        Value::Null,
+        200,
+    );
+}
