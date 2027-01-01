@@ -14,7 +14,9 @@ use std::{
     sync::Arc,
     time::Duration,
 };
-use tenka_simulator::{NativeHost, Simulator, keys::operator_token, mqtt::Opened, schema};
+use tenka_simulator::{
+    NativeHost, Simulator, inference::Backend, keys::operator_token, mqtt::Opened, schema,
+};
 use tenkacloud_simulator::Options;
 use tokio::{net::TcpListener, task::JoinSet};
 
@@ -479,6 +481,11 @@ pub async fn run(opts: Options) -> Result<()> {
         .and_then(|sim| sim.with_codecatalyst_fixture(codecatalyst.as_deref()))
         .and_then(|sim| sim.with_health_events(health_events))
         .map(|sim| sim.with_cost_explorer(price))
+        .map(|sim| {
+            let backend = tenkacloud_simulator::ollama::backend(&opts);
+            let backend = backend.map(|backend| Arc::new(backend) as Arc<dyn Backend>);
+            sim.with_local_models(backend, opts.values("bedrock-model"))
+        })
         .map_err(anyhow::Error::msg)
         .and_then(|sim| {
             sim.with_continuum_packages(packages)

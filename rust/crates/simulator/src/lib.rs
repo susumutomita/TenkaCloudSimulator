@@ -68,6 +68,8 @@ pub use tenka_sim_core::{clock, id, policy, store};
 mod access;
 #[cfg(has_catalog)]
 mod catalog;
+#[cfg(feature = "aws")]
+pub mod inference;
 #[cfg(all(
     feature = "aws",
     feature = "containers",

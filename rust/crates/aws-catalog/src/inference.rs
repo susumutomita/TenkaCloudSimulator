@@ -67,15 +67,18 @@ impl Turn {
         }
     }
 
-    /// Generate what the first pass asked for. Without a question the reply of
-    /// that pass is final, and this is false. The caller holds no database.
-    pub fn generate(&self, model: &dyn Model, stopped: &dyn Fn() -> bool) -> bool {
-        let State::Asked(prompt, reply) = self.take() else {
-            return false;
-        };
-        let answer = model.generate(&prompt, stopped);
-        self.put(State::Answered(answer, reply));
-        true
+    /// Whether the first pass asked. Without a question its reply is final.
+    pub fn asked(&self) -> bool {
+        let state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        matches!(*state, State::Asked(..))
+    }
+
+    /// Generate what the first pass asked for. The caller holds no database.
+    pub fn generate(&self, model: &dyn Model, stopped: &dyn Fn() -> bool) {
+        if let State::Asked(prompt, reply) = self.take() {
+            let answer = model.generate(&prompt, stopped);
+            self.put(State::Answered(answer, reply));
+        }
     }
 }
 

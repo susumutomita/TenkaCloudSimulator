@@ -18,6 +18,14 @@ service! {
         if actor.console_scope.is_some() {
             return Ok(Some(error(StatusCode::FORBIDDEN, "Forbidden")));
         }
+        let turn = crate::catalog::turn(request, &sim.catalog);
+        let reply = crate::catalog::handle(db.get()?, &sim.host, &actor.selected, request, &sim.catalog).ok_or(())?;
+        let Some(turn) = turn.filter(|turn| turn.asked()) else {
+            return Ok(Some(reply));
+        };
+        // Nobody else waits for the database while the local model generates.
+        db.release();
+        crate::catalog::generate(&turn, request, &sim.catalog);
         let reply = crate::catalog::handle(db.get()?, &sim.host, &actor.selected, request, &sim.catalog).ok_or(())?;
         Ok(Some(reply))
     },
