@@ -200,6 +200,20 @@ impl<M: Machine> Fleet<M> {
             .wait_cleanup(ctx)
             .await
     }
+    /// Ends the reservation of a machine whose cleanup is complete. An ID that
+    /// is used again would not be noticed, so only random IDs may come here.
+    pub fn forget(&self, region: &str, stack: &str, instance: &str) -> Result<()> {
+        let entry = self.entry(region, Some(stack), instance)?;
+        {
+            let state = entry.state.lock().unwrap();
+            ensure!(
+                *entry.done.borrow() && state.sealed && state.machine.is_none(),
+                PENDING
+            );
+        }
+        self.state.lock().unwrap().retained.remove(instance);
+        Ok(())
+    }
     /// Never certify shutdown from an early snapshot. An insert may already
     /// be in flight when we close admission. Re-snapshot after all attempts.
     pub async fn shutdown(&self, ctx: &Context) -> Result<()> {

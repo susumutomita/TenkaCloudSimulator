@@ -1,17 +1,24 @@
 //! The terminal of the console: requests of a page that is bound to one
 //! instance, and the WebSocket between the page and the shell.
-mod page;
+pub(super) mod page;
+mod plugin;
 
-use super::{Machines, plain};
+use super::{Inside, Machines, plain};
 use crate::{Host, NativeHost, access::terminal::bound::Bound};
 use http::{Request, Response, StatusCode, header};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use std::{sync::Arc, time::Duration};
 use tenka_sim_aws::{
-    ec2::machine::{Instances, Terminals},
-    ssm::sessions::{Error, Sessions, Ticket},
+    ec2::machine::Terminals,
+    sdk::Session,
+    shared::Principal,
+    ssm::{
+        channel::opening,
+        sessions::{Caller, Error, Sessions, Ticket},
+    },
 };
-use tenka_sim_guest::{battle::instance::sessions::Slot, qga::Context};
+use tenka_sim_guest::{battle::instance::sessions::Backend, qga::Context};
+use tenka_sim_rules::sdk::s3::LocalTls;
 use tenka_sim_wire::websocket;
 use tokio::time::Instant;
 
@@ -21,7 +28,7 @@ type Reply = Response<Vec<u8>>;
 const CHANNEL: &str = "/_simulator/v1/terminal-channel/";
 /// A start waits for the shell, and perhaps for the end of an earlier one.
 const WAIT: Duration = Duration::from_secs(60);
-const UPGRADE: Duration = Duration::from_secs(5);
+pub(super) const UPGRADE: Duration = Duration::from_secs(5);
 
 pub(super) struct Shells {
     store: Arc<Store>,
@@ -31,13 +38,11 @@ pub(super) struct Shells {
 
 impl Shells {
     pub(super) fn new(
-        machines: &Arc<Instances>,
+        backend: Arc<Backend<Terminals>>,
         db: &super::Shared,
         origin: &str,
         lifetime: Context,
-        image_sha256: String,
     ) -> anyhow::Result<Self> {
-        let backend = Slot::default().get(Terminals::new(machines.clone()), image_sha256)?;
         let host = Arc::new(NativeHost::default());
         Ok(Self {
             store: Arc::new(Sessions::new(db.clone(), host, backend, lifetime)?),
@@ -234,6 +239,61 @@ impl Machines {
             tokio::select! {
                 _ = bound.open.cancelled() => {}
                 _ = page::converse(socket, &store, &caller, &id) => {}
+            }
+        });
+        reply
+    }
+}
+
+impl Machines {
+    /// Opens, resumes or ends a session for a client that signs its requests.
+    pub(crate) fn session(
+        &self,
+        principal: Principal<'_>,
+        request: &Request<Vec<u8>>,
+    ) -> Option<Reply> {
+        let shells = self.shells.as_ref()?;
+        let ctx = Context::until(Instant::now() + WAIT);
+        // The network of a machine carries no TLS to this simulator.
+        let extensions = request.extensions();
+        let tls = extensions.get::<LocalTls>().is_some() && extensions.get::<Inside>().is_none();
+        Some(self.wait(shells.store.native(&ctx, principal, request, tls)))
+    }
+
+    /// The data channel of a session, for a client whose signature is checked.
+    pub(crate) fn data_channel(&self, request: &mut Request<Vec<u8>>) -> Reply {
+        let session = request.extensions().get::<Session>().cloned();
+        let id = request.uri().path().strip_prefix(opening::PATH);
+        let id = id.map(|id| percent_decode_str(id).decode_utf8_lossy().into_owned());
+        let browser = request.headers().contains_key(header::ORIGIN);
+        let (Some(shells), Some(session), Some(id), false) = (&self.shells, session, id, browser)
+        else {
+            return plain(
+                StatusCode::FORBIDDEN,
+                "A signed Session Manager client is required.",
+            );
+        };
+        if websocket::check(request).is_err()
+            || request
+                .headers()
+                .contains_key(header::SEC_WEBSOCKET_PROTOCOL)
+        {
+            return plain(StatusCode::BAD_REQUEST, "Unsupported terminal upgrade");
+        }
+        let Ok((reply, upgrade)) = websocket::accept(request, "") else {
+            return plain(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Terminal upgrade unavailable",
+            );
+        };
+        let store = shells.store.clone();
+        self.handle.spawn(async move {
+            if let Ok(socket) = upgrade.within(UPGRADE).await {
+                let caller = Caller {
+                    session,
+                    bound: None,
+                };
+                plugin::converse(socket, &store, &caller, &id).await;
             }
         });
         reply

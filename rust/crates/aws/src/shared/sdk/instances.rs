@@ -1,7 +1,10 @@
 //! Credentials that a virtual machine finds at its metadata address. They
 //! belong to the role that its instance profile holds now.
 //! https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-metadata-security-credentials.html
-use super::{Authority, sessions::Issued};
+use super::{
+    Authority, Session,
+    sessions::{Alive, Issued},
+};
 use crate::{ec2::lease::Owner, roles};
 use anyhow::{Result, anyhow};
 use rusqlite::Connection;
@@ -55,6 +58,34 @@ pub struct Instances(Mutex<BTreeMap<String, Given>>);
 
 fn stamp(time: OffsetDateTime) -> Result<String> {
     Ok(time.format(STAMP)?)
+}
+
+impl Issued {
+    fn document(&self, since: OffsetDateTime) -> Result<String> {
+        Ok(serde_json::to_string_pretty(&Credentials {
+            code: "Success",
+            last_updated: stamp(since)?,
+            kind: "AWS-HMAC",
+            access_key_id: &self.key,
+            secret_access_key: &self.secret,
+            token: &self.token,
+            expiration: stamp(self.expires)?,
+        })?)
+    }
+}
+
+impl Authority {
+    /// What CloudShell finds at its metadata address: other credentials for
+    /// the role session of the person who opened it. They end with it, and as
+    /// soon as `alive` says no.
+    pub fn shell(&self, session: &Session, alive: Alive, host: &dyn Host) -> Result<String> {
+        let since = OffsetDateTime::from_unix_timestamp_nanos(host.unix_nanos())?;
+        let mut lent = session.clone();
+        lent.alive = Some(alive);
+        self.keep(lent, host)
+            .ok_or_else(|| anyhow!("no credentials for CloudShell"))?
+            .document(since)
+    }
 }
 
 impl Instances {
@@ -116,15 +147,7 @@ impl Instances {
                     all.insert(owner.instance.clone(), given);
                 }
                 let Given { since, issued, .. } = &all[&owner.instance];
-                serde_json::to_string_pretty(&Credentials {
-                    code: "Success",
-                    last_updated: stamp(*since)?,
-                    kind: "AWS-HMAC",
-                    access_key_id: &issued.key,
-                    secret_access_key: &issued.secret,
-                    token: &issued.token,
-                    expiration: stamp(issued.expires)?,
-                })?
+                issued.document(*since)?
             }
         };
         Ok(Some(text))

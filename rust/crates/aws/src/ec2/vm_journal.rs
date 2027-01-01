@@ -4,6 +4,7 @@
 #[cfg(test)]
 mod tests;
 use super::lease::{self, Database, LIMIT, Owner};
+use crate::cloudformation::machines::RECORDS;
 use anyhow::{Result, ensure};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::sync::MutexGuard;
@@ -151,6 +152,23 @@ pub fn reserve_nic(
         ],
     )?;
     ensure!(changed == 1, INVALID);
+    tx.commit()?;
+    Ok(())
+}
+
+/// Removes the records of all machines whose ID begins like this. Nothing may
+/// refer to them, and none of these machines may run.
+pub fn forget(db: &Database, ctx: &Context, prefix: &str) -> Result<()> {
+    let mut conn = checked(db, ctx)?;
+    let tx = conn.transaction()?;
+    for table in RECORDS {
+        if tx.table_exists(None, table)? {
+            tx.execute(
+                &format!("DELETE FROM {table} WHERE instance GLOB ?||'*'"),
+                [prefix],
+            )?;
+        }
+    }
     tx.commit()?;
     Ok(())
 }

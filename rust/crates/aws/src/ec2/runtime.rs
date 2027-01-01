@@ -84,8 +84,14 @@ impl<M: Machine> Runtime<M> {
         let d = plan.data();
         let mut db = checked(&self.db, ctx)?;
         let tx = db.transaction()?;
-        let (_, profile_id) = crate::roles::guest_profile(&tx, &d.profile_name)?
-            .context("The instance profile does not exist.")?;
+        // Only a machine outside every stack has no profile.
+        let profile_id = match d.profile_name.as_str() {
+            "" => String::new(),
+            name => {
+                let found = crate::roles::guest_profile(&tx, name)?;
+                found.context("The instance profile does not exist.")?.1
+            }
+        };
         tx.commit()?;
         Ok(Owner {
             account: ACCOUNT.into(),
@@ -161,6 +167,10 @@ impl<M: Machine> Runtime<M> {
         instance: &str,
     ) -> Result<()> {
         self.fleet.wait_cleanup(ctx, region, stack, instance).await
+    }
+    /// See [`Fleet::forget`].
+    pub fn forget(&self, region: &str, stack: &str, instance: &str) -> Result<()> {
+        self.fleet.forget(region, stack, instance)
     }
     pub async fn shutdown(&self, ctx: &Context) -> Result<()> {
         self.fleet.shutdown(ctx).await

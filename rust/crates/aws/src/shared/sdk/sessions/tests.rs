@@ -129,6 +129,35 @@ fn stack_role_uses_declared_trust_generation_and_current_policy() {
     assert!(role.snapshot(&db).is_none());
 }
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn lent_credentials_are_the_same_person_until_their_lender_ends() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering::SeqCst},
+    };
+    let db = stack();
+    let authority = Authority::new("fixture");
+    let person = Session::fixture(&db, "TeamViewer", "team-east", 9000);
+    let open = Arc::new(AtomicBool::new(true));
+    let alive = open.clone();
+    let alive = Arc::new(move || alive.load(SeqCst));
+    let given = authority.shell(&person, alive, &Fixture).unwrap();
+    let given: serde_json::Value = serde_json::from_str(&given).unwrap();
+    let find = || {
+        let (key, token) = (given["AccessKeyId"].as_str(), given["Token"].as_str());
+        authority.lookup(key.unwrap(), token.unwrap(), 1000)
+    };
+    let lent = find().unwrap().1.unwrap();
+    assert_eq!(lent.arn(), person.arn());
+    assert_eq!(given["Expiration"], "1970-01-01T00:00:09Z");
+    assert!(lent.snapshot(&db).is_some());
+    open.store(false, SeqCst);
+    assert!(lent.snapshot(&db).is_none());
+    assert!(find().is_none());
+    assert!(person.snapshot(&db).is_some());
+}
+
 #[test]
 fn requires_current_stack_ownership_and_no_native_tombstone() {
     for sql in [

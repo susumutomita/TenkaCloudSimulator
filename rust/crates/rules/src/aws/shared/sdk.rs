@@ -45,6 +45,8 @@ pub enum Service {
     S3,
     /// A service that only a route of the operator admits.
     Routed(&'static routes::Routed),
+    /// The data channel of a session of Systems Manager.
+    Messages,
 }
 impl Service {
     pub fn as_str(self) -> &'static str {
@@ -60,10 +62,11 @@ impl Service {
             Self::Kms => "kms",
             Self::S3 => "s3",
             Self::Routed(service) => service.name,
+            Self::Messages => "ssmmessages",
         }
     }
     pub fn matches(self, method: &str, path: &str, mime: &str, target: &str) -> bool {
-        if self != Self::Lambda && method != "POST" {
+        if !matches!(self, Self::Lambda | Self::Messages) && method != "POST" {
             return false;
         }
         match self {
@@ -92,6 +95,8 @@ impl Service {
                     )
             }
             Self::S3 | Self::Routed(_) => false,
+            // The path and its query have one exact form. The caller checks it.
+            Self::Messages => method == "GET" && target.is_empty(),
             Self::Waf => {
                 path == "/"
                     && target.starts_with(crate::waf::TARGET)
@@ -185,6 +190,7 @@ fn parse_parts(header: &str) -> Option<(Option<Signature<'_>>, &str)> {
         "sts" => Some(Service::Sts),
         "ssm" => Some(Service::Ssm),
         "kms" => Some(Service::Kms),
+        "ssmmessages" => Some(Service::Messages),
         name => routes::routed(name).map(Service::Routed),
     };
     if !key.starts_with("TCSIM")

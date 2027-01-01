@@ -599,6 +599,7 @@ pub async fn run(opts: Options) -> Result<()> {
             socket=listener.accept(),if workers.len()<1024=>{
                 let (socket,peer)=match socket { Ok(pair)=>pair, Err(e)=>break Err(e.into()) };
                 let address=socket.local_addr();
+                let _=socket.set_nodelay(true);
                 let sim=sim.clone();
                 let sakura_zone = startup.sakura.map(|s| s.zone.to_owned());
                 let tls=profile.as_ref().map(|p|p.acceptor.clone());
