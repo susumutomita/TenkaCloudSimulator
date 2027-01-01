@@ -13,6 +13,8 @@ use tenka_sim_rules::gcp::rest::{Refusal, invalid};
 pub enum Kind {
     /// Read and checked by the service itself.
     Any,
+    /// Read from its JSON by a function, whose error is the refusal.
+    Read(fn(&str) -> Result<Value, String>),
     Text,
     Flag,
     Int32,
@@ -221,7 +223,7 @@ fn zero(kind: Kind) -> Value {
         Kind::Duration => "0s".into(),
         Kind::Flag => false.into(),
         Kind::Int32 | Kind::Int64 | Kind::Decimal => 0.into(),
-        Kind::Any | Kind::Time => Value::Null,
+        Kind::Any | Kind::Read(_) | Kind::Time => Value::Null,
     }
 }
 
@@ -245,6 +247,7 @@ fn value(
     let string = || serde_json::from_str::<String>(text).unwrap_or_default();
     Ok(Some(match kind {
         Kind::Any => serde_json::from_str(text).map_err(|e| e.to_string())?,
+        Kind::Read(read) => read(text)?,
         Kind::Text if is_text => string().into(),
         Kind::Flag if matches!(text, "true" | "false") => (text == "true").into(),
         Kind::Int32 | Kind::Int64 | Kind::Decimal => {
