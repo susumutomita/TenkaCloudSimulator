@@ -3,15 +3,12 @@
 //! readiness report, never the passage of time, marks the instance available.
 use super::{clock, events, input, topology};
 use crate::{
-    Route, Service, admit,
+    Service, admit,
     dispatch::Fields,
-    generate::{Entropy, Environment},
-    prepare::Candidate,
-    raw::{self, Raw},
-    references,
+    raw::Raw,
     response::sprint,
+    stack::error,
     store::{self, Row, read, write},
-    validate,
 };
 use anyhow::{Result, anyhow, bail, ensure};
 use rusqlite::Transaction;
@@ -40,20 +37,6 @@ fn binding() -> Result<&'static Service> {
         .as_ref()
         .map_err(|e| anyhow!("{e}"))
 }
-fn error(e: references::Error) -> anyhow::Error {
-    match e {
-        references::Error::Store(e) => e.into(),
-        references::Error::Modeled(e) => e.fault.into(),
-    }
-}
-
-// Both declarations use their validated name as their identity.
-struct Named;
-impl Entropy for Named {
-    fn fill(&mut self, _: &mut [u8]) -> Result<()> {
-        bail!("unexpected generated identity in an RDS stack declaration")
-    }
-}
 
 pub fn prepare(
     region: &str,
@@ -67,44 +50,15 @@ pub fn prepare(
         "CreateDBInstance" => ("CreateDBInstance", INSTANCE),
         _ => bail!("unsupported RDS stack operation {operation}"),
     };
-    let service = binding()?;
-    let Route::Declared { spec, .. } = service.route(operation) else {
-        bail!("missing RDS declaration for {operation}")
-    };
-    let resource = service
-        .definition()
-        .resources
-        .iter()
-        .find(|r| r["Kind"] == kind)
-        .ok_or_else(|| anyhow!("missing RDS resource {kind}"))?;
-    let raw = Raw::Object(raw::json_object(&serde_json::to_vec(input)?)?);
-    let canonical = validate::input(service, operation, &raw).map_err(|e| e.fault)?;
-    let mut fields = Fields::new();
-    for (key, value) in canonical {
-        fields.insert(key, value.stored()?);
-    }
-    input::check(operation, &mut fields).map_err(|e| e.fault)?;
-    let candidate = Candidate {
-        service,
-        name: operation,
-        region,
-        spec,
-        input: &fields,
-    };
-    let row = candidate
-        .build(
-            &mut Environment {
-                region,
-                account,
-                principal: "",
-                now: clock(now),
-                entropy: &mut Named,
-            },
-            resource,
-            None,
-            0,
-        )
-        .map_err(error)?;
+    let (resource, row) = crate::stack::declare(
+        binding()?,
+        operation,
+        kind,
+        (region, account),
+        input,
+        clock(now),
+        |fields| input::check(operation, fields),
+    )?;
     Ok(Prepared {
         operation,
         resource,

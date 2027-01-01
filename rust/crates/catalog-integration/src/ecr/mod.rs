@@ -1,12 +1,12 @@
-//! Check repository contents inside the authorized catalog delete transaction.
+//! Amazon ECR: the repositories of the catalog and the images in them.
 use rusqlite::Transaction;
 use tenka_sim_aws_catalog::{
     attach::{Attachment, Hook},
+    ecr::check_contents,
     lookup::Lookup,
-    raw::{Fault, Raw},
+    raw::Raw,
     references::Result,
-    store::{self, Row},
-    value::Failure,
+    store::Row,
 };
 
 pub(super) const HOOKS: &[Attachment] = &[("ecr.DeleteRepository.record", Hook::Stored(check))];
@@ -14,33 +14,6 @@ pub(super) const HOOKS: &[Attachment] = &[("ecr.DeleteRepository.record", Hook::
 fn check(q: &mut Lookup<'_, '_, '_, '_>, tx: &Transaction<'_>, row: &mut Row) -> Result<()> {
     let force = q.input.get("force") == Some(&Raw::Bool(true));
     check_contents(tx, &row.arn, &row.name, q.env.account, force)
-}
-
-fn check_contents(
-    tx: &Transaction<'_>,
-    arn: &str,
-    name: &str,
-    account: &str,
-    force: bool,
-) -> Result<()> {
-    let populated: bool = tx
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM aws_ecr_images WHERE repository=?)",
-            [arn],
-            |r| r.get(0),
-        )
-        .map_err(store::Error::from)?;
-    if populated && !force {
-        return Err(Failure {
-            fields: Default::default(),
-            code: Some("RepositoryNotEmptyException".into()),
-            fault: Fault {
-                kind: "conflict".into(),
-                message: format!("The repository with name '{name}' in registry with id '{account}' cannot be deleted because it still contains images"),
-            },
-        }.into());
-    }
-    Ok(())
 }
 
 #[cfg(test)]

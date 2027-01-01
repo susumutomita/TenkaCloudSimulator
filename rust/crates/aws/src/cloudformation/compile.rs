@@ -119,6 +119,8 @@ fn provision(
             k if super::rds::kind(k) => {
                 super::rds::compile(record, key, k, &properties, &mut values.attrs)?
             }
+            #[cfg(feature = "stack-ecr")]
+            super::ecr::KIND => super::ecr::compile(record, key, &properties, &mut values.attrs)?,
             super::ecs::KIND => {
                 let arn = super::ecs::compile(
                     live,
