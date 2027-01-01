@@ -56,15 +56,18 @@ gcp-cloudsql = ["dep:tenka-sim-gcp"]
 gcp-dns = ["dep:tenka-sim-gcp"]
 gcp-earthengine = ["gcp-storage"]
 gcp-errorreporting = ["dep:tenka-sim-gcp"]
+# Its tables refer to those of Cloud Storage.
 gcp-firebasestorage = ["gcp-storage"]
+gcp-kms = ["dep:tenka-sim-gcp"]
 gcp-licensemanager = ["dep:tenka-sim-gcp"]
 gcp-mediacdn = ["dep:tenka-sim-gcp", "gcp-catalog", "gcp-storage"]
 gcp-profiler = ["dep:tenka-sim-gcp"]
 gcp-pubsub = ["dep:tenka-sim-gcp"]
+gcp-secretmanager = ["dep:tenka-sim-gcp"]
 gcp-storage = ["dep:tenka-sim-gcp"]
 gcp-telcoautomation = ["dep:tenka-sim-gcp"]
 gcp-trace = ["dep:tenka-sim-gcp"]
-gcp-universalledger = ["dep:tenka-sim-gcp", "tenka-sim-gcp/universalledger"]
+gcp-universalledger = ["dep:tenka-sim-gcp"]
 gcp = [
     "gcp-appengine",
     "gcp-catalog",
@@ -74,10 +77,12 @@ gcp = [
     "gcp-earthengine",
     "gcp-errorreporting",
     "gcp-firebasestorage",
+    "gcp-kms",
     "gcp-licensemanager",
     "gcp-mediacdn",
     "gcp-profiler",
     "gcp-pubsub",
+    "gcp-secretmanager",
     "gcp-storage",
     "gcp-telcoautomation",
     "gcp-trace",

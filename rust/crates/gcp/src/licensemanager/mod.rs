@@ -5,15 +5,16 @@ use crate::front::{
     unseal, unserved, wrong,
 };
 use crate::{NUMBER, OWNER, PROJECT};
-use crate::{message::Members, moment};
+use crate::{message::Members, moment, rest::go_json};
 use http::{Request, Response};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use serde::Serialize;
 use serde_json::{Map, Value, json, value::RawValue};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::fmt::Write;
 use tenka_sim_core::{Host, schema::Result as Started};
-use tenka_sim_rules::gcp::licensemanager::{Fields, Input, PER_USER, Validated};
+use tenka_sim_rules::gcp::licensemanager::{Fields, Input, Labels, PER_USER, Validated};
 use tenka_sim_wire::local::valid_unicode_escapes;
 
 const REGIONS: [&str; 4] = ["asia-northeast1", "europe-west1", "us-central1", "us-east1"];
@@ -310,8 +311,9 @@ fn input(body: &[u8]) -> Option<Input> {
             "currentBillingInfo" => input.current = Some(count()?),
             "nextBillingInfo" => input.next = Some(count()?),
             "labels" => {
+                let labels = input.labels.insert(Labels::new());
                 for (key, label) in value.as_object()? {
-                    input.labels.insert(key.clone(), label.as_str()?.into());
+                    labels.insert(key.clone(), label.as_str()?.into());
                 }
             }
             _ => return None,
@@ -334,6 +336,33 @@ fn split(month: &str) -> Result<(i32, u8)> {
 
 fn billing(count: i64) -> Value {
     json!({"userCountBilling": {"userCount": count}})
+}
+
+/// What a request gave, as Go wrote it: a receipt keeps the hash of this text.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Asked<'a> {
+    name: &'a Option<String>,
+    display_name: &'a Option<String>,
+    product: &'a Option<String>,
+    license_type: &'a Option<String>,
+    current_billing_info: Option<Value>,
+    next_billing_info: Option<Value>,
+    labels: &'a Option<Labels>,
+}
+
+impl<'a> From<&'a Input> for Asked<'a> {
+    fn from(v: &'a Input) -> Self {
+        Self {
+            name: &v.name,
+            display_name: &v.display_name,
+            product: &v.product,
+            license_type: &v.license_type,
+            current_billing_info: v.current.map(billing),
+            next_billing_info: v.next.map(billing),
+            labels: &v.labels,
+        }
+    }
 }
 
 struct Configuration {
@@ -548,19 +577,8 @@ fn mutate(
     let (scope, target) = (&route.scope, route.target());
     let (mask, request) = (first(values, "updateMask"), first(values, "requestId"));
     let v = given.unwrap_or_default();
-    let input = json!([
-        target,
-        route.verb.name(),
-        mask,
-        v.name,
-        v.display_name,
-        v.product,
-        v.license_type,
-        v.current,
-        v.next,
-        v.labels,
-    ]);
-    let fingerprint = hex(&Sha256::digest(input.to_string()));
+    let asked = (&target, route.verb.name(), mask, Asked::from(&v));
+    let fingerprint = hex(&Sha256::digest(go_json(&asked)?));
     tx.execute(
         "DELETE FROM gcp_lm_requests WHERE scope=? AND retain_until<=?",
         params![scope, seconds(now)],
@@ -835,4 +853,19 @@ pub fn handle(
         answer(db, host, subject, request),
         "The local operation could not be completed.",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A receipt that Go wrote must answer a request that is repeated in Rust.
+    #[test]
+    fn a_request_is_written_as_go_writes_it_for_its_hash() {
+        let given = input(br#"{"displayName":"a&b","nextBillingInfo":{"userCountBilling":{"userCount":9}},"labels":{}}"#);
+        assert_eq!(
+            go_json(&Asked::from(&given.unwrap())).unwrap(),
+            r#"{"name":null,"displayName":"a\u0026b","product":null,"licenseType":null,"currentBillingInfo":null,"nextBillingInfo":{"userCountBilling":{"userCount":9}},"labels":{}}"#
+        );
+    }
 }

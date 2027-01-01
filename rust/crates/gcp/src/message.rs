@@ -19,6 +19,8 @@ pub enum Kind {
     Text,
     Flag,
     Int32,
+    /// 64 bits too, but a list in its place is of the wrong type.
+    Int,
     Int64,
     Decimal,
     /// A google.protobuf.Duration that is not negative.
@@ -37,6 +39,9 @@ pub enum Kind {
     /// A name of the list or its number: the member in a refusal and the list
     /// as enumeration takes it.
     Enum(&'static str, &'static [&'static str]),
+    /// The same for an enum with gaps between its numbers: the names with their
+    /// numbers and the whole refusal. An unspecified value is left out.
+    Named(&'static [(&'static str, u32)], &'static str),
     Object(Fields),
     List(&'static Kind),
 }
@@ -140,7 +145,7 @@ impl Reader<'_> {
         let text = raw.get();
         let (number, integer) = match kind {
             Kind::Object(_) | Kind::List(_) => (false, false),
-            Kind::Int32 | Kind::Int64 => (true, true),
+            Kind::Int32 | Kind::Int | Kind::Int64 => (true, true),
             Kind::Decimal => (true, false),
             // The reading of the value checks the rest.
             _ => return Ok(()),
@@ -228,8 +233,8 @@ fn zero(kind: Kind) -> Value {
         Kind::Text | Kind::Bytes => "".into(),
         Kind::Duration => "0s".into(),
         Kind::Flag => false.into(),
-        Kind::Int32 | Kind::Int64 | Kind::Decimal => 0.into(),
-        Kind::Any | Kind::Raw(_) | Kind::Time => Value::Null,
+        Kind::Int32 | Kind::Int | Kind::Int64 | Kind::Decimal => 0.into(),
+        Kind::Any | Kind::Raw(_) | Kind::Time | Kind::Named(..) => Value::Null,
     }
 }
 
@@ -262,7 +267,7 @@ fn value(
         Kind::Int64 if text.starts_with('[') => {
             return Err(format!("{} is not a 64-bit integer.", quoted(text, 32)));
         }
-        Kind::Int32 | Kind::Int64 | Kind::Decimal => {
+        Kind::Int32 | Kind::Int | Kind::Int64 | Kind::Decimal => {
             let found = plain(text, !matches!(kind, Kind::Decimal));
             match found {
                 Some(n)
@@ -312,6 +317,18 @@ fn value(
             enumeration(Some(&given), member, names)
                 .map_err(|refusal| refusal.message)?
                 .into()
+        }
+        Kind::Named(names, refusal) => {
+            let same = |(name, number): &&(&str, u32)| {
+                text == format!("\"{name}\"") || text == number.to_string()
+            };
+            match names.iter().find(same) {
+                Some((name, _)) => (*name).into(),
+                None if text == "0" || text.len() < 64 && text.ends_with("_UNSPECIFIED\"") => {
+                    return Ok(None);
+                }
+                None => return Err((*refusal).into()),
+            }
         }
         Kind::Object(fields) if text.starts_with('{') => {
             let Members(pairs) = serde_json::from_str(text).map_err(|e| e.to_string())?;

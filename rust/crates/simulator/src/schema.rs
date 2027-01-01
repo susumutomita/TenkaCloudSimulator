@@ -126,6 +126,10 @@ fn setup(
         tenka_sim_aws::iam::bind(tx, host)?;
         #[cfg(has_gcp)]
         tenka_sim_gcp::schema::bind(tx, host)?;
+        #[cfg(all(feature = "gcp-kms", not(target_family = "wasm")))]
+        tenka_sim_gcp::kms::bind(tx, host)?;
+        #[cfg(feature = "gcp-secretmanager")]
+        tenka_sim_gcp::secretmanager::bind(tx, host)?;
         #[cfg(feature = "gcp-licensemanager")]
         tenka_sim_gcp::licensemanager::bind(
             tx,
@@ -141,7 +145,7 @@ fn setup(
         if options.telco_automation {
             tenka_sim_gcp::telcoautomation::bind(tx)?;
         }
-        #[cfg(feature = "gcp-universalledger")]
+        #[cfg(all(feature = "gcp-universalledger", not(target_family = "wasm")))]
         tenka_sim_gcp::universalledger::bind(tx, options.universal_ledger_key)?;
         #[cfg(feature = "azure")]
         tenka_sim_azure::schema::bind(tx, host)?;

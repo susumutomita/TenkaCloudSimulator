@@ -68,7 +68,7 @@ macro_rules! service {
 #[cfg(has_gcp)]
 #[allow(unused_macros)] // A build may have only services with another form.
 macro_rules! google {
-    (module: $module:ident, name: $name:literal, tables: $($tables:literal)|+, capability: $about:literal $(, worker: $worker:expr)? $(,)?) => {
+    (module: $module:ident, name: $name:literal, tables: $($tables:literal)|+, capability: $about:literal $(, worker: $worker:expr)? $(, state: $state:ident)? $(,)?) => {
         service! {
             name: $name,
             requires: &[],
@@ -91,10 +91,14 @@ macro_rules! google {
                 if actor.console_scope.is_some() {
                     return Ok(Some(error(StatusCode::FORBIDDEN, "Forbidden")));
                 }
-                Ok(Some($module::handle(db.get()?, &sim.host, &actor.selected, request)))
+                let state = google!(@state db $($state)?);
+                Ok(Some($module::handle(state, &sim.host, &actor.selected, request)))
             },
         }
     };
+    (@state $db:ident) => { $db.get()? };
+    // The service locks the state itself, because it works on between its looks.
+    (@state $db:ident shared) => { $db.release() };
 }
 
 fn services<H: Host>() -> impl Iterator<Item = (&'static str, Service<H>)> {

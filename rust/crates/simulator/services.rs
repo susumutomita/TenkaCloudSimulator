@@ -29,7 +29,7 @@ macro_rules! service {
 
 /// A Google Cloud service whose module answers all of its paths.
 macro_rules! google {
-    (module: $module:ident, name: $name:literal, tables: $($tables:literal)|+, capability: $about:literal $(, worker: $worker:expr)? $(,)?) => {
+    (module: $module:ident, name: $name:literal, tables: $($tables:literal)|+, capability: $about:literal $(, worker: $worker:expr)? $(, state: $state:ident)? $(,)?) => {
         service! {
             name: $name, requires: &[], owns: |name: &str| [$($tables),+].iter().any(|t| name.starts_with(t)),
             capabilities: (), before: (), handle: (),
@@ -207,8 +207,15 @@ pub fn selected() -> Vec<Registration> {
         "gcp",
         "gcp",
         "universalledger",
-        cfg!(feature = "gcp-universalledger")
+        !wasm && cfg!(feature = "gcp-universalledger")
     );
+    add!(
+        "gcp",
+        "gcp",
+        "secretmanager",
+        cfg!(feature = "gcp-secretmanager")
+    );
+    add!("gcp", "gcp", "kms", !wasm && cfg!(feature = "gcp-kms"));
     add!("gcp", "gcp", "catalog", cfg!(feature = "gcp-catalog"));
     add!("gcp", "gcp", "storage", cfg!(feature = "gcp-storage"));
     add!("gcp", "gcp", "pubsub", cfg!(feature = "gcp-pubsub"));

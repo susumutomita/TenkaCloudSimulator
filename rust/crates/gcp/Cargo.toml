@@ -10,12 +10,10 @@ license.workspace = true
 workspace = true
 
 [features]
-default = ["python", "universalledger"]
+default = ["python"]
 # The services that run Python of the user, such as the scripts of Batch, and
 # those that call an App Engine application.
 python = ["dep:tenka-sim-python"]
-# OpenSSL signs and verifies for the ledger alone.
-universalledger = ["dep:openssl"]
 
 [dependencies]
 base64.workspace = true
@@ -35,12 +33,13 @@ time = { workspace = true, features = ["formatting"] }
 tenka-sim-core = { version = "0.1.0", path = "../core" }
 tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["gcp"] }
 tenka-sim-wire = { version = "0.1.0", path = "../wire" }
+yaml-rust2 = { version = "=0.13.2", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-openssl = { version = "0.10.83", optional = true }
+openssl = "0.10.83"
 
-[target.'cfg(not(target_os = "macos"))'.dependencies]
-openssl = { version = "0.10.83", features = ["vendored"], optional = true }
+[target.'cfg(not(any(target_os = "macos", target_family = "wasm")))'.dependencies]
+openssl = { version = "0.10.83", features = ["vendored"] }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 tenka-sim-python = { version = "0.1.0", path = "../python", optional = true }

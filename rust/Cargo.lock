@@ -1931,6 +1931,7 @@ dependencies = [
  "tenka-sim-rules",
  "tenka-sim-wire",
  "time",
+ "yaml-rust2",
 ]
 
 [[package]]

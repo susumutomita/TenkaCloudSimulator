@@ -28,6 +28,8 @@ pub mod errorreporting;
 pub mod firebasestorage;
 pub mod front;
 pub mod jobs;
+#[cfg(not(target_family = "wasm"))]
+pub mod kms;
 pub mod licensemanager;
 pub mod material;
 pub mod mediacdn;
@@ -42,10 +44,12 @@ pub mod retention;
 #[path = "cloudscheduler/locations.rs"]
 pub mod scheduler_locations;
 pub mod schema;
+pub mod sealed;
+pub mod secretmanager;
 pub mod storage;
 pub mod telcoautomation;
 pub mod text;
 pub mod trace;
-#[cfg(feature = "universalledger")]
+#[cfg(not(target_family = "wasm"))]
 pub mod universalledger;
 pub mod workflows;
