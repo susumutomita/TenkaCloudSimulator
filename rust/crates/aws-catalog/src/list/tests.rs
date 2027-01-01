@@ -361,8 +361,15 @@ fn certificate_summaries_filter_effective_status_and_refuse_pending_dns() {
         ],
         "us-east-1",
     );
-    let list =
-        |body, status| inventory(&conn, "acm", "CertificateManager.ListCertificates", body, status);
+    let list = |body, status| {
+        inventory(
+            &conn,
+            "acm",
+            "CertificateManager.ListCertificates",
+            body,
+            status,
+        )
+    };
     let page = list(json!({}), 200);
     let items = page["CertificateSummaryList"].as_array().unwrap();
     assert_eq!(items.len(), 1);
@@ -376,6 +383,12 @@ fn certificate_summaries_filter_effective_status_and_refuse_pending_dns() {
     assert_eq!(item["Status"], "EXPIRED");
     assert_eq!(item["KeyUsages"], json!(["DIGITAL_SIGNATURE"]));
     list(json!({"Includes":{"keyUsage":["DIGITAL_SIGNATURE"]}}), 400);
+    list(json!({"MaxItems":0}), 400);
+    let stored = read::list(&conn, "acm", "us-east-1", "certificate", "").unwrap();
+    assert!(stored.iter().all(|row| matches!(
+        &row.document["Status"],
+        Raw::String(s) if s == "PENDING_VALIDATION" || s == "ISSUED"
+    )));
     let pending = regional_rows(
         "acm",
         "certificate",
@@ -400,6 +413,7 @@ fn authority_inventory_keeps_owner_filter_and_only_expires_active_rows() {
         "certificateAuthority",
         &[
             r#"{"ResourceOwner":"SELF","Status":"ACTIVE","NotAfter":"1969-12-31T23:59:59Z"}"#,
+            r#"{"ResourceOwner":"SELF","Status":"ACTIVE","NotAfter":"1970-01-01T00:00:00Z"}"#,
             r#"{"ResourceOwner":"SELF","Status":"DISABLED","NotAfter":"1969-12-31T23:59:59Z"}"#,
         ],
         "us-east-1",
@@ -413,10 +427,18 @@ fn authority_inventory_keeps_owner_filter_and_only_expires_active_rows() {
             200,
         )
     };
+    inventory(
+        &conn,
+        "acm-pca",
+        "ACMPrivateCA.ListCertificateAuthorities",
+        json!({"MaxResults":0}),
+        400,
+    );
     assert_eq!(list("OTHER_ACCOUNTS")["CertificateAuthorities"], json!([]));
     let page = list("SELF");
     let items = page["CertificateAuthorities"].as_array().unwrap();
-    assert_eq!(items.len(), 2);
+    assert_eq!(items.len(), 3);
+    assert!(items.iter().any(|v| v["Status"] == "ACTIVE"));
     assert!(items.iter().any(|v| v["Status"] == "EXPIRED"));
     assert!(items.iter().any(|v| v["Status"] == "DISABLED"));
 }

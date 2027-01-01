@@ -41,9 +41,9 @@ pub(super) fn refresh(doc: &mut Fields, now: OffsetDateTime, authority: bool) ->
         if date("CreatedAt").is_some_and(|start| now - start >= Duration::hours(72)) {
             doc.insert("Status".into(), Raw::String("VALIDATION_TIMED_OUT".into()));
         } else if let Some(Raw::Array(domains)) = doc.get("DomainValidationOptions")
-            && domains.iter().any(|d| {
-                matches!(d, Raw::Object(item) if text(item, "ValidationMethod") == "DNS")
-            })
+            && domains
+                .iter()
+                .any(|d| matches!(d, Raw::Object(item) if text(item, "ValidationMethod") == "DNS"))
         {
             return false;
         }
