@@ -366,6 +366,35 @@ impl State {
     }
 }
 
+fn status_conflict(message: &str) -> Error {
+    Error::Modeled(
+        Fault {
+            kind: "conflict".into(),
+            message: message.into(),
+        },
+        "ConflictException",
+    )
+}
+
+// A state conflict concerns the enclosing job even when a step or task was addressed.
+fn job_failure(error: Error, id: &str) -> references::Error {
+    match error {
+        Error::Modeled(fault, "ConflictException") if fault.kind == "conflict" => {
+            crate::value::Failure {
+                fault,
+                code: Some("ConflictException".into()),
+                fields: Fields::from([
+                    ("reason".into(), Raw::String("STATUS_CONFLICT".into())),
+                    ("resourceType".into(), Raw::String("job".into())),
+                    ("resourceId".into(), Raw::String(id.into())),
+                ]),
+            }
+            .into()
+        }
+        other => other.into(),
+    }
+}
+
 fn change(
     state: &mut State,
     step: Option<usize>,
@@ -390,9 +419,8 @@ fn change(
     }
     allowed(input, &keys)?;
     if state.job["lifecycleStatus"] == "ARCHIVED" {
-        return Err(Error::Modeled(
-            Fault::invalid("An archived job can't be scheduled or modified."),
-            "ConflictException",
+        return Err(status_conflict(
+            "An archived job can't be scheduled or modified.",
         ));
     }
     let status = field(input, target);
@@ -454,11 +482,8 @@ fn change(
             state.job_view()["taskRunStatus"].as_str(),
             Some("FAILED" | "CANCELED" | "SUSPENDED" | "SUCCEEDED" | "NOT_COMPATIBLE")
         ) {
-            return Err(Error::Modeled(
-                Fault::invalid(
-                    "Only a job in the FAILED, CANCELED, SUCCEEDED, SUSPENDED or NOT_COMPATIBLE state can be archived.",
-                ),
-                "ConflictException",
+            return Err(status_conflict(
+                "Only a job in the FAILED, CANCELED, SUCCEEDED, SUSPENDED or NOT_COMPATIBLE state can be archived.",
             ));
         }
         state.job["lifecycleStatus"] = json!("ARCHIVED");
@@ -513,7 +538,7 @@ pub(crate) fn run(
         stamp,
     };
     let tx = mutation::begin(q.call.request, q.db)?;
-    let result = execute(&tx, &scope, q, input)?;
+    let result = execute(&tx, &scope, q, input).map_err(|e| job_failure(e, &scope.id))?;
     let out = raw::json_object(result.to_string().as_bytes()).map_err(Error::from)?;
     mutation::commit(q.call.request, tx)?;
     Ok(out)
@@ -650,6 +675,18 @@ mod tests {
         let restored = decode(&serde_json::to_string(&state).unwrap()).unwrap();
         assert_eq!(restored.steps[0].tasks[0]["taskId"], "t");
         assert_eq!(restored.step_views()[0]["taskRunStatus"], "READY");
+    }
+    #[test]
+    fn status_conflict_identifies_the_job() {
+        let references::Error::Modeled(failure) =
+            job_failure(status_conflict("not writable"), "job-example")
+        else {
+            panic!("expected a modeled conflict")
+        };
+        assert_eq!(failure.code.as_deref(), Some("ConflictException"));
+        assert_eq!(field(&failure.fields, "reason"), "STATUS_CONFLICT");
+        assert_eq!(field(&failure.fields, "resourceType"), "job");
+        assert_eq!(field(&failure.fields, "resourceId"), "job-example");
     }
     #[test]
     fn dependency_and_archive_transitions() {
