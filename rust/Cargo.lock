@@ -1907,6 +1907,23 @@ dependencies = [
 [[package]]
 name = "tenka-sim-entra"
 version = "0.1.0"
+dependencies = [
+ "base64",
+ "flate2",
+ "form_urlencoded",
+ "hmac",
+ "http",
+ "openssl",
+ "percent-encoding",
+ "regex",
+ "roxmltree",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tenka-sim-core",
+ "time",
+]
 
 [[package]]
 name = "tenka-sim-gcp"
