@@ -1,4 +1,4 @@
-"""scripts/start-with.sh with a stand-in for Go, and checkouts in a temporary directory."""
+"""scripts/start-with.sh with stand-ins for Go and Cargo, and checkouts in a temporary directory."""
 import os
 from pathlib import Path
 import shutil
@@ -13,6 +13,14 @@ while [ "$1" != -o ]; do shift; done
 printf '#!/bin/sh\\necho %s\\n' "$(cat version)" > "$2"
 chmod +x "$2"
 '''
+# Runs in rust/ and leaves the program where Cargo does.
+CARGO = '''#!/bin/sh
+[ ! -e ../fail ] || exit 1
+case " $* " in *' --locked --release '*) ;; *) exit 1 ;; esac
+while [ "$1" != --target-dir ]; do shift; done
+mkdir -p "$2/release"
+printf '#!/bin/sh\\necho rust %s\\n' "$(cat ../version)" > "$2/release/tenkacloud-simulator"
+'''
 SHOW = '"$TENKA_SIMULATOR"; tenkacloud-simulator; pwd -P; exit 7'
 
 
@@ -24,6 +32,7 @@ class StartWith(unittest.TestCase):
         (self.root / 'bin').mkdir()
         (self.root / 'application').mkdir()
         self.program('go', COMPILER)
+        self.program('cargo', CARGO)
         self.program('docker', '#!/bin/sh\nexit 1\n')
         self.env = {'PATH': f'{self.root}/bin:{os.environ["PATH"]}', 'HOME': str(self.root), 'GIT_CONFIG_NOSYSTEM': '1',
                     'GIT_AUTHOR_NAME': 'Test', 'GIT_AUTHOR_EMAIL': 'test@example.com',
@@ -31,7 +40,9 @@ class StartWith(unittest.TestCase):
         self.origin, self.checkout = self.root / 'origin', self.root / 'a checkout'
         (self.origin / 'scripts').mkdir(parents=True)
         shutil.copy(SCRIPT, self.origin / 'scripts')
-        (self.origin / '.gitignore').write_text('dist\nfail\n')
+        (self.origin / '.gitignore').write_text('dist\nfail\ntarget\n')
+        (self.origin / 'rust').mkdir()
+        (self.origin / 'rust/Cargo.toml').touch()
         self.git(self.origin, 'init', '--quiet', '--initial-branch=main')
         self.publish('one')
         self.git(self.root, 'clone', '--quiet', self.origin, self.checkout)
@@ -87,6 +98,16 @@ class StartWith(unittest.TestCase):
         for result, message in ((self.start(), 'the build failed'), (self.start(GO='absent'), 'Go is required')):
             self.assertEqual((result.returncode, message in result.stderr), (1, True), result)
             self.assertNotIn('two', result.stdout)
+        self.assertEqual([path.name for path in (self.checkout / 'dist').iterdir()], ['tenkacloud-simulator'])
+
+    def test_builds_the_rust_program_on_request(self):
+        self.check('rust two', START_WITH_RUST='1')
+        self.check('two', START_WITH_RUST='0')
+        (self.checkout / 'fail').touch()
+        for env, message in (({'START_WITH_RUST': '1'}, 'the build failed'), ({'START_WITH_RUST': '1', 'CARGO': 'absent'}, 'Rust is required'),
+                             ({'START_WITH_RUST': 'yes'}, 'START_WITH_RUST is 1')):
+            result = self.start(**env)
+            self.assertEqual((result.returncode, message in result.stderr, result.stdout.count('two')), (1, True, 0), result)
         self.assertEqual([path.name for path in (self.checkout / 'dist').iterdir()], ['tenkacloud-simulator'])
 
     def test_needs_a_command(self):
