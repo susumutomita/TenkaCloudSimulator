@@ -597,7 +597,7 @@ pub async fn run(opts: Options) -> Result<()> {
     drop(listener);
     close.send_replace(true);
     if let Some(beside) = &beside {
-        beside.close();
+        tokio::task::block_in_place(|| beside.close());
     }
     let drained = tokio::time::timeout(Duration::from_secs(8), async {
         while workers.join_next().await.is_some() {}
