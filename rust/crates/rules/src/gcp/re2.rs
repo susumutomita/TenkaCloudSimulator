@@ -46,7 +46,7 @@ pub fn read(pattern: &str, unicode: Unicode) -> Option<Expression> {
     if !parser.open.is_empty() {
         return None;
     }
-    let piece = last.close();
+    let piece = last.close(unicode);
     Some(Expression {
         text: piece.text,
         cost: piece.cost,
@@ -118,14 +118,17 @@ impl Group {
         });
     }
 
-    fn close(&mut self) -> Piece {
+    fn close(&mut self, unicode: Unicode) -> Piece {
         self.end_branch();
-        // Alternatives of one character are one class.
+        // Alternatives of one character are one class, or still that character.
         let mut branches: Vec<Piece> = Vec::new();
         for next in core::mem::take(&mut self.branches) {
             if let Some(last) = branches.last_mut()
                 && let (Some(a), Some(b)) = (&last.class, &next.class)
             {
+                if last.literal.is_some() && last.literal == next.literal && a == b {
+                    continue;
+                }
                 let both = joined([a.as_slice(), b].concat());
                 *last = Piece::of(both, None);
                 if matches!(
@@ -145,7 +148,12 @@ impl Group {
             ..Piece::default()
         };
         if let [one] = branches.as_slice() {
-            piece = one.clone();
+            piece = match &one.class {
+                Some(class) if one.literal.is_none() && one.cost > 1 => {
+                    Piece::characters(class.clone(), unicode)
+                }
+                _ => one.clone(),
+            };
         } else {
             let texts: Vec<&str> = branches.iter().map(|b| b.text.as_str()).collect();
             piece.text = format!("(?:{})", texts.join("|"));
@@ -193,6 +201,18 @@ impl Piece {
             literal,
             ..Self::default()
         }
+    }
+
+    /// A class. Go reads one of a single letter as the letter.
+    fn characters(ranges: Vec<Range>, unicode: Unicode) -> Self {
+        let literal = match ranges.as_slice() {
+            [(a, b)] if a == b => Some(false),
+            [(a, b), (c, d)] if a == b && c == d => {
+                ((unicode.fold)(&[(*a, *b)]) == ranges).then_some(true)
+            }
+            _ => None,
+        };
+        Self::of(ranges, literal)
     }
 }
 
@@ -328,18 +348,6 @@ impl Parser {
         self.push(Piece::of(ranges, Some(self.flags.fold)))
     }
 
-    /// A class. Go reads one of a single letter as the letter.
-    fn characters(&mut self, ranges: Vec<Range>) -> Option<()> {
-        let literal = match ranges.as_slice() {
-            [(a, b)] if a == b => Some(false),
-            [(a, b), (c, d)] if a == b && c == d => {
-                ((self.unicode.fold)(&[(*a, *b)]) == ranges).then_some(true)
-            }
-            _ => None,
-        };
-        self.push(Piece::of(ranges, literal))
-    }
-
     /// Adds the elements of a class that an escape or a name stands for.
     fn add(&self, class: &mut Vec<Range>, ranges: Vec<Range>, negated: bool) {
         let ranges = if self.flags.fold {
@@ -371,7 +379,7 @@ impl Parser {
                 ')' => {
                     let mut group = self.open.pop()?;
                     self.flags = group.flags;
-                    let piece = group.close();
+                    let piece = group.close(self.unicode);
                     self.push(piece)?;
                 }
                 '^' => self.assertion(if self.flags.lines { "(?m:^)" } else { "\\A" })?,
@@ -556,7 +564,7 @@ impl Parser {
             _ => {
                 let mut class = Vec::new();
                 if self.group_escape(&mut class)? {
-                    return self.characters(joined(class));
+                    return self.push(Piece::characters(joined(class), self.unicode));
                 }
                 let code = self.character()?;
                 return self.literal(code);
@@ -649,7 +657,8 @@ impl Parser {
         }
         self.skip(1);
         let ranges = joined(class);
-        self.characters(if negated { complement(&ranges) } else { ranges })
+        let ranges = if negated { complement(&ranges) } else { ranges };
+        self.push(Piece::characters(ranges, self.unicode))
     }
 }
 

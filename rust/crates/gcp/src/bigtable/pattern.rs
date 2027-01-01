@@ -28,7 +28,8 @@ const UNICODE: re2::Unicode = re2::Unicode { class, fold };
 /// The characters of a category or a script with the name.
 fn class(name: &str) -> Option<Vec<re2::Range>> {
     let name = name.replace(['_', '-', ' '], "").to_ascii_lowercase();
-    if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphabetic()) {
+    // The regex crate passes over "is".
+    if name.starts_with("is") || !name.bytes().all(|b| b.is_ascii_alphabetic()) {
         return None;
     }
     if name == "cs" || name == "surrogate" {
