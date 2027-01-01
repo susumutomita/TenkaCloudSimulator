@@ -1,7 +1,6 @@
-//! The calls into the services that take the events.
-use super::{Event, Outcome};
+//! The calls into Workflows, which starts an execution for every event.
 use crate::PROJECT;
-use crate::{front::Result, jobs::Call};
+use crate::front::Result;
 use rusqlite::Transaction;
 use tenka_sim_core::Host;
 
@@ -27,11 +26,3 @@ pub fn start(
 
 /// Wakes the service after the commit of a start.
 pub fn started() {}
-
-/// Sends an event to a function.
-pub fn call(_call: &Call<'_>, _location: &str, _function: &str, _event: &Event) -> Outcome {
-    Outcome::Failed {
-        code: "INTERNAL".into(),
-        problem: "the service that runs functions is not connected.".into(),
-    }
-}

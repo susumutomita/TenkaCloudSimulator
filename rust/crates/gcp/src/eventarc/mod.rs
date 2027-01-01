@@ -4,7 +4,7 @@ use crate::front::{self, Result, Service, fault, missing, wrong};
 use crate::jobs::{Bell, Worker};
 use crate::message::{self, Fields, Kind};
 use crate::regional::{Change, PAGING, Regional, is_operation, resource};
-use crate::{PROJECT, regional_methods, rest::Checked, retention::History};
+use crate::{PROJECT, cloudfunctions, regional_methods, rest::Checked, retention::History};
 use http::{Request, Response};
 use rusqlite::{Connection, Transaction};
 use serde_json::{Map, Value, json};
@@ -35,7 +35,7 @@ static FUNCTIONS_BELL: Bell = Bell::new();
 pub static TO_FUNCTIONS: Worker = Worker {
     name: "Eventarc",
     bell: &FUNCTIONS_BELL,
-    step: |work| worker::to_function(work, destinations::call),
+    step: |work| worker::to_function(work, cloudfunctions::receive),
 };
 
 /// Those of the buckets, which can be multi-regions.
