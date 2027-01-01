@@ -2,10 +2,12 @@
 //! names.
 use anyhow::{Error, Result};
 use hyper::StatusCode;
+use openssl::ssl::SslAcceptor;
 use std::{net::SocketAddr, path::Path, sync::Arc};
 use tenka_simulator::{
     NativeHost, Simulator,
     hybrid::{
+        browser::{self, Browser, entra::Directory},
         failure::plain,
         forward::Forwarding,
         ports::Ports,
@@ -30,30 +32,58 @@ pub fn plan(opts: &Options) -> Result<Option<Plan>> {
     Ok(leaves.leaves().then_some(plan))
 }
 
+/// The local Entra that the operator names. A completed start finds the ones in the
+/// private directory that also holds the SDK profile. Others can write to a directory
+/// that is not private.
+fn entra(opts: &Options, plan: &Plan) -> Option<Directory> {
+    let text = |name: &str| opts.get(name).filter(|text| !text.is_empty());
+    if let Some(named) = text("entra-directory") {
+        return Some(Directory::named(Path::new(named)));
+    }
+    let parent = Path::new(text("aws-sdk-dir").filter(|_| plan.completed)?).parent()?;
+    let private = parent.is_absolute() && browser::files::is_private(parent);
+    private.then(|| Directory::neighbours(parent))
+}
+
 pub struct Beside {
     pub start: Start,
     pub forwarding: Arc<Forwarding>,
+    browser: Arc<Browser>,
     stop: watch::Sender<bool>,
 }
 
 impl Beside {
     /// Call this on the runtime of the program.
-    pub fn open(opts: &Options, plan: &Plan) -> Result<Self> {
+    /// `tls` is the certificate of the listeners that the parts open.
+    pub fn open(opts: &Options, plan: &Plan, tls: Option<SslAcceptor>) -> Result<Self> {
         let (stop, stopped) = watch::channel(false);
         let directory = Path::new(opts.get("aws-emulator-dir").unwrap_or_default());
-        let certify = Arc::new(|_: &[String]| Err(Error::msg("no certificate yet")));
         let start = Start::open(
             plan,
             SIGNING_NAMES,
             directory,
             Handle::current(),
-            certify,
+            tls,
             stopped,
         )?;
-        let forwarding = Arc::new(start.forwarding(Ports::default()));
+        let hosts = opts.values("aws-lambda-host");
+        let browser = Browser::new(
+            &start,
+            browser::Options {
+                outside: plan.completed
+                    && (hosts.is_empty() || hosts.iter().any(|host| host == "*=direct")),
+                entra: entra(opts, plan),
+                ..browser::Options::default()
+            },
+        );
+        let forwarding = Arc::new(start.forwarding(Ports {
+            names: Some(browser.clone()),
+            ..Ports::default()
+        }));
         Ok(Self {
             start,
             forwarding,
+            browser,
             stop,
         })
     }
@@ -68,8 +98,15 @@ impl Beside {
         self.start.own.connect(address.to_string(), token, handler);
     }
 
-    /// Ends every wait and every listener of the parts.
+    /// Opens the listeners that belong to the directory of the SDK profile.
+    pub fn serve(&self, directory: &Path, authority: &str) -> Result<()> {
+        self.browser.serve(directory, authority)
+    }
+
+    /// Ends every wait and every listener of the parts. It waits for their threads, so
+    /// call it where a thread may block.
     pub fn close(&self) {
         self.stop.send_replace(true);
+        self.browser.close();
     }
 }

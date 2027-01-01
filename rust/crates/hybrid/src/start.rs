@@ -6,9 +6,9 @@ use crate::{
     grants::Grants,
     ports::{Naming, Own, Ports},
     routes::{Assignments, Plan},
-    serve::Certify,
 };
 use anyhow::{Error, Result};
+use openssl::ssl::SslAcceptor;
 use std::{path::Path, sync::Arc};
 use tokio::{runtime::Handle, sync::watch};
 
@@ -25,7 +25,10 @@ pub struct Start {
     pub completed: bool,
     /// The services of this simulator.
     pub own: Own,
-    pub certify: Certify,
+    /// The certificate of every listener on 127.0.0.1 besides the one of the
+    /// simulator. Its authority is the one in the SDK profile, without which there
+    /// is none.
+    pub tls: Option<SslAcceptor>,
     /// Turns true at the end.
     pub stop: watch::Receiver<bool>,
 }
@@ -37,7 +40,7 @@ impl Start {
         signing_names: &'static str,
         directory: &Path,
         runtime: Handle,
-        certify: Certify,
+        tls: Option<SslAcceptor>,
         stop: watch::Receiver<bool>,
     ) -> Result<Self> {
         let routes = Assignments::of(&plan.routes, signing_names).map_err(Error::msg)?;
@@ -52,7 +55,7 @@ impl Start {
             types: plan.types.clone().into(),
             completed: plan.completed,
             own: Own::default(),
-            certify,
+            tls,
             stop,
         })
     }

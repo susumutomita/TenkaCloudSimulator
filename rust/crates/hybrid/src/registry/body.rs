@@ -3,9 +3,9 @@
     clippy::disallowed_types,
     reason = "the unnamed files of a native host"
 )]
-use http::{HeaderValue, Response, StatusCode, header};
-use http_body_util::{BodyExt, Empty, Full, combinators::UnsyncBoxBody};
-use hyper::body::{Body as HttpBody, Bytes, Frame, Incoming};
+use crate::browser::site::{Body, Error};
+use http_body_util::BodyExt;
+use hyper::body::{Body as HttpBody, Bytes, Frame};
 use std::{
     fs::File,
     io,
@@ -15,41 +15,8 @@ use std::{
 };
 use tokio::sync::mpsc;
 
-pub type Error = Box<dyn std::error::Error + Send + Sync>;
-pub type Body = UnsyncBoxBody<Bytes, Error>;
-
 /// How much of a file is read at once.
 const CHUNK: usize = 256 << 10;
-
-pub fn full(data: impl Into<Bytes>) -> Body {
-    Full::new(data.into())
-        .map_err(|never| match never {})
-        .boxed_unsync()
-}
-
-pub fn empty() -> Body {
-    Empty::new().map_err(|never| match never {}).boxed_unsync()
-}
-
-pub fn stream(content: Incoming) -> Body {
-    content.map_err(Error::from).boxed_unsync()
-}
-
-/// The answer that net/http writes for an error.
-pub fn refusal(status: StatusCode, message: &str) -> Response<Body> {
-    let mut reply = Response::new(full(format!("{message}\n")));
-    *reply.status_mut() = status;
-    let headers = reply.headers_mut();
-    headers.insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("text/plain; charset=utf-8"),
-    );
-    headers.insert(
-        header::X_CONTENT_TYPE_OPTIONS,
-        HeaderValue::from_static("nosniff"),
-    );
-    reply
-}
 
 /// Reads a part of a file. Every reader has its own place in it.
 pub fn read_at(file: &File, place: u64, length: usize) -> io::Result<Vec<u8>> {
@@ -104,10 +71,4 @@ pub fn file(file: Arc<File>, size: u64) -> Body {
         }
     });
     Chunks(receiver).boxed_unsync()
-}
-
-/// Collects a content of at most `limit` bytes.
-pub async fn collect(content: Body, limit: usize) -> Option<Bytes> {
-    let content = http_body_util::Limited::new(content, limit);
-    Some(content.collect().await.ok()?.to_bytes())
 }

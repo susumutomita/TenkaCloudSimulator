@@ -1,9 +1,7 @@
 //! The container images of functions in the registries of the emulator.
-use super::{
-    Line, Registries, body::Body, collect, get, layers::digest_of, path::ImageName,
-    translate::MANIFEST_LIMIT,
-};
+use super::{Line, Registries, get, layers::digest_of, path::ImageName, translate::MANIFEST_LIMIT};
 use crate::{
+    browser::site::{Body, collect},
     clock::Ctx,
     failure::unanswered,
     ports::{Image, Images},
@@ -20,7 +18,6 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::HashSet,
     io::ErrorKind,
-    path::Path,
     process::Stdio,
     sync::{Arc, LazyLock},
 };
@@ -131,7 +128,7 @@ impl Repository {
 
     async fn read(&self, path: &str, limit: usize) -> Result<Vec<u8>> {
         let content = collect(self.get(path).await?.into_body(), limit).await;
-        Ok(content.context("a part of it cannot be read")?.into())
+        content.ok().context("a part of it cannot be read")
     }
 
     /// A manifest and its own digest.
@@ -324,9 +321,8 @@ impl Found {
         Ok(out.flush().await?)
     }
 
-    async fn copy(&self, engine: &Path) -> Result<()> {
-        let mut process = Command::new(engine)
-            .args(["load", "--quiet"])
+    async fn copy(&self, mut engine: Command) -> Result<()> {
+        let mut process = engine
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
@@ -386,7 +382,7 @@ impl Image for Found {
         self.start.cmd.as_deref().unwrap_or_default()
     }
 
-    fn load(&self, ctx: &Ctx, engine: &Path) -> Result<()> {
+    fn load(&self, ctx: &Ctx, engine: Command) -> Result<()> {
         self.runtime.block_on(async {
             tokio::select! {
                 copied = self.copy(engine) => copied,

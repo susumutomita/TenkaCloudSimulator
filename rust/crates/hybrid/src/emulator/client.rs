@@ -1,9 +1,8 @@
 //! HTTPS connections to one local port. They trust one authority only.
-use crate::{Input, Reply};
+use crate::{Input, Reply, browser::site::Body};
 use anyhow::{Context, Result, bail};
 use http_body_util::{BodyExt, Full};
 use hyper::{
-    Response,
     body::{Bytes, Incoming},
     client::conn::http1::{self, SendRequest},
 };
@@ -68,7 +67,7 @@ impl Client {
         }
     }
 
-    async fn connect(&self) -> Result<Sender> {
+    async fn open(&self) -> Result<SslStream<TcpStream>> {
         let socket = TcpStream::connect(self.address).await?;
         socket.set_nodelay(true)?;
         let tls = self
@@ -79,19 +78,43 @@ impl Client {
         tokio::time::timeout(HANDSHAKE, Pin::new(&mut stream).connect())
             .await
             .context("the TLS handshake took too long")??;
+        Ok(stream)
+    }
+
+    async fn connect(&self) -> Result<Sender> {
         let (sender, connection) = http1::Builder::new()
             .title_case_headers(true)
-            .handshake(TokioIo::new(stream))
+            .handshake(TokioIo::new(self.open().await?))
             .await?;
         tokio::spawn(connection);
         Ok(sender)
     }
 
+    /// Sends one request over a connection of its own, which can change to another
+    /// protocol. It ends when the answer was read, or when nobody reads it any more.
+    pub async fn stream(&self, request: http::Request<Body>) -> Result<http::Response<Incoming>> {
+        let (mut sender, connection) = http1::Builder::new()
+            .title_case_headers(true)
+            .handshake(TokioIo::new(self.open().await?))
+            .await?;
+        tokio::spawn(connection.with_upgrades());
+        Ok(sender.send_request(request).await?)
+    }
+
+    /// The certificate that the service has now.
+    pub async fn certificate(&self) -> Result<X509> {
+        let stream = self.open().await?;
+        stream
+            .ssl()
+            .peer_certificate()
+            .context("the AWS Emulator has no certificate")
+    }
+
     /// The emulator can close a connection that waited, before it reads the request.
     /// Only such a request is sent again.
-    async fn begin(&self, request: Input) -> Result<(Response<Incoming>, Sender)> {
+    pub async fn exchange(&self, request: Input, limit: usize) -> Result<Reply> {
         let mut request = request.map(|body| Full::new(Bytes::from(body)));
-        loop {
+        let (reply, mut sender) = loop {
             let (mut sender, waited) = match self.take() {
                 Some(sender) => (sender, true),
                 None => (self.connect().await?, false),
@@ -103,22 +126,13 @@ impl Client {
                 return Err(error.into());
             }
             match sender.try_send_request(request).await {
-                Ok(reply) => return Ok((reply, sender)),
+                Ok(reply) => break (reply, sender),
                 Err(mut error) => match error.take_message() {
                     Some(unsent) if waited => request = unsent,
                     _ => return Err(error.into_error().into()),
                 },
             }
-        }
-    }
-
-    /// The answer as it arrives. Its connection ends with it.
-    pub async fn stream(&self, request: Input) -> Result<Response<Incoming>> {
-        Ok(self.begin(request).await?.0)
-    }
-
-    pub async fn exchange(&self, request: Input, limit: usize) -> Result<Reply> {
-        let (reply, mut sender) = self.begin(request).await?;
+        };
         let (parts, mut body) = reply.into_parts();
         let mut content = Vec::new();
         while let Some(frame) = body.frame().await {

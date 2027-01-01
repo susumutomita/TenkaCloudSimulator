@@ -5,20 +5,23 @@
     reason = "the unnamed files of a native host"
 )]
 use super::{
-    Error, Registry,
-    body::{Body, read_at, refusal},
+    Registry,
+    body::read_at,
     cannot_keep, host,
     layers::{EMULATOR_LAYER, LargeLayers, ROOM},
     path::is_registry_path,
 };
-use crate::form::Form;
+use crate::{
+    browser::site::{Body, full, plain},
+    form::Form,
+};
 use anyhow::Result;
 use http::{
     HeaderValue, Method, Request, Response, StatusCode, Uri,
     header::{AUTHORIZATION, CONTENT_RANGE, CONTENT_TYPE, HOST, LOCATION, RANGE},
 };
 use http_body_util::BodyExt;
-use hyper::body::{Body as HttpBody, Bytes};
+use hyper::body::Bytes;
 use sha2::{Digest, Sha256};
 use std::{fs::File, io::Write, sync::Arc};
 use tokio::sync::mpsc;
@@ -55,11 +58,7 @@ fn spool(mut chunks: mpsc::Receiver<Bytes>) -> Result<Spooled, Lost> {
     Ok(Spooled { file, digest, size })
 }
 
-async fn receive<B>(mut content: B) -> Result<Spooled, Lost>
-where
-    B: HttpBody<Data = Bytes> + Unpin,
-    B::Error: Into<Error>,
-{
+async fn receive(mut content: Body) -> Result<Spooled, Lost> {
     let (sender, chunks) = mpsc::channel(16);
     let writer = tokio::task::spawn_blocking(move || spool(chunks));
     let mut whole = true;
@@ -122,11 +121,7 @@ impl Drop for Pending<'_> {
 
 /// Sends the content of a layer in parts. The registry appends each part, and the
 /// answer to the last request counts for the client.
-pub async fn upload<B>(registry: &Registry, request: Request<B>) -> Response<Body>
-where
-    B: HttpBody<Data = Bytes> + Unpin,
-    B::Error: Into<Error>,
-{
+pub async fn upload(registry: &Registry, request: Request<Body>) -> Response<Body> {
     let (parts, content) = request.into_parts();
     let layers = &registry.line.layers;
     let spooled = match receive(content).await {
@@ -190,7 +185,7 @@ async fn send_parts(
     length: u64,
     large: bool,
 ) -> Result<Response<Body>, Box<Response<Body>>> {
-    let refuse = |status, message| Box::new(refusal(status, message));
+    let refuse = |status, message| Box::new(plain(status, message));
     let invalid = || refuse(StatusCode::BAD_REQUEST, "invalid upload");
     let query = Form::parse(asked.uri().query().unwrap_or_default()).ok_or_else(invalid)?;
     let mut path = asked.uri().path().to_owned();
@@ -224,7 +219,7 @@ async fn send_parts(
                 request = request.header(name, value);
             }
         }
-        let request = request.body(part).map_err(|_| invalid())?;
+        let request = request.body(full(part)).map_err(|_| invalid())?;
         let reply = registry
             .line
             .send(request)
@@ -249,18 +244,18 @@ async fn send_parts(
 impl Lost {
     fn reply(self) -> Response<Body> {
         match self {
-            Self::Room => refusal(
+            Self::Room => plain(
                 StatusCode::PAYLOAD_TOO_LARGE,
                 "the simulator has no room for the layer",
             ),
             Self::File(error) => {
                 cannot_keep(&error);
-                refusal(
+                plain(
                     StatusCode::INSUFFICIENT_STORAGE,
                     "the simulator cannot keep a copy of the layer",
                 )
             }
-            Self::Incomplete => refusal(StatusCode::BAD_REQUEST, "the layer is incomplete"),
+            Self::Incomplete => plain(StatusCode::BAD_REQUEST, "the layer is incomplete"),
         }
     }
 }

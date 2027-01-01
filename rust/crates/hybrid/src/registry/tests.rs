@@ -7,9 +7,10 @@ use super::{
     layers::{EMULATOR_LAYER, digest_of},
     *,
 };
-use crate::{form::Form, ports::Images};
+use crate::{browser::site::full, form::Form, ports::Images};
 use http::header::{CONTENT_LENGTH, CONTENT_RANGE, HeaderName, LOCATION, RANGE};
-use http_body_util::Full;
+use http_body_util::BodyExt;
+use hyper::body::Bytes;
 use std::{
     collections::HashMap,
     sync::{Mutex, MutexGuard},
@@ -39,7 +40,7 @@ impl Store {
         let (body, range) = (request.body(), header(CONTENT_RANGE).unwrap_or_default());
         self.seen
             .push(format!("{method} {uri} {}{range}", body.len()));
-        assert!(body.len() <= REQUEST_LIMIT && header(HOST) == Some(HOST_NAME));
+        assert!(body.len() <= 16 << 20 && header(HOST) == Some(HOST_NAME));
         let mut reply = Response::new(Bytes::new());
         let mut tell = |status: u16, name: HeaderName, value: String| {
             *reply.status_mut() = status.try_into().unwrap();
@@ -115,8 +116,14 @@ fn registries(store: &Arc<Mutex<Store>>) -> Registries {
         }),
         line: Arc::new(Line {
             exchange: Arc::new(move |request| {
-                let answer = store.lock().unwrap().answer(&request);
-                Box::pin(async move { Ok(answer.map(body::full)) })
+                let store = store.clone();
+                Box::pin(async move {
+                    let (parts, content) = request.into_parts();
+                    let content = content.collect().await.unwrap().to_bytes();
+                    let request = Request::from_parts(parts, content);
+                    let answer = store.lock().unwrap().answer(&request);
+                    Ok(answer.map(full))
+                })
             }),
             layers: LargeLayers::new().unwrap(),
         }),
@@ -141,7 +148,7 @@ async fn ask(
     if !range.is_empty() {
         request = request.header(CONTENT_RANGE, range);
     }
-    let content = Full::new(Bytes::copy_from_slice(content));
+    let content = full(content.to_vec());
     let reply = registry.serve(request.body(content).unwrap()).await;
     let (parts, content) = reply.into_parts();
     let content = content.collect().await.unwrap().to_bytes();
@@ -316,10 +323,15 @@ async fn an_engine_loads_a_whole_image() {
     })
     .unwrap();
     let load = || {
-        let loaded = tokio::task::block_in_place(|| image.load(&ctx(), &engine));
+        let mut engine = tokio::process::Command::new(&engine);
+        engine.args(["load", "--quiet"]);
+        let loaded = tokio::task::block_in_place(|| image.load(&ctx(), engine));
         loaded.map_err(|error| error.to_string())
     };
-    write(&format!("cat > '{}'", copy.display()));
+    write(&format!(
+        "[ \"$*\" = 'load --quiet' ] && cat > '{}'",
+        copy.display()
+    ));
     assert_eq!(load(), Ok(()));
     let mut archive = tar::Archive::new(std::fs::File::open(&copy).unwrap());
     let names = archive.entries().unwrap().map(|entry| {

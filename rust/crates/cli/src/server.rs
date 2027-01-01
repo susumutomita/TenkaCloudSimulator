@@ -480,9 +480,15 @@ pub async fn run(opts: Options) -> Result<()> {
     } else {
         Some(operator_token(Path::new(path), &host)?)
     };
+    let sdk = opts.get("aws-sdk-dir").filter(|dir| !dir.is_empty());
+    let identity = sdk
+        .map(|_| crate::profile::Identity::create())
+        .transpose()?;
     let beside = plan
         .as_ref()
-        .map(|plan| beside::Beside::open(&opts, plan))
+        .map(|plan| {
+            beside::Beside::open(&opts, plan, identity.as_ref().map(|one| one.beside.clone()))
+        })
         .transpose()?;
     let routes = plan
         .as_ref()
@@ -519,14 +525,20 @@ pub async fn run(opts: Options) -> Result<()> {
     }
     // The SDK endpoint file is observable before the startup line.
     let stop = shutdown()?;
-    let profile = opts
-        .get("aws-sdk-dir")
-        .filter(|dir| !dir.is_empty())
-        .map(|dir| {
+    let profile = sdk
+        .zip(identity.as_ref())
+        .map(|(dir, identity)| {
             crate::profile::Profile::create(
                 Path::new(dir),
                 addr,
                 token.as_deref().unwrap_or_default(),
+                identity,
+                |dir| match &beside {
+                    Some(beside) => {
+                        tokio::task::block_in_place(|| beside.serve(dir, &identity.authority))
+                    }
+                    None => Ok(()),
+                },
             )
         })
         .transpose()?;
@@ -597,7 +609,7 @@ pub async fn run(opts: Options) -> Result<()> {
     drop(listener);
     close.send_replace(true);
     if let Some(beside) = &beside {
-        beside.close();
+        tokio::task::block_in_place(|| beside.close());
     }
     let drained = tokio::time::timeout(Duration::from_secs(8), async {
         while workers.join_next().await.is_some() {}

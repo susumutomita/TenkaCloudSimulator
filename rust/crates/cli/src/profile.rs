@@ -22,7 +22,15 @@ pub(crate) struct Profile {
 }
 
 impl Profile {
-    pub(crate) fn create(path: &Path, addr: SocketAddr, token: &str) -> Result<Self> {
+    /// `prepare` runs in the new directory before its own files appear. Whoever it
+    /// starts removes its files there before this profile is closed.
+    pub(crate) fn create(
+        path: &Path,
+        addr: SocketAddr,
+        token: &str,
+        identity: &Identity,
+        prepare: impl FnOnce(&Path) -> Result<()>,
+    ) -> Result<Self> {
         ensure!(
             addr.ip() == Ipv4Addr::LOCALHOST,
             "SDK profile requires 127.0.0.1"
@@ -31,10 +39,10 @@ impl Profile {
             tenka_sim_rules::access::operator_token(token),
             "SDK profile requires a URL-safe operator token"
         );
-        let (ca, acceptor) = identity()?;
         let mut files = Files::create(path)?;
+        prepare(path)?;
         let endpoint = format!("https://{addr}");
-        files.write("ca.pem", &ca)?;
+        files.write("ca.pem", &identity.authority)?;
         files.write(
             "emulator_credentials",
             &format!(
@@ -46,7 +54,10 @@ impl Profile {
         ))?;
         // Consumers poll this marker. Publish it last.
         files.write("endpoint", &format!("{endpoint}\n"))?;
-        Ok(Self { acceptor, files })
+        Ok(Self {
+            acceptor: identity.simulator.clone(),
+            files,
+        })
     }
 
     pub(crate) fn close(mut self) -> io::Result<()> {
@@ -115,13 +126,31 @@ impl Drop for Files {
     }
 }
 
-// The SDK profile trusts a fresh authority for one day.
-fn identity() -> Result<(String, TlsAcceptor)> {
-    let day = Duration::from_secs(86400);
-    let (ca, leaves) = crate::identity::issue(&NativeHost::default(), 1, day)?;
-    let mut tls = TlsAcceptor::mozilla_intermediate_v5(SslMethod::tls_server())?;
-    tls.set_min_proto_version(Some(SslVersion::TLS1_2))?;
-    Ok((ca, leaves[0].acceptor(tls)?))
+/// What one run shows over HTTPS. The SDK profile trusts a fresh authority for one
+/// day, and nobody keeps the key of the authority.
+pub(crate) struct Identity {
+    /// In PEM.
+    pub(crate) authority: String,
+    simulator: TlsAcceptor,
+    /// For every other listener on 127.0.0.1.
+    pub(crate) beside: TlsAcceptor,
+}
+
+impl Identity {
+    pub(crate) fn create() -> Result<Self> {
+        let day = Duration::from_secs(86400);
+        let (authority, leaves) = crate::identity::issue(&NativeHost::default(), 2, day)?;
+        let acceptor = |leaf: &crate::identity::Leaf| {
+            let mut tls = TlsAcceptor::mozilla_intermediate_v5(SslMethod::tls_server())?;
+            tls.set_min_proto_version(Some(SslVersion::TLS1_2))?;
+            leaf.acceptor(tls)
+        };
+        Ok(Self {
+            authority,
+            simulator: acceptor(&leaves[0])?,
+            beside: acceptor(&leaves[1])?,
+        })
+    }
 }
 
 pub(crate) trait Transport: AsyncRead + AsyncWrite + Unpin + Send {}
@@ -160,10 +189,12 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await?;
         let addr = listener.local_addr()?;
         let token = "a".repeat(32);
-        assert!(Profile::create(&dir, addr, &format!("{token}\n")).is_err());
+        let identity = Identity::create()?;
+        let create = |token: &str| Profile::create(&dir, addr, token, &identity, |_| Ok(()));
+        assert!(create(&format!("{token}\n")).is_err());
         assert!(!dir.try_exists()?);
-        let profile = Profile::create(&dir, addr, &token)?;
-        assert!(Profile::create(&dir, addr, &token).is_err());
+        let profile = create(&token)?;
+        assert!(create(&token).is_err());
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -201,7 +232,7 @@ mod tests {
         assert!(!dir.try_exists()?);
 
         // A failed startup (for instance a closed stdout) drops the guard.
-        drop(Profile::create(&dir, addr, &token)?);
+        drop(create(&token)?);
         assert!(!dir.try_exists()?);
         let mut files = Files::create(&dir)?;
         files.write("ca.pem", "temporary")?;
