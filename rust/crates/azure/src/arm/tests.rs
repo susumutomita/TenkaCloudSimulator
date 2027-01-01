@@ -1,4 +1,10 @@
-use super::{hooks, spec};
+use super::{handle, hooks, spec};
+use http::Request;
+use rusqlite::Connection;
+use serde_json::{Value, json};
+use std::time::Duration;
+use tenka_sim_core::{Host, Task};
+use tenka_sim_rules::azure::{OWNER, SUBSCRIPTION};
 
 /// A hook that is missing here answers 501 in front of the user, so the list
 /// of what is not ported yet is written down.
@@ -6,4 +12,151 @@ use super::{hooks, spec};
 fn every_declared_hook_has_a_counterpart() {
     assert_eq!(hooks::missing(), Vec::<String>::new());
     assert!(spec::types().count() > 50);
+}
+
+struct Fixture;
+impl Host for Fixture {
+    fn unix_millis(&self) -> i64 {
+        1_790_000_000_000
+    }
+    fn elapsed(&self) -> Duration {
+        Duration::ZERO
+    }
+    fn random(&self, bytes: &mut [u8]) -> Result<(), String> {
+        bytes.fill(7);
+        Ok(())
+    }
+    fn sleep(&self, _: Duration) -> Task {
+        Box::pin(async {})
+    }
+    fn spawn(&self, _: Task) {}
+    fn log(&self, _: &str) {}
+}
+
+/// A template writes through the providers, in the order of its references. A
+/// check of it writes nothing, and a failure keeps what does not depend on it.
+#[test]
+fn a_template_is_checked_previewed_and_deployed() {
+    let mut db = Connection::open_in_memory().unwrap();
+    db.execute_batch(include_str!("../../../../generated/schema/default.sql"))
+        .unwrap();
+    db.execute_batch("INSERT OR IGNORE INTO azure_arm_sequence VALUES(1,1)")
+        .unwrap();
+    let group = format!("/subscriptions/{SUBSCRIPTION}/resourceGroups/rg1");
+    let mut send = |method: &str, path: &str, version: &str, body: &Value| {
+        let request = Request::builder()
+            .method(method)
+            .uri(format!("{group}{path}?api-version={version}"))
+            .body(if body.is_null() {
+                Vec::new()
+            } else {
+                body.to_string().into()
+            })
+            .unwrap();
+        let answer = handle(&Fixture, OWNER, &request, || Ok::<_, ()>(&mut db)).unwrap();
+        let body: Value = serde_json::from_slice(answer.body()).unwrap_or_default();
+        (answer.status().as_u16(), body)
+    };
+    let group_body = json!({"location":"eastus"});
+    assert_eq!(send("PUT", "", "2025-04-01", &group_body).0, 201);
+
+    let request = |more: Value, resources: Value| {
+        let mut template = json!({
+            "$schema":"https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+            "contentVersion":"1.0.0.0","resources":resources
+        });
+        for (name, value) in more.as_object().unwrap() {
+            template[name] = value.clone();
+        }
+        json!({"properties":{"mode":"Incremental","template":template}})
+    };
+    let identity = |name: &str, more: Value| {
+        let mut out = json!({
+            "type":"Microsoft.ManagedIdentity/userAssignedIdentities","apiVersion":"2024-11-30",
+            "name":name,"location":"eastus"
+        });
+        for (name, value) in more.as_object().unwrap() {
+            out[name] = value.clone();
+        }
+        out
+    };
+    let good = request(
+        json!({
+            "parameters":{"count":{"type":"int","defaultValue":2},
+                "password":{"type":"securestring","defaultValue":"hunter2"}},
+            "variables":{"prefix":"[concat('id', '-')]"},
+            "outputs":{"name":{"type":"string","value":"[reference('last', '2024-11-30', 'Full').tags.from]"},
+                "secret":{"type":"securestring","value":"[parameters('password')]"}}
+        }),
+        json!([
+            identity(
+                "last",
+                json!({"dependsOn":["all"],"tags":{"from":"[variables('prefix')]"}})
+            ),
+            identity(
+                "[concat(variables('prefix'), copyIndex())]",
+                json!({"copy":{"name":"all","count":"[parameters('count')]"}})
+            )
+        ]),
+    );
+    let deployment = "/providers/Microsoft.Resources/deployments/d";
+    let identities = "/providers/Microsoft.ManagedIdentity/userAssignedIdentities";
+    let api = "2026-06-01";
+    let (status, preview) = send("POST", &format!("{deployment}/whatIf"), api, &good);
+    let changes = preview["properties"]["changes"].as_array().unwrap();
+    assert_eq!((status, changes.len()), (200, 3));
+    let (status, _) = send("POST", &format!("{deployment}/validate"), api, &good);
+    assert_eq!(status, 200);
+    let (_, list) = send("GET", identities, "2024-11-30", &Value::Null);
+    assert_eq!(list["value"], json!([]));
+
+    let (status, made) = send("PUT", deployment, api, &good);
+    assert_eq!(
+        (status, &made["properties"]["outputs"]["name"]["value"]),
+        (201, &json!("id-"))
+    );
+    assert!(!made.to_string().contains("hunter2"));
+    let (_, list) = send("GET", identities, "2024-11-30", &Value::Null);
+    assert_eq!(list["value"].as_array().unwrap().len(), 3);
+
+    let subnet = json!({
+        "type":"Microsoft.Network/virtualNetworks/subnets","apiVersion":"2026-03-01",
+        "name":"none/s","properties":{"addressPrefix":"10.0.0.0/24"}
+    });
+    let failing = json!([
+        identity("after", json!({"dependsOn":["none/s"]})),
+        subnet,
+        identity("other", json!({}))
+    ]);
+    let (status, failed) = send("PUT", deployment, api, &request(json!({}), failing));
+    let error = &failed["properties"]["error"];
+    assert_eq!(
+        (status, &error["details"][0]["code"]),
+        (201, &json!("ParentResourceNotFound"))
+    );
+    let mut find = |name| {
+        let path = format!("{identities}/{name}");
+        send("GET", &path, "2024-11-30", &Value::Null).0
+    };
+    assert_eq!((find("after"), find("other")), (404, 200));
+
+    // The longest chain of variables ends with an error and not with the
+    // stack of the thread.
+    let mut chain = json!({"v255":1});
+    for i in 0..255 {
+        chain[format!("v{i}")] = json!(format!(
+            "[{}variables('v{}'){}]",
+            "if(true(), ".repeat(60),
+            i + 1,
+            ", 0)".repeat(60)
+        ));
+    }
+    let output = json!({"o":{"type":"int","value":"[variables('v0')]"}});
+    let deep = request(json!({"variables":chain,"outputs":output}), json!([]));
+    let (status, refused) = send("PUT", deployment, api, &deep);
+    let message = refused["error"]["message"].as_str().unwrap();
+    assert!(
+        status == 400 && message.contains("more than 256 levels"),
+        "{message}"
+    );
 }
