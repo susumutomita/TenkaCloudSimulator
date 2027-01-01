@@ -1,5 +1,5 @@
 //! What the services share that go on working after their answer: the sign that
-//! there is work, the stop of one run and the interpreter for scripts.
+//! there is work, the stop of one run and the steps of the worker.
 use crate::front::{Fault, Result};
 use rusqlite::{Connection, Transaction};
 use std::{
@@ -88,35 +88,15 @@ impl Drop for Run<'_> {
     }
 }
 
-/// A Python program for the contained interpreter.
-pub struct Script<'a> {
-    pub source: &'a str,
-    pub environment: BTreeMap<String, String>,
-    /// The longest time between the start of the program and its end.
-    pub limit: Duration,
-    pub stop: Arc<AtomicBool>,
-    /// Called once, when the interpreter has room and right before it starts.
-    /// It does not start after a refusal.
-    pub begin: Box<dyn FnOnce() -> bool + Send + 'a>,
-}
-
-/// How a program ended.
-#[derive(Debug, PartialEq, Eq)]
-pub enum End {
-    Exit(i32),
-    TimedOut,
-    /// A limit of the sandbox, a stop from outside, or a refused start.
-    Stopped,
-}
-
 /// What a worker may use. It holds no lock on the state between its steps.
 pub struct Work<'a> {
     pub db: &'a Mutex<Connection>,
     pub host: &'a (dyn Host + Sync),
-    /// The process is ending.
+    /// Whether the process is ending.
     pub closing: &'a (dyn Fn() -> bool + Sync),
-    /// Runs a program to its end. None when the interpreter cannot start.
-    pub python: &'a dyn Fn(Script<'_>) -> Option<End>,
+    /// The contained interpreter, None when it cannot start.
+    #[cfg(feature = "python")]
+    pub python: &'a (dyn Fn() -> Option<&'a tenka_sim_python::Native> + Sync),
 }
 
 impl Work<'_> {
@@ -136,26 +116,35 @@ pub fn transact<T>(
     Ok(value)
 }
 
-/// One step of a worker. It reports whether there was work.
-pub type Step = fn(&Work<'_>) -> Result<bool>;
+/// What a worker does after a step.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Next {
+    /// The next step at once.
+    Step,
+    /// A step when the bell rings or after this time.
+    In(Duration),
+    /// A step when the bell rings.
+    Bell,
+}
 
-/// A service that goes on working after its answers.
+/// What a service does after its answers.
 pub struct Worker {
     pub name: &'static str,
     pub bell: &'static Bell,
-    pub step: Step,
+    pub step: fn(&Work<'_>) -> Result<Next>,
 }
 
 impl Worker {
-    /// Takes one step after the other until the process ends. Without work it
-    /// waits for the bell, and after a failure also for a second.
+    /// Takes one step after the other until the process ends. After a failure
+    /// it waits for the bell or for a second.
     pub fn run(&self, work: &Work<'_>) {
         const LOOK: Duration = Duration::from_millis(50);
         let mut seen = 0;
         while !(work.closing)() {
-            let again = match (self.step)(work) {
-                Ok(true) => continue,
-                Ok(false) => None,
+            let wait = match (self.step)(work) {
+                Ok(Next::Step) => continue,
+                Ok(Next::Bell) => None,
+                Ok(Next::In(wait)) => Some(wait),
                 Err(error) => {
                     let text = match error {
                         Fault::Refused(refusal) => refusal.message,
@@ -163,13 +152,18 @@ impl Worker {
                     };
                     work.host
                         .log(&format!("{} could not go on: {text}", self.name));
-                    Some(work.host.elapsed() + Duration::from_secs(1))
+                    Some(Duration::from_secs(1))
                 }
             };
-            while !(work.closing)()
-                && !self.bell.wait(&mut seen, LOOK)
-                && again.is_none_or(|at| work.host.elapsed() < at)
-            {}
+            let until = wait.map(|wait| work.host.elapsed() + wait);
+            while !(work.closing)() {
+                let left = until.map(|at| at.saturating_sub(work.host.elapsed()));
+                if left.is_some_and(|left| left.is_zero())
+                    || self.bell.wait(&mut seen, left.unwrap_or(LOOK).min(LOOK))
+                {
+                    break;
+                }
+            }
         }
     }
 }

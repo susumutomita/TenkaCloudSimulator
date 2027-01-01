@@ -97,6 +97,8 @@ pub struct Simulator<H> {
         all(feature = "aws-lambda", target_family = "wasm")
     ))]
     lambda: tenka_sim_aws::lambda::Runtime,
+    #[cfg(all(not(feature = "aws"), feature = "python", not(target_family = "wasm")))]
+    python: std::sync::OnceLock<Option<tenka_sim_python::Native>>,
     #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
     stack_wake: std::sync::atomic::AtomicBool,
     #[cfg(feature = "aws-codeconnections")]
@@ -300,6 +302,8 @@ impl<H: Host> Simulator<H> {
                 all(feature = "aws-lambda", target_family = "wasm")
             ))]
             lambda: Default::default(),
+            #[cfg(all(not(feature = "aws"), feature = "python", not(target_family = "wasm")))]
+            python: Default::default(),
             #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
             stack_wake: std::sync::atomic::AtomicBool::new(true),
             #[cfg(feature = "aws-codeconnections")]
@@ -363,6 +367,8 @@ impl<H: Host> Simulator<H> {
                 all(feature = "aws-lambda", target_family = "wasm")
             ))]
             lambda: Default::default(),
+            #[cfg(all(not(feature = "aws"), feature = "python", not(target_family = "wasm")))]
+            python: Default::default(),
             #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
             stack_wake: std::sync::atomic::AtomicBool::new(true),
             #[cfg(feature = "aws-codeconnections")]
@@ -504,6 +510,41 @@ impl<H: Host> Simulator<H> {
     #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
     pub fn close_lambda(&self) {
         self.lambda.close();
+    }
+
+    /// The one interpreter of this process, which functions and scripts of
+    /// every provider share.
+    #[cfg(all(feature = "python", not(target_family = "wasm")))]
+    pub fn python(&self) -> Option<&tenka_sim_python::Native> {
+        #[cfg(feature = "aws")]
+        return self.lambda.python();
+        #[cfg(not(feature = "aws"))]
+        self.python
+            .get_or_init(|| tenka_sim_python::Native::new().ok())
+            .as_ref()
+    }
+
+    /// The workers of the Google Cloud services. The caller gives a thread to
+    /// each, and ends it by closing.
+    #[cfg(all(has_gcp, not(target_family = "wasm")))]
+    pub fn google_workers(&self) -> Vec<&'static tenka_sim_gcp::jobs::Worker> {
+        services::google_workers::<H>()
+    }
+    #[cfg(all(has_gcp, not(target_family = "wasm")))]
+    pub fn run_google_worker(
+        &self,
+        worker: &tenka_sim_gcp::jobs::Worker,
+        closing: &(dyn Fn() -> bool + Sync),
+    ) where
+        H: Sync,
+    {
+        worker.run(&tenka_sim_gcp::jobs::Work {
+            db: &self._state,
+            host: &self.host,
+            closing,
+            #[cfg(feature = "python")]
+            python: &|| self.python(),
+        });
     }
 
     #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]

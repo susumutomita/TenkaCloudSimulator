@@ -9,6 +9,10 @@ license.workspace = true
 [lints]
 workspace = true
 
+[features]
+# The services that run Python of the user, such as the scripts of Batch.
+python = ["dep:tenka-sim-python"]
+
 [dependencies]
 base64.workspace = true
 flate2.workspace = true
@@ -26,3 +30,6 @@ time = { workspace = true, features = ["formatting"] }
 tenka-sim-core = { version = "0.1.0", path = "../core" }
 tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["gcp"] }
 tenka-sim-wire = { version = "0.1.0", path = "../wire" }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+tenka-sim-python = { version = "0.1.0", path = "../python", optional = true }

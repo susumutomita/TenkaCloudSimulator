@@ -13,7 +13,7 @@ pub struct Registration {
 }
 
 macro_rules! service {
-    (name: $name:literal, requires: $requires:expr, owns: $owns:expr,
+    (name: $name:literal, requires: $requires:expr, owns: $owns:expr, $(worker: $worker:expr,)?
      $(catalog: $factory:path,)? $(configure: $configure:expr,)? $(visible: $visible:expr,)? $(console: $console:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
         Registration {
             name: $name,
@@ -29,7 +29,7 @@ macro_rules! service {
 
 /// A Google Cloud service whose module answers all of its paths.
 macro_rules! google {
-    (module: $module:ident, name: $name:literal, tables: $tables:literal, capability: $about:literal $(,)?) => {
+    (module: $module:ident, name: $name:literal, tables: $tables:literal, capability: $about:literal $(, worker: $worker:expr)? $(,)?) => {
         service! {
             name: $name, requires: &[], owns: |name: &str| name.starts_with($tables),
             capabilities: (), before: (), handle: (),
