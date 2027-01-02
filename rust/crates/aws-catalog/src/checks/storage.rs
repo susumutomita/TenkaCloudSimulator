@@ -265,8 +265,22 @@ fn inventory(q: &mut Lookup, input: &Input, _: &mut Projection) -> Result<Fields
             .bytes()
             .map(|v| format!("{v:02x}"))
             .collect();
-        out.insert("Marker".into(), Raw::String(prefix + &suffix));
+        let token = if name == "ListFileShares" {
+            "NextMarker"
+        } else {
+            "Marker"
+        };
+        out.insert(token.into(), Raw::String(prefix + &suffix));
         rows.truncate(limit);
+    }
+    // These two lists repeat what the request named.
+    let repeated = match name {
+        "ListVolumes" => "GatewayARN",
+        "ListFileShares" => "Marker",
+        _ => "",
+    };
+    if let Some(given) = q.input.get(repeated) {
+        out.insert(repeated.into(), given.clone());
     }
     out.insert(
         member.into(),

@@ -162,6 +162,8 @@ fn gateway_inventory_projects_stored_rows() {
         )
     };
     let arn = "arn:aws:storagegateway:us-east-1:000000000000:gateway/sgw-01234567";
+    let cached = "arn:aws:storagegateway:us-east-1:000000000000:gateway/sgw-FFFFFFF2";
+    let files = "arn:aws:storagegateway:us-east-1:000000000000:gateway/sgw-FFFFFFF3";
     let tx = db.unchecked_transaction().unwrap();
     for (seq, kind, id, parent, doc) in [
         (
@@ -173,6 +175,27 @@ fn gateway_inventory_projects_stored_rows() {
         ),
         (2, "tape", "tape-1", arn, json!({"TapeBarcode":"TEST0001"})),
         (3, "tape", "tape-2", arn, json!({"TapeBarcode":"TEST0002"})),
+        (
+            4,
+            "gateway",
+            cached,
+            "",
+            json!({"GatewayARN":cached,"GatewayName":"cache","GatewayType":"CACHED","GatewayState":"RUNNING"}),
+        ),
+        (
+            5,
+            "fileShare",
+            "share-1",
+            files,
+            json!({"FileShareARN":"share-1"}),
+        ),
+        (
+            6,
+            "fileShare",
+            "share-2",
+            files,
+            json!({"FileShareARN":"share-2"}),
+        ),
     ] {
         write::insert_row(
             &tx,
@@ -221,10 +244,20 @@ fn gateway_inventory_projects_stored_rows() {
         json!([])
     );
     assert_eq!(
-        send("ListFileShares", json!({}), 200)["FileShareInfoList"],
-        json!([])
+        send("ListFileShares", json!({}), 200)["FileShareInfoList"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
     );
     send("ListFileShares", gw, 400);
+    let volumes = send("ListVolumes", json!({"GatewayARN":cached}), 200);
+    assert_eq!(volumes, json!({"GatewayARN":cached,"VolumeInfos":[]}));
+    let first = send("ListFileShares", json!({"Limit":1}), 200);
+    assert!(first.get("Marker").is_none());
+    let rest = send("ListFileShares", json!({"Marker":first["NextMarker"]}), 200);
+    assert_eq!(rest["Marker"], first["NextMarker"]);
+    assert_eq!(rest["FileShareInfoList"][0]["FileShareARN"], "share-2");
 }
 
 #[test]

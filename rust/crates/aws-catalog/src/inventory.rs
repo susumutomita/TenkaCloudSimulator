@@ -319,6 +319,8 @@ fn name_prefix(input: &Input, doc: &Fields) -> bool {
 }
 
 // Scheduler creates the regional default before the ordinary catalog operation.
+// This is a write of its own, as in Go (provideBuiltIn): every Region has the
+// group, whatever becomes of the request that first asks for it.
 // Schedule creation, planning and delivery are not provided here.
 fn group(q: &mut Lookup, input: &Input, out: &mut Projection) -> Result<Fields> {
     let name = q.call.name;

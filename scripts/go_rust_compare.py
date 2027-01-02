@@ -21,7 +21,8 @@ never kept: the log has only the operation, the status and the result.
 
 Requests that the client signs with a secret made by Go cannot be compared:
 Rust has another secret. They are logged as "signed". An operation that Rust
-answers with 501 is logged as "missing". When Go has carried it out, Rust gets a
+answers with 501 is logged as "missing", and so is a route of the operator that
+it does not know. When Go has carried it out, Rust gets a
 copy of the database of Go, because both have the same tables. So the operations
 that come after a missing one are compared on the same stored data. The copy is
 renewed before each request until Rust changes something itself, because Go can
@@ -502,7 +503,7 @@ def serve(options, rest):
                 own = path.startswith('/_simulator/') and not path.startswith('/_simulator/providers/') and not CONTROL.fullmatch(path)
                 if not own:
                     result = 'equal'
-                    if found and b[0] == 501:
+                    if found and (b[0] == 501 or CONTROL.fullmatch(path) and b[0] == 404 and a[0] < 400):
                         result = 'missing'
                     elif found and b[0] == 403 and a[0] != 403 and 'Signature' in headers.get('Authorization', '') + path:
                         result = 'signed'
