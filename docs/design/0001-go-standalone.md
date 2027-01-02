@@ -60,6 +60,9 @@ Rust 版の AWS Cloud Map では、ローカルの HTTP 名前空間を作成、
 
 Rust 版の Application Auto Scaling は、同一リージョンに保存済みの DynamoDB の対象、追跡ポリシー、予定の定義を読み取ります。1 ページ（最大 50 件）を超える結果や継続トークン付きのリクエストには HTTP 501 を返します。ロールの作成、予定の実行、容量変更は行いません。
 
+Rust 版の IoT SiteWise では、プロパティのないローカルの資産モデルと資産を作成、取得、一覧表示、削除できます。作成から 2 秒で有効になり、モデルの階層に沿って親子の関連付け、解除、一覧表示ができます。作成時のタグ、プロパティ定義、プロパティ値の操作は未対応です。プロパティ値が保存済みの資産の削除には HTTP 501 を返します。
+Rust 版の Fraud Detector は既存のイベント型に検出器とモデルの定義を保存します。下書きは保存済みのルール版を参照し、式の評価、モデルの有効化、予測は行いません。Backup は復旧ポイントのない保管庫、プラン、保存済みの版を読み取り、ローカルの保管庫とプランのタグを扱います。復旧ポイントの集計や署名付き継続トークンが必要な場合は HTTP 501 を返します。
+
 AWS を有効にしたネイティブ Rust 版は、次のサービスで Go 版と同じ操作をすべて扱います。リンク先の説明は両方に当てはまります。
 
 - [AWS IoT Core](../aws-iot-core.md)：`iot` と `iot-data`。`/mqtt` の WebSocket で MQTT 3.1.1 に接続でき、トピックルールとそのアクション、`iot-jobs-data` を含む [Device Management](../aws-iot-device-management.md)、[Device Defender](../aws-iot-device-defender.md) も使えます。ルールから AWS IoT Wireless の機器へはまだ送れません。

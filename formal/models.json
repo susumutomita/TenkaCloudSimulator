@@ -46600,6 +46600,7 @@
       "limits": "A scoped transaction/reference model, not an exhaustive exploration of arbitrary mutating schedules. written is ghost per-repository/per-lifetime authorship evidence, not a retained physical object table. The same object ID may be independently authored in both scopes; distinct commits may retain the same observed file/blob while unmodeled tree/metadata differs. Models metadata-row preservation, atomic object/ref publication, CAS expected tip and incarnation, fork isolation, historical observed-file projection, error frames and purge/recreation. Does not prove canonical Git object encoding, SHA1, real content/tree parsing, arbitrary file graphs, IAM actions/policy, quotas, SQLite isolation/locking/crashes, HTTP/SDK/CLI, notification outbox, Go refinement or whole service readiness; native tests cover those separately.",
       "source_scope": [
         "internal/aws/catalog/codecommit_content.go",
+        "rust/crates/aws-catalog/src/inventory/branches.rs",
         "internal/aws/catalog/codecommit_objects.go",
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/semantics.go",
@@ -62331,6 +62332,7 @@
         "rust/crates/aws-catalog/src/table/tests/stored_inventory.rs",
         "internal/aws/catalog/xray_traces.go",
         "internal/aws/catalog/xray_sampling.go",
+        "rust/crates/aws-catalog/src/inventory/sampling.rs",
         "internal/aws/catalog/services_ops.go",
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/semantics.go",
@@ -64491,6 +64493,7 @@
       "source_scope": [
         "rust/crates/aws-catalog/src/codeartifact.rs",
         "internal/aws/catalog/codeartifact_packages.go",
+        "rust/crates/aws-catalog/src/inventory/packages.rs",
         "internal/aws/catalog/codeartifact_packages_test.go",
         "internal/aws/catalog/services_compute.go",
         "internal/aws/catalog/engine.go",
@@ -72738,6 +72741,8 @@
       "source_scope": [
         "internal/aws/catalog/backup_store.go",
         "internal/aws/catalog/backup_plans.go",
+        "rust/crates/aws-catalog/src/table/backup_defs.rs",
+        "rust/crates/aws-catalog/src/table/tests/saved_defs.rs",
         "internal/aws/catalog/backup_jobs.go",
         "internal/aws/catalog/backup_points.go",
         "internal/aws/catalog/backup_test.go",
@@ -76269,6 +76274,7 @@
         "internal/aws/catalog/grafana_panel.go",
         "internal/aws/catalog/grafana_panel_test.go",
         "internal/aws/catalog/grafana_workspace.go",
+        "rust/crates/aws-catalog/src/inventory/dashboard.rs",
         "internal/aws/catalog/grafana_workspace_test.go",
         "internal/aws/catalog/services_health.go",
         "internal/aws/catalog/services_health_test.go",
@@ -80681,6 +80687,7 @@
       "limits": "The finite model checks that a refused call changes nothing, that a deployment group has at most one deployment that is not completed, that deleting a group removes its deployments and a recreated group does not inherit them, that a Failed or Stopped deployment keeps its status as the clock advances, and that a stop records the rollback flag of the accepted request. It abstracts the HTTP wire, SQLite, input validation, the separate IAM actions and resources of each call, pagination, Regions, applications, deployment configurations, the account concurrency quota, the rollback message and the console; those are exercised by the native tests and the SDK flows. It is not a proof of the Go code.",
       "source_scope": [
         "internal/aws/catalog/codedeploy_groups.go",
+        "rust/crates/aws-catalog/src/inventory/deployment_configs.rs",
         "internal/aws/catalog/codedeploy_deployments.go",
         "internal/aws/catalog/codedeploy_test.go",
         "internal/aws/catalog/services_compute.go",
@@ -81562,6 +81569,8 @@
       "limits": "The finite model checks the single ACTIVE version, the documented status changes, the deletion guards of rule versions and detector versions, the frame of a refused write and the selection of matched rules by execution mode. It abstracts the rule expression language, event types, variables, outcomes, models, Regions, IAM resources, the HTTP wire and SQLite, which are exercised by native tests and SDK clients; it is not a proof of the Go code.",
       "source_scope": [
         "internal/aws/catalog/fraud_detector.go",
+        "rust/crates/aws-catalog/src/table/detector_defs.rs",
+        "rust/crates/aws-catalog/src/table/tests/saved_defs.rs",
         "rust/crates/aws-catalog/src/frauddetector.rs",
         "rust/crates/aws-catalog/src/frauddetector/event.rs",
         "internal/aws/catalog/fraud_expression.go",
@@ -92189,6 +92198,7 @@
       "limits": "The finite model checks that a Region never holds more templates than its limit, that every stored template holds a valid option set, that refused or denied requests change nothing, that only authorized requests change state, that an environment keeps the settings it was created with (configuration updates are deployed and fail, and writes to a template never reach an environment that copied it) and that a request in one Region never changes another Region's templates. Each mutant edits an action and is caught by the invariant it targets. It abstracts the Query wire, SQLite, the option catalog's individual rules, environment property sizes, tags, the deployment clock (checked by BeanstalkEnvironmentDeployments) and the console, which native tests and SDK clients exercise; it does not prove the implementation.",
       "source_scope": [
         "internal/aws/catalog/beanstalk_config.go",
+        "rust/crates/aws-catalog/src/inventory/applications.rs",
         "internal/aws/catalog/beanstalk_config_test.go",
         "internal/aws/catalog/beanstalk_environments.go",
         "internal/aws/catalog/beanstalk_environments_test.go",
@@ -96515,6 +96525,9 @@
         "internal/aws/catalog/semantics.go",
         "internal/aws/catalog/services_edge.go",
         "internal/aws/catalog/sitewise.go",
+        "rust/crates/aws-catalog/src/attach.rs",
+        "rust/crates/aws-catalog/src/table/sitewise.rs",
+        "rust/crates/aws-catalog/src/table/tests/sitewise.rs",
         "internal/aws/catalog/sitewise_faults_test.go",
         "internal/aws/catalog/sitewise_test.go",
         "internal/aws/catalog/sitewise_values.go",
@@ -96820,6 +96833,7 @@
         "formal/DataZoneSubscriptions.tla",
         "internal/aws/catalog/datazone.go",
         "internal/aws/catalog/datazone_asset.go",
+        "rust/crates/aws-catalog/src/inventory/assets.rs",
         "internal/aws/catalog/datazone_listing.go",
         "internal/aws/catalog/datazone_rules_test.go",
         "internal/aws/catalog/datazone_subscription.go",

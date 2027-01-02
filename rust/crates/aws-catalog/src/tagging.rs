@@ -188,6 +188,20 @@ pub fn tagged(q: &mut Lookup<'_, '_, '_, '_>) -> Result<Row> {
     if row.region != region::scope(call.service, &row.kind, &call.region) {
         return Err(missing().into());
     }
+    // Restrict the new metadata operations to their declared local targets.
+    // Reviewer tags belong to associations, never their repository or reviews.
+    if spec.model == "codeguru-reviewer" {
+        if row.kind != "association" || row.arn != attach::arn(q, "association", &row.id)? {
+            return Err(unavailable(q));
+        }
+    } else if spec.model == "codedeploy" && call.name == "TagResource" {
+        if !matches!(row.kind.as_str(), "application" | "deploymentConfig")
+            || row.arn != attach::arn(q, &row.kind, &row.name)?
+        {
+            return Err(unavailable(q));
+        }
+        crate::inventory::deployment_configs::server(&row.document)?;
+    }
     if row.service == "ecs" && !visibility::ecs(&row, q.env.now) {
         return Err(missing().into());
     }

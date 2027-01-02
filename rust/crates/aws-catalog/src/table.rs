@@ -36,8 +36,11 @@ pub(crate) mod appstream;
 pub(crate) mod athena;
 #[path = "checks/b2bi.rs"]
 mod b2bi;
+pub(crate) mod backup_defs;
 mod change;
 pub(crate) mod cloudmap;
+pub(crate) mod detector_defs;
+pub(crate) mod sitewise;
 pub(crate) use change::{create, stored, unchanged};
 #[path = "checks/events.rs"]
 pub(crate) mod events;
@@ -75,12 +78,15 @@ mod stepfunctions;
     test,
     any(
         feature = "all-services",
+        feature = "service-backup",
+        feature = "service-frauddetector",
         feature = "service-textract",
         feature = "service-workspaces",
         feature = "service-compute-optimizer",
         feature = "service-lexv2-models",
         feature = "service-servicediscovery",
         feature = "service-application-autoscaling",
+        feature = "service-iotsitewise",
         feature = "service-controltower",
         feature = "service-transfer",
         feature = "service-ds",

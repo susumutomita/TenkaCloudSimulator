@@ -1321,10 +1321,18 @@ fn metadata_requests(service: &'static str) -> impl FnMut(&str, &str, Value, u16
 
 #[cfg(any(
     feature = "all-services",
+    feature = "service-frauddetector",
+    feature = "service-backup"
+))]
+mod saved_defs;
+#[cfg(any(
+    feature = "all-services",
     feature = "service-nova-act",
     feature = "service-workspaces-web",
     feature = "service-servicediscovery",
-    feature = "service-application-autoscaling"
+    feature = "service-application-autoscaling",
+    feature = "service-frauddetector",
+    feature = "service-backup"
 ))]
 fn with_metadata(
     service: &'static str,
@@ -3186,3 +3194,5 @@ fn saved_metadata_preserves_linked_records() {
 }
 #[cfg(any(feature = "all-services", feature = "service-application-autoscaling"))]
 mod app_scaling;
+#[cfg(any(feature = "all-services", feature = "service-iotsitewise"))]
+mod sitewise;
