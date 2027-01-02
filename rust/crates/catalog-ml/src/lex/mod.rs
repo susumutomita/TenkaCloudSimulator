@@ -1,5 +1,6 @@
-//! DRAFT definitions only. A stored locale is required; no builds or runtime calls.
+//! DRAFT definitions only. A stored parent bot is required; no builds or runtime calls.
 mod input;
+mod locale;
 mod rows;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
@@ -15,6 +16,39 @@ use tenka_sim_aws_catalog::{
 };
 use time::OffsetDateTime;
 pub(super) const HOOKS: &[Attachment] = &[
+    ("lexv2-models.Resources.botLocale", Hook::View(locale::view)),
+    (
+        "lexv2-models.CreateBotLocale",
+        Hook::Handle(locale::metadata),
+    ),
+    (
+        "lexv2-models.CreateBotLocale.authorizeResource",
+        Hook::Target(locale::bot),
+    ),
+    (
+        "lexv2-models.DescribeBotLocale",
+        Hook::Handle(locale::metadata),
+    ),
+    (
+        "lexv2-models.DescribeBotLocale.authorizeResource",
+        Hook::Target(locale::bot),
+    ),
+    (
+        "lexv2-models.ListBotLocales",
+        Hook::Handle(locale::metadata),
+    ),
+    (
+        "lexv2-models.ListBotLocales.authorizeResource",
+        Hook::Target(locale::bot),
+    ),
+    (
+        "lexv2-models.UpdateBotLocale",
+        Hook::Handle(locale::metadata),
+    ),
+    (
+        "lexv2-models.UpdateBotLocale.authorizeResource",
+        Hook::Target(locale::bot),
+    ),
     ("lexv2-models.CreateIntent.check", Hook::Check(input::check)),
     ("lexv2-models.CreateIntent.handle", Hook::Handle(elements)),
     ("lexv2-models.DescribeIntent.handle", Hook::Handle(elements)),
