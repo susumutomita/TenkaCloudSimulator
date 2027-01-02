@@ -1304,3 +1304,53 @@ fn discovery_saved_inventory_filters_and_complete_pages() {
         400,
     );
 }
+
+#[test]
+fn flink_ready_application_has_no_job_snapshots() {
+    let db = store::testing::db();
+    let mut send = inventory_dispatch(
+        &db,
+        crate::load("kinesisanalyticsv2")
+            .unwrap()
+            .with_service_checks(),
+        "KinesisAnalytics_20180523",
+    );
+    let list = "ListApplicationSnapshots";
+    let app = json!({"ApplicationName":"demo"});
+    assert_eq!(
+        send(list, app.clone(), 400)["__type"],
+        "InvalidArgumentException"
+    );
+    let arn = "arn:aws:kinesisanalytics:us-east-1:000000000000:application/demo";
+    db.execute("INSERT INTO aws_flink_applications VALUES(?,'us-east-1','demo',NULL,'FLINK-1_18',NULL,1,0,'{}',1)",[arn]).unwrap();
+    db.execute("INSERT INTO aws_flink_versions VALUES(?,1,'arn:aws:iam::000000000000:role/demo',0,NULL,NULL)",[arn]).unwrap();
+    let snap = json!({"ApplicationName":"demo","SnapshotName":"sample"});
+    assert_eq!(
+        send("CreateApplicationSnapshot", snap.clone(), 400)["__type"],
+        "InvalidApplicationConfigurationException"
+    );
+    assert_eq!(
+        send("DescribeApplicationSnapshot", snap, 400)["__type"],
+        "ResourceNotFoundException"
+    );
+    assert_eq!(
+        send(
+            "DeleteApplicationSnapshot",
+            json!({"ApplicationName":"demo","SnapshotName":"sample","SnapshotCreationTimestamp":1}),
+            400
+        )["__type"],
+        "ResourceNotFoundException"
+    );
+    assert_eq!(send(list, app.clone(), 200)["SnapshotSummaries"], json!([]));
+    send(
+        list,
+        json!({"ApplicationName":"demo","NextToken":"invalid"}),
+        400,
+    );
+    db.execute("UPDATE aws_flink_applications SET runtime='SQL-1_0'", [])
+        .unwrap();
+    assert_eq!(
+        send(list, app, 400)["__type"],
+        "UnsupportedOperationException"
+    );
+}
