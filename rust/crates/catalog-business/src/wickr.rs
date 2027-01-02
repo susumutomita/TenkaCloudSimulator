@@ -40,10 +40,15 @@ fn missing() -> Failure {
     )
 }
 fn summary(row: &Row, account: &str) -> Result<Value> {
-    let mut item = json!({"networkId":row.id,"networkName":row.name,"networkArn":row.arn,
+    let mut item = json!({"networkId":row.id,"networkArn":row.arn,
         "awsAccountId":account,"tags":row.tags,"migrationState":0});
     let doc = attach::plain(&row.document)?;
-    for field in ["accessLevel", "standing", "freeTrialExpiration"] {
+    for field in [
+        "networkName",
+        "accessLevel",
+        "standing",
+        "freeTrialExpiration",
+    ] {
         if let Some(v) = doc.get(field) {
             item[field] = v.clone();
         }

@@ -73,6 +73,7 @@ fn local_labels_and_counts_are_scoped_to_the_selected_record() {
     assert_eq!(get("/networks/12345678/bots/count")["pending"], 0);
     assert_eq!(get("/networks/12345679/bots/count")["pending"], 1);
     assert_eq!(page["networks"][0]["migrationState"], 0);
+    assert!(page["networks"][0].get("networkName").is_none());
     assert_eq!(get("/networks/12345678")["migrationState"], 0);
     assert_eq!(
         send("GET", "/networks/99999999", Value::Null, 404)["message"],
