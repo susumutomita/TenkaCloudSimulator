@@ -177,7 +177,7 @@ fn validate(text: &str, language: &str) -> attach::Checked {
                     Fault::invalid(format!("entries: entry {i} has a blank sounds_like.")).into(),
                 );
             }
-            if !allowed.is_match(sound) {
+            if !allowed.is_match(&sound) {
                 return Err(Fault::invalid(format!("entries: a sounds_like of entry {i} has characters outside the script of the language {language}.")).into());
             }
         }
