@@ -199,7 +199,6 @@ async fn a_build_ends_with_its_stop_and_with_the_simulator() {
 async fn options_are_refused_in_the_order_of_their_checks() {
     let dir = tempfile::tempdir().unwrap();
     let engine = engine(dir.path());
-    let office = || Arc::new(Office(Mutex::new(Connection::open_in_memory().unwrap())));
     let host = |text: &str| Options {
         hosts: vec![text.into()],
         ..options(&engine)
@@ -262,19 +261,18 @@ async fn options_are_refused_in_the_order_of_their_checks() {
             host("tides.example.test=https://192.0.2.1:9000,/ca.pem"),
         ),
     ] {
-        let routes: Arc<Harbour> = Arc::default();
-        let error = Setup::new(options, Some(routes), office()).await.err();
+        let error = options.check(true).await.err();
         assert!(
             error.as_ref().is_some_and(|e| e.contains(want)),
             "{want}: {error:?}"
         );
     }
-    let alone = Setup::new(options(&engine), None, office()).await.err();
+    let alone = options(&engine).check(false).await.err();
     assert!(
         alone
             .unwrap()
             .starts_with("--build-engine requires CodeBuild builds in tenka")
     );
-    let none = Setup::new(Options::default(), None, office()).await;
+    let none = Options::default().check(false).await;
     assert!(matches!(none, Ok(None)));
 }

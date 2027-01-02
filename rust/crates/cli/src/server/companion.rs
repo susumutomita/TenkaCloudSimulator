@@ -14,6 +14,7 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 use tenka_simulator::hybrid::{
+    builds::routes::Roads,
     routes::{Assignments, Plan},
     support::Support,
 };
@@ -82,7 +83,7 @@ impl Companion {
     fn of(opts: &Options, routes: &Assignments) -> Self {
         Self {
             emulator: clean(opts.get("aws-emulator-dir").unwrap_or_default()),
-            buildable: routes.roles && routes.owned("codebuild"),
+            buildable: Roads::usable(routes),
             runnable: routes.roles && routes.delegated("ecr"),
             worker: opts.get("codebuild-worker-fd").is_some_and(|fd| fd != "0"),
             privilege: opts.supplied("build-privileged"),

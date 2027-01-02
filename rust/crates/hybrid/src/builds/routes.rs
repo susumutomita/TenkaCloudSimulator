@@ -6,6 +6,7 @@ use crate::{
     grants::Grants,
     ports::{Naming, Policies, Principal, Undetermined},
     roles::grants::ServiceRequest,
+    routes::Assignments,
     stacks::{at, iam_form, is_role, text_at, xml},
     start::Start,
 };
@@ -110,8 +111,13 @@ pub(super) fn doubt(error: &anyhow::Error) -> Doubt {
 }
 
 impl Roads {
-    /// Nothing if a build cannot get its service role: this simulator runs no builds, or
-    /// IAM, STS and the sessions of roles are not in the emulator.
+    /// Whether a build can get its service role: this simulator runs the builds, and IAM,
+    /// STS and the sessions of roles are in the emulator.
+    pub fn usable(routes: &Assignments) -> bool {
+        routes.owned("codebuild") && routes.roles
+    }
+
+    /// Nothing if a build cannot get its service role.
     pub fn new(
         start: &Start,
         policies: Option<Arc<dyn Policies>>,
@@ -119,8 +125,7 @@ impl Roads {
         course: Option<Arc<dyn Course>>,
     ) -> Option<Arc<Self>> {
         let routes = &start.routes;
-        let usable = routes.owned("codebuild") && routes.roles;
-        let policies = policies.filter(|_| usable)?;
+        let policies = policies.filter(|_| Self::usable(routes))?;
         Some(Arc::new(Self {
             emulator: start.emulator.clone(),
             grants: start.grants.clone(),

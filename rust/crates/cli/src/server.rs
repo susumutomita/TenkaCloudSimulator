@@ -476,10 +476,13 @@ pub async fn run(opts: Options) -> Result<()> {
             let tls = identity.as_ref().map(|one| one.beside.clone());
             Some(beside::Beside::open(&opts, plan, &choice, support, tls).await?)
         }
-        None => None,
+        None => {
+            // Nobody gives a build its service role then.
+            containers::check(&opts, &choice, false).await?;
+            None
+        }
     };
-    let roads = beside.as_ref().and_then(|beside| beside.routes.clone());
-    let containers = containers::setup(&opts, &choice, roads).await?;
+    let containers = beside.as_ref().and_then(|beside| beside.builds.clone());
     let listener = match numeric {
         Ok(ip) => TcpListener::bind(std::net::SocketAddr::new(ip, port)).await?,
         Err(_) if name.is_empty() => {

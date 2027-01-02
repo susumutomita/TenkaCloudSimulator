@@ -229,8 +229,9 @@ impl Emulator<'_> {
     }
 }
 
-/// An omitted engine differs from a path supplied but unusable. The adapter
-/// inspects each engine only after prior option and routing checks pass.
+/// The engine of a start that no AWS Emulator accompanies, so that nothing can use it.
+/// Beside an emulator the start itself can choose an omitted engine. The parts that
+/// use the engine check its options there, after that choice.
 pub enum Engine {
     Omitted,
     Invalid,
@@ -238,34 +239,34 @@ pub enum Engine {
 }
 
 impl Engine {
-    pub fn build(&self, local: bool, has_options: bool) -> Check {
+    pub fn build(&self, has_options: bool) -> Check {
         let message = match self {
             Self::Omitted if has_options => {
                 "--build-image, --build-network, --build-host and --build-privileged require --build-engine"
             }
+            Self::Omitted => return Ok(()),
             Self::Invalid => {
                 "--build-engine must be the absolute path of a Docker-compatible command"
             }
-            Self::Available if local => {
+            Self::Available => {
                 "--build-engine requires CodeBuild builds in tenka, and IAM, STS and role sessions in the same AWS Emulator"
             }
-            _ => return Ok(()),
         };
         Err(message.into())
     }
 
-    pub fn lambda(&self, local: bool, has_options: bool) -> Check {
+    pub fn lambda(&self, has_options: bool) -> Check {
         let message = match self {
             Self::Omitted if has_options => {
                 "--aws-lambda-agent-image and --aws-lambda-network require --aws-lambda-engine"
             }
+            Self::Omitted => return Ok(()),
             Self::Invalid => {
                 "--aws-lambda-engine must be the absolute path of a Docker-compatible command"
             }
-            Self::Available if local => {
+            Self::Available => {
                 "--aws-lambda-engine requires a policy that lets tenka provision AWS::Lambda::Function, and Amazon ECR and role sessions in the same AWS Emulator"
             }
-            _ => return Ok(()),
         };
         Err(message.into())
     }

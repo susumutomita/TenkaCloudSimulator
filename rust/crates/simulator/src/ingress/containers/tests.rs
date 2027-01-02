@@ -73,13 +73,14 @@ async fn simulator(state: Database, engine: &str, image: &str) -> Simulator<Nati
         images: vec![format!("aws/codebuild/*={image}")],
         ..Options::default()
     };
-    let setup = setup(options, Some(Arc::new(Shore))).await.unwrap();
+    let checked = options.check(true).await.unwrap().unwrap();
+    let setup = setup(checked, Arc::new(Shore));
     let host = NativeHost::default();
     let (ca, _) = certificate::create(&["127.0.0.1".into()], host.unix_nanos()).unwrap();
-    setup.as_ref().unwrap().attach("127.0.0.1:9", &ca).unwrap();
+    setup.attach("127.0.0.1:9", &ca).unwrap();
     Simulator::development(host, "127.0.0.1:9000".parse().unwrap(), state)
         .unwrap()
-        .with_container_builds(setup, None)
+        .with_container_builds(Some(setup), None)
 }
 
 fn send(

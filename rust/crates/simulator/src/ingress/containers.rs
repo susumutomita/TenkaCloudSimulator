@@ -9,7 +9,7 @@ use tenka_sim_catalog_compute::codebuild::{
 use tenka_sim_rules::aws::ACCOUNT;
 use tenka_sim_workload::{access::Desk, codebuild::Builds, routes::Later, run::Ledger};
 pub use tenka_sim_workload::{
-    builds::{Options, Prepare, Setup},
+    builds::{Checked, Options, Prepare, Setup},
     routes::Routes,
 };
 use time::OffsetDateTime;
@@ -27,13 +27,9 @@ impl Desk for Office {
     }
 }
 
-/// Check what the operator configured. Nothing without an engine.
-pub async fn setup(
-    options: Options,
-    routes: Option<Arc<dyn Routes>>,
-) -> Result<Option<Arc<Setup>>, String> {
-    let setup = Setup::new(options, routes, Arc::new(Office::default())).await?;
-    Ok(setup.map(Arc::new))
+/// The builds of this process, with its clock and its log.
+pub fn setup(checked: Checked, routes: Arc<dyn Routes>) -> Arc<Setup> {
+    Arc::new(Setup::new(checked, routes, Arc::new(Office::default())))
 }
 
 /// What the builds keep in the database of this process.
