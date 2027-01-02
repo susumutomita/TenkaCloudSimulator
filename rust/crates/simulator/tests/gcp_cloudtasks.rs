@@ -127,3 +127,47 @@ fn queue_definitions_survive_a_start() {
     }
     assert_eq!(state.ok("GET", "/test", Value::Null), other);
 }
+
+#[test]
+fn a_task_without_history_blocks_queue_changes_across_reopens() {
+    let state = State(tempfile::tempdir().unwrap());
+    let name = format!("{QUEUES}/occupied");
+    let original = state.ok("POST", "", json!({"name":name}));
+    // Inert child row only. No target, payload, retained name or task API.
+    let inserted = state
+        .open()
+        .execute(
+            "INSERT INTO gcp_cloudtasks_tasks(queue,id,named,bytes,created,due,spec,body)
+         SELECT seq,'fixture',0,0,1,9223372036854775807,'{}',X''
+         FROM gcp_cloudtasks_queues WHERE id='occupied'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(inserted, 1);
+    for (method, path, body) in [
+        (
+            "PATCH",
+            "/occupied?updateMask=retryConfig.maxAttempts",
+            json!({"retryConfig":{"maxAttempts":3}}),
+        ),
+        ("DELETE", "/occupied", Value::Null),
+    ] {
+        let (status, answer) = state.call(method, path, body);
+        assert_eq!(status, 501, "{method}: {answer}");
+        assert_eq!(
+            answer["error"]["message"],
+            "Only empty queues without task history can be changed."
+        );
+        assert_eq!(state.ok("GET", "/occupied", Value::Null), original);
+        let counts: (i64, i64) = state
+            .open()
+            .query_row(
+                "SELECT (SELECT count(*) FROM gcp_cloudtasks_tasks WHERE id='fixture'),
+                    (SELECT count(*) FROM gcp_cloudtasks_names)",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(counts, (1, 0));
+    }
+}
