@@ -319,7 +319,7 @@ impl Asked<'_> {
                 read,
             )
             .optional()?;
-        Ok(found.transpose()?)
+        found.transpose()
     }
 
     /// The queue in the path.
