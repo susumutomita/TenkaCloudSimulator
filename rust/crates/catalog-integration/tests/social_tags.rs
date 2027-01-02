@@ -191,3 +191,63 @@ fn refused_changes_leave_tags_intact() {
         json!([])
     );
 }
+
+#[test]
+fn linked_records_are_regional_and_read_only() {
+    let db = Connection::open_in_memory().unwrap();
+    let send = requests(&db);
+    let get = |path: &str, scope: &str, status| send("GET", path, Value::Null, scope, status);
+    let detail = format!("/v1/whatsapp/waba/details?id=waba-{ID}");
+    let number = format!("/v1/whatsapp/waba/phone/details?id=phone-number-id-{ID}");
+    let accounts = "/v1/whatsapp/waba/list";
+    let target = arn("waba");
+    let phone = arn("phone-number-id");
+    get(&detail, "*", 403);
+    get(&detail, &target, 404);
+    get(&number, &phone, 404);
+    assert_eq!(get(accounts, "*", 200)["linkedAccounts"], json!([]));
+    seed(&db);
+    db.execute(
+        "UPDATE aws_social_phones SET number='+12065550140',localization='JP'",
+        [],
+    )
+    .unwrap();
+    let item = get(&detail, &target, 200);
+    assert_eq!(item["account"]["arn"], target);
+    assert_eq!(
+        item,
+        get(
+            &format!("/v1/whatsapp/waba/details?id={target}"),
+            &target,
+            200
+        )
+    );
+    get(&number, &target, 403);
+    let result = get(&number, &phone, 200);
+    assert_eq!(result["phoneNumber"], item["account"]["phoneNumbers"][0]);
+    assert_eq!(
+        result["phoneNumber"]["displayPhoneNumber"],
+        "+1 206-555-0140"
+    );
+    assert_eq!(
+        result["linkedWhatsAppBusinessAccountId"],
+        item["account"]["id"]
+    );
+    for region in ["us-east-1", "us-west-2"] {
+        db.execute(
+            "INSERT INTO aws_social_wabas VALUES(?,?,'local-other',1,'[]','{}')",
+            [region, &"a".repeat(32)],
+        )
+        .unwrap();
+    }
+    get(accounts, &target, 403);
+    let page = get(&format!("{accounts}?maxResults=1"), "*", 200);
+    assert_eq!(page["linkedAccounts"][0]["arn"], target);
+    assert!(page["linkedAccounts"][0].get("phoneNumbers").is_none());
+    let token = page["nextToken"].as_str().unwrap();
+    let last = get(&format!("{accounts}?nextToken={token}"), "*", 200);
+    assert_eq!(last["linkedAccounts"].as_array().unwrap().len(), 1);
+    assert_eq!(last["linkedAccounts"][0]["wabaId"], "local-other");
+    assert!(last.get("nextToken").is_none());
+    get(&format!("{accounts}?nextToken=invalid"), "*", 400);
+}

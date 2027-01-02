@@ -6,6 +6,7 @@ pub mod codepipeline;
 pub mod ecr;
 mod pinpoint;
 pub mod repositories;
+mod social;
 mod social_tags;
 
 pub fn hooks(model: &str) -> &'static [tenka_sim_aws_catalog::attach::Attachment] {
