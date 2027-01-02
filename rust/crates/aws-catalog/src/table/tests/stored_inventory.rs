@@ -42,6 +42,10 @@ fn seed(db: &Connection, model: &str, kind: &str, id: &str, seq: i64, document: 
             "us-east-1",
             format!("arn:aws:interconnect:us-east-1:000000000000:connection/{id}"),
         ),
+        "grafana" => (
+            "us-east-1",
+            format!("arn:aws:grafana:us-east-1:000000000000:/workspaces/{id}"),
+        ),
         "appsync" => (
             "us-east-1",
             format!("arn:aws:appsync:us-east-1:000000000000:apis/{id}"),
@@ -1668,4 +1672,142 @@ fn hosted_profile_writes_preserve_unsupported_metadata_and_version_rows() {
     let saved = call("GET", &path, Value::Null, 200);
     assert_eq!(saved["Type"], "AWS.AppConfig.FeatureFlags");
     assert_eq!(saved["Name"], "original");
+}
+
+#[test]
+fn definition_group_sampling() {
+    let db = store::testing::db();
+    let mut dispatch = fixture("xray", &db);
+    let mut call = |op: &str, body: Value, status| {
+        dispatch(
+            Request::post(format!("/{op}"))
+                .header("x-simulator-service", "xray")
+                .header("content-type", "application/json")
+                .body(body.to_string().into_bytes())
+                .unwrap(),
+            status,
+        )
+    };
+    let create = json!({"SamplingRule":{"RuleName":"sample","ResourceARN":"*","Priority":2,"FixedRate":0.5,"ReservoirSize":1,"ServiceName":"*","ServiceType":"*","Host":"*","HTTPMethod":"*","URLPath":"*","Version":1}});
+    let made = call("CreateSamplingRule", create.clone(), 200);
+    let arn = &made["SamplingRuleRecord"]["SamplingRule"]["RuleARN"];
+    assert!(arn.is_string());
+    call("CreateSamplingRule", create, 400);
+    call(
+        "TagResource",
+        json!({"ResourceARN":arn,"Tags":[{"Key":"team","Value":"demo"}]}),
+        200,
+    );
+    assert_eq!(
+        call("ListTagsForResource", json!({"ResourceARN":arn}), 200)["Tags"][0]["Value"],
+        "demo"
+    );
+    call(
+        "UntagResource",
+        json!({"ResourceARN":arn,"TagKeys":["team"]}),
+        200,
+    );
+    assert_eq!(
+        call("ListTagsForResource", json!({"ResourceARN":arn}), 200)["Tags"],
+        json!([])
+    );
+    call(
+        "UpdateSamplingRule",
+        json!({"SamplingRuleUpdate":{"RuleARN":arn,"Priority":3}}),
+        200,
+    );
+    call(
+        "UpdateSamplingRule",
+        json!({"SamplingRuleUpdate":{"RuleName":"Default","Priority":3}}),
+        400,
+    );
+    let rules = call("GetSamplingRules", json!({}), 200);
+    assert_eq!(
+        rules["SamplingRuleRecords"][0]["SamplingRule"]["Priority"],
+        3
+    );
+    assert_eq!(
+        rules["SamplingRuleRecords"][1]["SamplingRule"]["RuleName"],
+        "Default"
+    );
+    call("DeleteSamplingRule", json!({"RuleName":"Default"}), 400);
+    call("DeleteSamplingRule", json!({"RuleName":"sample"}), 200);
+    assert_eq!(
+        call("GetSamplingRules", json!({}), 200)["SamplingRuleRecords"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn definition_group_dashboard() {
+    let db = store::testing::db();
+    seed(
+        &db,
+        "grafana",
+        "workspace",
+        "g-1234567890",
+        1,
+        json!({"id":"g-1234567890","grafanaVersion":"09.04.0"}),
+    );
+    let mut send = inventory_bytes(&db, crate::load("grafana").unwrap().with_service_checks());
+    let mut call = |path: &str, body: Value, status| {
+        let mut req = if body.is_null() {
+            Request::get(path)
+        } else {
+            Request::put(path)
+        };
+        req = req
+            .header("x-simulator-service", "grafana")
+            .header("content-type", "application/json");
+        let data = send(
+            req.body(if body.is_null() {
+                vec![]
+            } else {
+                body.to_string().into_bytes()
+            })
+            .unwrap(),
+            status,
+        );
+        if data.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&data).unwrap()
+        }
+    };
+    let path = "/workspaces/g-1234567890/configuration";
+    assert_eq!(call(path, Value::Null, 200)["configuration"], "{}");
+    let versions = call(
+        "/versions?workspace-id=g-1234567890&maxResults=1",
+        Value::Null,
+        200,
+    );
+    assert_eq!(versions["grafanaVersions"], json!(["10.4"]));
+    assert!(versions["nextToken"].is_string());
+    let config = r#" { "unifiedAlerting": {"enabled":false} } "#;
+    call(
+        path,
+        json!({"configuration":config,"grafanaVersion":"10.4"}),
+        202,
+    );
+    call(
+        path,
+        json!({"configuration":"{}","grafanaVersion":"9.4"}),
+        400,
+    );
+    call(
+        path,
+        json!({"configuration":r#"{"plugins":{},"plugins":{}}"#}),
+        400,
+    );
+    call(
+        path,
+        json!({"configuration":r#"{"plugins":{"pluginAdminEnabled":true}}"#}),
+        501,
+    );
+    let saved = call(path, Value::Null, 200);
+    assert_eq!(saved["configuration"], config);
+    assert_eq!(saved["grafanaVersion"], "10.4");
 }

@@ -355,10 +355,8 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "workspaces-instances" => {
             hooks.extend_from_slice(crate::table::inventory::workspaces::HOOKS)
         }
-        "xray" => hooks.push((
-            "xray.ListTagsForResource.check",
-            Hook::Check(crate::table::inventory::xray_target),
-        )),
+        "xray" => hooks.extend_from_slice(crate::inventory::sampling::HOOKS),
+        "grafana" => hooks.extend_from_slice(crate::inventory::dashboard::HOOKS),
         "connect" => hooks.extend_from_slice(crate::connect::HOOKS),
         "controltower" => hooks.extend_from_slice(crate::controltower::HOOKS),
         "ds" => hooks.extend_from_slice(DIRECTORY),

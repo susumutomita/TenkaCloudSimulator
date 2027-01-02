@@ -13,6 +13,8 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 
 mod a2i;
+pub(crate) mod dashboard;
+pub(crate) mod sampling;
 pub(crate) use a2i::LOOPS;
 mod collection;
 pub(crate) mod environments;
