@@ -25844,10 +25844,12 @@ for _owners, _files in (
             'CatalogResourceLifecycle',
         ),
         (
+            'rust/crates/aws-catalog/src/table/inventory/dictionary.rs',
             'rust/crates/aws-catalog/src/table/inventory/fsx.rs',
             'rust/crates/aws-catalog/src/table/inventory/questions.rs',
         ),
     ),
+    (('CatalogResourceLifecycle', 'StorageGatewayAppliance'), ('rust/crates/aws-catalog/src/table/tests/stored_inventory/changes.rs',)),
     (
         (
             'CatalogResourceLifecycle',

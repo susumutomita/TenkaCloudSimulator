@@ -132,10 +132,52 @@ fn save(q: &mut Lookup, tx: &Transaction, row: &mut Row) -> Result<()> {
     }
     Ok(())
 }
-#[derive(serde::Deserialize, Default)]
+
+#[derive(Default)]
 struct Entry {
     content: Option<String>,
     sounds_like: Option<Vec<Option<String>>>,
+}
+
+// Visit every member in input order. An invalid earlier occurrence must
+// still fail when a second occurrence of the same key is well typed.
+impl<'de> serde::Deserialize<'de> for Entry {
+    fn deserialize<D: serde::Deserializer<'de>>(decoder: D) -> std::result::Result<Self, D::Error> {
+        struct Object;
+        impl<'de> serde::de::Visitor<'de> for Object {
+            type Value = Entry;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a dictionary entry object")
+            }
+            fn visit_map<M: serde::de::MapAccess<'de>>(
+                self,
+                mut map: M,
+            ) -> std::result::Result<Entry, M::Error> {
+                let mut entry = Entry::default();
+                while let Some(key) = map.next_key::<String>()? {
+                    // Long s and Kelvin sign also fold to ASCII in Go field names.
+                    match key
+                        .replace('ſ', "s")
+                        .replace('K', "k")
+                        .to_ascii_lowercase()
+                        .as_str()
+                    {
+                        "content" => {
+                            if let Some(content) = map.next_value::<Option<String>>()? {
+                                entry.content = Some(content);
+                            }
+                        }
+                        "sounds_like" => entry.sounds_like = map.next_value()?,
+                        _ => {
+                            map.next_value::<serde::de::IgnoredAny>()?;
+                        }
+                    }
+                }
+                Ok(entry)
+            }
+        }
+        decoder.deserialize_map(Object)
+    }
 }
 
 fn validate(text: &str, language: &str) -> Result<()> {
@@ -152,21 +194,9 @@ fn validate(text: &str, language: &str) -> Result<()> {
             "entries: expected a JSON array of objects with a content and an optional list sounds_like.",
         )
     };
-    let items: Vec<serde_json::Value> = serde_json::from_str(text).map_err(|_| malformed())?;
-    for (i, value) in items.into_iter().enumerate() {
-        // A derived struct would also accept a positional array.
-        let item = match value {
-            serde_json::Value::Null => Entry::default(),
-            serde_json::Value::Object(fields) => {
-                let normalized = fields
-                    .into_iter()
-                    .map(|(key, v)| (key.to_ascii_lowercase(), v))
-                    .collect();
-                serde_json::from_value(serde_json::Value::Object(normalized))
-                    .map_err(|_| malformed())?
-            }
-            _ => return Err(malformed().into()),
-        };
+    let items: Vec<Option<Entry>> = serde_json::from_str(text).map_err(|_| malformed())?;
+    for (i, item) in items.into_iter().enumerate() {
+        let item = item.unwrap_or_default();
         if item.content.unwrap_or_default().trim().is_empty() {
             return Err(invalid(format!("entries: entry {i} has no content.")).into());
         }

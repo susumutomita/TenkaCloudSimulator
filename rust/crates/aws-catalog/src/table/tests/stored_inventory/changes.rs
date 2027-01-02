@@ -89,6 +89,15 @@ fn dictionary_entry_replacement_and_cleanup() {
     );
     let path = format!("/v1/dictionary/{}", created["id"].as_str().unwrap());
     let export = format!("{path}/entries/export");
+    for text in [r#"[{"content":1,"content":"ok"}]"#, r#"[{},{"content":1}]"#] {
+        let error = call("PATCH", &path, json!({"entries":text}), 400);
+        assert!(
+            error["message"]
+                .as_str()
+                .unwrap()
+                .contains("expected a JSON array")
+        );
+    }
     for entries in [
         r#"[["wrong",[]]]"#,
         r#"[{"content":"ok","sounds_like":["д"]}]"#,

@@ -105,7 +105,7 @@ fn elemental_inventory_derives_display_status_without_changing_rows() {
         "GetFeed",
         "ListScheduleActions",
         "GetFunction",
-        "CreateDictionary",
+        "CreateFeed",
     ] {
         assert!(!supported(&service, name));
     }
