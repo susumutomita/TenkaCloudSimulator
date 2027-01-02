@@ -134,6 +134,25 @@ static ATTACHED: &[Check] = &[
         code: Some("ValidationException"),
         run: |input| service::findings_filter(input),
     },
+    Check {
+        sites: &["iotwireless.TagResource.check"],
+        code: Some("ValidationException"),
+        run: service::wireless_tags,
+    },
+    Check {
+        sites: &["kinesis.CreateStream.check"],
+        code: Some("InvalidArgumentException"),
+        run: |v| service::kinesis_capacity(v),
+    },
+    Check {
+        sites: &[
+            "kinesis.DescribeStreamSummary.check",
+            "kinesis.DeleteStream.check",
+        ],
+        code: Some("InvalidArgumentException"),
+        run: service::kinesis_stream,
+    },
+    batch_metadata::SERVICE_ENVIRONMENT,
     batch_metadata::SCHEDULING_POLICY,
     batch_metadata::CONSUMABLE_RESOURCE,
     personalize::DATASET,
@@ -159,6 +178,19 @@ static ATTACHED: &[Check] = &[
 ];
 
 pub(crate) fn attached(model: &str) -> Vec<crate::attach::Attachment> {
+    if model == "cloudtrail" {
+        use crate::attach::Hook;
+        return vec![
+            (
+                "cloudtrail.CreateTrail.check",
+                Hook::Check(service::trail_create),
+            ),
+            (
+                "cloudtrail.UpdateTrail.check",
+                Hook::Check(service::no_organization_trail),
+            ),
+        ];
+    }
     let of = |site: &str| site.split_once('.').is_some_and(|(name, _)| name == model);
     ATTACHED
         .iter()
