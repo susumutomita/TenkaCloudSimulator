@@ -25825,6 +25825,49 @@ for _owners, _files in (
 for _owners, _files in (
     (
         (
+            'StorageGatewayAppliance',
+            'EFSMountTargets',
+        ),
+        (
+            'rust/crates/aws-catalog/src/checks/storage.rs',
+            'rust/crates/aws-catalog/src/table/tests/storage.rs',
+        ),
+    ),
+    (
+        (
+            'CatalogResourceLifecycle',
+            'ARCSafetyRules',
+        ),
+        (
+            'rust/crates/aws-catalog/src/table/inventory/recovery.rs',
+            'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
+        ),
+    ),
+    (
+        (
+            'WorkspacesInstancesLifecycle',
+        ),
+        (
+            'rust/crates/aws-catalog/src/table/inventory/workspaces.rs',
+            'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
+        ),
+    ),
+    (
+        (
+            'CatalogResourceLifecycle',
+            'AppSyncResolverPath',
+            'GlobalAcceleratorListeners',
+            'EKSClusterLifecycle',
+            'ComputeOptimizerEnrollment',
+            'XRayTraceStore',
+        ),
+        (
+            'rust/crates/aws-catalog/src/table/inventory.rs',
+            'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
+        ),
+    ),
+    (
+        (
             'AWSServiceRouting',
         ),
         (

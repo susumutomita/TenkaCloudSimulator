@@ -41,6 +41,7 @@ pub(crate) use change::{stored, unchanged};
 pub(crate) mod events;
 #[path = "checks/events_pattern.rs"]
 mod events_pattern;
+pub(crate) mod inventory;
 #[path = "checks/iotsitewise.rs"]
 mod iotsitewise;
 pub(crate) mod ivs;
@@ -590,14 +591,22 @@ pub fn supported(service: &Service, name: &str) -> bool {
     let schema_hook = schemas::handles(service, spec);
     let rtb_operation = rtb::handles(service, spec);
     let media = mediaconvert::metadata(service, name, spec);
-    if !d.questions.is_empty()
-        || ((d.resources.iter().any(|res| res.get("BuiltIn").is_some())
-            || d.attributes
-                .get("Preflight")
-                .is_some_and(|site| service.is_callback(site)))
-            && !media)
+    // Only the NFS file share workflow uses Storage Gateway ports.
+    let gateway_metadata = d.model == "storagegateway"
+        && matches!(
+            (name, text(spec, "Kind")),
+            ("CreateTapePool", "create")
+                | ("ListTapePools", "list")
+                | ("AddTagsToResource", "tag")
+                | ("ListTagsForResource", "list-tags")
+        );
+    let inventory = inventory::read_only(service, spec);
+    if (!d.questions.is_empty() && !(inventory && d.model == "globalaccelerator"))
+        || (d.resources.iter().any(|res| res.get("BuiltIn").is_some()) && !media)
+        || (d.attributes.get("Preflight").is_some_and(|site| service.is_callback(site))
+            && !media && !inventory)
         // The records of a keyspace do not depend on its CQL port.
-        || (d.attributes.contains_key("Ports") && d.model != "keyspaces")
+        || (d.attributes.contains_key("Ports") && d.model != "keyspaces" && !gateway_metadata)
     {
         return false;
     }
@@ -696,10 +705,8 @@ pub fn supported(service: &Service, name: &str) -> bool {
         };
     // Go executeKind and the enclosing service workflows also contain
     // overrides that are not represented as generated callback fields.
-    if matches!(
-        model,
-        "service-quotas" | "rds" | "dsql" | "auditmanager"
-    ) || (model == "lexv2-models" && !lex_list && !labels)
+    if matches!(model, "service-quotas" | "rds" | "dsql" | "auditmanager")
+        || (model == "lexv2-models" && !lex_list && !labels)
         || matches!(
             (model, resource),
             ("bedrock", "foundationModel")
@@ -817,7 +824,15 @@ pub fn supported(service: &Service, name: &str) -> bool {
         if !(ready(service, res)
             || saved_status
             || stored_list
-            || (media && mediaconvert::queue_resource(service, res)))
+            || (media && mediaconvert::queue_resource(service, res))
+            // A summary of existing connections never generates an identifier.
+            || (model == "interconnect" && name == "ListConnections" && action == "list"
+                && kind == "connection" && res["Summary"] == "ConnectionSummary"
+                && res["IDPrefix"] == "interconnect.Resources.connection.idPrefix"
+                && complete_but(service,res,"IDPrefix"))
+            || (inventory
+                && model == "elementalinference"
+                && complete_but(service, res, "InitDocument")))
             || (d.model == "serverlessrepo" && kind == "policy")
         {
             return false;

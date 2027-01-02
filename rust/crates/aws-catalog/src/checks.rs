@@ -8,6 +8,7 @@ pub(crate) mod sagemaker_config;
 mod sagemaker_metadata;
 mod sagemaker_project;
 mod service;
+pub(crate) mod storage;
 mod transcribe;
 mod translate;
 
@@ -151,6 +152,8 @@ static ATTACHED: &[Check] = &[
     sagemaker_project::CREATE,
     sagemaker_project::LIST,
     sagemaker_project::UPDATE,
+    storage::POOL,
+    storage::PREFERENCES,
     transcribe::FILTER,
     transcribe::VOCABULARY,
 ];
