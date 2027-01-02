@@ -91,13 +91,29 @@ fn deployment_pages_filter_stored_summaries() {
 fn pipeline_ids_page_without_reading_runs() {
     let db = store::testing::db();
     let service = crate::load("datapipeline").unwrap().with_service_checks();
-    assert!(!supported(&service, "DescribePipelines"));
+    assert!(supported(&service, "DescribePipelines"));
+    for op in [
+        "ActivatePipeline",
+        "DeactivatePipeline",
+        "QueryObjects",
+        "DescribeObjects",
+    ] {
+        assert!(!supported(&service, op), "{op}");
+    }
     let mut send = inventory_dispatch(&db, service, "DataPipeline");
     for i in 0..27 {
         let region = if i == 0 { "us-west-2" } else { "us-east-1" };
         db.execute("INSERT INTO aws_dp_pipelines(region,id,name,unique_id,created_ms) VALUES(?,?,?,'sample',0)",
             rusqlite::params![region,format!("df-{i:019}"),format!("pipeline-{i}")]).unwrap();
     }
+    let saved = format!("df-{:019}", 1);
+    db.execute(
+        "INSERT INTO aws_dp_runs(pipeline,no,activated_ms,due_ms,state,definition,role_id)
+        SELECT seq,1,0,0,'CANCELED','{}','demo' FROM aws_dp_pipelines WHERE id=?",
+        [&saved],
+    )
+    .unwrap();
+    send("DescribePipelines", json!({"pipelineIds":[saved]}), 501);
     let first = send("ListPipelines", json!({}), 200);
     assert_eq!(first["pipelineIdList"].as_array().unwrap().len(), 25);
     assert_eq!(first["hasMoreResults"], true);
@@ -105,6 +121,12 @@ fn pipeline_ids_page_without_reading_runs() {
     assert_eq!(next["pipelineIdList"][0]["name"], "pipeline-26");
     assert_eq!(next["hasMoreResults"], false);
     assert!(next.get("marker").is_none());
+    assert_eq!(
+        db.query_row("SELECT state FROM aws_dp_runs", [], |r| r
+            .get::<_, String>(0))
+            .unwrap(),
+        "CANCELED"
+    );
     send("ListPipelines", json!({"marker":"invalid"}), 400);
 }
 
@@ -1248,6 +1270,7 @@ fn discovery_saved_inventory_filters_and_complete_pages() {
     let imports = "DescribeImportTasks";
     assert_eq!(send(imports, json!({}), 200)["tasks"], json!([]));
     db.execute_batch("INSERT INTO aws_ads_imports VALUES('item','us-east-1','demo','s3://demo/file',NULL,'x','2026-01-01T00:00:00Z',NULL,2,1),
+      ('collected','us-east-1','collector','',NULL,'','',NULL,0,0),
       ('old','us-east-1','old','s3://demo/old',NULL,'x','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z',1,0);
       INSERT INTO aws_ads_configurations VALUES('app','us-east-1','APPLICATION','store',NULL,'item'),
       ('server','us-east-1','SERVER','sample',NULL,'item'),('other','us-east-1','SERVER','other',NULL,'item');
@@ -1260,6 +1283,9 @@ fn discovery_saved_inventory_filters_and_complete_pages() {
     );
     assert_eq!(out["tasks"][0]["name"], "old");
     assert!(out["tasks"][0].get("importDeletedTime").is_some());
+    let receipts = send(imports, json!({"maxResults":2}), 200);
+    assert_eq!(receipts["tasks"].as_array().unwrap().len(), 2);
+    assert_eq!(receipts["tasks"][0]["importTaskId"], "item");
     send(imports, json!({"maxResults":1}), 501);
     for (field, value) in [
         ("server.application.configurationId", "app"),

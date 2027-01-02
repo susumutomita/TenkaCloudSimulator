@@ -170,7 +170,7 @@ fn limit(input: &Input, default: usize) -> usize {
     }
 }
 
-// ListPipelines reads identifiers only. Describing a pipeline can start a due run.
+// ListPipelines reads identifiers only. Pipelines with runs cannot be described here.
 fn pipelines(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
     q.auth.authorize("*")?;
     let call = q.call;

@@ -590,7 +590,11 @@ pub(super) fn inventory_page(q: &Lookup, input: &Input) -> Result<Fields> {
     }
     let tx = q.db.unchecked_transaction()?;
     if imports {
-        let mut stmt=tx.prepare("SELECT id,name,uri,token,created,deleted,servers,apps FROM aws_ads_imports WHERE region=? ORDER BY id")?;
+        // The collector's ownership anchor is not a user import receipt.
+        let mut stmt = tx.prepare(
+            "SELECT id,name,uri,token,created,deleted,servers,apps FROM aws_ads_imports
+             WHERE region=? AND id<>'collected' ORDER BY id",
+        )?;
         let mut rows = stmt.query([&q.call.region])?;
         let mut items = Vec::new();
         while let Some(row) = rows.next()? {
