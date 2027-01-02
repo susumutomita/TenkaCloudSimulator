@@ -234,9 +234,6 @@ pub(crate) fn dependency(model: &str, spec: &Value) -> Option<(&'static str, &'s
     }
 }
 pub(crate) fn unused(db: &Connection, row: &Row, kind: &str, member: &str) -> store::Result<()> {
-    if row.kind == "eventType" && kind == "detector" {
-        unused(db, row, "model", member)?;
-    }
     for owner in read::list_region(db, MODEL, &row.region, kind)? {
         if match owner.document.get(member) {
             Some(Raw::String(id)) if row.kind == "eventType" => id == &row.id,
@@ -245,17 +242,23 @@ pub(crate) fn unused(db: &Connection, row: &Row, kind: &str, member: &str) -> st
                 .any(|v| matches!(v,Raw::String(n) if n==&row.id)),
             _ => false,
         } {
+            let (target, source, name) = match (row.kind.as_str(), kind) {
+                ("eventType", _) => ("event type", kind, &owner.name),
+                ("variable", "eventType") => ("variable", "event type", &owner.id),
+                _ => (row.kind.as_str(), kind, &owner.id),
+            };
             return Err(store::Error::Modeled(
                 Fault {
                     kind: "dependents".into(),
-                    message: format!(
-                        "The {} {} is used by the {kind} {}.",
-                        row.kind, row.id, owner.id
-                    ),
+                    message: format!("The {target} {} is used by the {source} {name}.", row.id),
                 },
                 "ConflictException",
             ));
         }
+    }
+    // The first detector takes precedence over any model referencing the same event type.
+    if row.kind == "eventType" && kind == "detector" {
+        unused(db, row, "model", member)?;
     }
     Ok(())
 }

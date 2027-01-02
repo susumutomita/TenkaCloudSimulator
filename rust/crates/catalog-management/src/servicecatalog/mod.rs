@@ -159,6 +159,18 @@ impl Request<'_> {
     }
     /// Everything that it reads and writes is in the transaction of the caller.
     pub fn run(&mut self, tx: &Transaction<'_>, op: &str, input: &Value) -> Result<Value> {
+        self.dispatch(tx, op, input, |_| INVALID)
+    }
+
+    // The direct storage API returns the error category. The HTTP adapter
+    // also needs the reason from the point where the request was refused.
+    fn dispatch(
+        &mut self,
+        tx: &Transaction<'_>,
+        op: &str,
+        input: &Value,
+        invalid: fn(&'static str) -> Error,
+    ) -> Result<Value> {
         if !input.is_object()
             || input.get("AcceptLanguage").is_some_and(|s| s != "en")
             || input.get("SourceConnection").is_some()
@@ -174,7 +186,8 @@ impl Request<'_> {
             "DescribeProvisionedProduct" | "ScanProvisionedProducts" | "DescribeRecord" => {
                 self.history(tx, op, input)
             }
-            "CreateProduct" | "CreateProvisioningArtifact" => self.create(tx, op, input),
+            "CreateProduct" => self.create(tx, op, input, invalid),
+            "CreateProvisioningArtifact" => self.create(tx, op, input, |_| INVALID),
             "SearchProductsAsAdmin" => self.search(tx, op, input),
             "DescribeProductAsAdmin" | "UpdateProduct" | "DeleteProduct" => {
                 self.product(tx, op, input)
