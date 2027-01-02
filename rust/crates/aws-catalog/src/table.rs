@@ -81,6 +81,8 @@ mod stepfunctions;
         feature = "service-signer",
         feature = "service-nova-act",
         feature = "service-connecthealth",
+        feature = "service-sesv2",
+        feature = "service-schemas",
         feature = "service-mediapackage-vod",
         feature = "service-mediatailor"
     )
