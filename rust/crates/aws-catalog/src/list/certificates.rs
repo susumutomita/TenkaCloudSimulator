@@ -1,4 +1,4 @@
-//! Inventory over stored public metadata. Only the in-memory list rows change.
+//! Inventory over stored public metadata. Only in-memory response rows change.
 use crate::{
     dispatch::{Context, Fields},
     lookup::lookup_path,
@@ -143,6 +143,33 @@ pub(super) fn listed(input: &Fields, doc: &Fields) -> bool {
         }
 }
 
+pub(crate) fn describe(
+    q: &mut crate::lookup::Lookup<'_, '_, '_, '_>,
+    _: &crate::attach::Input,
+    _: &mut crate::project::Projection<'_, '_>,
+) -> crate::references::Result<Fields> {
+    let call = q.call;
+    crate::attach::only(q, &[])?;
+    let authority = call.name == "DescribeCertificateAuthority";
+    let resource = crate::attach::resource(
+        q,
+        if authority {
+            "certificateAuthority"
+        } else {
+            "certificate"
+        },
+    )?;
+    let (mut row, _) = q.lookup(resource)?;
+    if !refresh(q.db, &mut row.document, q.env.now, authority)? {
+        return Err(super::unsupported(call));
+    }
+    let mut view = crate::project::Projection {
+        call,
+        hooks: &mut Inventory,
+    };
+    Ok(view.output(&row)?)
+}
+
 pub(super) struct Inventory;
 impl Hooks for Inventory {
     fn decorate(
@@ -155,8 +182,13 @@ impl Hooks for Inventory {
         doc: &mut Fields,
     ) -> Result<(), Failure> {
         match (view, call.name, shape) {
-            (View::Pca, "ListCertificateAuthorities", "CertificateAuthority") => return Ok(()),
-            (View::Acm, "ListCertificates", "CertificateSummary") => {}
+            (
+                View::Pca,
+                "ListCertificateAuthorities" | "DescribeCertificateAuthority",
+                "CertificateAuthority",
+            ) => return Ok(()),
+            (View::Acm, "ListCertificates", "CertificateSummary")
+            | (View::Acm, "DescribeCertificate", "CertificateDetail") => {}
             _ => return Err(crate::authorize::internal()),
         }
         if doc.contains_key("RenewalEligibility") {
@@ -165,6 +197,20 @@ impl Hooks for Inventory {
                 && text(doc, "Status") == "ISSUED";
             let value = if eligible { "ELIGIBLE" } else { "INELIGIBLE" };
             doc.insert("RenewalEligibility".into(), Raw::String(value.into()));
+        }
+        if shape == "CertificateDetail" {
+            if text(doc, "Status") == "VALIDATION_TIMED_OUT"
+                && let Some(Raw::Array(domains)) = doc.get_mut("DomainValidationOptions")
+            {
+                for domain in domains {
+                    if let Raw::Object(item) = domain
+                        && text(item, "ValidationStatus") != "SUCCESS"
+                    {
+                        item.insert("ValidationStatus".into(), Raw::String("FAILED".into()));
+                    }
+                }
+            }
+            return Ok(());
         }
         if let Some(export) = lookup_path(doc, "Options.Export").cloned() {
             doc.insert("ExportOption".into(), export);
