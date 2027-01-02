@@ -114,26 +114,25 @@ impl Request<'_> {
         tx: &Transaction<'_>,
         op: &str,
         input: &Value,
-        invalid: fn(&'static str) -> Error,
+        invalid: fn(&str) -> Error,
     ) -> Result<Value> {
         let new = op == "CreateProduct";
         let data = if new {
-            if input["ProductType"] != TYPE {
-                return Err(invalid(
-                    "Only products of ProductType CLOUD_FORMATION_TEMPLATE are supported.",
-                ));
-            }
             input.get("ProvisioningArtifactParameters").ok_or_else(|| {
                 invalid("ProvisioningArtifactParameters is required for a CLOUD_FORMATION_TEMPLATE product.")
             })?
         } else {
             &input["Parameters"]
         };
+        check_text(data, &["Name", "Description"], invalid)?;
         if data.get("Type").is_some_and(|v| v != TYPE) {
             return Err(invalid(
                 "Only provisioning artifacts of Type CLOUD_FORMATION_TEMPLATE are supported.",
             ));
         }
+        let name = version_name(data["Name"].as_str().unwrap_or_default())
+            .map_err(|_| invalid("Provisioning artifact names contain no spaces."))?;
+        let description = data["Description"].as_str().unwrap_or_default();
         if data["Info"].get("ImportFromPhysicalId").is_some() {
             return Err(invalid(
                 "ImportFromPhysicalId is not supported; use LoadTemplateFromURL with a local S3 object.",
@@ -148,8 +147,6 @@ impl Request<'_> {
                 "Info must hold exactly one key, LoadTemplateFromURL.",
             ));
         }
-        let name = version_name(data["Name"].as_str().unwrap_or_default())?;
-        let description = plain(data["Description"].as_str().unwrap_or_default())?;
         let url = text(&data["Info"], "LoadTemplateFromURL")?;
         let (bucket, key) = location(url, self.region)?;
         let mut product = if new {
