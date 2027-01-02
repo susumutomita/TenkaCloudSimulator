@@ -10,7 +10,7 @@ use crate::{
 };
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-pub(super) fn read_only(service: &Service, spec: &Value) -> bool {
+pub(super) fn metadata(service: &Service, spec: &Value) -> bool {
     let d = service.definition();
     let preflight = d.attributes.get("Preflight").and_then(Value::as_str);
     let op = (
@@ -25,12 +25,27 @@ pub(super) fn read_only(service: &Service, spec: &Value) -> bool {
             ("GetDictionary", "read", "dictionary")
                 | ("ListDictionaries", "list", "dictionary")
                 | ("ListQuestionSets", "list", "questionSet")
+                | ("CreateQuestionSet", "create", "questionSet")
+                | ("UpdateQuestionSet", "update", "questionSet")
+                | ("DeleteQuestionSet", "delete", "questionSet")
+                | ("DeleteQuestionSetVersion", "delete", "questionSetVersion")
                 | ("ListFunctions", "list", "function")
                 | ("ListFeeds", "list", "feed")
         ),
-        // The tag read has neither stored input nor passed roles.
+        // No roles are passed by API reads or tag changes. Tag writes validate before lookup.
         ("appsync", Some("appsync.preflight")) => {
-            op == ("ListTagsForResource", "list-tags", "") && spec["Lookup"] == "resourceArn"
+            matches!(
+                op,
+                ("GetGraphqlApi", "read", "graphqlApi")
+                    | ("ListGraphqlApis", "list", "graphqlApi")
+                    | ("GetApi", "read", "api")
+                    | ("ListApis", "list", "api")
+            ) || (matches!(
+                op,
+                ("ListTagsForResource", "list-tags", "")
+                    | ("TagResource", "tag", "")
+                    | ("UntagResource", "untag", "")
+            ) && spec["Lookup"] == "resourceArn")
         }
         // The separate route question is not part of these catalog reads.
         ("globalaccelerator", None) => matches!(
@@ -47,6 +62,19 @@ pub(super) fn read_only(service: &Service, spec: &Value) -> bool {
                     "list",
                     "customRoutingAccelerator"
                 )
+                | ("ListTagsForResource", "list-tags", "")
+                | ("TagResource", "tag", "")
+                | ("UntagResource", "untag", "")
+        ),
+        // None of these operations uses the NFS port or names another authorization target.
+        ("fsx", Some("fsx.preflight")) => matches!(
+            op,
+            ("DescribeFileCaches", "list", "fileCache")
+                | ("DescribeSnapshots", "list", "snapshot")
+                | ("DescribeBackups", "list", "backup")
+                | ("DescribeDataRepositoryAssociations", "list", "association")
+                | ("TagResource", "tag", "")
+                | ("UntagResource", "untag", "")
                 | ("ListTagsForResource", "list-tags", "")
         ),
         _ => false,
@@ -79,7 +107,13 @@ fn feed(doc: &mut Fields, _: OffsetDateTime) {
 }
 
 pub(crate) fn clusters(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
-    attach::only(q, &["include", "maxResults", "nextToken"])?;
+    let (kind, member) = match q.call.name {
+        "ListNodegroups" => ("nodegroup", "nodegroups"),
+        "ListFargateProfiles" => ("fargateProfile", "fargateProfileNames"),
+        _ => ("cluster", "clusters"),
+    };
+    let parent = attach::text(q.input, "clusterName");
+    attach::only(q, &["include", "maxResults", "nextToken", "clusterName"])?;
     let invalid = |msg| attach::fault("validation", "InvalidParameterException", msg);
     if let Some(Raw::Array(items)) = q.input.get("include")
         && items
@@ -88,7 +122,36 @@ pub(crate) fn clusters(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<
     {
         return Err(invalid("include accepts only all.").into());
     }
-    q.auth.authorize("*")?;
+    let expired = |row: &crate::store::Row| {
+        OffsetDateTime::parse(attach::text(&row.document, "simulatorDeleteAt"), &Rfc3339)
+            .is_ok_and(|at| q.env.now - at >= time::Duration::seconds(5))
+    };
+    if kind == "cluster" {
+        q.auth.authorize("*")?;
+    } else {
+        q.auth.authorize(&format!(
+            "arn:aws:eks:{}:{}:cluster/{parent}",
+            q.call.region, q.env.account
+        ))?;
+    }
+    let tx = q.db.unchecked_transaction()?;
+    if kind != "cluster" {
+        match read::find_by(&tx, "eks", &q.call.region, "cluster", "", parent, "name") {
+            Ok(row) if !expired(&row) => {}
+            Ok(_) | Err(crate::store::Error::Database(rusqlite::Error::QueryReturnedNoRows)) => {
+                let mut error = attach::fault(
+                    "notfound",
+                    "ResourceNotFoundException",
+                    format!("No cluster found for name: {parent}."),
+                );
+                error
+                    .fields
+                    .insert("clusterName".into(), Raw::String(parent.into()));
+                return Err(error.into());
+            }
+            Err(e) => return Err(e.into()),
+        }
+    }
     let limit = match q.input.get("maxResults") {
         Some(Raw::Number(n)) => n
             .parse::<usize>()
@@ -99,35 +162,32 @@ pub(crate) fn clusters(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<
     };
     let call = q.call;
     let after = match q.input.get("nextToken") {
-        Some(Raw::String(token)) => page::page_after(token, call.name, &call.region, "")
+        Some(Raw::String(token)) => page::page_after(token, call.name, &call.region, parent)
             .ok_or_else(|| invalid("The nextToken is not valid for this request."))?,
         _ => 0,
     };
     let mut names = Vec::new();
     let mut last = after;
     let mut out = Fields::new();
-    for row in read::list(q.db, "eks", &call.region, "cluster", "")? {
+    for row in read::list(&tx, "eks", &call.region, kind, parent)? {
         if row.seq <= after {
             continue;
         }
         // eksPhase hides a deleted row after the five-second settling period.
-        if let Ok(at) =
-            OffsetDateTime::parse(attach::text(&row.document, "simulatorDeleteAt"), &Rfc3339)
-            && q.env.now - at >= time::Duration::seconds(5)
-        {
+        if expired(&row) {
             continue;
         }
         if names.len() == limit {
             out.insert(
                 "nextToken".into(),
-                Raw::String(page::page_token(call.name, &call.region, "", last)),
+                Raw::String(page::page_token(call.name, &call.region, parent, last)),
             );
             break;
         }
         last = row.seq;
         names.push(Raw::String(row.name));
     }
-    out.insert("clusters".into(), Raw::Array(names));
+    out.insert(member.into(), Raw::Array(names));
     Ok(out)
 }
 
@@ -172,3 +232,44 @@ pub(crate) fn xray_target(input: &mut Fields) -> attach::Checked {
     }
     Ok(())
 }
+
+pub(super) fn appsync_tags(input: &Fields) -> attach::Checked {
+    let bad = |message| attach::refuse("BadRequestException", message);
+    if attach::text(input, "resourceArn").contains('\0') {
+        return Err(bad(
+            "resourceArn must not contain the character U+0000.".to_owned()
+        ));
+    }
+    if let Some(Raw::Object(tags)) = input.get("tags") {
+        for (key, value) in tags {
+            if key.contains('\0') {
+                return Err(bad(
+                    "tags.key must not contain the character U+0000.".to_owned()
+                ));
+            }
+            if matches!(value, Raw::String(s) if s.contains('\0')) {
+                return Err(bad(format!(
+                    "tags.{key} must not contain the character U+0000."
+                )));
+            }
+            // The reference pattern's '+-=' is an inclusive ASCII range.
+            if !(1..=128).contains(&key.len())
+                || key.starts_with("aws:")
+                || !key
+                    .bytes()
+                    .all(|b| b.is_ascii_alphabetic() || matches!(b, b' ' | b'_' | b'+'..=b'='))
+            {
+                return Err(bad(format!(
+                    "Tag key {key:?} must be 1 to 128 of the characters the TagKey pattern allows and must not start with aws:."
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(crate) mod datasync;
+pub(crate) mod fsx;
+pub(crate) mod jobs;
+pub(crate) mod notifications;
+pub(crate) mod questions;

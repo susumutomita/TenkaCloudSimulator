@@ -6,6 +6,10 @@ fn seed(db: &Connection, model: &str, kind: &str, id: &str, seq: i64, document: 
             "aws-global",
             format!("arn:aws:globalaccelerator::000000000000:accelerator/{id}"),
         ),
+        "fsx" => (
+            "us-east-1",
+            format!("arn:aws:fsx:us-east-1:000000000000:{kind}/{id}"),
+        ),
         "interconnect" => (
             "us-east-1",
             format!("arn:aws:interconnect:us-east-1:000000000000:connection/{id}"),
@@ -104,7 +108,7 @@ fn elemental_inventory_derives_display_status_without_changing_rows() {
 }
 
 #[test]
-fn appsync_tags_only() {
+fn appsync_inventory_and_tags() {
     let db = store::testing::db();
     let arn = seed(
         &db,
@@ -112,7 +116,15 @@ fn appsync_tags_only() {
         "graphqlApi",
         "abcdefghijklmnopqrstuvwxyz",
         1,
-        json!({}),
+        json!({"name":"sample","apiType":"GRAPHQL"}),
+    );
+    seed(
+        &db,
+        "appsync",
+        "api",
+        "zyxwvutsrqponmlkjihgfedcba",
+        2,
+        json!({"name":"other"}),
     );
     let escaped = arn.replace(':', "%3A").replace('/', "%2F");
     let mut dispatch = fixture("appsync", &db);
@@ -120,8 +132,52 @@ fn appsync_tags_only() {
         dispatch(get("appsync", &format!("/v1/tags/{escaped}")), 200),
         json!({"tags":{"team":"blue"}})
     );
+    for (path, member, name) in [
+        (
+            "/v1/apis/abcdefghijklmnopqrstuvwxyz",
+            "graphqlApi",
+            "sample",
+        ),
+        ("/v2/apis/zyxwvutsrqponmlkjihgfedcba", "api", "other"),
+    ] {
+        assert_eq!(dispatch(get("appsync", path), 200)[member]["name"], name);
+    }
+    assert_eq!(
+        dispatch(get("appsync", "/v1/apis?apiType=GRAPHQL"), 200)["graphqlApis"][0]["name"],
+        "sample"
+    );
+    assert_eq!(
+        dispatch(get("appsync", "/v2/apis"), 200)["apis"][0]["name"],
+        "other"
+    );
+    let path = format!("/v1/tags/{escaped}");
+    for (key, status) in [("stage", 200), ("aws:reserved", 400), ("bad!", 400)] {
+        dispatch(
+            Request::post(&path)
+                .header("x-simulator-service", "appsync")
+                .header("content-type", "application/json")
+                .body(json!({"tags":{(key):"dev"}}).to_string().into_bytes())
+                .unwrap(),
+            status,
+        );
+    }
+    assert_eq!(
+        dispatch(get("appsync", &path), 200)["tags"],
+        json!({"team":"blue","stage":"dev"})
+    );
+    dispatch(
+        Request::delete(format!("{path}?tagKeys=stage"))
+            .header("x-simulator-service", "appsync")
+            .body(vec![])
+            .unwrap(),
+        200,
+    );
+    assert_eq!(
+        dispatch(get("appsync", &path), 200)["tags"],
+        json!({"team":"blue"})
+    );
     let service = crate::load("appsync").unwrap().with_service_checks();
-    assert!(!supported(&service, "TagResource"));
+    assert!(!supported(&service, "CreateApi"));
 }
 
 #[test]
@@ -163,6 +219,22 @@ fn accelerator_inventory_uses_global_rows() {
             send("ListTagsForResource", json!({"ResourceArn":arn}))["Tags"],
             json!([{"Key":"team","Value":"blue"}])
         );
+        send(
+            "TagResource",
+            json!({"ResourceArn":arn,"Tags":[{"Key":"team","Value":"red"}]}),
+        );
+        assert_eq!(
+            send("ListTagsForResource", json!({"ResourceArn":arn}))["Tags"][0]["Value"],
+            "red"
+        );
+        send(
+            "UntagResource",
+            json!({"ResourceArn":arn,"TagKeys":["team"]}),
+        );
+        assert_eq!(
+            send("ListTagsForResource", json!({"ResourceArn":arn}))["Tags"],
+            json!([])
+        );
     }
     assert!(!supported(&crate::load(model).unwrap(), "DescribeListener"));
 }
@@ -195,6 +267,30 @@ fn cluster_names_page_past_expired_records() {
         send(get("eks", &format!("/clusters?nextToken={token}")), 200),
         json!({"clusters":["c"]})
     );
+    for (kind, path, key) in [
+        ("nodegroup", "node-groups", "nodegroups"),
+        ("fargateProfile", "fargate-profiles", "fargateProfileNames"),
+    ] {
+        let tx = db.unchecked_transaction().unwrap();
+        let row = Row {
+            service: "eks".into(),
+            region: "us-east-1".into(),
+            kind: kind.into(),
+            parent: "a".into(),
+            id: "demo".into(),
+            name: "demo".into(),
+            arn: format!("arn:aws:eks:us-east-1:000000000000:{kind}/a/demo"),
+            seq: if kind == "nodegroup" { 8 } else { 9 },
+            ..Row::default()
+        };
+        write::insert_row(&tx, &row).unwrap();
+        tx.commit().unwrap();
+        assert_eq!(
+            send(get("eks", &format!("/clusters/a/{path}")), 200)[key],
+            json!(["demo"])
+        );
+        send(get("eks", &format!("/clusters/b/{path}")), 404);
+    }
     send(get("eks", "/clusters?include=other"), 400);
     send(get("eks", "/clusters?nextToken=bad"), 400);
 }
@@ -498,4 +594,347 @@ fn shift_inventory_uses_request_clock_filters_and_bound_pages() {
         list("status=CANCELED&resourceIdentifier=example1", 200)["items"][0]["zonalShiftId"],
         "shift4"
     );
+}
+
+#[test]
+fn fsx_lists_use_stored_filters_and_project_cache_fields() {
+    let db = store::testing::db();
+    let mut send = json_service(&db, "fsx", "AWSSimbaAPIService_v20180301");
+    let arn = seed(
+        &db,
+        "fsx",
+        "backup",
+        "backup-0123456789abcdef0",
+        1,
+        json!({"BackupId":"backup-0123456789abcdef0","FileSystem":{"FileSystemType":"OPENZFS"},"Type":"USER_INITIATED"}),
+    );
+    seed(
+        &db,
+        "fsx",
+        "snapshot",
+        "fsap-0123456789abcdef0",
+        2,
+        json!({"Name":"demo","SimulatorFileSystemId":"fs-0123456789abcdef0"}),
+    );
+    seed(
+        &db,
+        "fsx",
+        "fileCache",
+        "fc-0123456789abcdef0",
+        3,
+        json!({"FileCacheId":"fc-0123456789abcdef0","LustreConfiguration":{},"ResourceARN":"arn:aws:fsx:us-east-1:000000000000:file-cache/fc-0123456789abcdef0"}),
+    );
+    assert_eq!(
+        send("DescribeDataRepositoryAssociations", json!({}), 200)["Associations"],
+        json!([])
+    );
+    let filter = |key: &str, v: &str| json!({"Filters":[{"Name":key,"Values":[v]}]});
+    assert_eq!(
+        send(
+            "DescribeBackups",
+            filter("file-system-type", "OPENZFS"),
+            200
+        )["Backups"][0]["Type"],
+        "USER_INITIATED"
+    );
+    assert_eq!(
+        send(
+            "DescribeBackups",
+            filter("file-system-type", "WINDOWS"),
+            200
+        )["Backups"],
+        json!([])
+    );
+    let mut explicit = filter("file-system-type", "WINDOWS");
+    explicit["BackupIds"] = json!(["backup-0123456789abcdef0"]);
+    assert_eq!(
+        send("DescribeBackups", explicit, 200)["Backups"][0]["Type"],
+        "USER_INITIATED"
+    );
+    assert_eq!(
+        send(
+            "DescribeSnapshots",
+            filter("file-system-id", "fs-0123456789abcdef0"),
+            200
+        )["Snapshots"][0]["Name"],
+        "demo"
+    );
+    send("DescribeSnapshots", filter("other", "bad"), 400);
+    send(
+        "DescribeDataRepositoryAssociations",
+        filter("data-repository-type", "bad"),
+        400,
+    );
+    assert_eq!(
+        send("DescribeFileCaches", json!({}), 200)["FileCaches"][0]["DNSName"],
+        "fc-0123456789abcdef0.fsx.us-east-1.amazonaws.com"
+    );
+    send(
+        "TagResource",
+        json!({"ResourceARN":arn,"Tags":[{"Key":"team","Value":"red"}]}),
+        200,
+    );
+    assert_eq!(
+        send("ListTagsForResource", json!({"ResourceARN":arn}), 200)["Tags"][0]["Value"],
+        "red"
+    );
+    send(
+        "UntagResource",
+        json!({"ResourceARN":arn,"TagKeys":["team"]}),
+        200,
+    );
+    assert_eq!(
+        send("ListTagsForResource", json!({"ResourceARN":arn}), 200)["Tags"],
+        json!([])
+    );
+    assert!(!supported(
+        &crate::load("fsx").unwrap().with_service_checks(),
+        "CreateVolume"
+    ));
+}
+
+#[test]
+fn question_set_drafts_and_immutable_versions() {
+    let db = store::testing::db();
+    let mut dispatch = fixture("elementalinference", &db);
+    let mut call = |method: &str, path: &str, body: Value, status| {
+        dispatch(
+            Request::builder()
+                .method(method)
+                .uri(path)
+                .header("x-simulator-service", "elemental-inference")
+                .header("content-type", "application/json")
+                .body(if body.is_null() {
+                    vec![]
+                } else {
+                    body.to_string().into_bytes()
+                })
+                .unwrap(),
+            status,
+        )
+    };
+    let draft = json!({"name":"demo","yesNo":[{"name":"goal","question":"Is there a goal?"}]});
+    call("POST", "/v1/question-set", json!({"name":"empty"}), 400);
+    let created = call("POST", "/v1/question-set", draft, 200);
+    let path = format!("/v1/question-set/{}", created["id"].as_str().unwrap());
+    let versions = format!("{path}/versions");
+    let get = call("GET", &path, Value::Null, 200);
+    assert_eq!(get["version"], "DRAFT");
+    assert_eq!(get["sha256"].as_str().unwrap().len(), 64);
+    for _ in 0..2 {
+        assert_eq!(call("POST", &versions, json!({}), 200)["version"], "1");
+    }
+    call("PATCH", &path, json!({"name":"revised"}), 200);
+    let second = call("GET", &path, Value::Null, 200);
+    assert_ne!(get["sha256"], second["sha256"]);
+    assert_eq!(
+        call(
+            "GET",
+            &format!("{path}?questionSetVersion=1"),
+            Value::Null,
+            200
+        )["name"],
+        "demo"
+    );
+    assert_eq!(call("POST", &versions, json!({}), 200)["version"], "2");
+    let page = call("GET", &format!("{versions}?maxResults=1"), Value::Null, 200);
+    assert_eq!(page["versions"][0]["version"], "DRAFT");
+    let token = page["nextToken"].as_str().unwrap();
+    let rest = call(
+        "GET",
+        &format!("{versions}?nextToken={token}"),
+        Value::Null,
+        200,
+    );
+    assert_eq!(rest["versions"][0]["version"], "2");
+    assert_eq!(rest["versions"][1]["version"], "1");
+    call("DELETE", &format!("{versions}/1"), Value::Null, 200);
+    call(
+        "GET",
+        &format!("{path}?questionSetVersion=1"),
+        Value::Null,
+        404,
+    );
+    call("DELETE", &path, Value::Null, 200);
+    call("GET", &path, Value::Null, 404);
+}
+
+#[test]
+fn stored_job_pages_are_scoped_to_type_and_filter() {
+    let db = store::testing::db();
+    let mut send = json_service(&db, "comprehendmedical", "ComprehendMedical_20181030");
+    for (i, kind) in [
+        "EntitiesDetectionV2",
+        "PHIDetection",
+        "ICD10CMInference",
+        "RxNormInference",
+        "SNOMEDCTInference",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let list = format!("List{kind}Jobs");
+        let describe = format!("Describe{kind}Job");
+        for n in 1..=2 {
+            let id = format!("{n:032}");
+            db.execute("INSERT INTO aws_comprehendmedical_jobs(region,job_type,job_id,seq,name,status,message,submit_ms,input_bucket,output_bucket,role,language,fingerprint) VALUES('us-east-1',?,?,?,?,'FAILED','synthetic',?,'example-input','example-output','example','en','demo')",rusqlite::params![kind,id,2*i as i64+n,kind,n*1000]).unwrap();
+            let detail = send(&describe, json!({"JobId":id}), 200);
+            assert_eq!(
+                detail["ComprehendMedicalAsyncJobProperties"]["JobName"],
+                kind
+            );
+        }
+        let first = send(
+            &list,
+            json!({"Filter":{"SubmitTimeAfter":0},"MaxResults":1}),
+            200,
+        );
+        let key = "ComprehendMedicalAsyncJobPropertiesList";
+        assert_eq!(first[key][0]["SubmitTime"], 2.0);
+        let token = first["NextToken"].as_str().unwrap();
+        assert_eq!(
+            send(
+                &list,
+                json!({"Filter":{"SubmitTimeAfter":0},"NextToken":token}),
+                200
+            )[key][0]["SubmitTime"],
+            1.0
+        );
+        send(&list, json!({"NextToken":token}), 400);
+        send(
+            &list,
+            json!({"Filter":{"JobStatus":"FAILED","JobName":kind}}),
+            400,
+        );
+        send(&describe, json!({"JobId":"missing"}), 400);
+    }
+}
+
+#[test]
+fn local_notification_settings_round_trip() {
+    let db = store::testing::db();
+    let mut dispatch = fixture("notifications", &db);
+    let mut send = |method: &str, path: &str, body: Value, status| {
+        dispatch(
+            Request::builder()
+                .method(method)
+                .uri(path)
+                .header("x-simulator-service", "notifications")
+                .header("content-type", "application/json")
+                .body(if body.is_null() {
+                    vec![]
+                } else {
+                    body.to_string().into_bytes()
+                })
+                .unwrap(),
+            status,
+        )
+    };
+    let root = "/notification-configurations";
+    send(
+        "POST",
+        root,
+        json!({"name":"demo","description":"local"}),
+        400,
+    );
+    let created = send(
+        "POST",
+        root,
+        json!({"name":"demo","description":"local","aggregationDuration":"NONE"}),
+        201,
+    );
+    let arn = created["arn"].as_str().unwrap();
+    let escaped = arn.replace(':', "%3A").replace('/', "%2F");
+    let path = format!("{root}/{escaped}");
+    assert_eq!(send("GET", &path, Value::Null, 200)["status"], "INACTIVE");
+    send("PUT", &path, json!({"name":"changed"}), 200);
+    assert_eq!(
+        send(
+            "GET",
+            "/notification-configurations?status=INACTIVE",
+            Value::Null,
+            200
+        )["notificationConfigurations"][0]["name"],
+        "changed"
+    );
+    assert_eq!(
+        send(
+            "GET",
+            &format!("/channels?notificationConfigurationArn={escaped}"),
+            Value::Null,
+            200
+        )["channels"],
+        json!([])
+    );
+    let tags = format!("/tags/{escaped}");
+    send("POST", &tags, json!({"tags":{"team":"blue"}}), 200);
+    assert_eq!(send("GET", &tags, Value::Null, 200)["tags"]["team"], "blue");
+    send("DELETE", &format!("{tags}?tagKeys=team"), Value::Null, 200);
+    assert_eq!(send("GET", &tags, Value::Null, 200)["tags"], json!({}));
+    let event = "arn:aws:notifications:us-east-1:000000000000:configuration/aaaaaaaaaaaaaaaaaaaaaaaaaaa/event/bbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    let content = json!({"sourceEventMetadata":{"source":"aws.codecommit","eventOriginRegion":"us-east-1","eventType":"CodeCommit Repository State Change"},"textParts":{"headline":{"textByLocale":{"en_US":"sample"}}},"notificationType":"INFORMATIONAL","eventStatus":"HEALTHY","schemaVersion":"v1.0","aggregationEventType":"NONE"});
+    db.execute("INSERT INTO aws_notifications_events(arn,region,config,source,created_ms,content,seq) VALUES(?,'us-east-1',?,'aws.codecommit',-1000,?,1)",rusqlite::params![event,arn,content.to_string()]).unwrap();
+    let path_event = format!(
+        "/notification-events/{}",
+        event.replace(':', "%3A").replace('/', "%2F")
+    );
+    assert_eq!(send("GET", &path_event, Value::Null, 200)["arn"], event);
+    assert_eq!(
+        send("GET", "/notification-events", Value::Null, 200)["notificationEvents"][0]["notificationEvent"]
+            ["messageComponents"]["headline"],
+        "sample"
+    );
+    send("DELETE", &path, Value::Null, 200);
+    assert_eq!(send("GET", &path, Value::Null, 404)["resourceId"], arn);
+}
+
+#[test]
+fn datasync_location_summaries_and_ordered_tags() {
+    let db = store::testing::db();
+    let mut send = json_service(&db, "datasync", "FmrsService");
+    let arn = "arn:aws:datasync:us-east-1:000000000000:location/loc-0123456789abcdef0";
+    db.execute("INSERT INTO aws_datasync_locations(arn,region,bucket,subdirectory,storage_class,role_arn,created_ms,tags) VALUES(?,'us-east-1','example','/source','STANDARD','example',1000,'[]')",[arn]).unwrap();
+    assert_eq!(
+        send(
+            "ListLocations",
+            json!({"Filters":[{"Name":"LocationUri","Operator":"Contains","Values":["source"]}]}),
+            200
+        )["Locations"][0]["LocationUri"],
+        "s3://example/source/"
+    );
+    send(
+        "TagResource",
+        json!({"ResourceArn":arn,"Tags":[{"Key":"z","Value":"one"},{"Key":"a","Value":"two"}]}),
+        200,
+    );
+    send(
+        "TagResource",
+        json!({"ResourceArn":arn,"Tags":[{"Key":"z","Value":"three"}]}),
+        200,
+    );
+    let page = send(
+        "ListTagsForResource",
+        json!({"ResourceArn":arn,"MaxResults":1}),
+        200,
+    );
+    assert_eq!(page["Tags"][0]["Value"], "three");
+    assert_eq!(
+        send(
+            "ListTagsForResource",
+            json!({"ResourceArn":arn,"NextToken":page["NextToken"]}),
+            200
+        )["Tags"][0]["Key"],
+        "a"
+    );
+    send(
+        "UntagResource",
+        json!({"ResourceArn":arn,"Keys":["z"]}),
+        200,
+    );
+    assert_eq!(
+        send("ListTagsForResource", json!({"ResourceArn":arn}), 200)["Tags"],
+        json!([{"Key":"a","Value":"two"}])
+    );
+    let s = crate::load("datasync").unwrap().with_service_checks();
+    assert!(!supported(&s, "ListTasks"));
 }

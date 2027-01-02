@@ -598,15 +598,16 @@ pub fn supported(service: &Service, name: &str) -> bool {
             ("CreateTapePool", "create")
                 | ("ListTapePools", "list")
                 | ("AddTagsToResource", "tag")
+                | ("RemoveTagsFromResource", "untag")
                 | ("ListTagsForResource", "list-tags")
         );
-    let inventory = inventory::read_only(service, spec);
+    let inventory = inventory::metadata(service, spec);
     if (!d.questions.is_empty() && !(inventory && d.model == "globalaccelerator"))
         || (d.resources.iter().any(|res| res.get("BuiltIn").is_some()) && !media)
         || (d.attributes.get("Preflight").is_some_and(|site| service.is_callback(site))
             && !media && !inventory)
         // The records of a keyspace do not depend on its CQL port.
-        || (d.attributes.contains_key("Ports") && d.model != "keyspaces" && !gateway_metadata)
+        || (d.attributes.contains_key("Ports") && d.model != "keyspaces" && !gateway_metadata && !(inventory && d.model == "fsx"))
     {
         return false;
     }
@@ -1059,6 +1060,9 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
         .and_then(|site| call.service.attached.get(site.as_str()?).copied())
     {
         run(q)?;
+    }
+    if call.service.definition().model == "appsync" && call.name == "TagResource" {
+        inventory::appsync_tags(q.input)?;
     }
     q.auth.pass_roles()?;
     if call.spec["Resource"] == "account" && account::handles(call.service, call.spec) {

@@ -328,11 +328,24 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
                 }),
             ),
         ]),
-        "elementalinference" => hooks.extend_from_slice(crate::table::inventory::ELEMENTAL),
-        "eks" => hooks.push((
-            "eks.ListClusters.handle",
-            Hook::Handle(crate::table::inventory::clusters),
-        )),
+        "comprehendmedical" => hooks.extend_from_slice(crate::table::inventory::jobs::HOOKS),
+        "efs" => hooks.extend_from_slice(crate::checks::storage::EFS_TAGS),
+        "notifications" => hooks.extend_from_slice(crate::table::inventory::notifications::HOOKS),
+        "datasync" => hooks.extend_from_slice(crate::table::inventory::datasync::HOOKS),
+        "fsx" => hooks.extend_from_slice(crate::table::inventory::fsx::HOOKS),
+        "elementalinference" => {
+            hooks.extend_from_slice(crate::table::inventory::ELEMENTAL);
+            hooks.extend_from_slice(crate::table::inventory::questions::HOOKS);
+        }
+        "eks" => {
+            for key in [
+                "eks.ListClusters.handle",
+                "eks.ListFargateProfiles.handle",
+                "eks.ListNodegroups.handle",
+            ] {
+                hooks.push((key, Hook::Handle(crate::table::inventory::clusters)));
+            }
+        }
         "forecast" => hooks.extend_from_slice(crate::forecast::HOOKS),
         "neptune-graph" => hooks.extend_from_slice(crate::inventory::GRAPHS),
         "launch-wizard" => hooks.extend_from_slice(crate::inventory::DEPLOYMENTS),
@@ -349,10 +362,13 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
             Hook::Check(|fields| crate::table::lattice::validate_text(fields)),
         )),
         "resource-explorer-2" => hooks.extend_from_slice(crate::resource_explorer::HOOKS),
-        "storagegateway" => hooks.push((
-            "storagegateway.AddTagsToResource.check",
-            Hook::Check(crate::checks::storage::add_tags),
-        )),
+        "storagegateway" => {
+            hooks.extend_from_slice(crate::checks::storage::READS);
+            hooks.push((
+                "storagegateway.AddTagsToResource.check",
+                Hook::Check(crate::checks::storage::add_tags),
+            ));
+        }
         "security-ir" => hooks.extend_from_slice(crate::security_ir::HOOKS),
         "opensearchserverless" => hooks.extend_from_slice(crate::tagging::COLLECTION_CHECKS),
         "redshift" => hooks.extend(

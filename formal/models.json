@@ -8559,6 +8559,8 @@
       "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade) and by the Google Cloud and Azure services with their own store, for which a scope is the database of one team: authorization-before-commit, typed refusal frames, quota, optional name uniqueness of creates and renames, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap.",
       "source_scope": [
         "rust/crates/aws-catalog/src/table/inventory.rs",
+        "rust/crates/aws-catalog/src/table/inventory/fsx.rs",
+        "rust/crates/aws-catalog/src/table/inventory/questions.rs",
         "rust/crates/aws-catalog/src/table/inventory/recovery.rs",
         "rust/crates/aws-catalog/src/table/tests/stored_inventory.rs",
         "rust/crates/aws-catalog/src/checks/batch_metadata.rs",
@@ -72456,6 +72458,8 @@
       ],
       "limits": "The finite model checks that a CodeCommit change notifies exactly the live non-aggregating configurations with a matching CodeCommit rule in the Region of the change, that reads return exactly the retained notifications of the requested Region, that deletion removes rules and notifications, the per-configuration rule quota and that refused writes change nothing. It abstracts the HTTP wire, SQLite, IAM, event patterns, channels, paging, the per-Region notification cap and other quotas, which native tests and the SDK script exercise, and it does not prove the Go implementation.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/table/inventory/notifications.rs",
+        "rust/crates/aws-catalog/src/table/tests/stored_inventory.rs",
         "internal/aws/catalog/notifications.go",
         "internal/aws/catalog/notifications_events.go",
         "internal/aws/catalog/notifications_test.go",
@@ -73926,6 +73930,8 @@
       ],
       "limits": "The finite model checks that a task has at most one launching execution, that only successful runs leave writes in the destination (a failed or cancelled run leaves none), that a run happens only after its launch delay on the engine clock, the queue bound, first-in first-out launching and the TaskQueueing DISABLED refusal. It abstracts objects, filters, verification, IAM evaluation, the HTTP wire, SQLite and the console, which are exercised by native Go tests, the boto3 fixture and the e2e script; it is not a proof of the Go code.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/table/inventory/datasync.rs",
+        "rust/crates/aws-catalog/src/table/tests/stored_inventory.rs",
         "internal/aws/catalog/datasync.go",
         "internal/aws/catalog/datasync_task.go",
         "internal/aws/catalog/datasync_test.go",
@@ -74136,6 +74142,8 @@
       ],
       "limits": "The finite model checks that every stored job of a type that needs a clinical model is FAILED, that refused, conflicting and over-limit starts change nothing, that a job is stored only after both authorization decisions allow it and only in a Region with an endpoint, token replay, the per-Region limit and Region-scoped reads. It abstracts the HTTP wire, SQLite, pagination, filters, the five job types, PHI detection jobs and their output, and the console, which the Go tests and the SDK script exercise.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/table/inventory/jobs.rs",
+        "rust/crates/aws-catalog/src/table/tests/stored_inventory.rs",
         "internal/aws/catalog/comprehendmedical.go",
         "internal/aws/catalog/comprehendmedical_phi.go",
         "internal/aws/catalog/comprehendmedical_phi_job.go",
