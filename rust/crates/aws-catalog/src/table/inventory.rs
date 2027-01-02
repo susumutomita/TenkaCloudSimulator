@@ -194,6 +194,7 @@ pub(crate) fn clusters(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<
     Ok(out)
 }
 
+pub(crate) mod lex_versions;
 pub(crate) mod recovery;
 pub(crate) mod workspaces;
 

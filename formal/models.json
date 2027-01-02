@@ -89658,6 +89658,9 @@
       "source_scope": [
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/lex_models.go",
+        "rust/crates/aws-catalog/src/attach.rs",
+        "rust/crates/aws-catalog/src/table/inventory/lex_versions.rs",
+        "rust/crates/aws-catalog/src/table/tests/lex_versions.rs",
         "internal/aws/catalog/lex_runtime.go",
         "internal/aws/catalog/lex_test.go",
         "internal/aws/catalog/models/lexv2-models.json",

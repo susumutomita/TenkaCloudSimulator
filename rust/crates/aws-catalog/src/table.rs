@@ -74,6 +74,7 @@ mod stepfunctions;
     any(
         feature = "all-services",
         feature = "service-textract",
+        feature = "service-lexv2-models",
         feature = "service-controltower",
         feature = "service-transfer",
         feature = "service-ds",

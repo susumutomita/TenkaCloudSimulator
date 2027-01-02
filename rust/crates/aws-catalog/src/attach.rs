@@ -368,6 +368,7 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
             ("signer.ListSigningProfiles", Hook::Handle(generic)),
             ("signer.ListTagsForResource", Hook::Handle(generic)),
         ]),
+        "lexv2-models" => hooks.extend_from_slice(crate::table::inventory::lex_versions::HOOKS),
         "nova-act" => hooks.extend([
             ("nova-act.GetWorkflowDefinition", Hook::Handle(generic)),
             ("nova-act.ListWorkflowDefinitions", Hook::Handle(generic)),

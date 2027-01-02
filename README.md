@@ -1056,6 +1056,7 @@ The Rust program runs the 145 AWS catalog services listed in `services.catalog` 
 
 The Rust AWS catalog stores local metadata for these operations.
 
+- Lex V2 Models lists numbered versions of a saved bot and deletes unused versions. A version referenced by an alias returns HTTP 412 on deletion. Skipping the reference check returns HTTP 501. These operations require existing records and do not build or run bots.
 - Amazon Location accepts create and update requests for place indexes, route calculators, trackers and geofence collections. DescribeGeofenceCollection counts rows belonging to that collection. Tracker and collection writes that specify KMS or EventBridge options return HTTP 501. These records do not start tracking, search for places or calculate routes.
 - DataZone supports creating and updating project records in an existing domain. Deletion checks for asset types, assets and subscription requests that still reference the project.
 - MediaLive reads saved channels by ID or as a list. Image Builder lists saved recipes, pipelines and infrastructure configurations. CodeGuru Reviewer lists saved repository associations. These reads do not start channels, builds or code reviews.
