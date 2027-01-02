@@ -333,10 +333,17 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
                 }),
             ));
         }
-        "codeguru-reviewer" => hooks.push((
-            "codeguru-reviewer.ListRepositoryAssociations.keep",
-            Hook::Keep(crate::checks::association_matches),
-        )),
+        "codecommit" => hooks.extend_from_slice(crate::inventory::branches::HOOKS),
+        "codedeploy" => hooks.extend_from_slice(crate::inventory::deployment_configs::HOOKS),
+        "codeguru-reviewer" => {
+            hooks.push((
+                "codeguru-reviewer.ListRepositoryAssociations.keep",
+                Hook::Keep(crate::checks::association_matches),
+            ));
+            hooks.push(("codeguru-reviewer.TagResource", Hook::Handle(generic)));
+            hooks.push(("codeguru-reviewer.UntagResource", Hook::Handle(generic)));
+            hooks.push(("codeguru-reviewer.ListTagsForResource", Hook::Handle(generic)));
+        }
         "appstream" => hooks.extend_from_slice(crate::table::appstream::HOOKS),
         "tnb" => hooks.extend_from_slice(crate::table::TNB_HOOKS),
         "bedrock" => hooks.extend_from_slice(crate::bedrock::HOOKS),

@@ -46594,6 +46594,7 @@
       "limits": "A scoped transaction/reference model, not an exhaustive exploration of arbitrary mutating schedules. written is ghost per-repository/per-lifetime authorship evidence, not a retained physical object table. The same object ID may be independently authored in both scopes; distinct commits may retain the same observed file/blob while unmodeled tree/metadata differs. Models metadata-row preservation, atomic object/ref publication, CAS expected tip and incarnation, fork isolation, historical observed-file projection, error frames and purge/recreation. Does not prove canonical Git object encoding, SHA1, real content/tree parsing, arbitrary file graphs, IAM actions/policy, quotas, SQLite isolation/locking/crashes, HTTP/SDK/CLI, notification outbox, Go refinement or whole service readiness; native tests cover those separately.",
       "source_scope": [
         "internal/aws/catalog/codecommit_content.go",
+        "rust/crates/aws-catalog/src/inventory/branches.rs",
         "internal/aws/catalog/codecommit_objects.go",
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/semantics.go",
@@ -80657,6 +80658,7 @@
       "limits": "The finite model checks that a refused call changes nothing, that a deployment group has at most one deployment that is not completed, that deleting a group removes its deployments and a recreated group does not inherit them, that a Failed or Stopped deployment keeps its status as the clock advances, and that a stop records the rollback flag of the accepted request. It abstracts the HTTP wire, SQLite, input validation, the separate IAM actions and resources of each call, pagination, Regions, applications, deployment configurations, the account concurrency quota, the rollback message and the console; those are exercised by the native tests and the SDK flows. It is not a proof of the Go code.",
       "source_scope": [
         "internal/aws/catalog/codedeploy_groups.go",
+        "rust/crates/aws-catalog/src/inventory/deployment_configs.rs",
         "internal/aws/catalog/codedeploy_deployments.go",
         "internal/aws/catalog/codedeploy_test.go",
         "internal/aws/catalog/services_compute.go",

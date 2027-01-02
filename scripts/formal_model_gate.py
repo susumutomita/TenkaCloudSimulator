@@ -6141,6 +6141,7 @@ REQUIRED_MUTANTS['CodeCommitGitReferences'] = {
 }
 REQUIRED_SOURCE_SCOPES['CodeCommitGitReferences'] = {
     'internal/aws/catalog/codecommit_content.go',
+    'rust/crates/aws-catalog/src/inventory/branches.rs',
     'internal/aws/catalog/codecommit_objects.go',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/semantics.go',
@@ -11890,6 +11891,7 @@ REQUIRED_MUTANTS['CodeDeployDeployments'] = {
 }
 REQUIRED_SOURCE_SCOPES['CodeDeployDeployments'] = {
     'internal/aws/catalog/codedeploy_groups.go',
+    'rust/crates/aws-catalog/src/inventory/deployment_configs.rs',
     'internal/aws/catalog/codedeploy_deployments.go',
     'internal/aws/catalog/codedeploy_test.go',
     'internal/aws/catalog/services_compute.go',

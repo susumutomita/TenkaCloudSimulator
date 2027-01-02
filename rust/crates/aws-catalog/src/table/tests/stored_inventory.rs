@@ -1669,3 +1669,189 @@ fn hosted_profile_writes_preserve_unsupported_metadata_and_version_rows() {
     assert_eq!(saved["Type"], "AWS.AppConfig.FeatureFlags");
     assert_eq!(saved["Name"], "original");
 }
+
+#[test]
+fn developer_metadata_custom_configs() {
+    let db = store::testing::db();
+    let service = crate::load("codedeploy").unwrap().with_service_checks();
+    let mut call = inventory_dispatch(&db, service, "CodeDeploy_20141006");
+    let app = call(
+        "CreateApplication",
+        json!({"applicationName":"sample","tags":[{"Key":"stage","Value":"one"}]}),
+        200,
+    );
+    assert!(app["applicationId"].is_string());
+    let arn = "arn:aws:codedeploy:us-east-1:000000000000:application:sample";
+    call(
+        "TagResource",
+        json!({"ResourceArn":arn,"Tags":[{"Key":"stage","Value":"two"}]}),
+        200,
+    );
+    call(
+        "TagResource",
+        json!({"ResourceArn":arn,"Tags":[{"Key":"stage","Value":"old"},{"Key":"stage","Value":"new"}]}),
+        400,
+    );
+    assert_eq!(
+        store::read::find_arn(&db, "codedeploy", arn).unwrap().tags["stage"],
+        "two"
+    );
+    call(
+        "CreateApplication",
+        json!({"applicationName":"other","computePlatform":"Lambda"}),
+        501,
+    );
+    let legacy = "arn:aws:codedeploy:us-east-1:000000000000:deploymentconfig:legacy";
+    let tx = db.unchecked_transaction().unwrap();
+    write::insert_row(
+        &tx,
+        &Row {
+            service: "codedeploy".into(),
+            region: "us-east-1".into(),
+            kind: "deploymentConfig".into(),
+            name: "legacy".into(),
+            id: "fixture".into(),
+            arn: legacy.into(),
+            seq: 99,
+            document: crate::attach::document(
+                &json!({"deploymentConfigName":"legacy","computePlatform":"Lambda"}),
+            )
+            .unwrap(),
+            ..Row::default()
+        },
+    )
+    .unwrap();
+    tx.commit().unwrap();
+    call(
+        "TagResource",
+        json!({"ResourceArn":legacy,"Tags":[{"Key":"stage","Value":"demo"}]}),
+        501,
+    );
+    for op in ["GetDeploymentConfig", "DeleteDeploymentConfig"] {
+        call(op, json!({"deploymentConfigName":"legacy"}), 501);
+    }
+    assert!(
+        store::read::find_arn(&db, "codedeploy", legacy)
+            .unwrap()
+            .tags
+            .is_empty()
+    );
+    let key = json!({"deploymentConfigName":"ordinary"});
+    call("CreateDeploymentConfig", key.clone(), 400);
+    call(
+        "GetDeploymentConfig",
+        json!({"deploymentConfigName":"CodeDeployDefault.AllAtOnce"}),
+        400,
+    );
+    let made = call(
+        "CreateDeploymentConfig",
+        json!({"deploymentConfigName":"ordinary","minimumHealthyHosts":{"type":"HOST_COUNT","value":1}}),
+        200,
+    );
+    let info = call("GetDeploymentConfig", key.clone(), 200);
+    let config = &info["deploymentConfigInfo"];
+    assert!(made["deploymentConfigId"].is_string());
+    assert_eq!(config["deploymentConfigId"], made["deploymentConfigId"]);
+    assert_eq!(config["computePlatform"], "Server");
+    assert_eq!(config["minimumHealthyHosts"]["value"], 1);
+    call("DeleteDeploymentConfig", key.clone(), 200);
+    call("GetDeploymentConfig", key, 400);
+}
+
+#[test]
+fn developer_metadata_association_tags() {
+    let db = store::testing::db();
+    let model = "codeguru-reviewer";
+    let arn = seed(
+        &db,
+        model,
+        "association",
+        "11111111-1111-4111-8111-111111111111",
+        1,
+        json!({"Name":"fixture","State":"Associated","ProviderType":"CodeCommit"}),
+    );
+    let path = format!("/tags/{arn}");
+    let mut call = metadata_http(&db, model, model);
+    call("POST", &path, json!({"Tags":{"stage":"demo"}}), 200);
+    assert_eq!(
+        call("GET", &path, Value::Null, 200)["Tags"],
+        json!({"team":"blue","stage":"demo"})
+    );
+    call("DELETE", &format!("{path}?tagKeys=stage"), Value::Null, 200);
+    assert_eq!(
+        call("GET", &path, Value::Null, 200)["Tags"],
+        json!({"team":"blue"})
+    );
+    call(
+        "GET",
+        &path.replace("us-east-1", "us-west-2"),
+        Value::Null,
+        404,
+    );
+    let tags: serde_json::Map<String, Value> =
+        (0..50).map(|i| (format!("key{i}"), json!("x"))).collect();
+    call("POST", &path, json!({"Tags":tags}), 400);
+    assert_eq!(
+        call("GET", &path, Value::Null, 200)["Tags"],
+        json!({"team":"blue"})
+    );
+}
+
+#[test]
+fn developer_metadata_branch_references() {
+    let db = store::testing::db();
+    let service = crate::load("codecommit").unwrap().with_service_checks();
+    let mut call = inventory_dispatch(&db, service, "CodeCommit_20150413");
+    let repo = json!({"repositoryName":"sample"});
+    call("ListBranches", repo.clone(), 400);
+    let made = call("CreateRepository", repo.clone(), 200);
+    let arn = made["repositoryMetadata"]["Arn"].as_str().unwrap();
+    assert_eq!(
+        call("ListBranches", repo.clone(), 200)["branches"],
+        json!([])
+    );
+    // An empty placeholder satisfies the schema FK. No object is read.
+    let tip = "1234567890123456789012345678901234567890";
+    db.execute("INSERT INTO aws_codecommit_objects(repository,oid,kind,body) VALUES(?,?,'commit',zeroblob(0))",[arn,tip]).unwrap();
+    let seed_ref = |name: &str| {
+        db.execute(
+            "INSERT INTO aws_codecommit_branches(repository,name,tip) VALUES(?,?,?)",
+            [arn, name, tip],
+        )
+        .unwrap()
+    };
+    seed_ref("stable");
+    seed_ref("demo/one");
+    assert_eq!(
+        call("ListBranches", repo.clone(), 200)["branches"],
+        json!(["stable", "demo/one"])
+    );
+    let query = |name: &str| json!({"repositoryName":"sample","branchName":name});
+    assert_eq!(
+        call("GetBranch", query("demo/one"), 200)["branch"],
+        json!({"branchName":"demo/one","commitId":tip})
+    );
+    call("GetBranch", query("missing"), 400);
+    call("GetBranch", query("HEAD"), 400);
+    for i in 0..9 {
+        seed_ref(&format!("test-{i}"));
+    }
+    call("ListBranches", repo, 501);
+}
+
+#[test]
+fn developer_metadata_registration() {
+    for (model, active) in [
+        ("codedeploy", 11),
+        ("codeguru-reviewer", 5),
+        ("codecommit", 10),
+    ] {
+        let service = crate::load(model).unwrap().with_service_checks();
+        let (registered, missing) = crate::describe::advertised(&service);
+        assert_eq!(
+            registered.len(),
+            active,
+            "{model} {registered:?} {missing:?}"
+        );
+    }
+}
