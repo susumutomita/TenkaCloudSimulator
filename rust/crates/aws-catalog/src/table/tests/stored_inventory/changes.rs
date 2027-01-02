@@ -85,3 +85,60 @@ fn custom_pool_must_be_empty_before_deletion() {
     assert_eq!(list["PoolInfos"].as_array().unwrap().len(), 1);
     assert_eq!(list["PoolInfos"][0]["PoolARN"], arn);
 }
+
+#[test]
+fn gateway_cache_changes_are_atomic() {
+    let db = store::testing::db();
+    let mut send = json_service(&db, "storagegateway", "StorageGateway_20130630");
+    for (seq, kind, state, expected) in [
+        (1, "CACHED", "RUNNING", ""),
+        (2, "FILE_S3", "RUNNING", ""),
+        (3, "VTL", "RUNNING", ""),
+        (4, "STORED", "RUNNING", "NotSupported"),
+        (5, "VTL", "SHUTDOWN", "GatewayNotConnected"),
+        (6, "CACHED", "UNKNOWN", "GatewayNotConnected"),
+    ] {
+        let arn = seed(
+            &db,
+            "storagegateway",
+            "gateway",
+            &format!("sgw-{seq:08}"),
+            seq,
+            json!({"GatewayType":kind,"GatewayState":state,"Disks":[{"DiskId":"a","DiskStatus":"present"},{"DiskId":"b"}]}),
+        );
+        let add = json!({"GatewayARN":arn,"DiskIds":["a","b"]});
+        if !expected.is_empty() {
+            assert_eq!(send("AddCache", add, 400)["error"]["errorCode"], expected);
+            continue;
+        }
+        for (id, reason) in [
+            ("missing", "DiskDoesNotExist"),
+            ("a", "DiskAlreadyAllocated"),
+        ] {
+            assert_eq!(
+                send(
+                    "AddCache",
+                    json!({"GatewayARN":arn,"DiskIds":["a",id]}),
+                    400
+                )["error"]["errorCode"],
+                reason
+            );
+        }
+        let list = json!({"GatewayARN":arn});
+        assert!(
+            send("ListLocalDisks", list.clone(), 200)["Disks"][0]
+                .get("DiskAllocationType")
+                .is_none()
+        );
+        assert_eq!(send("AddCache", add.clone(), 200)["GatewayARN"], arn);
+        assert_eq!(
+            send("AddCache", add, 400)["error"]["errorCode"],
+            "DiskAlreadyAllocated"
+        );
+        let out = send("ListLocalDisks", list, 200);
+        for i in 0..2 {
+            assert_eq!(out["Disks"][i]["DiskAllocationType"], "CACHE_STORAGE");
+        }
+        assert_eq!(out["Disks"][0]["DiskStatus"], "present");
+    }
+}
