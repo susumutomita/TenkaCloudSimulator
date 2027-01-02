@@ -202,6 +202,22 @@ fn attempt(
     })();
     match result {
         Ok(doc) => rest::reply(if doc.get("error").is_some() { 400 } else { 200 }, &doc),
+        Err(refusal @ Error(404, "NOT_FOUND", _)) => {
+            let kind = match q.key() {
+                "GET topics/*" => "topic",
+                "GET subscriptions/*" => "subscription",
+                "GET snapshots/*" => "snapshot",
+                _ => return failed(refusal),
+            };
+            rest::error(
+                refusal.0,
+                refusal.1,
+                &format!(
+                    "Resource not found (resource={:.255}). There is no such {kind} in the project.",
+                    q.ids[0]
+                ),
+            )
+        }
         Err(refusal) => failed(refusal),
     }
 }
@@ -396,21 +412,31 @@ fn describe(tx: &Transaction<'_>, collection: &str, id: &str) -> Result<Value> {
     Ok(doc)
 }
 fn list(tx: &Transaction<'_>, q: &Checked<'_>, collection: &str) -> Result<Value> {
+    const SIZE: Error = Error(
+        400,
+        "INVALID_ARGUMENT",
+        "pageSize must be a whole number that is not negative.",
+    );
+    const TOKEN: Error = Error(
+        400,
+        "INVALID_ARGUMENT",
+        "The page token is not one of this list.",
+    );
     let size = match q.query.get("pageSize").map(String::as_str) {
         None | Some("") => 100,
-        Some(text) => match text.parse::<i32>().map_err(|_| INVALID)? {
+        Some(text) => match text.parse::<i32>().map_err(|_| SIZE)? {
             0 => 100,
             n if n > 0 => n.min(100) as usize,
-            _ => return Err(INVALID),
+            _ => return Err(SIZE),
         },
     };
     let mut after = String::new();
     if let Some(token) = q.query.get("pageToken").filter(|s| !s.is_empty()) {
-        let raw = URL_SAFE_NO_PAD.decode(token).map_err(|_| INVALID)?;
+        let raw = URL_SAFE_NO_PAD.decode(token).map_err(|_| TOKEN)?;
         after = std::str::from_utf8(&raw)
-            .map_err(|_| INVALID)?
+            .map_err(|_| TOKEN)?
             .strip_prefix(&format!("{collection}\n"))
-            .ok_or(INVALID)?
+            .ok_or(TOKEN)?
             .into();
     }
     let mut stmt = tx.prepare(&format!(
@@ -586,6 +612,64 @@ mod tests {
             unreachable!()
         }
         fn log(&self, _: &str) {}
+    }
+
+    #[test]
+    fn read_errors_identify_the_resource_or_paging_argument() {
+        let mut db = database();
+        let host = Fixture {
+            now: Cell::new(1_800_000_000_120),
+            counter: Cell::new(0),
+        };
+        for id in ["demo-a", "demo-b"] {
+            db.execute(
+                "INSERT INTO gcp_pubsub_topics(project,id,spec) VALUES (?,?,'{}')",
+                [PROJECT.get(), id],
+            )
+            .unwrap();
+        }
+        let mut get = |path: &str, code: u16| {
+            let req = Request::get(format!("{PREFIX}projects/{PROJECT}/{path}"))
+                .body(Vec::new())
+                .unwrap();
+            assert_eq!(handle(&mut db, &host, "another", &req).status(), 403);
+            let reply = handle(&mut db, &host, OWNER.get(), &req);
+            assert_eq!(reply.status(), code, "{path}");
+            serde_json::from_slice::<Value>(reply.body()).unwrap()
+        };
+        let page = get("topics?pageSize=1", 200);
+        let token = page["nextPageToken"].as_str().unwrap();
+        assert_eq!(
+            get(&format!("topics?pageToken={token}"), 200)["topics"][0],
+            get("topics/demo-b", 200)
+        );
+        for kind in ["topic", "subscription", "snapshot"] {
+            assert_eq!(
+                get(&format!("{kind}s/missing-demo"), 404),
+                json!({"error":{"code":404,"status":"NOT_FOUND","message":format!("Resource not found (resource=missing-demo). There is no such {kind} in the project.")}})
+            );
+            for (param, message) in [
+                (
+                    "pageSize=-1",
+                    "pageSize must be a whole number that is not negative.",
+                ),
+                (
+                    "pageSize=abc",
+                    "pageSize must be a whole number that is not negative.",
+                ),
+                ("pageToken=!", "The page token is not one of this list."),
+            ] {
+                assert_eq!(
+                    get(&format!("{kind}s?{param}"), 400),
+                    json!({"error":{"code":400,"status":"INVALID_ARGUMENT","message":message}})
+                );
+            }
+        }
+        assert_eq!(
+            get(&format!("subscriptions?pageToken={token}"), 400)["error"]["message"],
+            "The page token is not one of this list."
+        );
+        assert_eq!(get("snapshots?pageSize=0", 200), json!({}));
     }
 
     #[test]
