@@ -1669,3 +1669,299 @@ fn hosted_profile_writes_preserve_unsupported_metadata_and_version_rows() {
     assert_eq!(saved["Type"], "AWS.AppConfig.FeatureFlags");
     assert_eq!(saved["Name"], "original");
 }
+
+#[test]
+fn auditmanager_custom_library() {
+    let db = store::testing::db();
+    let service = crate::load("auditmanager").unwrap().with_service_checks();
+    assert_eq!(crate::describe::advertised(&service).0.len(), 13);
+    for op in [
+        "CreateAssessment",
+        "GetSettings",
+        "CreateAssessmentReport",
+        "GetEvidence",
+    ] {
+        assert!(!supported(&service, op));
+    }
+    let mut send = inventory_bytes(&db, service);
+    let mut call = |method: &str, path: &str, body: Value, status| {
+        let req = Request::builder()
+            .method(method)
+            .uri(path)
+            .header("x-simulator-service", "auditmanager")
+            .header("content-type", "application/json")
+            .body(if body.is_null() {
+                vec![]
+            } else {
+                body.to_string().into_bytes()
+            })
+            .unwrap();
+        let reply = send(req, status);
+        if reply.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&reply).unwrap()
+        }
+    };
+    let control = |name: &str| json!({"name":name,"controlMappingSources":[{"sourceName":"manual","sourceSetUpOption":"Procedural_Controls_Mapping","sourceType":"MANUAL"}]});
+    let mut first = control("first");
+    first["tags"] = json!({"aws:test":"x"});
+    call("POST", "/controls", first.clone(), 400);
+    first["tags"] = json!({"team":"a"});
+    let created = call("POST", "/controls", first, 200);
+    let c = &created["control"];
+    assert_eq!(c["type"], "Custom");
+    assert_eq!(c["tags"]["team"], "a");
+    let id = c["id"].as_str().unwrap();
+    let path = format!("/controls/{id}");
+    assert_eq!(
+        call("GET", &path, Value::Null, 200)["control"]["state"],
+        "ACTIVE"
+    );
+    let listed = call("GET", "/controls?controlType=Custom", Value::Null, 200);
+    assert_eq!(listed["controlMetadataList"][0]["id"], id);
+    call(
+        "GET",
+        "/controls?controlType=Custom&controlCatalogId=UNCATEGORIZED",
+        Value::Null,
+        400,
+    );
+    let root = "/assessmentFrameworks";
+    let mut create = json!({"name":"Library","description":"test metadata","controlSets":[{"name":"Alpha","controls":[{"id":id}]}],"tags":{"team":"a"}});
+    let mut duplicate = create.clone();
+    duplicate["controlSets"][0]["controls"] = json!([{"id":id},{"id":id}]);
+    call("POST", root, duplicate, 400);
+    let result = call("POST", root, create.clone(), 200);
+    let f = &result["framework"];
+    assert!(f["createdAt"].is_number());
+    assert_eq!(f["tags"]["team"], "a");
+    let frame = format!("{root}/{}", f["id"].as_str().unwrap());
+    let group = &f["controlSets"][0];
+    assert_eq!(group["controls"][0]["name"], "first");
+    assert!(group["controls"][0].get("tags").is_none());
+    call("PUT", &path, control("second"), 200);
+    let fetched = call("GET", &frame, Value::Null, 200);
+    assert_eq!(
+        fetched["framework"]["controlSets"][0]["controls"][0]["name"],
+        "second"
+    );
+    let mut update = json!({"name":"Edited","controlSets":[{"name":"Beta","id":group["id"],"controls":[{"id":id}]}]});
+    let edited = call("PUT", &frame, update.clone(), 200);
+    assert_eq!(edited["framework"]["description"], "test metadata");
+    assert_eq!(edited["framework"]["controlSets"][0]["id"], group["id"]);
+    update["controlSets"][0]["controls"][0]["id"] = json!("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+    call("PUT", &frame, update, 404);
+    create["name"] = json!("Library two");
+    call("POST", root, create, 200);
+    let page = "/assessmentFrameworks?frameworkType=Custom&maxResults=1";
+    let a = call("GET", page, Value::Null, 200);
+    let summary = &a["frameworkMetadataList"][0];
+    assert_eq!(summary["name"], "Edited");
+    assert_eq!(summary["controlsCount"], 1);
+    assert_eq!(summary["controlSetsCount"], 1);
+    let token = a["nextToken"].as_str().unwrap();
+    let next = format!("{page}&nextToken={token}");
+    assert_eq!(
+        call("GET", &next, Value::Null, 200)["frameworkMetadataList"][0]["name"],
+        "Library two"
+    );
+    call("GET", &next.replace("Custom", "Standard"), Value::Null, 400);
+    let tag_path = format!("/tags/{}", f["arn"].as_str().unwrap().replace('/', "%2F"));
+    call("POST", &tag_path, json!({"tags":{"test":"yes"}}), 200);
+    assert_eq!(
+        call("GET", &tag_path, Value::Null, 200)["tags"]["test"],
+        "yes"
+    );
+    call(
+        "DELETE",
+        &format!("{tag_path}?tagKeys=test"),
+        Value::Null,
+        200,
+    );
+    assert_eq!(
+        call("GET", &tag_path, Value::Null, 200)["tags"],
+        json!({"team":"a"})
+    );
+    call("DELETE", &path, Value::Null, 200);
+    call("GET", &path, Value::Null, 404);
+    assert_eq!(
+        call("GET", &frame, Value::Null, 200)["framework"]["controlSets"][0]["controls"],
+        json!([])
+    );
+    call("DELETE", &frame, Value::Null, 200);
+    call("GET", &frame, Value::Null, 404);
+    let empty = call(
+        "POST",
+        root,
+        json!({"name":"Empty","controlSets":[{"name":"No controls"}]}),
+        200,
+    );
+    assert_eq!(empty["framework"]["controlSets"][0]["controls"], json!([]));
+    assert_eq!(
+        call(
+            "GET",
+            "/assessmentFrameworks?frameworkType=Standard",
+            Value::Null,
+            200
+        )["frameworkMetadataList"],
+        json!([])
+    );
+}
+
+#[test]
+fn auditmanager_definition_guards() {
+    struct LibraryPolicy;
+    impl Policy for LibraryPolicy {
+        fn decide(
+            &mut self,
+            _: &str,
+            action: &str,
+            target: &str,
+        ) -> std::result::Result<String, Failure> {
+            let allowed = match action {
+                "auditmanager:CreateControl" => {
+                    assert_eq!(target, "*");
+                    true
+                }
+                "auditmanager:CreateAssessmentFramework" => target.starts_with(
+                    "arn:aws:auditmanager:us-east-1:000000000000:assessmentFramework/",
+                ),
+                "auditmanager:TagResource" => false,
+                _ => panic!("unexpected action {action}"),
+            };
+            Ok(if allowed { "allowed" } else { "explicit-deny" }.into())
+        }
+    }
+    let db = store::testing::db();
+    let service = crate::load("auditmanager").unwrap().with_service_checks();
+    let index = Index::new(vec![service]).unwrap();
+    let dispatcher = Dispatcher {
+        index: &index,
+        regions: &["us-east-1".into()],
+        default_principal: "user",
+    };
+    let mut random = Random(0);
+    let mut send = |path: &str, input: Value, status| {
+        let req = Request::post(path)
+            .header("x-simulator-service", "auditmanager")
+            .header("content-type", "application/json")
+            .body(input.to_string().into_bytes())
+            .unwrap();
+        let response = dispatcher.serve(
+            &req,
+            "rid",
+            &mut Tables {
+                rds: Default::default(),
+                quota: None,
+                objects: None,
+                db: &db,
+                account: "000000000000",
+                now: OffsetDateTime::UNIX_EPOCH,
+                entropy: &mut random,
+                policy: &mut LibraryPolicy,
+                audit: &mut |_, _| {},
+            },
+        );
+        assert_eq!(
+            response.status(),
+            status,
+            "{}",
+            String::from_utf8_lossy(response.body())
+        );
+    };
+    let mut input = json!({"name":"Library","controlSets":[{"name":"Alpha","controls":[{"id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}]}]});
+    send("/assessmentFrameworks", input.clone(), 403);
+    input["controlSets"] = json!([{"name":"Alpha"}]);
+    input["tags"] = json!({"team":"a"});
+    send("/assessmentFrameworks", input, 403);
+    let mut control = json!({"name":"First","controlMappingSources":[{"sourceType":"MANUAL"}],"tags":{"team":"a"}});
+    send("/controls", control.clone(), 403);
+    assert_eq!(
+        store::read::list_region(&db, "auditmanager", "us-east-1", "control")
+            .unwrap()
+            .len(),
+        0
+    );
+    assert_eq!(
+        store::read::list_region(&db, "auditmanager", "us-east-1", "assessmentFramework")
+            .unwrap()
+            .len(),
+        0
+    );
+    let tx = db.unchecked_transaction().unwrap();
+    write::insert_row(
+        &tx,
+        &Row {
+            service: "auditmanager".into(),
+            region: "us-east-1".into(),
+            kind: "assessment".into(),
+            id: "existing".into(),
+            arn: "arn:aws:auditmanager:us-east-1:000000000000:assessment/existing".into(),
+            seq: write::next_seq(&tx).unwrap(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    tx.commit().unwrap();
+    control.as_object_mut().unwrap().remove("tags");
+    send("/controls", control, 501);
+    assert_eq!(
+        store::read::count_kind(&db, "auditmanager", "us-east-1", "control", "").unwrap(),
+        0
+    );
+}
+
+#[test]
+fn auditmanager_regional_definition_limits() {
+    let db = store::testing::db();
+    let mut dispatch = fixture("auditmanager", &db);
+    let mut create = |path: &str, body: &Value, status| {
+        dispatch(
+            Request::post(path)
+                .header("content-type", "application/json")
+                .header("x-simulator-service", "auditmanager")
+                .body(body.to_string().into_bytes())
+                .unwrap(),
+            status,
+        )
+    };
+    for (kind, path, limit, body) in [
+        (
+            "control",
+            "/controls",
+            500,
+            json!({"name":"Limit","controlMappingSources":[{"sourceType":"MANUAL"}]}),
+        ),
+        (
+            "assessmentFramework",
+            "/assessmentFrameworks",
+            100,
+            json!({"name":"Limit","controlSets":[{"name":"Alpha"}]}),
+        ),
+    ] {
+        let tx = db.unchecked_transaction().unwrap();
+        for n in 0..limit {
+            let region = if n == 0 { "us-west-2" } else { "us-east-1" };
+            write::insert_unchecked(
+                &tx,
+                &Row {
+                    service: "auditmanager".into(),
+                    region: region.into(),
+                    kind: kind.into(),
+                    id: n.to_string(),
+                    arn: format!("arn:aws:auditmanager:{region}:000000000000:{kind}/{n}"),
+                    seq: write::next_seq(&tx).unwrap(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        }
+        tx.commit().unwrap();
+        create(path, &body, 200);
+        create(path, &body, 402);
+        assert_eq!(
+            store::read::count_kind(&db, "auditmanager", "us-east-1", kind, "").unwrap(),
+            limit
+        );
+    }
+}
