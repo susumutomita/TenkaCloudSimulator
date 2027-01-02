@@ -2570,7 +2570,7 @@ fn local_definition_registration() {
         "ListLicenseSpecificationsForResource",
         "ListAssociationsForLicenseConfiguration",
     ] {
-        assert!(held.iter().any(|name| *name == op));
+        assert!(held.contains(&op));
     }
     let app = crate::load("resiliencehub").unwrap().with_service_checks();
     let (active, held) = crate::describe::advertised(&app);
