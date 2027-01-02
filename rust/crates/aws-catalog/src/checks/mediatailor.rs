@@ -1,6 +1,6 @@
 //! Source-location, source and stopped-channel metadata only. No origin lookup.
 use crate::{
-    attach::{Attachment, Hook},
+    attach::{Attachment, Hook, fault},
     dispatch::Fields,
     raw::{Fault, Raw},
     value::Failure,
@@ -85,10 +85,80 @@ pub(super) fn source_location(input: &Fields) -> Result<(), Failure> {
     Ok(())
 }
 
+// A single pair of stored windows has no fetcher or playback endpoint.
+fn single_schedule(fields: &mut Fields) -> Result<(), Failure> {
+    if fields.contains_key("RecurringPrefetchConfiguration")
+        || matches!(fields.get("ScheduleType"), Some(Raw::String(kind)) if kind != "SINGLE")
+    {
+        return Err(fault(
+            "unimplemented",
+            "",
+            "Only single prefetch schedules are supported.",
+        ));
+    }
+    for field in ["Consumption", "Retrieval"] {
+        let Some(Raw::Object(window)) = fields.get(field) else {
+            return Err(fault(
+                "unimplemented",
+                "",
+                "Both stored schedule windows are required locally.",
+            ));
+        };
+        if window
+            .keys()
+            .any(|key| !matches!(key.as_str(), "StartTime" | "EndTime"))
+        {
+            return Err(fault(
+                "unimplemented",
+                "",
+                "Only the start and end times of a window are supported.",
+            ));
+        }
+    }
+    Ok(())
+}
+
+// The ordinary delete checks child schedules in the same transaction.
+// Do not delete a configuration used by a playback session or read the session body.
+pub(crate) fn standalone(
+    tx: &rusqlite::Transaction<'_>,
+    row: &crate::store::Row,
+) -> crate::references::Result<()> {
+    if tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM aws_mediatailor_sessions
+         WHERE region=?1 AND (config=?2 OR config_seq=?3))",
+        rusqlite::params![row.region, row.name, row.seq],
+        |r| r.get::<_, bool>(0),
+    )? {
+        return Err(fault(
+            "unimplemented",
+            "",
+            "Playback session cleanup is not supported.",
+        )
+        .into());
+    }
+    Ok(())
+}
+
 // These sites cover source, stopped-channel and schedule metadata. The
 // common executor still performs its ordinary authorization, reference
 // checks and atomic persistence. No playback endpoint is supplied here.
 pub(crate) const HOOKS: &[Attachment] = &[
+    (
+        "mediatailor.CreatePrefetchSchedule.check",
+        Hook::Check(single_schedule),
+    ),
+    (
+        "mediatailor.DeletePlaybackConfiguration.handle",
+        Hook::Handle(crate::attach::generic),
+    ),
+    (
+        "mediatailor.TagResource.handle",
+        Hook::Handle(|q, _, out| {
+            metadata_tags(q.input)?;
+            crate::tagging::checked(q, out)
+        }),
+    ),
     (
         "mediatailor.ListPrefetchSchedules.check",
         Hook::Check(|fields| {

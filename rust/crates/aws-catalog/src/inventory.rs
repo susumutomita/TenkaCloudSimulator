@@ -15,12 +15,14 @@ use time::OffsetDateTime;
 mod collection;
 pub(crate) mod environments;
 mod fields;
+pub(crate) mod games;
 pub(crate) mod geofence;
 mod graph;
 mod launch;
 mod migration;
 pub(crate) use migration::MIGRATION;
 pub(crate) mod pools;
+pub(crate) mod settings;
 
 pub(crate) const GRAPHS: &[Attachment] = &[
     (

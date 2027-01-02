@@ -8558,6 +8558,9 @@
       ],
       "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade) and by the Google Cloud and Azure services with their own store, for which a scope is the database of one team: authorization-before-commit, typed refusal frames, quota, optional name uniqueness of creates and renames, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/inventory/games.rs",
+        "rust/crates/aws-catalog/src/inventory/settings.rs",
+        "rust/crates/aws-catalog/src/inventory.rs",
         "rust/crates/aws-catalog/src/inventory/pools.rs",
         "rust/crates/aws-catalog/src/inventory/environments.rs",
         "rust/crates/aws-catalog/src/inventory/geofence.rs",
@@ -68706,6 +68709,10 @@
       ],
       "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations and ingestions of a tenant the operator did not declare stay PendingConnect and disabled, that an enabled ingestion has an authorization of its declared tenant, and that a credential is not kept (the Persist decision). It abstracts the delivery to Amazon S3 and the status of a destination, the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/inventory/settings.rs",
+        "rust/crates/aws-catalog/src/inventory.rs",
+        "rust/crates/aws-catalog/src/attach.rs",
+        "rust/crates/aws-catalog/src/table/tests/stored_inventory.rs",
         "internal/aws/catalog/appfabric.go",
         "internal/aws/catalog/appfabric_ingestion.go",
         "internal/aws/catalog/appfabric_ingestion_test.go",
@@ -71715,6 +71722,8 @@
       ],
       "limits": "The finite model checks that a playlist is served only for a session that is live, not expired and started under the configuration as it now exists (a re-created configuration never adopts an older session), that the live-session quota holds with expired sessions removed first, that sequence numbers only grow, that a refused or denied request changes nothing and that the clock moves alone. It scales the ten-times-duration expiry to the duration and abstracts manifest parsing and rewriting, origin URL resolution, the S3 store, client-side and server-side reporting, tracking, paging, the HTTP wire and SQLite, which the native Go tests, the composition test and the boto3 script exercise. It is not a proof of the implementation.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/remove.rs",
+        "rust/crates/aws-catalog/src/table/tests/stored_inventory.rs",
         "rust/crates/aws-catalog/src/checks/mediatailor.rs",
         "rust/crates/aws-catalog/src/mediapackagev2.rs",
         "internal/aws/catalog/mediatailor_playback.go",
@@ -91121,6 +91130,10 @@
       ],
       "limits": "The finite model checks authorization before any change, the fleet and compute quotas, removal of computes with their fleet, builds only from readable storage and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation, the S3 object store, pagination and the console, which are exercised by the Go tests in internal/aws/catalog/gamelift_hosting_test.go and internal/aws/gamelift_s3_test.go and by test/e2e/gamelift_hosting.py. It does not model game sessions, player sessions or the operator reports of game server processes; the constraints of their tables and internal/aws/catalog/gamelift_sessions_test.go cover them.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/inventory/games.rs",
+        "rust/crates/aws-catalog/src/inventory.rs",
+        "rust/crates/aws-catalog/src/attach.rs",
+        "rust/crates/aws-catalog/src/table/tests/stored_inventory.rs",
         "internal/aws/catalog/gamelift_hosting.go",
         "internal/aws/catalog/gamelift_fleets.go",
         "internal/aws/catalog/gamelift_sessions.go",
@@ -94322,6 +94335,10 @@
       ],
       "limits": "The finite model checks that associations are recorded on both the stream group and the application, that a group has a default application exactly when it has associations and the default is associated, that only existing READY applications are associated, that a linked application is never deleted, that the primary location stays, that deleting a group removes its associations, that refused requests change nothing, that every change was authorized including AssociateApplications for a default application, that no association happens after 180 days, and Region isolation. Capacities, client tokens, paging, the S3 bridge, the HTTP wire, SQLite and the console are exercised by the Go tests in internal/aws/catalog/gameliftstreams_test.go and internal/aws/gameliftstreams_s3_test.go and the SDK scripts; the model does not prove the Go implementation.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/inventory/games.rs",
+        "rust/crates/aws-catalog/src/inventory.rs",
+        "rust/crates/aws-catalog/src/attach.rs",
+        "rust/crates/aws-catalog/src/table/tests/stored_inventory.rs",
         "internal/aws/catalog/gameliftstreams.go",
         "internal/aws/catalog/gameliftstreams_test.go",
         "internal/aws/catalog/services_edge.go",
