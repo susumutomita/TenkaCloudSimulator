@@ -23467,6 +23467,7 @@ for _owners, _files in (
             'AWSServiceRouting',
         ),
         (
+            'rust/crates/aws-catalog/src/checks/ecs.rs',
             'rust/crates/aws-catalog/src/checks/service.rs',
             'rust/crates/aws-catalog/src/checks/translate.rs',
         ),
