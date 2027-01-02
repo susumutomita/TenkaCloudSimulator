@@ -166,6 +166,8 @@ Rust 版の WorkSpaces はイメージ参照とカスタムバンドルの登録
 
 Rust 版の Lex V2 Models は、保存済みボットの番号付きバージョンを一覧表示し、未使用のバージョンを削除できます。エイリアスが参照するバージョンの削除は HTTP 412、参照確認を省く指定は HTTP 501 です。既存のレコードを対象とし、ボットのビルドや実行は行いません。
 
+Rust 版の AWS Cloud Map では、ローカルの HTTP 名前空間を作成、取得、一覧表示、説明更新、削除できます。名前空間の操作記録と再試行用の記録は 24 時間保持します。タグは作成後に別途設定してください。GetService は保存済みの HTTP サービスを ID または ARN で取得します。サービスの書き込みと一覧、DNS、インスタンス操作は未対応です。
+
 Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件と、`/_simulator/providers/gcp/sqladmin/v1` で Cloud SQL Admin v1 の9操作を扱います。`--code-connection name=https://example.invalid` は複数指定でき、指定した名前の GitHub 接続をローカルで利用可能にします。外部接続は行わず、トークンファイルの指定には対応しません。
 
 移植中の Rust 版では、ネイティブビルドで `console` と対象のプロバイダーを有効にすると、認証後に参照専用の JSON を取得できます。`GET /_simulator/v1/catalog/aws` には `aws`、`GET /_simulator/v1/catalog/gcp` には `gcp`、`GET /_simulator/v1/catalog/azure` には `azure` が必要です。カタログは Go 版の API を説明しており、掲載された操作の中には Rust 版で未実装のものがあります。実行可能な範囲は対象ビルドの `GET /_simulator/v1/capabilities` と [移植の検証結果](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) で確認してください。

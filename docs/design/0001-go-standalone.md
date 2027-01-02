@@ -56,6 +56,8 @@ Rust 版の WorkSpaces はイメージ参照とカスタムバンドルの登録
 
 Rust 版の Lex V2 Models は、保存済みボットの番号付きバージョンを一覧表示し、未使用のバージョンを削除できます。エイリアスが参照するバージョンの削除は HTTP 412、参照確認を省く指定は HTTP 501 です。既存のレコードを対象とし、ボットのビルドや実行は行いません。
 
+Rust 版の AWS Cloud Map では、ローカルの HTTP 名前空間を作成、取得、一覧表示、説明更新、削除できます。名前空間の操作記録と再試行用の記録は 24 時間保持します。タグは作成後に別途設定してください。GetService は保存済みの HTTP サービスを ID または ARN で取得します。サービスの書き込みと一覧、DNS、インスタンス操作は未対応です。
+
 AWS を有効にしたネイティブ Rust 版は、次のサービスで Go 版と同じ操作をすべて扱います。リンク先の説明は両方に当てはまります。
 
 - [AWS IoT Core](../aws-iot-core.md)：`iot` と `iot-data`。`/mqtt` の WebSocket で MQTT 3.1.1 に接続でき、トピックルールとそのアクション、`iot-jobs-data` を含む [Device Management](../aws-iot-device-management.md)、[Device Defender](../aws-iot-device-defender.md) も使えます。ルールから AWS IoT Wireless の機器へはまだ送れません。

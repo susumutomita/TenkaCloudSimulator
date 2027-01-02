@@ -1,3 +1,5 @@
+#[cfg(any(feature = "all-services", feature = "service-servicediscovery"))]
+mod cloudmap;
 #[cfg(any(
     feature = "all-services",
     feature = "service-workspaces",
@@ -1310,7 +1312,8 @@ fn application_inventory_pages_by_stored_sequence_in_one_region() {
 #[cfg(any(
     feature = "all-services",
     feature = "service-nova-act",
-    feature = "service-workspaces-web"
+    feature = "service-workspaces-web",
+    feature = "service-servicediscovery"
 ))]
 fn metadata_requests(service: &'static str) -> impl FnMut(&str, &str, Value, u16) -> Value {
     with_metadata(service, store::testing::db())
@@ -1319,7 +1322,8 @@ fn metadata_requests(service: &'static str) -> impl FnMut(&str, &str, Value, u16
 #[cfg(any(
     feature = "all-services",
     feature = "service-nova-act",
-    feature = "service-workspaces-web"
+    feature = "service-workspaces-web",
+    feature = "service-servicediscovery"
 ))]
 fn with_metadata(
     service: &'static str,
