@@ -92157,6 +92157,7 @@
       "limits": "The finite model checks that a Region never holds more templates than its limit, that every stored template holds a valid option set, that refused or denied requests change nothing, that only authorized requests change state, that an environment keeps the settings it was created with (configuration updates are deployed and fail, and writes to a template never reach an environment that copied it) and that a request in one Region never changes another Region's templates. Each mutant edits an action and is caught by the invariant it targets. It abstracts the Query wire, SQLite, the option catalog's individual rules, environment property sizes, tags, the deployment clock (checked by BeanstalkEnvironmentDeployments) and the console, which native tests and SDK clients exercise; it does not prove the implementation.",
       "source_scope": [
         "internal/aws/catalog/beanstalk_config.go",
+        "rust/crates/aws-catalog/src/inventory/applications.rs",
         "internal/aws/catalog/beanstalk_config_test.go",
         "internal/aws/catalog/beanstalk_environments.go",
         "internal/aws/catalog/beanstalk_environments_test.go",

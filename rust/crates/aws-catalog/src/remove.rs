@@ -162,6 +162,11 @@ pub fn run(
     {
         crate::inventory::environments::require_idle(&tx, q, &row)?;
     }
+    if row.service == "elasticbeanstalk"
+        && matches!(row.kind.as_str(), "application" | "applicationVersion")
+    {
+        crate::inventory::applications::check_delete(&tx, &row)?;
+    }
     remove_dependents(&tx, &row, res, &kinds)?;
     if call.name == "DeleteLink" && crate::table::rtb::handles(call.service, spec) {
         crate::table::rtb::unlink(&tx, &row)?;

@@ -1811,3 +1811,65 @@ fn definition_group_dashboard() {
     assert_eq!(saved["configuration"], config);
     assert_eq!(saved["grafanaVersion"], "10.4");
 }
+
+#[test]
+fn definition_group_applications() {
+    let db = store::testing::db();
+    let service = crate::load("elasticbeanstalk")
+        .unwrap()
+        .with_service_checks();
+    let mut send = inventory_bytes(&db, service);
+    let mut call = |body: &str, status| {
+        let req = Request::post("/")
+            .header("x-simulator-service", "elasticbeanstalk")
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(format!("Version=2010-12-01&Action={body}").into_bytes())
+            .unwrap();
+        String::from_utf8(send(req, status)).unwrap()
+    };
+    call("CreateApplication&ApplicationName=a%2Fb", 400);
+    let created = call(
+        "CreateApplication&ApplicationName=sample&Tags.member.1.Key=team&Tags.member.1.Value=demo",
+        200,
+    );
+    assert!(
+        created.contains("<ApplicationName>sample</ApplicationName>"),
+        "{created}"
+    );
+    call(
+        "UpdateApplication&ApplicationName=sample&Description=edited",
+        200,
+    );
+    assert!(call("DescribeApplications", 200).contains("<Description>edited</Description>"));
+    let tags = call(
+        "ListTagsForResource&ResourceArn=arn:aws:elasticbeanstalk:us-east-1:000000000000:application/sample",
+        200,
+    );
+    assert!(tags.contains("<Value>demo</Value>"), "{tags}");
+    call(
+        "CreateApplicationVersion&ApplicationName=sample&VersionLabel=v1&Process=true",
+        400,
+    );
+    call(
+        "CreateApplicationVersion&ApplicationName=sample&VersionLabel=v1&Process=false",
+        200,
+    );
+    call("DescribeApplicationVersions", 400);
+    assert!(
+        call("DescribeApplicationVersions&ApplicationName=sample", 200)
+            .contains("<VersionLabel>v1</VersionLabel>")
+    );
+    call(
+        "DeleteApplication&ApplicationName=sample&TerminateEnvByForce=true",
+        501,
+    );
+    call(
+        "DeleteApplicationVersion&ApplicationName=sample&VersionLabel=v1",
+        200,
+    );
+    assert!(
+        !call("DescribeApplicationVersions&ApplicationName=sample", 200).contains("<VersionLabel>")
+    );
+    call("DeleteApplication&ApplicationName=sample", 200);
+    assert!(!call("DescribeApplications", 200).contains("<ApplicationName>"));
+}

@@ -15337,6 +15337,7 @@ REQUIRED_MUTANTS['BeanstalkConfigurationTemplates'] = {
 }
 REQUIRED_SOURCE_SCOPES['BeanstalkConfigurationTemplates'] = {
     'internal/aws/catalog/beanstalk_config.go',
+    'rust/crates/aws-catalog/src/inventory/applications.rs',
     'internal/aws/catalog/beanstalk_config_test.go',
     'internal/aws/catalog/beanstalk_environments.go',
     'internal/aws/catalog/beanstalk_environments_test.go',
