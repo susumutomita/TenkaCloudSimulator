@@ -90,7 +90,13 @@ fn refusal(error: ReportError) -> Option<Failure> {
             "ValidationException",
             "The simulator answers daily reports of its own S3 usage only. Check the period, metrics, filters and groups.",
         ),
-        ReportError::Service(Fault::Denied | Fault::Duplicate | Fault::Storage) => return None,
+        ReportError::Service(
+            Fault::Denied
+            | Fault::Duplicate
+            | Fault::DuplicateThreshold
+            | Fault::DuplicateSubscriber
+            | Fault::Storage,
+        ) => return None,
     };
     Some(refuse(code, message))
 }

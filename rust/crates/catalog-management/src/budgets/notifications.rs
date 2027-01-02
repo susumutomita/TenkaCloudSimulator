@@ -98,7 +98,7 @@ fn subscribers(values: &Value) -> Result<Vec<Value>> {
     {
         let s = subscriber(value)?;
         if index(&subs, &s).is_some() {
-            return Err(Fault::Duplicate);
+            return Err(Fault::DuplicateSubscriber);
         }
         subs.push(s);
     }
@@ -132,7 +132,7 @@ impl Runtime {
         let subscribers = subscribers(&input["Subscribers"])?;
         let list = self.notifications.get_or_insert_with(Vec::new);
         if list.iter().any(|n| n.rule == rule) {
-            return Err(Fault::Duplicate);
+            return Err(Fault::DuplicateThreshold);
         }
         if list.len() >= 5 {
             return Err(Fault::Limit);

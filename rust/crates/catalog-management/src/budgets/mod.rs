@@ -17,6 +17,8 @@ pub enum Fault {
     Denied,
     Missing,
     Duplicate,
+    DuplicateThreshold,
+    DuplicateSubscriber,
     Limit,
     Storage,
     Unsupported,

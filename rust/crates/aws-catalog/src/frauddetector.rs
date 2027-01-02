@@ -123,7 +123,9 @@ pub(crate) fn variable(input: &Fields) -> Result<(), Failure> {
     if let Some(Raw::String(src)) = input.get("dataSource")
         && src != "EVENT"
     {
-        return Err(invalid("dataSource must be EVENT."));
+        return Err(invalid(
+            "dataSource must be EVENT: model and external model score variables are created by models, which the simulator does not run.",
+        ));
     }
     check_default(input)
 }

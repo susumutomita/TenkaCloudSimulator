@@ -7,7 +7,7 @@ use tenka_sim_aws_catalog::{
     lookup::Lookup,
     project::Projection,
     references::Result,
-    value::Failure,
+    value::{Canonical, Failure},
 };
 
 pub(crate) const HOOKS: &[Attachment] = &[
@@ -50,6 +50,7 @@ fn serve(
     _: &mut Projection<'_, '_>,
 ) -> Result<Fields> {
     let operation = q.call.name;
+    let account = q.env.account;
     attach::plainly(
         q,
         input,
@@ -91,11 +92,45 @@ fn serve(
                 },
             )
         },
-        |fault| refusal(operation, &fault),
+        |fault| refusal(operation, input, account, &fault),
     )
 }
 
-fn refusal(operation: &str, fault: &Fault) -> Option<Failure> {
+fn refusal(operation: &str, input: &Input, account: &str, fault: &Fault) -> Option<Failure> {
+    let budget = match (operation, input.get("Budget")) {
+        ("CreateBudget", Some(Canonical::Object(budget))) => Some(budget),
+        ("DescribeBudget", _) => Some(input),
+        _ => None,
+    };
+    if let Some(budget) = budget
+        && let Some(Canonical::String(name)) = budget.get("BudgetName")
+    {
+        match (operation, fault) {
+            ("CreateBudget", Fault::Duplicate) => {
+                return Some(refuse(
+                    "DuplicateRecordException",
+                    format!("The budget {name} already exists."),
+                ));
+            }
+            ("DescribeBudget", Fault::Missing) => {
+                return Some(refuse(
+                    "NotFoundException",
+                    format!("The budget {name} does not exist."),
+                ));
+            }
+            ("CreateBudget", Fault::Invalid)
+                if !name.is_empty()
+                    && budget.contains_key("CalculatedSpend")
+                    && matches!(input.get("AccountId"), Some(Canonical::String(id)) if id == account) =>
+            {
+                return Some(refuse(
+                    "InvalidParameterException",
+                    "CalculatedSpend is computed from billing data or billing views and is not supported by the simulator.",
+                ));
+            }
+            _ => {}
+        }
+    }
     let subject = if operation.contains("Action") {
         "budget action"
     } else if operation.contains("Subscriber") {
@@ -109,6 +144,14 @@ fn refusal(operation: &str, fault: &Fault) -> Option<Failure> {
         Fault::Missing => (
             "NotFoundException",
             format!("The {subject} does not exist."),
+        ),
+        Fault::DuplicateThreshold => (
+            "DuplicateRecordException",
+            "The threshold already exists.".into(),
+        ),
+        Fault::DuplicateSubscriber => (
+            "DuplicateRecordException",
+            "The subscriber already exists.".into(),
         ),
         Fault::Duplicate => (
             "DuplicateRecordException",
@@ -131,4 +174,48 @@ fn refusal(operation: &str, fault: &Fault) -> Option<Failure> {
         Fault::Denied | Fault::Storage => return None,
     };
     Some(refuse(code, message))
+}
+
+#[test]
+fn budget_errors_name_the_requested_budget_and_computed_field() {
+    let mut budget = Input::from([("BudgetName".into(), Canonical::String("monthly".into()))]);
+    let message = |op, input: &Input, fault| {
+        refusal(op, input, "000000000000", &fault)
+            .unwrap()
+            .fault
+            .message
+    };
+    assert_eq!(
+        message("DescribeBudget", &budget, Fault::Missing),
+        "The budget monthly does not exist."
+    );
+    let create = |doc| {
+        Input::from([
+            ("Budget".into(), Canonical::Object(doc)),
+            ("AccountId".into(), Canonical::String("000000000000".into())),
+        ])
+    };
+    assert_eq!(
+        message("CreateBudget", &create(budget.clone()), Fault::Duplicate),
+        "The budget monthly already exists."
+    );
+    for (fault, expected) in [
+        (Fault::DuplicateThreshold, "The threshold already exists."),
+        (Fault::DuplicateSubscriber, "The subscriber already exists."),
+    ] {
+        let failure = refusal(
+            "CreateBudget",
+            &create(budget.clone()),
+            "000000000000",
+            &fault,
+        )
+        .unwrap();
+        assert_eq!(failure.code.as_deref(), Some("DuplicateRecordException"));
+        assert_eq!(failure.fault.message, expected);
+    }
+    budget.insert("CalculatedSpend".into(), Canonical::Object(Input::new()));
+    assert_eq!(
+        message("CreateBudget", &create(budget), Fault::Invalid),
+        "CalculatedSpend is computed from billing data or billing views and is not supported by the simulator."
+    );
 }
