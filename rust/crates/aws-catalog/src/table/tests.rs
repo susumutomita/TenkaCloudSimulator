@@ -2453,6 +2453,11 @@ fn stored_flink_metadata_and_history() {
         "KinesisAnalytics_20180523",
     );
     let arn = "arn:aws:kinesisanalytics:us-east-1:000000000000:application/demo";
+    let many: Vec<_> = (0..51)
+        .map(|i| json!({"Key":format!("item{i}"),"Value":"v"}))
+        .collect();
+    let err = send("TagResource", json!({"ResourceARN":arn,"Tags":many}), 400);
+    assert_eq!(err["__type"], "TooManyTagsException");
     db.execute("INSERT INTO aws_flink_applications VALUES(?,'us-east-1','demo',NULL,'FLINK-1_18',NULL,2,1234,'{}',1)",[arn]).unwrap();
     for (id, runtime) in [(1, "FLINK-1_15"), (2, "FLINK-1_18")] {
         db.execute("INSERT INTO aws_flink_versions VALUES(?,?,'arn:aws:iam::000000000000:role/demo',1234,?,NULL)",rusqlite::params![arn,id,runtime]).unwrap();
