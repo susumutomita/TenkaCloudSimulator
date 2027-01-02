@@ -8,7 +8,26 @@ use crate::{
 use rusqlite::{Transaction, params};
 
 const MODEL: &str = "devicefarm";
+fn project_tags(q: &mut Lookup, input: &Input, out: &mut Projection) -> Result<Fields> {
+    let arn = text(q.input, "ResourceARN");
+    if !arn
+        .split_once(":project:")
+        .is_some_and(|(_, id)| !id.is_empty() && !id.contains('/'))
+    {
+        return Err(attach::fault(
+            "unimplemented",
+            "",
+            "Only local project tags are supported.",
+        )
+        .into());
+    }
+    attach::generic(q, input, out)
+}
+
 pub(crate) const HOOKS: &[Attachment] = &[
+    ("devicefarm.TagResource", Hook::Handle(project_tags)),
+    ("devicefarm.UntagResource", Hook::Handle(project_tags)),
+    ("devicefarm.ListTagsForResource", Hook::Handle(project_tags)),
     ("devicefarm.CreateDevicePool.handle", Hook::Handle(serve)),
     ("devicefarm.GetDevicePool.handle", Hook::Handle(serve)),
     ("devicefarm.UpdateDevicePool.handle", Hook::Handle(serve)),

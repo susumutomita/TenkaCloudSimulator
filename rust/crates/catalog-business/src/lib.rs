@@ -5,6 +5,7 @@ mod chime_identity;
 mod qbusiness;
 mod quicksight;
 mod supplychain;
+mod wickr;
 mod workmail;
 
 pub use qbusiness::MAPPING as CHAT_MODEL;
@@ -17,6 +18,7 @@ pub fn hooks(model: &str) -> &'static [Attachment] {
         "qbusiness" => qbusiness::HOOKS,
         "quicksight" => quicksight::HOOKS,
         "supplychain" => supplychain::HOOKS,
+        "wickr" => wickr::HOOKS,
         "workmail" => workmail::HOOKS,
         _ => &[],
     }

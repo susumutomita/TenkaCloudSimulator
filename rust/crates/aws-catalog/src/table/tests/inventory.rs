@@ -91,13 +91,29 @@ fn deployment_pages_filter_stored_summaries() {
 fn pipeline_ids_page_without_reading_runs() {
     let db = store::testing::db();
     let service = crate::load("datapipeline").unwrap().with_service_checks();
-    assert!(!supported(&service, "DescribePipelines"));
+    assert!(supported(&service, "DescribePipelines"));
+    for op in [
+        "ActivatePipeline",
+        "DeactivatePipeline",
+        "QueryObjects",
+        "DescribeObjects",
+    ] {
+        assert!(!supported(&service, op), "{op}");
+    }
     let mut send = inventory_dispatch(&db, service, "DataPipeline");
     for i in 0..27 {
         let region = if i == 0 { "us-west-2" } else { "us-east-1" };
         db.execute("INSERT INTO aws_dp_pipelines(region,id,name,unique_id,created_ms) VALUES(?,?,?,'sample',0)",
             rusqlite::params![region,format!("df-{i:019}"),format!("pipeline-{i}")]).unwrap();
     }
+    let saved = format!("df-{:019}", 1);
+    db.execute(
+        "INSERT INTO aws_dp_runs(pipeline,no,activated_ms,due_ms,state,definition,role_id)
+        SELECT seq,1,0,0,'CANCELED','{}','demo' FROM aws_dp_pipelines WHERE id=?",
+        [&saved],
+    )
+    .unwrap();
+    send("DescribePipelines", json!({"pipelineIds":[saved]}), 501);
     let first = send("ListPipelines", json!({}), 200);
     assert_eq!(first["pipelineIdList"].as_array().unwrap().len(), 25);
     assert_eq!(first["hasMoreResults"], true);
@@ -105,6 +121,12 @@ fn pipeline_ids_page_without_reading_runs() {
     assert_eq!(next["pipelineIdList"][0]["name"], "pipeline-26");
     assert_eq!(next["hasMoreResults"], false);
     assert!(next.get("marker").is_none());
+    assert_eq!(
+        db.query_row("SELECT state FROM aws_dp_runs", [], |r| r
+            .get::<_, String>(0))
+            .unwrap(),
+        "CANCELED"
+    );
     send("ListPipelines", json!({"marker":"invalid"}), 400);
 }
 
@@ -1376,4 +1398,474 @@ fn ecs_cluster_selection_and_stored_dependency_guards() {
         send("DescribeClusters", json!({"clusters":["sample_1"]}), 200),
         described
     );
+}
+
+#[test]
+fn graph_configuration_and_independent_snapshot() {
+    let db = store::testing::db();
+    let service = crate::load("neptune-graph").unwrap().with_service_checks();
+    for op in [
+        "ExecuteQuery",
+        "StartGraph",
+        "StopGraph",
+        "ResetGraph",
+        "RestoreGraphFromSnapshot",
+    ] {
+        assert!(!supported(&service, op));
+    }
+    let mut send = inventory_bytes(&db, service);
+    let mut request = |method: &str, path: &str, body: Value, status| {
+        let req = Request::builder()
+            .method(method)
+            .uri(path)
+            .header("x-simulator-service", "neptune-graph")
+            .header("content-type", "application/json")
+            .body(if body.is_null() {
+                vec![]
+            } else {
+                body.to_string().into_bytes()
+            })
+            .unwrap();
+        serde_json::from_slice::<Value>(&send(req, status)).unwrap()
+    };
+    let create = json!({"graphName":"sample","provisionedMemory":32,"vectorSearchConfiguration":{"dimension":16},"tags":{"team":"sample"}});
+    let g = request("POST", "/graphs", create.clone(), 201);
+    assert_eq!(g["status"], "CREATING");
+    assert_eq!(g["deletionProtection"], true);
+    let path = format!("/graphs/{}", g["id"].as_str().unwrap());
+    request("POST", "/graphs", create, 409);
+    request("PATCH", &path, json!({"provisionedMemory":64}), 409);
+    db.execute("UPDATE aws_ng_graphs SET changed_ms=-2000", [])
+        .unwrap();
+    let delete = format!("{path}?skipSnapshot=true");
+    request("DELETE", &delete, Value::Null, 400);
+    assert_eq!(
+        request("PATCH", &path, json!({"provisionedMemory":64}), 200)["status"],
+        "UPDATING"
+    );
+    db.execute("UPDATE aws_ng_graphs SET changed_ms=-2000", [])
+        .unwrap();
+    let snap = request(
+        "POST",
+        "/snapshots",
+        json!({"graphIdentifier":g["id"],"snapshotName":"snapshot"}),
+        201,
+    );
+    let snapshot = format!("/snapshots/{}", snap["id"].as_str().unwrap());
+    request("DELETE", &snapshot, Value::Null, 409);
+    db.execute_batch(
+        "UPDATE aws_ng_snapshots SET changed_ms=-2000; UPDATE aws_ng_graphs SET changed_ms=-2000;",
+    )
+    .unwrap();
+    assert_eq!(
+        db.query_row("SELECT memory,dimension FROM aws_ng_snapshots", [], |r| Ok(
+            (r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)
+        ))
+        .unwrap(),
+        (64, 16)
+    );
+    request("PATCH", &path, json!({"deletionProtection":false}), 200);
+    assert_eq!(
+        db.query_row(
+            "SELECT changed_ms FROM aws_ng_graphs WHERE name='sample'",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        -2000
+    );
+    assert_eq!(
+        request("DELETE", &delete, Value::Null, 200)["status"],
+        "DELETING"
+    );
+    request("GET", &path, Value::Null, 404);
+    assert_eq!(
+        request("GET", &snapshot, Value::Null, 200)["sourceGraphId"],
+        g["id"]
+    );
+    assert_eq!(
+        request("DELETE", &snapshot, Value::Null, 200)["status"],
+        "DELETING"
+    );
+    request("GET", &snapshot, Value::Null, 404);
+}
+
+#[test]
+fn graph_statistics_on_saved_properties() {
+    let db = store::testing::db();
+    let data = json!({"nodes":[{"id":"a","labels":["Person"],"props":{"name":"one","team":"a"}},{"id":"b","props":{"name":"two"}}],
+ "edges":[{"id":"edge","start":"a","end":"b","type":"KNOWS"}]});
+    db.execute("INSERT INTO aws_ng_graphs(region,id,seq,name,status,changed_ms,memory,public,replicas,protection,tags,created_ms,data)
+ VALUES('us-east-1','g-0000000001',1,'sample','AVAILABLE',0,32,0,1,1,'{}',0,?)",[data.to_string()]).unwrap();
+    let mut send = inventory_http(
+        &db,
+        crate::load("neptune-graph").unwrap().with_service_checks(),
+    );
+    let req = Request::get("/summary?mode=DETAILED")
+        .header("graphIdentifier", "g-0000000001")
+        .header("x-simulator-service", "neptune-graph")
+        .body(vec![])
+        .unwrap();
+    let result = send(req, 200);
+    let summary = &result["graphSummary"];
+    assert_eq!(summary["numNodes"], 2);
+    assert_eq!(summary["nodeProperties"], json!([{"name":2},{"team":1}]));
+    assert_eq!(
+        summary["nodeStructures"][0]["distinctOutgoingEdgeLabels"],
+        json!(["KNOWS"])
+    );
+}
+
+#[test]
+fn graph_regional_quotas_leave_the_source_unchanged() {
+    let db = store::testing::db();
+    let mut send = rest(&db, "neptune-graph");
+    db.execute_batch("WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<10)
+    INSERT INTO aws_ng_graphs(region,id,seq,name,status,changed_ms,memory,public,replicas,protection,tags,created_ms,data)
+    SELECT 'us-east-1',printf('g-%010d',i),i,'graph-'||i,'AVAILABLE',0,16,0,1,1,'{}',0,'{}' FROM n;
+    WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<50)
+    INSERT INTO aws_ng_snapshots(region,id,seq,name,source_graph,status,changed_ms,memory,tags,created_ms,data)
+    SELECT 'us-east-1',printf('gs-%010d',i),i,'snap-'||i,'g-0000000001','AVAILABLE',0,16,'{}',0,'{}' FROM n;").unwrap();
+    send(
+        "/graphs",
+        Some(json!({"graphName":"extra","provisionedMemory":16})),
+        402,
+    );
+    send(
+        "/snapshots",
+        Some(json!({"graphIdentifier":"g-0000000001","snapshotName":"extra"})),
+        402,
+    );
+    assert_eq!(
+        send("/graphs/g-0000000001", None, 200)["status"],
+        "AVAILABLE"
+    );
+}
+
+#[test]
+fn discovery_configuration_membership_and_caller_order() {
+    let db = store::testing::db();
+    db.execute_batch("INSERT INTO aws_ads_imports VALUES('i','us-east-1','demo','demo',NULL,'x','0',NULL,1,1);
+ INSERT INTO aws_ads_configurations VALUES('app','us-east-1','APPLICATION','example',NULL,'i'),('server','us-east-1','SERVER','machine',NULL,'i');
+ INSERT INTO aws_ads_members VALUES('server','app');
+ INSERT INTO aws_ads_configurations VALUES('other','us-east-1','APPLICATION','other',NULL,'i');").unwrap();
+    let mut send = inventory_dispatch(
+        &db,
+        crate::load("discovery").unwrap().with_service_checks(),
+        "AWSPoseidonService_V2015_11_01",
+    );
+    let op = "DescribeConfigurations";
+    assert_eq!(
+        send(op, json!({"configurationIds":["app"]}), 200)["configurations"][0]["application.serverCount"],
+        "1"
+    );
+    assert_eq!(
+        send(op, json!({"configurationIds":["server"]}), 200)["configurations"][0]["server.applications"],
+        r#"[{"applicationId":"app","name":"example"}]"#
+    );
+    send(op, json!({"configurationIds":["app","server"]}), 400);
+    send(op, json!({"configurationIds":["server","server"]}), 400);
+    send(op, json!({"configurationIds":["app","absent"]}), 400);
+    let docs = send(op, json!({"configurationIds":["other","app"]}), 200);
+    assert_eq!(docs["configurations"][0]["application.name"], "other");
+    assert_eq!(docs["configurations"][0]["application.serverCount"], "0");
+    assert_eq!(docs["configurations"][1]["application.name"], "example");
+}
+
+#[test]
+fn discovery_saved_inventory_filters_and_complete_pages() {
+    let db = store::testing::db();
+    let mut send = inventory_dispatch(
+        &db,
+        crate::load("discovery").unwrap().with_service_checks(),
+        "AWSPoseidonService_V2015_11_01",
+    );
+    let list = "ListConfigurations";
+    let imports = "DescribeImportTasks";
+    assert_eq!(send(imports, json!({}), 200)["tasks"], json!([]));
+    db.execute_batch("INSERT INTO aws_ads_imports VALUES('item','us-east-1','demo','s3://demo/file',NULL,'x','2026-01-01T00:00:00Z',NULL,2,1),
+      ('collected','us-east-1','collector','',NULL,'','',NULL,0,0),
+      ('old','us-east-1','old','s3://demo/old',NULL,'x','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z',1,0);
+      INSERT INTO aws_ads_configurations VALUES('app','us-east-1','APPLICATION','store',NULL,'item'),
+      ('server','us-east-1','SERVER','sample',NULL,'item'),('other','us-east-1','SERVER','other',NULL,'item');
+      INSERT INTO aws_ads_members VALUES('server','app');
+      INSERT INTO aws_ads_collected VALUES('server','sample-agent','[]','2026-01-01T00:00:00Z');").unwrap();
+    let out = send(
+        imports,
+        json!({"filters":[{"name":"STATUS","values":["DELETE_COMPLETE"]}]}),
+        200,
+    );
+    assert_eq!(out["tasks"][0]["name"], "old");
+    assert!(out["tasks"][0].get("importDeletedTime").is_some());
+    let receipts = send(imports, json!({"maxResults":2}), 200);
+    assert_eq!(receipts["tasks"].as_array().unwrap().len(), 2);
+    assert_eq!(receipts["tasks"][0]["importTaskId"], "item");
+    send(imports, json!({"maxResults":1}), 501);
+    for (field, value) in [
+        ("server.application.configurationId", "app"),
+        ("server.application.name", "store"),
+        ("server.agentId", "sample-agent"),
+        ("server.hostName", "sample"),
+    ] {
+        let out = send(
+            list,
+            json!({"configurationType":"SERVER","filters":[{"name":field,"condition":"EQ","values":[value]}],"maxResults":1}),
+            200,
+        );
+        assert_eq!(out["configurations"][0]["server.configurationId"], "server");
+        assert!(
+            out["configurations"][0]
+                .get("server.networkInterfaceInfo")
+                .is_none()
+        );
+    }
+    assert_eq!(
+        send(list, json!({"configurationType":"SERVER"}), 200)["configurations"][0]["server.configurationId"],
+        "other"
+    );
+    send(
+        list,
+        json!({"configurationType":"SERVER","maxResults":1}),
+        501,
+    );
+    send(
+        list,
+        json!({"configurationType":"SERVER","nextToken":"unused"}),
+        501,
+    );
+    send(
+        list,
+        json!({"configurationType":"SERVER","maxResults":101}),
+        400,
+    );
+    send(
+        list,
+        json!({"configurationType":"APPLICATION","filters":[{"name":"server.hostName","condition":"EQ","values":["sample"]}]}),
+        400,
+    );
+}
+
+#[test]
+fn flink_ready_application_has_no_job_snapshots() {
+    let db = store::testing::db();
+    let mut send = inventory_dispatch(
+        &db,
+        crate::load("kinesisanalyticsv2")
+            .unwrap()
+            .with_service_checks(),
+        "KinesisAnalytics_20180523",
+    );
+    let list = "ListApplicationSnapshots";
+    let app = json!({"ApplicationName":"demo"});
+    assert_eq!(
+        send(list, app.clone(), 400)["__type"],
+        "InvalidArgumentException"
+    );
+    let arn = "arn:aws:kinesisanalytics:us-east-1:000000000000:application/demo";
+    db.execute("INSERT INTO aws_flink_applications VALUES(?,'us-east-1','demo',NULL,'FLINK-1_18',NULL,1,0,'{}',1)",[arn]).unwrap();
+    db.execute("INSERT INTO aws_flink_versions VALUES(?,1,'arn:aws:iam::000000000000:role/demo',0,NULL,NULL)",[arn]).unwrap();
+    let snap = json!({"ApplicationName":"demo","SnapshotName":"sample"});
+    assert_eq!(
+        send("CreateApplicationSnapshot", snap.clone(), 400)["__type"],
+        "InvalidApplicationConfigurationException"
+    );
+    assert_eq!(
+        send("DescribeApplicationSnapshot", snap, 400)["__type"],
+        "ResourceNotFoundException"
+    );
+    assert_eq!(
+        send(
+            "DeleteApplicationSnapshot",
+            json!({"ApplicationName":"demo","SnapshotName":"sample","SnapshotCreationTimestamp":1}),
+            400
+        )["__type"],
+        "ResourceNotFoundException"
+    );
+    assert_eq!(send(list, app.clone(), 200)["SnapshotSummaries"], json!([]));
+    send(
+        list,
+        json!({"ApplicationName":"demo","NextToken":"invalid"}),
+        400,
+    );
+    db.execute("UPDATE aws_flink_applications SET runtime='SQL-1_0'", [])
+        .unwrap();
+    assert_eq!(
+        send(list, app, 400)["__type"],
+        "UnsupportedOperationException"
+    );
+}
+
+#[test]
+fn pending_pipeline_lifecycle_refuses_any_run_history() {
+    let db = store::testing::db();
+    let mut send = inventory_dispatch(
+        &db,
+        crate::load("datapipeline").unwrap().with_service_checks(),
+        "DataPipeline",
+    );
+    let create = json!({"name":"sample","uniqueId":"demo","description":"saved"});
+    let record = send("CreatePipeline", create.clone(), 200);
+    let id = &record["pipelineId"];
+    let describe = "DescribePipelines";
+    let ids = json!({"pipelineIds":[id]});
+    let result = send(describe, ids.clone(), 200);
+    let doc = &result["pipelineDescriptionList"][0];
+    assert_eq!(doc["description"], "saved");
+    assert_eq!(doc["fields"][0]["stringValue"], "PENDING");
+    assert_eq!(doc["fields"][2]["stringValue"], "demo");
+    send(describe, json!({"pipelineIds":vec![id;26]}), 400);
+    send("DeletePipeline", record.clone(), 200);
+    send(describe, ids, 400);
+    send("DeletePipeline", record.clone(), 400);
+    let next = send("CreatePipeline", create, 200);
+    assert_ne!(record, next);
+    db.execute(
+        "INSERT INTO aws_dp_runs(pipeline,no,activated_ms,due_ms,state,definition,role_id)
+        SELECT seq,1,0,0,'CANCELED','{}','demo' FROM aws_dp_pipelines",
+        [],
+    )
+    .unwrap();
+    send(describe, json!({"pipelineIds":[next["pipelineId"]]}), 501);
+    send("DeletePipeline", next, 501);
+    assert_eq!(
+        db.query_row("SELECT state FROM aws_dp_runs", [], |r| r
+            .get::<_, String>(0))
+            .unwrap(),
+        "CANCELED"
+    );
+}
+
+#[test]
+fn migration_task_lists_use_report_time_and_refuse_incomplete_pages() {
+    let db = store::testing::db();
+    let mut send = inventory_dispatch(
+        &db,
+        crate::load("mgh").unwrap().with_service_checks(),
+        "AWSMigrationHub",
+    );
+    let list = "ListMigrationTasks";
+    let history = "ListMigrationTaskUpdates";
+    let task = json!({"ProgressUpdateStream":"tool","MigrationTaskName":"demo"});
+    assert_eq!(
+        send(list, json!({}), 200)["MigrationTaskSummaryList"],
+        json!([])
+    );
+    send(
+        "CreateProgressUpdateStream",
+        json!({"ProgressUpdateStreamName":"tool"}),
+        200,
+    );
+    send("ImportMigrationTask", task.clone(), 200);
+    assert_eq!(
+        send(history, task.clone(), 200)["MigrationTaskUpdateList"],
+        json!([])
+    );
+    assert_eq!(
+        send(list, json!({}), 200)["MigrationTaskSummaryList"][0]["MigrationTaskName"],
+        "demo"
+    );
+    for progress in [25, 75] {
+        let mut report = task.clone();
+        report["Task"] =
+            json!({"Status":"IN_PROGRESS","ProgressPercent":progress,"StatusDetail":"saved"});
+        report["NextUpdateSeconds"] = json!(60);
+        report["UpdateDateTime"] = json!(progress);
+        send("NotifyMigrationTaskState", report, 200);
+    }
+    let reports = send(history, task.clone(), 200);
+    let rows = reports["MigrationTaskUpdateList"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["MigrationTaskState"]["ProgressPercent"], 75);
+    assert_eq!(rows[1]["MigrationTaskState"]["ProgressPercent"], 25);
+    let mut limited = task.clone();
+    limited["MaxResults"] = json!(1);
+    send(history, limited, 501);
+    let summary = send(list, json!({"MaxResults":1}), 200);
+    assert_eq!(
+        summary["MigrationTaskSummaryList"][0]["ProgressPercent"],
+        75
+    );
+    send(list, json!({"NextToken":"unused"}), 501);
+    send(
+        "ImportMigrationTask",
+        json!({"ProgressUpdateStream":"tool","MigrationTaskName":"other"}),
+        200,
+    );
+    send(list, json!({"MaxResults":1}), 501);
+    send(
+        "DeleteProgressUpdateStream",
+        json!({"ProgressUpdateStreamName":"tool"}),
+        200,
+    );
+    send(history, task, 400);
+    assert_eq!(
+        send(list, json!({}), 200)["MigrationTaskSummaryList"],
+        json!([])
+    );
+}
+
+#[test]
+fn migration_lists_resolve_imported_servers_and_application_reports() {
+    let db = store::testing::db();
+    db.execute_batch(
+        "INSERT INTO aws_ads_imports VALUES('i','us-east-1','demo','demo',NULL,'x','0',NULL,2,2);
+    INSERT INTO aws_ads_configurations VALUES('s','us-east-1','SERVER','machine',NULL,'i'),
+    ('t','us-east-1','SERVER','other',NULL,'i'),('a','us-east-1','APPLICATION','sample',NULL,'i'),
+    ('b','us-east-1','APPLICATION','extra',NULL,'i');",
+    )
+    .unwrap();
+    let mut send = inventory_dispatch(
+        &db,
+        crate::load("mgh").unwrap().with_service_checks(),
+        "AWSMigrationHub",
+    );
+    let apps = "ListApplicationStates";
+    let links = "ListDiscoveredResources";
+    let task = json!({"ProgressUpdateStream":"tool","MigrationTaskName":"demo"});
+    send(
+        "CreateProgressUpdateStream",
+        json!({"ProgressUpdateStreamName":"tool"}),
+        200,
+    );
+    send("ImportMigrationTask", task.clone(), 200);
+    for server in ["t", "s"] {
+        let mut link = task.clone();
+        link["DiscoveredResource"] = json!({"ConfigurationId":server,"Description":"saved"});
+        send("AssociateDiscoveredResource", link, 200);
+    }
+    let result = send(links, task.clone(), 200);
+    assert_eq!(result["DiscoveredResourceList"][0]["ConfigurationId"], "s");
+    assert_eq!(result["DiscoveredResourceList"][1]["Description"], "saved");
+    let mut limited = task;
+    limited["MaxResults"] = json!(1);
+    send(links, limited, 501);
+    for (key, count) in [("machine", 1), ("s", 1), ("missing", 0)] {
+        let out = send("ListMigrationTasks", json!({"ResourceName":key}), 200);
+        assert_eq!(
+            out["MigrationTaskSummaryList"].as_array().unwrap().len(),
+            count
+        );
+    }
+    send(
+        "NotifyApplicationState",
+        json!({"ApplicationId":"b","Status":"IN_PROGRESS","UpdateDateTime":5}),
+        200,
+    );
+    let result = send(apps, json!({}), 200);
+    assert_eq!(
+        result["ApplicationStateList"][0],
+        json!({"ApplicationId":"a","ApplicationStatus":"NOT_STARTED"})
+    );
+    let filtered = send(apps, json!({"ApplicationIds":["b"],"MaxResults":1}), 200);
+    assert_eq!(
+        filtered["ApplicationStateList"][0]["ApplicationStatus"],
+        "IN_PROGRESS"
+    );
+    assert!(
+        filtered["ApplicationStateList"][0]
+            .get("LastUpdatedTime")
+            .is_some()
+    );
+    send(apps, json!({"ApplicationIds":["b","b"]}), 400);
+    send(apps, json!({"MaxResults":1}), 501);
 }

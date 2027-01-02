@@ -17,6 +17,22 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 pub(crate) const HOOKS: &[Attachment] = &[
     (
+        "kinesisanalyticsv2.CreateApplicationSnapshot.handle",
+        Hook::Handle(metadata),
+    ),
+    (
+        "kinesisanalyticsv2.ListApplicationSnapshots.handle",
+        Hook::Handle(metadata),
+    ),
+    (
+        "kinesisanalyticsv2.DescribeApplicationSnapshot.handle",
+        Hook::Handle(metadata),
+    ),
+    (
+        "kinesisanalyticsv2.DeleteApplicationSnapshot.handle",
+        Hook::Handle(metadata),
+    ),
+    (
         "kinesisanalyticsv2.UpdateApplication.check",
         Hook::Check(runtime_request),
     ),
@@ -192,7 +208,14 @@ fn metadata(q: &mut Lookup, input: &Input, _: &mut Projection) -> Result<Fields>
             },
         )
         .optional()?
-        .ok_or_else(|| missing(format!("Application {arn} was not found.")))?;
+        .ok_or_else(|| {
+            let message = format!("Application {arn} was not found.");
+            if op == "ListApplicationSnapshots" {
+                attach::fault("validation", "InvalidArgumentException", message)
+            } else {
+                missing(message)
+            }
+        })?;
     let mut labels: BTreeMap<String, String> =
         serde_json::from_str(&labels).map_err(|_| attach::internal())?;
     let version = |id: i64| {
@@ -255,6 +278,38 @@ fn metadata(q: &mut Lookup, input: &Input, _: &mut Projection) -> Result<Fields>
             return Err(
                 attach::fault("unsupported", "UnsupportedOperationException", message).into(),
             );
+        }
+        // The stored application is always READY. There is no job state
+        // to capture. Match the modeled outcomes without creating a record.
+        "CreateApplicationSnapshot" => {
+            return Err(attach::fault(
+                "validation",
+                "InvalidApplicationConfigurationException",
+                format!(
+                    "A snapshot is taken of a RUNNING application; application {name} is READY."
+                ),
+            )
+            .into());
+        }
+        "DescribeApplicationSnapshot" | "DeleteApplicationSnapshot" => {
+            let snapshot = text(q.input, "SnapshotName");
+            return Err(missing(format!(
+                "Snapshot {snapshot} of application {name} was not found."
+            ))
+            .into());
+        }
+        "ListApplicationSnapshots" => {
+            if let Some(Canonical::String(token)) = input.get("NextToken")
+                && page::page_after(token, q.call.name, region, name).is_none()
+            {
+                return Err(attach::fault(
+                    "token",
+                    "InvalidArgumentException",
+                    "The NextToken is not valid for this request.",
+                )
+                .into());
+            }
+            json!({"SnapshotSummaries":[]})
         }
         "DescribeApplication" | "DescribeApplicationVersion" | "UpdateApplication" => {
             let (field, id, record) =

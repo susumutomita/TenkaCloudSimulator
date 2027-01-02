@@ -2,6 +2,14 @@ use super::{storage::fixture, *};
 
 fn seed(db: &Connection, model: &str, kind: &str, id: &str, seq: i64, document: Value) -> String {
     let (region, arn) = match model {
+        "gameliftstreams" if kind == "streamGroup" => (
+            "us-east-1",
+            format!("arn:aws:gameliftstreams:us-east-1:000000000000:streamgroup/{id}"),
+        ),
+        "gameliftstreams" | "mediatailor" => (
+            "us-east-1",
+            format!("arn:aws:{model}:us-east-1:000000000000:{kind}/{id}"),
+        ),
         "codeguru-reviewer" => (
             "us-east-1",
             format!("arn:aws:codeguru-reviewer:us-east-1:000000000000:association:{id}"),
@@ -1668,4 +1676,436 @@ fn hosted_profile_writes_preserve_unsupported_metadata_and_version_rows() {
     let saved = call("GET", &path, Value::Null, 200);
     assert_eq!(saved["Type"], "AWS.AppConfig.FeatureFlags");
     assert_eq!(saved["Name"], "original");
+}
+
+#[test]
+fn ground_station_saved_profile_tags() {
+    let id = "0f1e2d3c-aaaa-4bbb-8ccc-111122223333";
+    let arn = format!("arn:aws:groundstation:us-east-1:000000000000:mission-profile/{id}");
+    let db = super::stored_inventory(
+        "groundstation",
+        &[(
+            "missionProfile",
+            id,
+            "",
+            json!({"name":"sample","missionProfileId":id,"missionProfileArn":arn,"arn":arn}),
+        )],
+    );
+    let mut call = metadata_http(&db, "groundstation", "groundstation");
+    let tags = format!("/tags/{}", arn.replace('/', "%2F"));
+    call("POST", &tags, json!({"tags":{"team":"local"}}), 200);
+    assert_eq!(
+        call("GET", &tags, Value::Null, 200)["tags"]["team"],
+        "local"
+    );
+    call("DELETE", &format!("{tags}?tagKeys=team"), Value::Null, 200);
+    assert!(
+        call("GET", &tags, Value::Null, 200)["tags"]
+            .get("team")
+            .is_none()
+    );
+}
+
+#[test]
+fn appfabric_bundle_has_a_regional_limit_and_rejects_dependents() {
+    let db = store::testing::db();
+    let mut call = metadata_http(&db, "appfabric", "appfabric");
+    let created = call(
+        "POST",
+        "/appbundles",
+        json!({"tags":[{"key":"team","value":"local"}]}),
+        201,
+    );
+    let arn = created["appBundle"]["arn"].as_str().unwrap();
+    let path = format!("/appbundles/{}", arn.replace('/', "%2F"));
+    call("POST", "/appbundles", json!({}), 402);
+    assert_eq!(
+        call("GET", &path, Value::Null, 200)["appBundle"]["arn"],
+        arn
+    );
+    call("DELETE", &path, Value::Null, 204);
+    assert_eq!(
+        call("GET", "/appbundles", Value::Null, 200)["appBundleSummaryList"],
+        json!([])
+    );
+    let id = arn.rsplit('/').next().unwrap();
+    let child = "0f1e2d3c-aaaa-4bbb-8ccc-111122223333";
+    let seeded = super::stored_inventory(
+        "appfabric",
+        &[
+            ("appBundle", id, "", json!({"arn":arn})),
+            (
+                "ingestion",
+                child,
+                id,
+                json!({"arn":format!("{arn}/ingestion/{child}"),"state":"disabled"}),
+            ),
+        ],
+    );
+    let mut saved = metadata_http(&seeded, "appfabric", "appfabric");
+    saved("DELETE", &path, Value::Null, 409);
+    assert_eq!(
+        saved("GET", &path, Value::Null, 200)["appBundle"]["arn"],
+        arn
+    );
+}
+
+#[test]
+fn connect_health_settings_use_the_saved_parent() {
+    let id = "dom-12345678901234567";
+    let arn = format!("arn:aws:health-agent:us-east-1:000000000000:domain/{id}");
+    let child = "sub-123456789012345678901";
+    let db = super::stored_inventory(
+        "connecthealth",
+        &[
+            (
+                "domain",
+                id,
+                "",
+                json!({"name":"local","status":"ACTIVE","domainId":id,"arn":arn,"createdAt":"1970-01-01T00:00:00Z"}),
+            ),
+            (
+                "subscription",
+                child,
+                id,
+                json!({"domainId":id,"subscriptionId":child,"arn":format!("{arn}/subscription/{child}"),"status":"INACTIVE","createdAt":"1970-01-01T00:00:00Z","lastUpdatedAt":"1970-01-01T00:00:00Z"}),
+            ),
+        ],
+    );
+    let mut call = metadata_http(&db, "connecthealth", "health-agent");
+    assert_eq!(
+        call("GET", &format!("/domain/{id}"), Value::Null, 200)["name"],
+        "local"
+    );
+    let tags = format!("/tags/{}", arn.replace('/', "%2F"));
+    call("POST", &tags, json!({"tags":{"extra":"x"}}), 204);
+    assert_eq!(call("GET", &tags, Value::Null, 200)["tags"]["extra"], "x");
+    call("DELETE", &format!("{tags}?tagKeys=extra"), Value::Null, 204);
+    assert_eq!(
+        call("GET", &tags, Value::Null, 200)["tags"],
+        json!({"team":"blue"})
+    );
+    let list = format!("/domains/{id}/subscriptions");
+    let detail = format!("{list}/{child}");
+    assert_eq!(
+        call("GET", &detail, Value::Null, 200)["subscription"]["status"],
+        "INACTIVE"
+    );
+    assert_eq!(
+        call("GET", &list, Value::Null, 200)["subscriptions"][0]["status"],
+        "INACTIVE"
+    );
+    let child_tags = format!("{tags}%2Fsubscription%2F{child}");
+    call("POST", &child_tags, json!({"tags":{"extra":"no"}}), 400);
+    call(
+        "DELETE",
+        &format!("{child_tags}?tagKeys=team"),
+        Value::Null,
+        400,
+    );
+}
+
+#[test]
+fn catalog_settings_gamelift_definitions_survive_rejected_edits() {
+    let db = store::testing::db();
+    let mut send = fixture("gamelift", &db);
+    let mut call = |op: &str, input: Value, status| {
+        send(
+            Request::post("/")
+                .header("x-amz-target", format!("GameLift.{op}"))
+                .header("content-type", "application/x-amz-json-1.1")
+                .body(input.to_string().into_bytes())
+                .unwrap(),
+            status,
+        )
+    };
+    let alias = call(
+        "CreateAlias",
+        json!({"Name":"retired","RoutingStrategy":{"Type":"TERMINAL","Message":"Ended"}}),
+        200,
+    );
+    let id = &alias["Alias"]["AliasId"];
+    assert!(id.as_str().unwrap().starts_with("alias-"));
+    let updated = call(
+        "UpdateAlias",
+        json!({"AliasId":alias["Alias"]["AliasArn"],"Description":"old"}),
+        200,
+    );
+    assert_eq!(updated["Alias"]["Description"], "old");
+    call(
+        "UpdateAlias",
+        json!({"AliasId":id,"RoutingStrategy":{"Type":"SIMPLE"}}),
+        400,
+    );
+    assert_eq!(
+        call("DescribeAlias", json!({"AliasId":id}), 200)["Alias"]["RoutingStrategy"]["Message"],
+        "Ended"
+    );
+
+    let queue = call("CreateGameSessionQueue", json!({"Name":"lobby"}), 200);
+    assert_eq!(queue["GameSessionQueue"]["TimeoutInSeconds"], 600);
+    call(
+        "UpdateGameSessionQueue",
+        json!({"Name":"lobby","TimeoutInSeconds":120}),
+        200,
+    );
+    let queues = call("DescribeGameSessionQueues", json!({"Names":["lobby"]}), 200);
+    assert_eq!(queues["GameSessionQueues"][0]["TimeoutInSeconds"], 120);
+    assert_eq!(queues["GameSessionQueues"][0]["Destinations"], json!([]));
+
+    for malformed in ["{}", "[]"] {
+        let error = call(
+            "CreateMatchmakingRuleSet",
+            json!({"Name":"duel","RuleSetBody":malformed}),
+            400,
+        );
+        assert_eq!(error["__type"], "InvalidRequestException");
+        assert_eq!(
+            error["Message"],
+            "RuleSetBody must be a JSON object with ruleLanguageVersion and teams."
+        );
+    }
+    let body =
+        r#"{"ruleLanguageVersion":"1.0","teams":[{"name":"side","minPlayers":1,"maxPlayers":2}]}"#;
+    call(
+        "CreateMatchmakingRuleSet",
+        json!({"Name":"duel","RuleSetBody":body}),
+        200,
+    );
+    let rules = call(
+        "DescribeMatchmakingRuleSets",
+        json!({"Names":["duel"]}),
+        200,
+    );
+    assert_eq!(rules["RuleSets"][0]["RuleSetBody"], body);
+    call("DeleteMatchmakingRuleSet", json!({"Name":"duel"}), 200);
+    call("DeleteGameSessionQueue", json!({"Name":"lobby"}), 200);
+    call("DeleteAlias", json!({"AliasId":id}), 200);
+}
+
+#[test]
+fn catalog_settings_saved_application_description_and_labels() {
+    let id = "a-123456789";
+    let arn = format!("arn:aws:gameliftstreams:us-east-1:000000000000:application/{id}");
+    let db = store::testing::db();
+    seed(
+        &db,
+        "gameliftstreams",
+        "application",
+        id,
+        1,
+        json!({"Id":id,"Arn":arn,"Status":"INITIALIZED","Description":"original"}),
+    );
+    let mut call = metadata_http(&db, "gameliftstreams", "gameliftstreams");
+    let path = format!("/applications/{id}");
+    let saved = call("PATCH", &path, json!({"Description":"local"}), 200);
+    call("PATCH", &path, json!({}), 501);
+    assert_eq!(saved["Status"], "INITIALIZED");
+    assert_eq!(saved["Arn"], arn);
+    assert_eq!(call("GET", &path, Value::Null, 200)["Description"], "local");
+    let tags = format!("/tags/{}", arn.replace('/', "%2F"));
+    call("POST", &tags, json!({"Tags":{"stage":"dev"}}), 200);
+    assert_eq!(call("GET", &tags, Value::Null, 200)["Tags"]["stage"], "dev");
+    call("DELETE", &format!("{tags}?tagKeys=stage"), Value::Null, 200);
+    assert_eq!(
+        call("GET", &tags, Value::Null, 200)["Tags"],
+        json!({"team":"blue"})
+    );
+}
+
+#[test]
+fn catalog_settings_mediatailor_reserved_tags_leave_the_channel_unchanged() {
+    let arn = "arn:aws:mediatailor:us-east-1:000000000000:channel/local";
+    let db = store::testing::db();
+    seed(
+        &db,
+        "mediatailor",
+        "channel",
+        "local",
+        1,
+        json!({"Arn":arn,"ChannelName":"local","ChannelState":"STOPPED"}),
+    );
+    let mut call = metadata_http(&db, "mediatailor", "mediatailor");
+    let path = format!("/tags/{}", arn.replace('/', "%2F"));
+    call("POST", &path, json!({"tags":{"stage":"dev"}}), 204);
+    call(
+        "POST",
+        &path,
+        json!({"tags":{"AwS:owner":"x","stage":"wrong"}}),
+        400,
+    );
+    assert_eq!(
+        call("GET", &path, Value::Null, 200)["tags"],
+        json!({"team":"blue","stage":"dev"})
+    );
+}
+
+#[test]
+fn catalog_settings_project_tags_are_scoped() {
+    let db = store::testing::db();
+    let mut send = fixture("devicefarm", &db);
+    let mut call = |op: &str, input: Value, status| {
+        send(
+            Request::post("/")
+                .header("x-amz-target", format!("DeviceFarm_20150623.{op}"))
+                .header("x-simulator-region", "us-west-2")
+                .header("content-type", "application/x-amz-json-1.1")
+                .body(input.to_string().into_bytes())
+                .unwrap(),
+            status,
+        )
+    };
+    let project = call("CreateProject", json!({"name":"local"}), 200)["project"]["arn"].clone();
+    let other = call("CreateProject", json!({"name":"other"}), 200)["project"]["arn"].clone();
+    let labels = json!([{"Key":"team","Value":"local"}]);
+    call(
+        "TagResource",
+        json!({"ResourceARN":project,"Tags":labels}),
+        200,
+    );
+    assert_eq!(
+        call("ListTagsForResource", json!({"ResourceARN":project}), 200)["Tags"],
+        labels
+    );
+    assert_eq!(
+        call("ListTagsForResource", json!({"ResourceARN":other}), 200)["Tags"],
+        json!([])
+    );
+    call(
+        "UntagResource",
+        json!({"ResourceARN":project,"TagKeys":["team"]}),
+        200,
+    );
+    assert_eq!(
+        call("ListTagsForResource", json!({"ResourceARN":project}), 200)["Tags"],
+        json!([])
+    );
+}
+
+#[test]
+fn local_prefetch_metadata_preserves_dependencies_and_scope() {
+    let db = store::testing::db();
+    let mut call = metadata_http(&db, "mediatailor", "mediatailor");
+    let config = "/playbackConfiguration/demo";
+    let list = "/prefetchSchedule/demo";
+    let schedule = "/prefetchSchedule/demo/morning";
+    let windows = json!({
+        "StreamId":"synthetic",
+        "Retrieval":{"EndTime":1795996800},
+        "Consumption":{"EndTime":1796083200}
+    });
+    call("POST", schedule, windows.clone(), 404);
+    for (seq, name) in [(1, "demo"), (2, "other")] {
+        seed(
+            &db,
+            "mediatailor",
+            "playbackConfiguration",
+            name,
+            seq,
+            json!({"Name":name}),
+        );
+    }
+    call("POST", schedule, json!({"ScheduleType":"RECURRING"}), 501);
+    call(
+        "POST",
+        schedule,
+        json!({"Retrieval":{},"Consumption":{"EndTime":1796083200}}),
+        400,
+    );
+    let saved = call("POST", schedule, windows.clone(), 200);
+    assert_eq!(saved["Name"], "morning");
+    assert_eq!(saved["ScheduleType"], "SINGLE");
+    assert_eq!(saved["PlaybackConfigurationName"], "demo");
+    assert_eq!(
+        saved["Arn"],
+        "arn:aws:mediatailor:us-east-1:000000000000:prefetchSchedule/demo/morning"
+    );
+    call("DELETE", config, Value::Null, 409);
+    let detail = call("GET", schedule, Value::Null, 200);
+    assert_eq!(detail["Retrieval"]["EndTime"].as_f64(), Some(1795996800.0));
+    let filtered = call(
+        "POST",
+        list,
+        json!({"StreamId":"synthetic","ScheduleType":"SINGLE"}),
+        200,
+    );
+    assert_eq!(filtered["Items"].as_array().unwrap().len(), 1);
+    call("GET", "/prefetchSchedule/other/morning", Value::Null, 404);
+    call("DELETE", schedule, Value::Null, 204);
+    call("DELETE", config, Value::Null, 204);
+    call("POST", schedule, windows, 404);
+    // Only a synthetic association marker, with no viewer or media data.
+    db.execute(
+        "INSERT INTO aws_mediatailor_sessions
+         (region,id,config,config_seq,asset,mode,variants,created_ms,expires_ms)
+         VALUES('us-east-1','marker','other',2,'','server','[]',0,1000)",
+        [],
+    )
+    .unwrap();
+    call("DELETE", "/playbackConfiguration/other", Value::Null, 501);
+    let retained: i64 = db
+        .query_row(
+            "SELECT count(*) FROM aws_catalog_resources
+         WHERE service='mediatailor' AND kind='playbackConfiguration' AND name='other'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(retained, 1);
+}
+
+#[test]
+fn saved_stream_group_expiry_is_projected_without_changing_storage() {
+    let db = store::testing::db();
+    let mut call = metadata_http(&db, "gameliftstreams", "gameliftstreams");
+    let list = "/streamgroups";
+    assert_eq!(call("GET", list, Value::Null, 200)["Items"], json!([]));
+    call("GET", "/streamgroups/sg-000000000", Value::Null, 404);
+    for (seq, id, expiry) in [
+        (1, "sg-111111111", "1970-01-01T00:00:00Z"),
+        (2, "sg-222222222", "1970-01-01T00:00:00.001Z"),
+    ] {
+        let arn = format!("arn:aws:gameliftstreams:us-east-1:000000000000:streamgroup/{id}");
+        seed(
+            &db,
+            "gameliftstreams",
+            "streamGroup",
+            id,
+            seq,
+            json!({
+                "Arn":arn,"Id":id,"Status":"ACTIVE","StreamClass":"gen4n_high","ExpiresAt":expiry,
+                "AssociatedApplications":[],"LocationStates":[]
+            }),
+        );
+    }
+    let page = call("GET", "/streamgroups?MaxResults=1", Value::Null, 200);
+    assert_eq!(page["Items"][0]["Status"], "EXPIRED");
+    assert!(page["Items"][0].get("LocationStates").is_none());
+    let token = page["NextToken"].as_str().unwrap();
+    let next = call(
+        "GET",
+        &format!("{list}?MaxResults=1&NextToken={token}"),
+        Value::Null,
+        200,
+    );
+    assert_eq!(next["Items"][0]["Id"], "sg-222222222");
+    assert_eq!(next["Items"][0]["Status"], "ACTIVE");
+    assert!(next.get("NextToken").is_none());
+    let detail = call("GET", "/streamgroups/sg-111111111", Value::Null, 200);
+    assert_eq!(detail["Status"], "EXPIRED");
+    assert_eq!(detail["AssociatedApplications"], json!([]));
+    let arn = detail["Arn"].as_str().unwrap();
+    let stored = store::read::find_arn(&db, "gameliftstreams", arn).unwrap();
+    assert_eq!(crate::attach::text(&stored.document, "Status"), "ACTIVE");
+    let tags = format!("/tags/{}", arn.replace('/', "%2F"));
+    call("POST", &tags, json!({"Tags":{"stage":"demo"}}), 200);
+    assert_eq!(
+        call("GET", &tags, Value::Null, 200)["Tags"]["stage"],
+        "demo"
+    );
+    call("DELETE", &format!("{tags}?tagKeys=stage"), Value::Null, 200);
+    assert_eq!(
+        call("GET", &tags, Value::Null, 200)["Tags"],
+        json!({"team":"blue"})
+    );
 }

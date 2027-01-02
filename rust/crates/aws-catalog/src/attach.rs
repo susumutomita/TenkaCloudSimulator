@@ -308,6 +308,8 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
             hooks.extend_from_slice(crate::inventory::geofence::HOOKS);
         }
         "appconfig" => hooks.extend_from_slice(crate::inventory::environments::HOOKS),
+        "gamelift" => hooks.extend_from_slice(crate::inventory::games::SERVERS),
+        "gameliftstreams" => hooks.extend_from_slice(crate::inventory::games::STREAMS),
         "devicefarm" => hooks.extend_from_slice(crate::inventory::pools::HOOKS),
         "datazone" => {
             hooks.push((
@@ -372,24 +374,9 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
             ("nova-act.GetWorkflowDefinition", Hook::Handle(generic)),
             ("nova-act.ListWorkflowDefinitions", Hook::Handle(generic)),
         ]),
-        "connecthealth" => hooks.extend([
-            ("connecthealth.ListDomains", Hook::Handle(generic)),
-            (
-                "connecthealth.ListTagsForResource",
-                Hook::Handle(|q, input, out| {
-                    if text(q.input, "resourceArn")
-                        .split_once(":domain/")
-                        .is_some_and(|(_, below)| below.contains('/'))
-                    {
-                        return Err(Failure::from(Fault::invalid(
-                            "resourceArn: only a domain has tags.",
-                        ))
-                        .into());
-                    }
-                    generic(q, input, out)
-                }),
-            ),
-        ]),
+        "connecthealth" => hooks.extend_from_slice(crate::inventory::settings::HEALTH),
+        "appfabric" => hooks.extend_from_slice(crate::inventory::settings::BUNDLES),
+        "groundstation" => hooks.extend_from_slice(crate::inventory::settings::STATION),
         "savingsplans" => hooks.extend_from_slice(crate::catalog_labels::PLANS),
         "managedblockchain" => hooks.extend_from_slice(crate::managedblockchain::HOOKS),
         // Only stored metadata. No reads of servers, live ports or workflow steps.
