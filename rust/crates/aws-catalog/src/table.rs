@@ -596,6 +596,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
         && matches!(
             (name, text(spec, "Kind")),
             ("CreateTapePool", "create")
+                | ("DeleteTapePool", "delete")
                 | ("ListTapePools", "list")
                 | ("AddTagsToResource", "tag")
                 | ("RemoveTagsFromResource", "untag")

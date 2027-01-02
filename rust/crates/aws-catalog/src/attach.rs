@@ -464,6 +464,10 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "storagegateway" => {
             hooks.extend_from_slice(crate::checks::storage::READS);
             hooks.push((
+                "storagegateway.DeleteTapePool.checkDelete",
+                Hook::Stored(crate::checks::storage::unused_pool),
+            ));
+            hooks.push((
                 "storagegateway.AddTagsToResource.check",
                 Hook::Check(crate::checks::storage::add_tags),
             ));

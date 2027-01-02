@@ -30,6 +30,10 @@ fn seed(db: &Connection, model: &str, kind: &str, id: &str, seq: i64, document: 
             "aws-global",
             format!("arn:aws:globalaccelerator::000000000000:accelerator/{id}"),
         ),
+        "storagegateway" => (
+            "us-east-1",
+            format!("arn:aws:storagegateway:us-east-1:000000000000:{kind}/{id}"),
+        ),
         "fsx" => (
             "us-east-1",
             format!("arn:aws:fsx:us-east-1:000000000000:{kind}/{id}"),
@@ -1245,3 +1249,4 @@ fn location_names_and_collection_count_are_local() {
         }
     }
 }
+mod changes;

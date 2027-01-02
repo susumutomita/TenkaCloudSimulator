@@ -86525,6 +86525,7 @@
       "source_scope": [
         "rust/crates/aws-catalog/src/checks/storage.rs",
         "rust/crates/aws-catalog/src/table/tests/storage.rs",
+        "rust/crates/aws-catalog/src/table/tests/stored_inventory/changes.rs",
         "formal/StorageGatewayAppliance.cfg",
         "formal/StorageGatewayAppliance.tla",
         "internal/aws/catalog/engine.go",
