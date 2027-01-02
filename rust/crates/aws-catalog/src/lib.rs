@@ -27,10 +27,12 @@ pub const SECTORS: &[&str] = &[
 pub mod admit;
 pub mod agent_records;
 pub mod attach;
+mod auditmanager;
 pub mod authorize;
 pub mod b2bi;
 mod bcm_data_exports;
 mod bedrock;
+mod catalog_labels;
 mod checks;
 mod codeartifact;
 mod connect;

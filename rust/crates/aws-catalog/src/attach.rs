@@ -231,6 +231,150 @@ impl Service {
     }
 }
 
+fn definition(
+    q: &mut Lookup<'_, '_, '_, '_>,
+    input: &Input,
+    out: &mut Projection<'_, '_>,
+) -> Result<Fields> {
+    generic(q, input, out).map_err(|error| {
+        let mut failure = refusal(error);
+        let key = if q.call.name == "CreateWorkflowDefinition" {
+            "name"
+        } else {
+            "workflowDefinitionName"
+        };
+        failure
+            .fields
+            .insert("resourceId".into(), Raw::String(text(q.input, key).into()));
+        failure.fields.insert(
+            "resourceType".into(),
+            Raw::String("workflowDefinition".into()),
+        );
+        failure.into()
+    })
+}
+
+const DEFINITIONS: &[Attachment] = &[
+    (
+        "nova-act.CreateWorkflowDefinition",
+        Hook::Handle(|q, input, out| {
+            if q.input.contains_key("exportConfig") {
+                return Err(fault("validation","ValidationException","exportConfig: no workflow data exists that the simulator could export to Amazon S3.").into());
+            }
+            definition(q, input, out)
+        }),
+    ),
+    (
+        "nova-act.DeleteWorkflowDefinition",
+        Hook::Handle(definition),
+    ),
+    (
+        "nova-act.DeleteWorkflowDefinition.record",
+        Hook::Stored(|_, tx, row| {
+            // The generic cascade removes runs. Sessions and acts are keyed by
+            // the run and session IDs and share the definition's ARN prefix.
+            tx.execute(
+                "DELETE FROM aws_catalog_resources WHERE service=?1 AND region=?2
+                    AND kind IN ('session','act') AND substr(arn,1,length(?3))=?3",
+                rusqlite::params![row.service, row.region, format!("{}/", row.arn)],
+            )?;
+            Ok(())
+        }),
+    ),
+    ("nova-act.GetWorkflowDefinition", Hook::Handle(definition)),
+    ("nova-act.ListWorkflowDefinitions", Hook::Handle(generic)),
+];
+
+// Domain records only. The simulator never sets up a web application or
+// resolves a customer key through this path.
+const HEALTH_DOMAINS: &[Attachment] = &[
+    (
+        "connecthealth.CreateDomain",
+        Hook::Handle(|q, input, out| {
+            if q.input.contains_key("kmsKeyArn") || q.input.contains_key("webAppSetupConfiguration")
+            {
+                return Err(Failure::from(Fault{kind:"unimplemented".into(),message:"Only local domains without customer keys or web application setup are supported.".into()}).into());
+            }
+            domain_tags(q, input, out)
+        }),
+    ),
+    (
+        "connecthealth.CreateDomain.authorizeResource",
+        Hook::Target(|_, _| "*".into()),
+    ),
+    (
+        "connecthealth.Resources.domain.initDocument",
+        Hook::Document(|doc| {
+            doc.insert(
+                "encryptionContext".into(),
+                Raw::Object(Fields::from([(
+                    "encryptionType".into(),
+                    Raw::String("AWS_OWNED_KEY".into()),
+                )])),
+            );
+        }),
+    ),
+    (
+        "connecthealth.Resources.domain.checkCreate",
+        Hook::Stored(|_, tx, row| {
+            let held: i64 = tx.query_row(
+                "SELECT count(*) FROM aws_catalog_resources WHERE service=? AND kind=?",
+                [&row.service, &row.kind],
+                |r| r.get(0),
+            )?;
+            if held >= 10 {
+                return Err(Failure::from(Fault {
+                    kind: "limit".into(),
+                    message: "An account holds at most 10 domains.".into(),
+                })
+                .into());
+            }
+            Ok(())
+        }),
+    ),
+    (
+        "connecthealth.CreateDomain.record",
+        Hook::Stored(|_, _, row| {
+            if row.document.contains_key("kmsKeyArn") {
+                return Err(internal().into());
+            }
+            Ok(())
+        }),
+    ),
+    ("connecthealth.GetDomain", Hook::Handle(generic)),
+    ("connecthealth.DeleteDomain", Hook::Handle(generic)),
+    ("connecthealth.TagResource", Hook::Handle(domain_tags)),
+    ("connecthealth.UntagResource", Hook::Handle(domain_tags)),
+    ("connecthealth.ListDomains", Hook::Handle(generic)),
+    (
+        "connecthealth.ListTagsForResource",
+        Hook::Handle(domain_tags),
+    ),
+];
+
+fn domain_tags(
+    q: &mut Lookup<'_, '_, '_, '_>,
+    input: &Input,
+    out: &mut Projection<'_, '_>,
+) -> Result<Fields> {
+    if text(q.input, "resourceArn")
+        .split_once(":domain/")
+        .is_some_and(|(_, below)| below.contains('/'))
+    {
+        return Err(Failure::from(Fault::invalid("resourceArn: only a domain has tags.")).into());
+    }
+    if let Some(Raw::Object(tags)) = q.input.get("tags")
+        && tags
+            .keys()
+            .any(|key| key.get(..4).is_some_and(|p| p.eq_ignore_ascii_case("aws:")))
+    {
+        return Err(
+            Failure::from(Fault::invalid("Tag keys starting with aws: are reserved.")).into(),
+        );
+    }
+    generic(q, input, out)
+}
+
 const DIRECTORY: &[Attachment] = &[
     ("ds.AddTagsToResource", Hook::Handle(generic)),
     ("ds.RemoveTagsFromResource", Hook::Handle(generic)),
@@ -314,28 +458,11 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
             ("signer.ListSigningProfiles", Hook::Handle(generic)),
             ("signer.ListTagsForResource", Hook::Handle(generic)),
         ]),
-        "nova-act" => hooks.extend([
-            ("nova-act.GetWorkflowDefinition", Hook::Handle(generic)),
-            ("nova-act.ListWorkflowDefinitions", Hook::Handle(generic)),
-        ]),
-        "connecthealth" => hooks.extend([
-            ("connecthealth.ListDomains", Hook::Handle(generic)),
-            (
-                "connecthealth.ListTagsForResource",
-                Hook::Handle(|q, input, out| {
-                    if text(q.input, "resourceArn")
-                        .split_once(":domain/")
-                        .is_some_and(|(_, below)| below.contains('/'))
-                    {
-                        return Err(Failure::from(Fault::invalid(
-                            "resourceArn: only a domain has tags.",
-                        ))
-                        .into());
-                    }
-                    generic(q, input, out)
-                }),
-            ),
-        ]),
+        "auditmanager" => hooks.extend_from_slice(crate::auditmanager::HOOKS),
+        "nova-act" => hooks.extend_from_slice(DEFINITIONS),
+        "connecthealth" => hooks.extend_from_slice(HEALTH_DOMAINS),
+        "marketplace-catalog" => hooks.extend_from_slice(crate::catalog_labels::MARKET),
+        "savingsplans" => hooks.extend_from_slice(crate::catalog_labels::PLANS),
         "managedblockchain" => hooks.extend_from_slice(crate::managedblockchain::HOOKS),
         // Only stored metadata. No reads of servers, live ports or workflow steps.
         "transfer" => hooks.extend([

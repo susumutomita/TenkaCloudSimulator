@@ -200,6 +200,11 @@ fn timestream_settings_through_dispatch() {
 #[cfg(any(
     feature = "all-services",
     feature = "service-schemas",
+    feature = "service-connecthealth",
+    feature = "service-nova-act",
+    feature = "service-savingsplans",
+    feature = "service-auditmanager",
+    feature = "service-marketplace-catalog",
     feature = "service-sesv2"
 ))]
 fn rest<'a>(
@@ -207,6 +212,12 @@ fn rest<'a>(
     db: &'a rusqlite::Connection,
 ) -> impl FnMut(&str, &str, Value, u16) -> Value + 'a {
     let model = crate::load(service).unwrap();
+    let model = match service {
+        "auditmanager" | "nova-act" | "connecthealth" | "savingsplans" | "marketplace-catalog" => {
+            model.with_service_checks()
+        }
+        _ => model,
+    };
     let signing = model.model().signing_name().to_owned();
     let index = Index::new(vec![model]).unwrap();
     let regions = ["us-east-1".into()];
@@ -2499,6 +2510,21 @@ fn nova_definition_inventory_is_separate_from_runs() {
             json!({"arn":"arn:aws:nova-act:us-east-1:000000000000:workflow-definition/demo","workflowDefinitionName":"demo","name":"demo","status":"ACTIVE","description":"sample"}),
         )],
     );
+    let mut send = rest("nova-act", &db);
+    let path = "/workflow-definitions";
+    let body = json!({"name":"local","description":"metadata"});
+    let created = send("PUT", path, body.clone(), 201);
+    assert_eq!(created["status"], "ACTIVE");
+    let conflict = send("PUT", path, body, 409);
+    assert_eq!(conflict["resourceId"], "local");
+    assert_eq!(conflict["resourceType"], "workflowDefinition");
+    let one = "/workflow-definitions/local";
+    assert_eq!(
+        send("GET", one, Value::Null, 200)["description"],
+        "metadata"
+    );
+    assert_eq!(send("DELETE", one, Value::Null, 202)["status"], "DELETING");
+    send("GET", one, Value::Null, 404);
     let list = metadata(
         &db,
         "nova-act",
@@ -2517,6 +2543,32 @@ fn nova_definition_inventory_is_separate_from_runs() {
         200,
     );
     assert_eq!(detail["description"], "sample");
+}
+
+#[cfg(any(feature = "all-services", feature = "service-connecthealth"))]
+#[test]
+fn health_domain_without_external_setup() {
+    let db = store::testing::db();
+    let mut send = rest("connecthealth", &db);
+    let created = send(
+        "POST",
+        "/domain",
+        json!({"name":"local","tags":{"team":"blue"}}),
+        201,
+    );
+    let path = format!("/domain/{}", created["domainId"].as_str().unwrap());
+    let saved = send("GET", &path, Value::Null, 200);
+    assert_eq!(saved["status"], "ACTIVE");
+    assert_eq!(
+        saved["encryptionContext"]["encryptionType"],
+        "AWS_OWNED_KEY"
+    );
+    assert_eq!(saved["tags"]["team"], "blue");
+    assert_eq!(
+        send("DELETE", &path, Value::Null, 200)["status"],
+        "DELETING"
+    );
+    send("GET", &path, Value::Null, 404);
 }
 
 #[cfg(any(feature = "all-services", feature = "service-connecthealth"))]
@@ -2540,5 +2592,180 @@ fn connect_health_only_domain_summaries_and_tags() {
     assert_eq!(get("/domain?status=DELETED", 200)["domains"], json!([]));
     let path = "/tags/arn%3Aaws%3Ahealth-agent%3Aus-east-1%3A000000000000%3Adomain%2Fdom-12345678901234567";
     assert_eq!(get(path, 200)["tags"]["team"], "blue");
+    let mut send = rest("connecthealth", &db);
+    send("POST", path, json!({"tags":{"team":"green"}}), 204);
+    assert_eq!(get(path, 200)["tags"]["team"], "green");
+    send("POST", path, json!({"tags":{"AWS:team":"bad"}}), 400);
+    send("DELETE", &format!("{path}?tagKeys=team"), Value::Null, 204);
+    assert_eq!(get(path, 200)["tags"], json!({}));
     get(&format!("{path}%2Fsubscription%2Fdemo"), 400);
+}
+
+#[cfg(any(feature = "all-services", feature = "service-savingsplans"))]
+#[test]
+fn existing_plan_tags_do_not_change_plan_state() {
+    let db = store::testing::db();
+    let id = "11111111-1111-4111-8111-111111111111";
+    db.execute("INSERT INTO aws_sp_plans(id,offering,commitment,upfront,recurring,start_ms,end_ms,status,tags)
+        VALUES(?,'{}','','','',0,0,'queued-deleted','{}')",[id]).unwrap();
+    let arn = format!("arn:aws:savingsplans::000000000000:savingsplan/{id}");
+    let mut send = rest("savingsplans", &db);
+    let key = json!({"resourceArn":arn});
+    send(
+        "POST",
+        "/TagResource",
+        json!({"resourceArn":arn,"tags":{"team":"blue"}}),
+        200,
+    );
+    assert_eq!(
+        send("POST", "/ListTagsForResource", key.clone(), 200)["tags"],
+        json!({"team":"blue"})
+    );
+    send(
+        "POST",
+        "/UntagResource",
+        json!({"resourceArn":arn,"tagKeys":["team"]}),
+        200,
+    );
+    assert_eq!(
+        send("POST", "/ListTagsForResource", key, 200)["tags"],
+        json!({})
+    );
+    assert_eq!(
+        db.query_row("SELECT status FROM aws_sp_plans", [], |r| r
+            .get::<_, String>(0))
+            .unwrap(),
+        "queued-deleted"
+    );
+    let service = crate::load("savingsplans").unwrap().with_service_checks();
+    for name in [
+        "CreateSavingsPlan",
+        "ReturnSavingsPlan",
+        "DeleteQueuedSavingsPlan",
+    ] {
+        assert!(!supported(&service, name));
+    }
+}
+
+#[cfg(any(feature = "all-services", feature = "service-marketplace-catalog"))]
+#[test]
+fn marketplace_draft_metadata_and_cancellation() {
+    let db = store::testing::db();
+    let id = "prod-1234567890123";
+    let doc = json!({"Description":{"ProductTitle":"sample","Visibility":"Draft"}});
+    db.execute(
+        "INSERT INTO aws_mpc_entities(id,region,type,revision,details,created_ms,modified_ms)
+        VALUES(?,'us-east-1','SaaSProduct',1,?,0,1234)",
+        [id, &doc.to_string()],
+    )
+    .unwrap();
+    let mut send = rest("marketplace-catalog", &db);
+    let arn =
+        format!("arn:aws:aws-marketplace:us-east-1:000000000000:AWSMarketplace/SaaSProduct/{id}");
+    let path = format!("/DescribeEntity?catalog=AWSMarketplace&entityId={id}");
+    let detail = send("GET", &path, Value::Null, 200);
+    assert_eq!(detail["EntityArn"], arn);
+    assert_eq!(detail["DetailsDocument"], doc);
+    assert_eq!(detail["LastModifiedDate"], "1970-01-01T00:00:01Z");
+    let key = json!({"ResourceArn":arn});
+    let tag = json!({"Key":"team","Value":"green"});
+    send(
+        "POST",
+        "/TagResource",
+        json!({"ResourceArn":arn,"Tags":[tag]}),
+        200,
+    );
+    send(
+        "POST",
+        "/TagResource",
+        json!({"ResourceArn":arn,"Tags":[tag,tag]}),
+        422,
+    );
+    assert_eq!(
+        send("POST", "/ListTagsForResource", key.clone(), 200)["Tags"],
+        json!([tag])
+    );
+    send(
+        "POST",
+        "/UntagResource",
+        json!({"ResourceArn":arn,"TagKeys":["team"]}),
+        200,
+    );
+    assert_eq!(
+        send("POST", "/ListTagsForResource", key, 200)["Tags"],
+        json!([])
+    );
+    let change = "1234567890123456789012345";
+    let edits = json!([{"EntityId":id,"Identifier":id,"ChangeType":"UpdateInformation","Details":"{}","Document":{}}]);
+    db.execute(
+        "INSERT INTO aws_mpc_change_sets(id,region,name,fingerprint,status,changes,start_ms,due_ms)
+        VALUES(?,'us-east-1','draft','','PREPARING',?,0,60000)",
+        [change, &edits.to_string()],
+    )
+    .unwrap();
+    let describe = format!("/DescribeChangeSet?catalog=AWSMarketplace&changeSetId={change}");
+    let cancel = describe.replace("Describe", "Cancel");
+    assert_eq!(
+        send("GET", &describe, Value::Null, 200)["Status"],
+        "PREPARING"
+    );
+    assert_eq!(
+        send("PATCH", &cancel, Value::Null, 200)["ChangeSetId"],
+        change
+    );
+    assert_eq!(
+        send("GET", &describe, Value::Null, 200)["Status"],
+        "CANCELLED"
+    );
+    send("PATCH", &cancel, Value::Null, 423);
+    db.execute(
+        "UPDATE aws_mpc_change_sets SET status='PREPARING',end_ms=NULL,due_ms=0",
+        [],
+    )
+    .unwrap();
+    send("GET", &path, Value::Null, 501);
+    assert_eq!(
+        db.query_row("SELECT revision FROM aws_mpc_entities", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
+}
+
+#[cfg(any(feature = "all-services", feature = "service-auditmanager"))]
+#[test]
+fn manual_control_lifecycle() {
+    let db = store::testing::db();
+    let mut send = rest("auditmanager", &db);
+    let mut body = json!({"name":"sample","controlMappingSources":[{"sourceName":"sample","sourceType":"MANUAL","sourceSetUpOption":"Procedural_Controls_Mapping"}],"tags":{"team":"a"}});
+    let made = send("POST", "/controls", body.clone(), 200);
+    let id = made["control"]["id"].as_str().unwrap();
+    let path = format!("/controls/{id}");
+    let tags =
+        format!("/tags/arn%3Aaws%3Aauditmanager%3Aus-east-1%3A000000000000%3Acontrol%2F{id}");
+    assert_eq!(
+        send("GET", &path, Value::Null, 200)["control"]["type"],
+        "Custom"
+    );
+    assert_eq!(
+        send("GET", "/controls?controlType=Custom", Value::Null, 200)["controlMetadataList"][0]["id"],
+        id
+    );
+    body.as_object_mut().unwrap().remove("tags");
+    body["name"] = json!("revised");
+    assert_eq!(
+        send("PUT", &path, body.clone(), 200)["control"]["name"],
+        "revised"
+    );
+    body["controlMappingSources"][0]["sourceType"] = json!("AWS_Cloudtrail");
+    send("PUT", &path, body, 501);
+    send("POST", &tags, json!({"tags":{"aws:reserved":"b"}}), 400);
+    send("POST", &tags, json!({"tags":{"owner":"b"}}), 200);
+    send("DELETE", &format!("{tags}?tagKeys=team"), Value::Null, 200);
+    assert_eq!(
+        send("GET", &tags, Value::Null, 200)["tags"],
+        json!({"owner":"b"})
+    );
+    send("DELETE", &path, Value::Null, 200);
+    assert_eq!(send("DELETE", &path, Value::Null, 404)["resourceId"], id);
 }
