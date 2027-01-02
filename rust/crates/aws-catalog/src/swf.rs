@@ -271,7 +271,6 @@ fn domain(q: &mut Lookup<'_, '_, '_, '_>, _: &Input, _: &mut Projection<'_, '_>)
         name("name", key, true)?;
         key
     };
-    let tags = tag_input(&input)?;
     let retention = text(&input, "workflowExecutionRetentionPeriodInDays");
     if op == "RegisterDomain" {
         duration("workflowExecutionRetentionPeriodInDays", retention, true)?;
@@ -282,6 +281,12 @@ fn domain(q: &mut Lookup<'_, '_, '_, '_>, _: &Input, _: &mut Projection<'_, '_>)
             .into());
         }
     }
+    let tags = tag_input(&input)?;
+    let registration = if op == "RegisterDomain" {
+        Some(encode(&tags)?)
+    } else {
+        None
+    };
     if let Some((scope, account, key)) = target {
         q.auth.swf_resource(account, key)?;
         if account != q.env.account || (!scope.is_empty() && scope != region) {
@@ -291,8 +296,7 @@ fn domain(q: &mut Lookup<'_, '_, '_, '_>, _: &Input, _: &mut Projection<'_, '_>)
         q.auth.swf_domain(key)?;
     }
     let tx = mutation::begin(q.call.request, q.db)?;
-    if op == "RegisterDomain" {
-        let encoded = encode(&tags)?;
+    if let Some(encoded) = registration {
         let exists: bool = tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM swf_domains WHERE region=? AND name=?)",
             [region.as_str(), key],

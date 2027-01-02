@@ -60,31 +60,31 @@ fn config(input: &Value) -> Result<String> {
     let mut out = json!({});
     for field in [
         "defaultTaskStartToCloseTimeout",
+        "defaultTaskList",
+        "defaultTaskPriority",
         "defaultExecutionStartToCloseTimeout",
+        "defaultChildPolicy",
         "defaultTaskHeartbeatTimeout",
         "defaultTaskScheduleToStartTimeout",
         "defaultTaskScheduleToCloseTimeout",
     ] {
+        let Some(value) = input.get(field) else {
+            continue;
+        };
         let s = text(input, field);
-        if !s.is_empty() {
+        if field.ends_with("Timeout") {
+            if s.is_empty() {
+                continue;
+            }
             duration(field, s, field != "defaultExecutionStartToCloseTimeout")?;
-            out[field] = json!(s);
         }
-    }
-    let priority = text(input, "defaultTaskPriority");
-    if !priority.is_empty() && priority.parse::<i32>().is_err() {
-        return Err(
-            invalid("taskPriority must be an integer between -2147483648 and 2147483647.").into(),
-        );
-    }
-    for field in [
-        "defaultTaskPriority",
-        "defaultTaskList",
-        "defaultChildPolicy",
-    ] {
-        if let Some(value) = input.get(field) {
-            out[field] = value.clone()
+        if field == "defaultTaskPriority" && !s.is_empty() && s.parse::<i32>().is_err() {
+            return Err(invalid(
+                "taskPriority must be an integer between -2147483648 and 2147483647.",
+            )
+            .into());
         }
+        out[field] = value.clone();
     }
     Ok(out.to_string())
 }

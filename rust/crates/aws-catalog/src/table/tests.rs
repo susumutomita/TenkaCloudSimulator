@@ -2915,11 +2915,18 @@ fn swf_metadata_lifecycle_uses_only_domain_and_type_tables() {
             serde_json::from_slice::<Value>(rep.body()).unwrap()
         }
     };
-    send(
+    let invalid = send(
         "RegisterDomain",
-        json!({"name":"demo","workflowExecutionRetentionPeriodInDays":"91"}),
+        json!({"name":"demo","workflowExecutionRetentionPeriodInDays":"91","tags":[{"key":"!"}]}),
         400,
     );
+    assert!(invalid.to_string().contains("at most 90"), "{invalid}");
+    let invalid = send(
+        "RegisterActivityType",
+        json!({"domain":"demo","name":"sample","version":"1","defaultTaskPriority":"x","defaultTaskHeartbeatTimeout":"x"}),
+        400,
+    );
+    assert!(invalid.to_string().contains("taskPriority"), "{invalid}");
     let register = json!({"name":"demo","workflowExecutionRetentionPeriodInDays":"7","tags":[{"key":"room","value":"blue"}]});
     send("RegisterDomain", register.clone(), 200);
     send("RegisterDomain", register, 400);
@@ -3013,6 +3020,17 @@ fn fabric_labels_leave_network_metadata_unchanged() {
     assert_eq!(send("GET", path, Value::Null, 200)["Tags"]["team"], "blue");
     send("DELETE", &format!("{path}?tagKeys=team"), Value::Null, 200);
     assert_eq!(send("GET", path, Value::Null, 200)["Tags"], json!({}));
+    let full = (0..50)
+        .map(|i| (format!("label{i}"), "v"))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    send("POST", path, json!({"Tags":full}), 200);
+    send(
+        "POST",
+        path,
+        json!({"Tags":{"extra":"v","label0":"changed"}}),
+        400,
+    );
+    assert_eq!(send("GET", path, Value::Null, 200)["Tags"], json!(full));
     assert_eq!(
         db.query_row("SELECT name FROM aws_mb_networks", [], |r| r
             .get::<_, String>(0))
@@ -3033,6 +3051,22 @@ fn control_labels_do_not_change_governance() {
     assert_eq!(send("GET", path, Value::Null, 200)["tags"]["team"], "red");
     send("DELETE", &format!("{path}?tagKeys=team"), Value::Null, 204);
     assert_eq!(send("GET", path, Value::Null, 200)["tags"], json!({}));
+    for i in 0..200 {
+        db.execute(
+            "INSERT INTO aws_ct_tags(arn,key,value) VALUES(?,?,'v')",
+            rusqlite::params![arn, format!("label{i}")],
+        )
+        .unwrap();
+    }
+    send(
+        "POST",
+        path,
+        json!({"tags":{"extra":"v","label0":"changed"}}),
+        400,
+    );
+    let saved = send("GET", path, Value::Null, 200);
+    assert_eq!(saved["tags"]["label0"], "v");
+    assert_eq!(saved["tags"].as_object().unwrap().len(), 200);
     assert_eq!(
         db.query_row(
             "SELECT last_operation FROM aws_ct_enabled_controls",
