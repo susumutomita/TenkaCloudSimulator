@@ -160,6 +160,10 @@ exampleは静的な説明です。**Test Request → Send**で、ローカルの
 
 Rust 版では `/_simulator/v1/capabilities` の `services.catalog.enabledOperations` と `services.catalog.unavailableOperations` に、実行対象と未対応の操作をサービス別に示します。未対応の処理が必要な要求には HTTP 501 を返します。SDK の資料には未対応の操作も掲載しています。
 
+Rust 版の Nova Act は名前と説明を持つ定義を作成、取得、一覧表示できます。実行レコードがある定義の削除には HTTP 501 を返します。エクスポート、ワークフロー実行、セッション、アクトには対応していません。WorkSpaces Web の `TagResource` はポータルのラベルだけを保存します。設定が関連付けられたポータルの削除には HTTP 501 を返します。ポータルは未完成のままで、ブラウザーセッションは提供しません。
+
+Rust 版の WorkSpaces はイメージ参照とカスタムバンドルの登録、一覧、未使用時の削除に対応します。イメージはシミュレーターの時計で 2 秒後に利用可能になります。実データのコピーやデスクトップの作成は行いません。WorkSpace が参照するバンドルの削除は HTTP 501 です。Compute Optimizer はリージョンごとの Active と Inactive を保存し、同じ状態への更新では時刻を維持します。メンバー登録とインスタンス推奨には対応していません。
+
 Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件と、`/_simulator/providers/gcp/sqladmin/v1` で Cloud SQL Admin v1 の9操作を扱います。`--code-connection name=https://example.invalid` は複数指定でき、指定した名前の GitHub 接続をローカルで利用可能にします。外部接続は行わず、トークンファイルの指定には対応しません。
 
 移植中の Rust 版では、ネイティブビルドで `console` と対象のプロバイダーを有効にすると、認証後に参照専用の JSON を取得できます。`GET /_simulator/v1/catalog/aws` には `aws`、`GET /_simulator/v1/catalog/gcp` には `gcp`、`GET /_simulator/v1/catalog/azure` には `azure` が必要です。カタログは Go 版の API を説明しており、掲載された操作の中には Rust 版で未実装のものがあります。実行可能な範囲は対象ビルドの `GET /_simulator/v1/capabilities` と [移植の検証結果](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) で確認してください。

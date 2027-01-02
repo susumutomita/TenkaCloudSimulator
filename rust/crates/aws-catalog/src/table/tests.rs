@@ -1,3 +1,9 @@
+#[cfg(any(
+    feature = "all-services",
+    feature = "service-workspaces",
+    feature = "service-compute-optimizer"
+))]
+mod definitions;
 use super::*;
 use crate::{dispatch::Dispatcher, route::Index};
 use http::Request;
@@ -1299,12 +1305,20 @@ fn application_inventory_pages_by_stored_sequence_in_one_region() {
     send(op, json!({"Limit":51}), 400);
 }
 
-#[cfg(feature = "all-services")]
+#[cfg(any(
+    feature = "all-services",
+    feature = "service-nova-act",
+    feature = "service-workspaces-web"
+))]
 fn metadata_requests(service: &'static str) -> impl FnMut(&str, &str, Value, u16) -> Value {
     with_metadata(service, store::testing::db())
 }
 
-#[cfg(feature = "all-services")]
+#[cfg(any(
+    feature = "all-services",
+    feature = "service-nova-act",
+    feature = "service-workspaces-web"
+))]
 fn with_metadata(
     service: &'static str,
     db: Connection,
@@ -3048,5 +3062,118 @@ fn control_labels_do_not_change_governance() {
         )
         .unwrap(),
         "unchanged"
+    );
+}
+
+#[cfg(any(feature = "all-services", feature = "service-nova-act"))]
+#[test]
+fn saved_definition_lifecycle() {
+    let mut send = metadata_requests("nova-act");
+    let path = "/workflow-definitions";
+    let item = "/workflow-definitions/demo";
+    assert_eq!(
+        send(
+            "PUT",
+            path,
+            json!({"name":"demo","description":"local"}),
+            201
+        ),
+        json!({"status":"ACTIVE"})
+    );
+    let detail = send("GET", item, Value::Null, 200);
+    assert_eq!(detail["description"], "local");
+    assert_eq!(
+        detail["arn"],
+        "arn:aws:nova-act:us-east-1:000000000000:workflow-definition/demo"
+    );
+    let conflict = send("PUT", path, json!({"name":"demo"}), 409);
+    assert_eq!(conflict["resourceId"], "demo", "{conflict}");
+    assert_eq!(conflict["resourceType"], "workflowDefinition");
+    assert_eq!(
+        send("POST", path, json!({"sortOrder":"Ascending"}), 200)["workflowDefinitionSummaries"][0]
+            ["workflowDefinitionName"],
+        "demo"
+    );
+    assert_eq!(
+        send("DELETE", item, Value::Null, 202),
+        json!({"status":"DELETING"})
+    );
+    send("GET", item, Value::Null, 404);
+}
+
+#[cfg(any(feature = "all-services", feature = "service-workspaces-web"))]
+#[test]
+fn saved_portal_lifecycle() {
+    let mut send = metadata_requests("workspaces-web");
+    let reply = send("POST", "/portals", json!({"displayName":"Example"}), 200);
+    let arn = reply["portalArn"].as_str().unwrap();
+    let path = format!("/portals/{arn}");
+    let tags = format!("/tags/{arn}");
+    send("PUT", &path, json!({"displayName":"Sample"}), 200);
+    assert_eq!(
+        send("GET", &path, Value::Null, 200)["portal"]["displayName"],
+        "Sample"
+    );
+    let labels = json!({"tags":[{"Key":"label","Value":"Sample"}]});
+    send(
+        "POST",
+        &tags,
+        json!({"tags":labels["tags"],"clientToken":"12345678-1234-1234-1234-123456789abc"}),
+        200,
+    );
+    send(
+        "POST",
+        &tags,
+        json!({"tags":[{"Key":"AwS:test","Value":"Test"}]}),
+        400,
+    );
+    assert_eq!(send("GET", &tags, Value::Null, 200), labels);
+    send("DELETE", &path, Value::Null, 200);
+    send("GET", &path, Value::Null, 404);
+    send("DELETE", &path, Value::Null, 200);
+}
+
+#[cfg(feature = "all-services")]
+#[test]
+fn saved_metadata_preserves_linked_records() {
+    let definition = "arn:aws:nova-act:us-east-1:000000000000:workflow-definition/demo";
+    let db = stored_inventory(
+        "nova-act",
+        &[
+            (
+                "workflowDefinition",
+                "demo",
+                "",
+                json!({"arn":definition,"name":"demo","status":"ACTIVE"}),
+            ),
+            (
+                "workflowRun",
+                "child",
+                "demo",
+                json!({"arn":format!("{definition}/workflow-run/child")}),
+            ),
+        ],
+    );
+    let mut send = with_metadata("nova-act", db);
+    let item = "/workflow-definitions/demo";
+    send("DELETE", item, Value::Null, 501);
+    assert_eq!(send("GET", item, Value::Null, 200)["status"], "ACTIVE");
+    let portal =
+        "arn:aws:workspaces-web:us-east-1:000000000000:portal/12345678-1234-1234-1234-123456789abc";
+    let db = stored_inventory(
+        "workspaces-web",
+        &[(
+            "portal",
+            "12345678-1234-1234-1234-123456789abc",
+            "",
+            json!({"arn":portal,"portalArn":portal,"displayName":"Sample","userSettingsArn":"arn:aws:workspaces-web:us-east-1:000000000000:userSettings/12345678-1234-1234-1234-123456789abc"}),
+        )],
+    );
+    let mut send = with_metadata("workspaces-web", db);
+    let item = format!("/portals/{portal}");
+    send("DELETE", &item, Value::Null, 501);
+    assert_eq!(
+        send("GET", &item, Value::Null, 200)["portal"]["displayName"],
+        "Sample"
     );
 }

@@ -74738,6 +74738,8 @@
       "source_scope": [
         "rust/crates/aws-catalog/src/table/inventory.rs",
         "rust/crates/aws-catalog/src/table/tests/stored_inventory.rs",
+        "rust/crates/aws-catalog/src/attach.rs",
+        "rust/crates/aws-catalog/src/table/tests/definitions.rs",
         "internal/aws/catalog/computeoptimizer.go",
         "internal/aws/catalog/computeoptimizer_file.go",
         "internal/aws/catalog/computeoptimizer_test.go",
@@ -91653,6 +91655,9 @@
       "source_scope": [
         "internal/aws/catalog/workspaces_native.go",
         "internal/aws/catalog/workspaces_directory.go",
+        "rust/crates/aws-catalog/src/attach.rs",
+        "rust/crates/aws-catalog/src/table/inventory/bundles.rs",
+        "rust/crates/aws-catalog/src/table/tests/definitions.rs",
         "internal/aws/catalog/workspaces_bundle.go",
         "internal/aws/catalog/workspaces_lifecycle.go",
         "internal/aws/catalog/workspaces_native_test.go",
