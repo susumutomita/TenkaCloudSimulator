@@ -1,4 +1,4 @@
-//! Dataset and table metadata only. Parent sequences are always resolved in the
+//! Parent sequences for metadata and row requests are always resolved in the
 //! configured project and in the same transaction as the change.
 use super::{
     Collection, Error, Names, Record, Result, Syntax, condition,
@@ -19,6 +19,7 @@ struct Path<'a> {
     project: &'a str,
     parent: Option<&'a str>,
     id: Option<&'a str>,
+    action: Option<&'a str>,
 }
 
 fn route(path: &str) -> Option<Path<'_>> {
@@ -33,7 +34,14 @@ fn route(path: &str) -> Option<Path<'_>> {
         Some("tables") => (name, parts.next()),
         _ => return None,
     };
+    let action = parts.next();
+    if action.is_some()
+        && (id.is_none() || parent.is_none() || !matches!(action, Some("insertAll" | "data")))
+    {
+        return None;
+    }
     parts.next().is_none().then_some(Path {
+        action,
         project,
         parent,
         id,
@@ -50,10 +58,17 @@ enum Target {
     Dataset,
     Tables,
     Table,
+    InsertAll,
+    Data,
 }
 
 impl Path<'_> {
     fn target(&self) -> Target {
+        match self.action {
+            Some("insertAll") => return Target::InsertAll,
+            Some("data") => return Target::Data,
+            _ => {}
+        }
         match (self.parent, self.id) {
             (None, None) => Target::Datasets,
             (None, Some(_)) => Target::Dataset,
@@ -171,6 +186,27 @@ const METHODS: &[MethodSpec] = &[
         &[],
         0,
     ),
+    spec(
+        "POST",
+        Target::InsertAll,
+        "tabledata.insertAll",
+        "bigquery.tables.updateData",
+        &[],
+        1 << 20,
+    ),
+    spec(
+        "GET",
+        Target::Data,
+        "tabledata.list",
+        "bigquery.tables.getData",
+        &[
+            "startIndex",
+            "formatOptions.useInt64Timestamp",
+            "maxResults",
+            "pageToken",
+        ],
+        0,
+    ),
 ];
 
 pub fn capabilities(_: &Connection) -> rusqlite::Result<Option<Value>> {
@@ -263,7 +299,13 @@ fn serve(
         if !rest::is_json(request.headers()) {
             return Err(Error::invalid("The request body must be application/json."));
         }
-        let what = if parent.is_some() { "table" } else { "dataset" };
+        let what = if spec.target == Target::InsertAll {
+            "request"
+        } else if parent.is_some() {
+            "table"
+        } else {
+            "dataset"
+        };
         let malformed = || {
             Error::invalid(format!(
                 "{what} must be one JSON object without repeated members."
@@ -322,6 +364,12 @@ fn serve(
         datasets
     };
     let mut reply = match (spec.verb, id.as_deref()) {
+        ("POST", Some(id)) if spec.target == Target::InsertAll => {
+            super::rows::insert(&tx, &collection, id, &input, host.unix_millis())?
+        }
+        ("GET", Some(id)) if spec.target == Target::Data => {
+            super::rows::list(&tx, collection.get(id)?, &params)?
+        }
         ("GET", Some(id)) => describe(&collection, collection.get(id)?, true),
         ("GET", None) => {
             let token = first(&params, "pageToken");
