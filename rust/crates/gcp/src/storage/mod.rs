@@ -1627,6 +1627,15 @@ mod tests {
         );
         assert_eq!(bucket["location"], "US");
         assert_eq!(bucket["storageClass"], "STANDARD");
+        assert_eq!(
+            create(json!({"name":"local-bucket"}), 409)["error"]["message"],
+            "The globally named bucket already exists."
+        );
+        let europe = create(
+            json!({"name":"region-bucket","location":"europe-west1"}),
+            200,
+        );
+        assert_eq!(europe["location"], "EUROPE-WEST1");
         let request = Request::get("/storage/v1/b/local-bucket")
             .body(vec![])
             .unwrap();
@@ -1636,6 +1645,25 @@ mod tests {
             serde_json::from_slice::<Value>(response.body()).unwrap(),
             bucket
         );
+        let list = Request::get(format!("/storage/v1/b?project={PROJECT}&prefix=local-"))
+            .body(vec![])
+            .unwrap();
+        let response = handle(&mut db, &Clock, OWNER.get(), &list);
+        assert_eq!(response.status(), 200);
+        assert_eq!(
+            serde_json::from_slice::<Value>(response.body()).unwrap()["items"],
+            json!([bucket])
+        );
+        for status in [204, 404] {
+            let delete = Request::delete("/storage/v1/b/local-bucket")
+                .body(vec![])
+                .unwrap();
+            let response = handle(&mut db, &Clock, OWNER.get(), &delete);
+            assert_eq!(response.status(), status);
+            if status == 204 {
+                assert!(response.body().is_empty());
+            }
+        }
     }
 
     #[test]

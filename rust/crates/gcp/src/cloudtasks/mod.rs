@@ -5,6 +5,8 @@
 use rusqlite::{OptionalExtension, Row, Transaction, params};
 pub use tenka_sim_rules::gcp::cloudtasks::Limit;
 use tenka_sim_rules::gcp::cloudtasks::{MAX_NAMES, MAX_QUEUES, NAME_WINDOW_MS};
+mod queues;
+pub use queues::{capabilities, handle, owns};
 
 #[derive(Debug)]
 pub enum Error {

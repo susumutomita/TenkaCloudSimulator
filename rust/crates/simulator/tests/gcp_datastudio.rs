@@ -49,6 +49,22 @@ fn search_and_reversible_trash_keep_synthetic_documents_across_reopens() {
         &format!("{search}&title=other&pageToken={token}"),
         400,
     );
+    call("GET", "assets:search", 400);
+    call("GET", &format!("{search}&includeTrashed=maybe"), 400);
+    call("GET", &format!("{search}&orderBy=invalid"), 400);
+    call("POST", "assets/missing:undelete", 404);
+    let filtered = call("GET", &format!("{search}&title=sales+owner:me"), 200);
+    assert_eq!(filtered["assets"][0]["name"], "sales");
+    let page2 = call(
+        "GET",
+        &format!("{search}&pageSize=1&pageToken={token}"),
+        200,
+    );
+    let back = page2["previousPageToken"].as_str().unwrap();
+    assert_eq!(
+        call("GET", &format!("{search}&pageSize=1&pageToken={back}"), 200),
+        page
+    );
     call("DELETE", "assets/missing", 404);
     assert_eq!(call("DELETE", "assets/sales", 200)["trashed"], true);
     assert_eq!(

@@ -4,10 +4,12 @@ use serde_json::{Value, json};
 use tenka_simulator::{NativeHost, Simulator, schema};
 #[test]
 fn window_and_labels_merge_without_changing_other_settings() {
-    let host = NativeHost::default();
-    let db = schema::memory(&Default::default(), &host).unwrap();
-    let sim = Simulator::development(host, "127.0.0.1:9000".parse().unwrap(), db).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("orders.db");
     let call = |method: &str, suffix: &str, body: Value, status: u16| {
+        let host = NativeHost::default();
+        let db = schema::open(&path, &Default::default(), &host).unwrap();
+        let sim = Simulator::development(host, "127.0.0.1:9000".parse().unwrap(), db).unwrap();
         let base = "/_simulator/providers/gcp/sqladmin/v1/projects/tenkacloud-local/instances";
         let request = Request::builder()
             .method(method)
@@ -39,6 +41,7 @@ fn window_and_labels_merge_without_changing_other_settings() {
         200,
     );
     let saved = get();
+    assert_eq!(call("GET", "", Value::Null, 200)["items"][0], saved);
     assert_eq!(
         saved["settings"]["userLabels"],
         json!({"team":"red","region":"east"})
@@ -89,4 +92,8 @@ fn window_and_labels_merge_without_changing_other_settings() {
     assert!(final_state["settings"].get("userLabels").is_none());
     assert!(final_state["settings"].get("maintenanceWindow").is_none());
     assert_eq!(final_state["settings"]["tier"], "db-custom-1-3840");
+    call("DELETE", "/orders", Value::Null, 200);
+    call("GET", "/orders", Value::Null, 404);
+    call("DELETE", "/orders", Value::Null, 404);
+    assert_eq!(call("GET", "", Value::Null, 200)["items"], json!([]));
 }
