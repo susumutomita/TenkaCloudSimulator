@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use tenka_sim_core::Host;
 use tenka_sim_rules::gcp::{
     pubsub::*,
-    rest::{Method, Project},
+    rest::{Method, Project, Refusal},
 };
 use tenka_sim_wire::google_azure_json::{Protocol, Shape};
 mod filter;
@@ -25,38 +25,48 @@ mod snapshots;
 mod waiting;
 pub use waiting::handle;
 
-#[derive(Debug, Clone, Copy)]
-/// HTTP code, Google's name of the reason, and the text for the reader.
-struct Error(u16, &'static str, &'static str);
-type Result<T> = std::result::Result<T, Error>;
-const INVALID: Error = Error(
+#[derive(Debug)]
+enum Failure {
+    Error(u16, &'static str, &'static str),
+    Validation(Refusal<'static>),
+}
+use Failure::Error;
+type Result<T> = std::result::Result<T, Failure>;
+
+impl From<Refusal<'static>> for Failure {
+    fn from(reason: Refusal<'static>) -> Self {
+        Self::Validation(reason)
+    }
+}
+
+const INVALID: Failure = Error(
     400,
     "INVALID_ARGUMENT",
     "The request is not valid, or uses a field that the simulator does not support.",
 );
-const SUBSCRIPTION_NAME: Error = Error(
+const SUBSCRIPTION_NAME: Failure = Error(
     400,
     "INVALID_ARGUMENT",
     "Subscription.name differs from the name in the path.",
 );
-const CONFLICT: Error = Error(
+const CONFLICT: Failure = Error(
     409,
     "ALREADY_EXISTS",
     "The resource already exists or is in use.",
 );
-const MISSING: Error = Error(404, "NOT_FOUND", "The requested resource was not found.");
-const FULL: Error = Error(
+const MISSING: Failure = Error(404, "NOT_FOUND", "The requested resource was not found.");
+const FULL: Failure = Error(
     429,
     "RESOURCE_EXHAUSTED",
     "The local limit of this exercise is reached.",
 );
-const INTERNAL: Error = Error(500, "INTERNAL", "The local operation did not complete.");
-const UNSERVED: Error = Error(
+const INTERNAL: Failure = Error(500, "INTERNAL", "The local operation did not complete.");
+const UNSERVED: Failure = Error(
     501,
     "UNIMPLEMENTED",
     "The simulator does not serve this method.",
 );
-impl From<rusqlite::Error> for Error {
+impl From<rusqlite::Error> for Failure {
     fn from(_: rusqlite::Error) -> Self {
         INTERNAL
     }
@@ -179,8 +189,11 @@ pub fn capabilities() -> Value {
     })
 }
 
-fn failed(Error(code, status, text): Error) -> Response<Vec<u8>> {
-    rest::error(code, status, text)
+fn failed(failure: Failure) -> Response<Vec<u8>> {
+    match failure {
+        Error(code, status, text) => rest::error(code, status, text),
+        Failure::Validation(reason) => rest::refused(&reason),
+    }
 }
 
 /// Answer once. A pull that may wait leaves the time to look again in `wait`.
@@ -230,7 +243,7 @@ fn attempt(
                 ),
             )
         }
-        Err(refusal @ Error(404, "NOT_FOUND", _)) => {
+        Err(refusal @ Error(code @ 404, status @ "NOT_FOUND", _)) => {
             let kind = match q.key() {
                 "GET topics/*"
                 | "DELETE topics/*"
@@ -241,8 +254,8 @@ fn attempt(
                 _ => return failed(refusal),
             };
             rest::error(
-                refusal.0,
-                refusal.1,
+                code,
+                status,
                 &format!(
                     "Resource not found (resource={:.255}). There is no such {kind} in the project.",
                     q.ids[0]
@@ -452,12 +465,12 @@ fn list(
     collection: &str,
     parent: Option<i64>,
 ) -> Result<Value> {
-    const SIZE: Error = Error(
+    const SIZE: Failure = Error(
         400,
         "INVALID_ARGUMENT",
         "pageSize must be a whole number that is not negative.",
     );
-    const TOKEN: Error = Error(
+    const TOKEN: Failure = Error(
         400,
         "INVALID_ARGUMENT",
         "The page token is not one of this list.",
@@ -756,11 +769,29 @@ mod tests {
             Value::Null,
             400,
         );
-        call(
-            "PUT",
-            snap,
-            json!({"subscription":sub,"labels":{"Invalid":"value"}}),
-            400,
+        let invalid = |message: &str| json!({"error":{"code":400,"status":"INVALID_ARGUMENT","message":message}});
+        let label_error = invalid(
+            "A label has at most 63 characters in its key and in its value. They hold lowercase letters, digits, underscores and dashes, and a key begins with a letter.",
+        );
+        assert_eq!(
+            call(
+                "PUT",
+                snap,
+                json!({"subscription":sub,"labels":{"Invalid":"value"}}),
+                400
+            ),
+            label_error
+        );
+        let too_many: serde_json::Map<String, Value> =
+            (0..65).map(|i| (format!("tag{i}"), json!("val"))).collect();
+        assert_eq!(
+            call(
+                "PUT",
+                snap,
+                json!({"subscription":sub,"labels":too_many}),
+                400
+            ),
+            invalid("A resource has at most 64 labels.")
         );
         let mut doc = call(
             "PUT",
@@ -780,13 +811,23 @@ mod tests {
         );
         doc["labels"] = json!({"color":"blue"});
         assert_eq!(call("PATCH", snap, patch(doc["labels"].clone()), 200), doc);
-        call(
-            "PATCH",
-            snap,
-            json!({"snapshot":{"topic":topic},"updateMask":"topic"}),
-            400,
+        assert_eq!(
+            call(
+                "PATCH",
+                snap,
+                json!({"snapshot":{"topic":topic},"updateMask":"topic"}),
+                400
+            ),
+            invalid("updateMask: topic cannot be changed. The fields that can are labels.")
         );
-        call("PATCH", snap, patch(json!({"bad":"UPPER"})), 400);
+        assert_eq!(
+            call("PATCH", snap, json!({"snapshot":{},"updateMask":""}), 400),
+            invalid("updateMask must name the fields to change, at most 32.")
+        );
+        assert_eq!(
+            call("PATCH", snap, patch(json!({"bad":"UPPER"})), 400),
+            label_error
+        );
         assert_eq!(call("GET", snap, Value::Null, 200), doc);
         assert_eq!(
             call("GET", "snapshots", Value::Null, 200),
