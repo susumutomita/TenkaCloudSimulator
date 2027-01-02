@@ -173,6 +173,11 @@ REPO
   fi
   DNF="dnf --disablerepo=* --enablerepo=tenkacloud-builder --setopt=install_weak_deps=False"
 
+  # Every installation would index all manual pages again, for minutes under TCG, and
+  # the power-off below would leave that work to the first start of every machine.
+  sed -i 's/^SERVICE=.*/SERVICE="no"/' /etc/sysconfig/man-db
+  grep -qx 'SERVICE="no"' /etc/sysconfig/man-db
+
   # Control-plane prerequisite: the private QGA channel (analogous to a preinstalled agent).
   $DNF install -y qemu-guest-agent
   systemctl cat qemu-guest-agent || true
