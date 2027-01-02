@@ -216,21 +216,18 @@ pub(super) fn workers(opts: &Options) -> Result<()> {
             opts.values("codebuild-allow-action"),
         )
         .map_err(Error::msg)?;
-    engine(opts.get("build-engine"))
-        .build(
-            worker.local,
-            opts.supplied("build-image")
-                || opts.supplied("build-host")
-                || provided(opts, "build-network")
-                || opts.get("build-privileged") == Some("true"),
-        )
-        .map_err(Error::msg)?;
-    engine(opts.get("aws-lambda-engine"))
-        .lambda(
-            worker.local,
-            provided(opts, "aws-lambda-agent-image") || provided(opts, "aws-lambda-network"),
-        )
-        .map_err(Error::msg)?;
+    if worker.local {
+        let builds = opts.supplied("build-image")
+            || opts.supplied("build-host")
+            || provided(opts, "build-network")
+            || opts.get("build-privileged") == Some("true");
+        let functions =
+            provided(opts, "aws-lambda-agent-image") || provided(opts, "aws-lambda-network");
+        let checks = engine(opts.get("build-engine"))
+            .build(builds)
+            .and_then(|()| engine(opts.get("aws-lambda-engine")).lambda(functions));
+        checks.map_err(Error::msg)?;
+    }
     worker.launch().map_err(Error::msg)?;
     rules::members(opts.values("organizations-member")).map_err(Error::msg)
 }

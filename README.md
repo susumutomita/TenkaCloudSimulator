@@ -175,7 +175,9 @@ edit the file. `--print-aws-delegation` lists the resolved owners without starti
 The native Rust program has `--aws-emulator-dir` and `--aws-route` with the same default
 owners. It has no `--aws-delegation-policy` and no `github-app serve` yet, and its `--help`
 names only what it has. It was compared with the Go program beside a stand-in for the
-AWS Emulator, and has not run beside the official one.
+AWS Emulator. Beside the official one, one application platform was deployed and passed
+its own end-to-end check with commit `6f759342` on 2027-01-02. Other uses beside the
+official one are not verified.
 
 A CloudFormation stack in the AWS Emulator can
 [change the responses of its REST API methods](docs/aws-service-routing.md#change-the-responses-of-a-method-that-exists),
