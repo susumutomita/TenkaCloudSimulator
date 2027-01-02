@@ -42,6 +42,7 @@ pub struct Instance {
     pub binary_log_enabled: bool,
     pub point_in_time_recovery: bool,
     pub maintenance: Option<Maintenance>,
+    pub user_labels: alloc::collections::BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

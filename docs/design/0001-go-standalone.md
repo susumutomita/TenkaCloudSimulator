@@ -101,6 +101,10 @@ Rust 版の Resilience Hub は復旧目標の CreateResiliencyPolicy、DescribeR
 
 Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件と、`/_simulator/providers/gcp/sqladmin/v1` で Cloud SQL Admin v1 の9操作を扱います。`--code-connection name=https://example.invalid` は複数指定でき、指定した名前の GitHub 接続をローカルで利用可能にします。外部接続は行わず、トークンファイルの指定には対応しません。
 
+Cloud SQL のインスタンス作成・取得・更新は `userLabels` と `maintenanceWindow` を扱います。更新で個別ラベルを null にするとそのラベルを削除します。メンテナンス時間帯は設定として保存し、実行は行いません。Storage のバケット作成で空欄の地域とクラスは `US` と `STANDARD` になります。
+
+Rust シミュレーターの任意機能 `gcp-datastudio` は SQLite に設定済みの合成ユーザーと資産に対し、検索、ゴミ箱への移動、復元を提供します。空のデータベースには利用者がいません。CLI のファイル取込、共有設定の変更、完全削除、レポート描画、データソースへの接続は含みません。
+
 標準のネイティブ Rust CLI は `azure-arm` を有効にし、`/_simulator/providers/azure-arm` でレビュー済み Azure Resource Manager カタログの構成記録を扱います。認証済みのローカルサブスクリプション所有者のみが、指定の API バージョンでリソースグループ、Log Analytics ワークスペース、ARM テンプレートなどの対応する操作を実行できます。ローカルの StorageV2 アカウントと既定サービスの設定は ARM に保存します。コンテナーとキューは Blob・Queue の保存処理を共有し、作成・削除を同じ SQLite トランザクションで確定します。実ネットワーク、実ワークロード、秘密情報、実 Azure 呼び出しはありません。対応操作は実行中の機能一覧および [Azure ARM カタログ](../azure-catalog.md) を確認してください。
 
 移植中の Rust 版では、ネイティブビルドで `console` と対象のプロバイダーを有効にすると、認証後に参照専用の JSON を取得できます。`GET /_simulator/v1/catalog/aws` には `aws`、`GET /_simulator/v1/catalog/gcp` には `gcp`、`GET /_simulator/v1/catalog/azure` には `azure` が必要です。カタログは Go 版の API を説明しており、掲載された操作の中には Rust 版で未実装のものがあります。実行可能な範囲は対象ビルドの `GET /_simulator/v1/capabilities` と [移植の検証結果](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) で確認してください。 認証後、登録済みの経路に GET 以外のメソッドでアクセスすると 405 を返します。このカタログの処理は wasm32 では登録しません。

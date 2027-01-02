@@ -258,23 +258,29 @@ fn create(tx: &Transaction<'_>, host: &dyn Host, data: &[u8], q: &Query) -> Resu
     if doc.as_object().ok_or(INVALID)?.values().any(Value::is_null) {
         return Err(INVALID);
     }
-    let name = doc["name"].as_str().ok_or(INVALID)?;
-    let location = doc
-        .get("location")
-        .unwrap_or(&Value::String("US".into()))
+    let name = doc["name"].as_str().unwrap_or_default();
+    if !bucket_name(name) {
+        return Err(INVALID.because("Invalid or unsupported bucket name."));
+    }
+    if !matches!(
+        doc["storageClass"].as_str().unwrap_or_default(),
+        "" | "STANDARD"
+    ) {
+        return Err(INVALID.because("Only STANDARD storage is implemented."));
+    }
+    let location = match doc["location"]
         .as_str()
-        .ok_or(INVALID)?
-        .to_ascii_uppercase();
-    if !bucket_name(name)
-        || !matches!(
-            location.as_str(),
-            "US" | "EU" | "US-EAST1" | "US-WEST1" | "ASIA-NORTHEAST1" | "EUROPE-WEST1"
-        )
-        || doc.get("storageClass").is_some_and(|v| v != "STANDARD")
+        .unwrap_or_default()
+        .to_ascii_uppercase()
     {
-        return Err(
-            INVALID.because("Invalid or unsupported bucket name, location or storage class.")
-        );
+        empty if empty.is_empty() => "US".to_string(),
+        given => given,
+    };
+    if !matches!(
+        location.as_str(),
+        "US" | "EU" | "US-EAST1" | "US-WEST1" | "ASIA-NORTHEAST1" | "EUROPE-WEST1"
+    ) {
+        return Err(INVALID.because("Unsupported local bucket location."));
     }
     match bucket(tx, name) {
         Ok(_) => return Err(CONFLICT.because("The globally named bucket already exists.")),
@@ -393,7 +399,11 @@ fn metadata(raw: &str) -> Result<BTreeMap<String, String>> {
     let fields: BTreeMap<String, String> =
         serde_json::from_value(doc["metadata"].clone()).map_err(|_| INVALID)?;
     if !valid_metadata(fields.iter().map(|(k, v)| (k.as_str(), v.as_str()))) {
-        return Err(INVALID);
+        return Err(INVALID.because(if fields.len() > 16 {
+            "At most 16 custom metadata entries are supported."
+        } else {
+            "Invalid bounded custom metadata."
+        }));
     }
     Ok(fields)
 }
@@ -1588,6 +1598,47 @@ mod tests {
         assert!(!mime("text/plain; a=1; a=2") && !mime(""));
     }
     #[test]
+    fn bucket_defaults_and_validation_follow_the_json_api() {
+        let mut db = storage_db();
+        let mut create = |body: Value, status: u16| {
+            let req = Request::post(format!("/storage/v1/b?project={PROJECT}"))
+                .body(body.to_string().into_bytes())
+                .unwrap();
+            let response = handle(&mut db, &Clock, OWNER.get(), &req);
+            assert_eq!(response.status(), status);
+            serde_json::from_slice::<Value>(response.body()).unwrap()
+        };
+        for (input, message) in [
+            (json!({"name":"AB"}), "Invalid or unsupported bucket name."),
+            (
+                json!({"name":"local-bucket","storageClass":"COLDLINE"}),
+                "Only STANDARD storage is implemented.",
+            ),
+            (
+                json!({"name":"local-bucket","location":"other"}),
+                "Unsupported local bucket location.",
+            ),
+        ] {
+            assert_eq!(create(input, 400)["error"]["message"], message);
+        }
+        let bucket = create(
+            json!({"name":"local-bucket","location":"","storageClass":""}),
+            200,
+        );
+        assert_eq!(bucket["location"], "US");
+        assert_eq!(bucket["storageClass"], "STANDARD");
+        let request = Request::get("/storage/v1/b/local-bucket")
+            .body(vec![])
+            .unwrap();
+        let response = handle(&mut db, &Clock, OWNER.get(), &request);
+        assert_eq!(response.status(), 200);
+        assert_eq!(
+            serde_json::from_slice::<Value>(response.body()).unwrap(),
+            bucket
+        );
+    }
+
+    #[test]
     fn patch_round_trip_keeps_unselected_state_and_checks_versions() {
         let mut db = storage_db();
         let mut call = |request: Input, status: u16| {
@@ -1629,6 +1680,27 @@ mod tests {
                 .unwrap(),
             400,
         );
+        let too_many: serde_json::Map<_, _> = (0..17)
+            .map(|n| (format!("tag{n}"), json!("local")))
+            .collect();
+        for (fields, message) in [
+            (
+                json!(too_many),
+                "At most 16 custom metadata entries are supported.",
+            ),
+            (
+                json!({"tag":"x".repeat(257)}),
+                "Invalid bounded custom metadata.",
+            ),
+        ] {
+            let refused = call(
+                Request::patch(path)
+                    .body(json!({"metadata":fields}).to_string().into_bytes())
+                    .unwrap(),
+                400,
+            );
+            assert_eq!(refused["error"]["message"], message);
+        }
         let result = call(
             Request::patch(path)
                 .body(br#"{"metadata":{"A":null}}"#.to_vec())

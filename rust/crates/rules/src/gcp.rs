@@ -8,6 +8,7 @@ pub mod cloudscheduler;
 pub mod cloudsql;
 pub mod cloudtasks;
 pub mod dataflow;
+pub mod datastudio;
 pub mod dns;
 pub mod errorreporting;
 pub mod eventarc;

@@ -51,6 +51,19 @@ struct Settings {
     data_disk_type: String,
     storage_auto_resize: Option<bool>,
     deletion_protection_enabled: bool,
+    maintenance_window: Option<Window>,
+    #[serde(deserialize_with = "patch::labels")]
+    user_labels: std::collections::BTreeMap<String, String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+struct Window {
+    #[serde(rename = "kind")]
+    _kind: String,
+    day: i32,
+    hour: i32,
+    update_track: String,
 }
 
 fn internal<T>(_: T) -> Error {
@@ -79,9 +92,34 @@ fn integer<'de, D: serde::Deserializer<'de>>(d: D) -> Result<i64, D::Error> {
     }
 }
 
-fn candidate(input: Create) -> Instance {
+fn candidate(input: Create) -> Result<Instance, Error> {
+    use regex::Regex;
+    use std::sync::LazyLock;
+    static KEY: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^\p{Ll}[\p{Ll}\p{Lo}\pN_-]*$").expect("fixed label key"));
+    static VALUE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^[\p{Ll}\p{Lo}\pN_-]*$").expect("fixed label value"));
     let s = input.settings;
-    Instance {
+    if !s.user_labels.iter().all(|(key, value)| {
+        key.chars().count() <= 63
+            && value.chars().count() <= 63
+            && KEY.is_match(key)
+            && VALUE.is_match(value)
+    }) {
+        return Err(invalid(
+            "A key and a value of settings.userLabels have at most 63 lowercase letters, digits, underscores and hyphens. A key begins with a letter.",
+        ));
+    }
+    if s.user_labels.len() > 50 {
+        return Err(invalid("An instance has at most 50 user labels."));
+    }
+    Ok(Instance {
+        user_labels: s.user_labels,
+        maintenance: s.maintenance_window.map(|w| cloudsql::Maintenance {
+            day: w.day,
+            hour: w.hour,
+            update_track: w.update_track,
+        }),
         name: input.name,
         region: input.region,
         database_version: input.database_version,
@@ -97,11 +135,11 @@ fn candidate(input: Create) -> Instance {
         auto_resize: s.storage_auto_resize,
         deletion_protection: s.deletion_protection_enabled,
         ..Default::default()
-    }
+    })
 }
 
 fn specification(i: &Instance) -> Value {
-    json!({"name":i.name,"region":i.region,"databaseVersion":i.database_version,"settings":{
+    let mut spec = json!({"name":i.name,"region":i.region,"databaseVersion":i.database_version,"settings":{
         "kind":"sql#settings","settingsVersion":i.settings_version.to_string(),"tier":i.tier,
         "edition":i.edition,"activationPolicy":i.activation_policy,"availabilityType":i.availability_type,
         "pricingPlan":i.pricing_plan,"dataDiskType":i.disk_type,"dataDiskSizeGb":i.disk_gb.to_string(),
@@ -109,7 +147,18 @@ fn specification(i: &Instance) -> Value {
         "deletionProtectionEnabled":i.deletion_protection,
         "backupConfiguration":{"kind":"sql#backupConfiguration","enabled":false},
         "ipConfiguration":{"ipv4Enabled":true,"sslMode":"ALLOW_UNENCRYPTED_AND_ENCRYPTED"}
-    }})
+    }});
+    if !i.user_labels.is_empty() {
+        spec["settings"]["userLabels"] = json!(i.user_labels);
+    }
+    if let Some(w) = &i.maintenance {
+        let mut window = json!({"kind":"sql#maintenanceWindow","day":w.day,"hour":w.hour});
+        if !w.update_track.is_empty() {
+            window["updateTrack"] = json!(w.update_track);
+        }
+        spec["settings"]["maintenanceWindow"] = window;
+    }
+    spec
 }
 
 struct Stored {
@@ -261,11 +310,11 @@ fn patch(tx: &Transaction<'_>, host: &dyn Host, row: Stored, body: &[u8]) -> Res
         settings.remove(key);
     }
     let unsupported = || invalid("Unsupported or invalid instance configuration.");
-    let before = candidate(serde_json::from_value(document.clone()).map_err(|_| unsupported())?);
+    let before = candidate(serde_json::from_value(document.clone()).map_err(|_| unsupported())?)?;
     if specification(&before) != row.spec {
         return Err(unsupported());
     }
-    let next = candidate(patch::apply(document, body)?).normalize(
+    let next = candidate(patch::apply(document, body)?)?.normalize(
         PROJECT.get(),
         REGIONS,
         Some(&before),
@@ -304,7 +353,7 @@ fn execute(
         Action::Insert => {
             let input = serde_json::from_slice(body)
                 .map_err(|_| invalid("Unsupported or invalid instance configuration."))?;
-            let next = candidate(input).normalize(PROJECT.get(), REGIONS, None)?;
+            let next = candidate(input)?.normalize(PROJECT.get(), REGIONS, None)?;
             let (count,taken)=tx.query_row(
                 "SELECT count(*),coalesce(sum(name=?),0) FROM gcp_sql_instances WHERE project=?",
                 params![next.name,PROJECT],

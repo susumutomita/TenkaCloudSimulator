@@ -59,6 +59,7 @@ gcp-bigtable = ["dep:tenka-sim-gcp"]
 gcp-catalog = ["dep:tenka-sim-gcp"]
 gcp-cloudscheduler = ["dep:tenka-sim-gcp"]
 gcp-cloudsql = ["dep:tenka-sim-gcp"]
+gcp-datastudio = ["dep:tenka-sim-gcp"]
 # Its jobs read and write the objects of Cloud Storage.
 gcp-dataflow = ["gcp-storage"]
 gcp-dns = ["dep:tenka-sim-gcp"]
