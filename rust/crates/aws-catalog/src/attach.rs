@@ -379,6 +379,8 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "xray" => hooks.extend_from_slice(crate::inventory::sampling::HOOKS),
         "grafana" => hooks.extend_from_slice(crate::inventory::dashboard::HOOKS),
         "elasticbeanstalk" => hooks.extend_from_slice(crate::inventory::applications::HOOKS),
+        "clouddirectory" => hooks.extend_from_slice(crate::inventory::facets::HOOKS),
+        "cleanrooms" => hooks.extend_from_slice(crate::inventory::configured_tables::HOOKS),
         "connect" => hooks.extend_from_slice(crate::connect::HOOKS),
         "servicediscovery" => hooks.extend_from_slice(crate::table::cloudmap::HOOKS),
         "controltower" => hooks.extend_from_slice(crate::controltower::HOOKS),
@@ -478,6 +480,7 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "scheduler" => hooks.extend_from_slice(crate::inventory::GROUPS),
         "mgh" => hooks.extend_from_slice(crate::inventory::MIGRATION),
         "discovery" => hooks.extend_from_slice(crate::inventory::DISCOVERY),
+        "mgn" => hooks.extend_from_slice(crate::table::mgn::HOOKS),
         "network-firewall" => hooks.extend([
             ("network-firewall.ListFirewalls.handle",Hook::Handle(crate::inventory::firewalls)),
             ("network-firewall.ListFirewallPolicies",Hook::Handle(generic)),

@@ -87386,6 +87386,7 @@
       "source_scope": [
         "internal/aws/catalog/cleanrooms.go",
         "internal/aws/catalog/cleanrooms_tables.go",
+        "rust/crates/aws-catalog/src/inventory/configured_tables.rs",
         "internal/aws/catalog/cleanrooms_sql.go",
         "internal/aws/catalog/cleanrooms_query.go",
         "internal/aws/catalog/cleanrooms_test.go",
@@ -92591,6 +92592,8 @@
       "limits": "The finite model checks that servers belong only to live applications, the per-application quota, that only disconnected servers are archived, that no server without reported disks becomes launchable, unique user-provided IDs, and that a denied or failing import row or a refused request writes nothing. It abstracts the CSV format, waves, launch and replication configurations, tags, IAM per resource, Regions, pagination, idempotency tokens and the console, which the Go tests in mgn_servers_test.go, the fixture and the boto3 script exercise. Servers whose disks the team operator reported, and their launch jobs, are outside the model. It is a bounded model, not a proof of the implementation.",
       "source_scope": [
         "internal/aws/catalog/mgn_servers.go",
+        "rust/crates/aws-catalog/src/table/mgn.rs",
+        "rust/crates/aws-catalog/src/table/tests/mgn.rs",
         "internal/aws/catalog/mgn_import.go",
         "internal/aws/catalog/mgn_servers_test.go",
         "internal/aws/catalog/services_migration.go",
@@ -97346,6 +97349,7 @@
       "limits": "The finite model checks the link rules of nodes and leaf nodes (one parent per node, no children of a leaf, no parent of the root, no cycle, unique link names per parent, a bounded path depth), that only live objects are linked, that the graph changes only in an enabled directory, that a directory is deleted only when disabled and is then empty, and that a denied or refused request changes nothing. It abstracts facets, attributes, schemas, pagination, Regions, the HTTP wire and SQLite, which the Go tests, the console unit test and the SDK fixture exercise; it is not a proof of the Go code.",
       "source_scope": [
         "internal/aws/catalog/clouddirectory.go",
+        "rust/crates/aws-catalog/src/inventory/facets.rs",
         "internal/aws/catalog/clouddirectory_directory.go",
         "internal/aws/catalog/clouddirectory_object.go",
         "internal/aws/catalog/clouddirectory_test.go",
