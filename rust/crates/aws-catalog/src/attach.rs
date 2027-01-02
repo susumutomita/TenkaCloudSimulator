@@ -235,6 +235,26 @@ impl Service {
 pub(crate) fn own(model: &str) -> Vec<Attachment> {
     let mut hooks = crate::checks::attached(model);
     match model {
+        "acm" => hooks.extend([
+            (
+                "acm.DescribeCertificate",
+                Hook::Handle(crate::list::certificates::describe),
+            ),
+            (
+                "acm.RemoveTagsFromCertificate.handle",
+                Hook::Handle(crate::tagging::remove_certificate_tags),
+            ),
+        ]),
+        "acm-pca" => hooks.extend([
+            (
+                "acm-pca.DescribeCertificateAuthority",
+                Hook::Handle(crate::list::certificates::describe),
+            ),
+            (
+                "acm-pca.UntagCertificateAuthority.handle",
+                Hook::Handle(crate::tagging::remove_certificate_tags),
+            ),
+        ]),
         "appstream" => hooks.extend_from_slice(crate::table::appstream::HOOKS),
         "tnb" => hooks.extend_from_slice(crate::table::TNB_HOOKS),
         "bedrock" => hooks.extend_from_slice(crate::bedrock::HOOKS),
