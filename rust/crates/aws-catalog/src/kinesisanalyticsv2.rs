@@ -17,6 +17,14 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 pub(crate) const HOOKS: &[Attachment] = &[
     (
+        "kinesisanalyticsv2.UpdateApplication.check",
+        Hook::Check(runtime_request),
+    ),
+    (
+        "kinesisanalyticsv2.UpdateApplication.handle",
+        Hook::Handle(metadata),
+    ),
+    (
         "kinesisanalyticsv2.ListApplications.handle",
         Hook::Handle(list),
     ),
@@ -238,7 +246,9 @@ fn metadata(q: &mut Lookup, input: &Input, _: &mut Projection) -> Result<Fields>
             )?;
             json!({})
         }
-        _ if runtime.starts_with("SQL-") && op != "DescribeApplication" => {
+        _ if runtime.starts_with("SQL-")
+            && !matches!(op, "DescribeApplication" | "UpdateApplication") =>
+        {
             let message = format!(
                 "{op} is supported only for Managed Service for Apache Flink, not for the SQL runtime {runtime}."
             );
@@ -246,13 +256,20 @@ fn metadata(q: &mut Lookup, input: &Input, _: &mut Projection) -> Result<Fields>
                 attach::fault("unsupported", "UnsupportedOperationException", message).into(),
             );
         }
-        "DescribeApplication" | "DescribeApplicationVersion" => {
+        "DescribeApplication" | "DescribeApplicationVersion" | "UpdateApplication" => {
             let (field, id, record) =
                 if let Some(Canonical::Integer(id)) = input.get("ApplicationVersionId") {
                     let old = version(*id)?.ok_or_else(|| {
                         missing(format!("Version {id} of application {name} was not found."))
                     })?;
                     ("ApplicationVersionDetail", *id, old)
+                } else if op == "UpdateApplication" {
+                    let next = update_runtime(q, input, &db, &arn, current, &runtime)?;
+                    (
+                        "ApplicationDetail",
+                        next,
+                        version(next)?.ok_or_else(attach::internal)?,
+                    )
                 } else {
                     ("ApplicationDetail", current, active)
                 };
@@ -428,4 +445,87 @@ fn code_description(raw: Option<&str>) -> Result<Option<Value>> {
          }
       }
     })))
+}
+
+fn invalid_update(message: impl Into<String>) -> crate::value::Failure {
+    attach::fault("validation", "InvalidArgumentException", message)
+}
+
+// A runtime version is a catalog setting. Never accept an execution role,
+// code location or job configuration on this route.
+fn runtime_request(fields: &mut Fields) -> attach::Checked {
+    if fields.keys().any(|k| {
+        !matches!(
+            k.as_str(),
+            "ApplicationName" | "CurrentApplicationVersionId" | "RuntimeEnvironmentUpdate"
+        )
+    }) {
+        return Err(attach::fault(
+            "unimplemented",
+            "",
+            "Only stored runtime version changes are supported.",
+        ));
+    }
+    if !fields.contains_key("CurrentApplicationVersionId") {
+        return Err(invalid_update(
+            "CurrentApplicationVersionId is required: the simulator issues no ConditionalToken.",
+        ));
+    }
+    Ok(())
+}
+
+fn update_runtime(
+    q: &Lookup,
+    input: &Input,
+    tx: &rusqlite::Transaction,
+    arn: &str,
+    current: i64,
+    runtime: &str,
+) -> Result<i64> {
+    let Some(Canonical::Integer(requested)) = input.get("CurrentApplicationVersionId") else {
+        return Err(attach::internal().into());
+    };
+    if *requested != current {
+        return Err(attach::fault("stale","ConcurrentModificationException",format!("CurrentApplicationVersionId {requested} is not the current version {current} of the application.")).into());
+    }
+    let next = match input.get("RuntimeEnvironmentUpdate") {
+        Some(Canonical::String(to)) => to.as_str(),
+        _ => runtime,
+    };
+    if runtime != next {
+        if !runtime.starts_with("FLINK-") {
+            return Err(invalid_update(format!("RuntimeEnvironmentUpdate is not supported for an application on {runtime}: in-place version upgrades are only for Apache Flink applications, not Studio or SQL applications.")).into());
+        }
+        if !next.starts_with("FLINK-") {
+            return Err(invalid_update(format!("RuntimeEnvironmentUpdate {next} is not supported: an Apache Flink application can be upgraded only to another Apache Flink runtime.")).into());
+        }
+        if matches!(next, "FLINK-1_6" | "FLINK-1_8" | "FLINK-1_11") {
+            return Err(invalid_update(format!("RuntimeEnvironmentUpdate {next} is not supported: AWS stopped creating applications for Apache Flink 1.6, 1.8 and 1.11 on 2024-11-05.")).into());
+        }
+    }
+    if current >= 1000 {
+        return Err(attach::fault(
+            "limit",
+            "LimitExceededException",
+            "The simulator keeps at most 1000 versions per application.",
+        )
+        .into());
+    }
+    let now = i64::try_from(q.env.now.unix_timestamp_nanos().div_euclid(1_000_000))
+        .map_err(|_| attach::internal())?;
+    // Older rows inherited the then-current runtime. Freeze it before advancing.
+    tx.execute(
+        "UPDATE aws_flink_versions SET runtime=? WHERE arn=? AND runtime IS NULL",
+        [runtime, arn],
+    )?;
+    store::write::exactly_one(tx.execute(
+        "INSERT INTO aws_flink_versions(arn,version,role,created_ms,runtime,code)
+ SELECT arn,version+1,role,?,?,code FROM aws_flink_versions WHERE arn=? AND version=?",
+        rusqlite::params![now, next, arn, current],
+    ))?;
+    store::write::exactly_one(tx.execute(
+        "UPDATE aws_flink_applications SET version=version+1,runtime=? WHERE arn=? AND version=?",
+        rusqlite::params![next, arn, current],
+    ))?;
+    Ok(current + 1)
 }
