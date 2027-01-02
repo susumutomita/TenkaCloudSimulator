@@ -8112,6 +8112,7 @@ def load_registry(root, relative='formal/models.json'):
     require(isinstance(models, list) and models, 'empty model registry')
     ids = validate_registry_inventory(models)
     files = set()
+    present = set()  # Many models name the same file; look at each one once.
     for model in models:
         name = model['id']
         require(model['model'] == f'formal/{name}.tla' and model['config'] == f'formal/{name}.cfg', 'model/config path mismatch')
@@ -8140,7 +8141,9 @@ def load_registry(root, relative='formal/models.json'):
         if name in REQUIRED_SOURCE_SCOPES:
             require(set(model['source_scope']) == REQUIRED_SOURCE_SCOPES[name], 'required exact source scope changed')
         for path in model['source_scope']:
-            asset(root, path)
+            if path not in present:
+                asset(root, path)
+                present.add(path)
         for mutant in model['mutants']:
             require(mutant['expect_invariant'] in model['properties'], 'mutant expects unchecked invariant')
             apply_mutant(source, name, mutant)

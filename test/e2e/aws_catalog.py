@@ -5,6 +5,7 @@ flows exercise every bound operation of every catalog service, explicit 501
 refusals of unbound official operations, participant identity policies,
 restart persistence and cleanup. No AWS account, credentials or network.
 """
+import base64
 import json
 import os
 from pathlib import Path
@@ -192,7 +193,20 @@ def ecr(team, token=None):
     assert call(registry, 'list_tags_for_resource', resourceArn=repository['repositoryArn'])['tags'] == [{'Key': 'k', 'Value': 'v'}]
     refused('RepositoryNotFoundException', lambda: registry.describe_repositories(repositoryNames=['missing']))
     refused('InvalidParameterException', lambda: registry.describe_repositories(registryId='123456789012'))
-    refused('UnknownOperationException', lambda: registry.get_authorization_token(), 501)
+    # No image is pushed here, so the calls on images answer for an empty repository.
+    assert call(registry, 'list_images', repositoryName='web/app')['imageIds'] == []
+    assert call(registry, 'describe_images', repositoryName='web/app')['imageDetails'] == []
+    for operation in ('batch_get_image', 'batch_delete_image'):
+        answer = call(registry, operation, repositoryName='web/app', imageIds=[{'imageTag': 'missing'}])
+        assert [failure['failureCode'] for failure in answer['failures']] == ['ImageNotFound'], answer
+    # The password of the registry stands for a signed session, which the token of this client is not.
+    refused('InvalidParameterException', lambda: registry.get_authorization_token(), 400)
+    operator = team.sdk.client('ecr', endpoint_url=team.endpoint, region_name='us-east-1',
+                               aws_access_key_id='TCSIMOPERATOR', aws_secret_access_key=team.token)
+    granted, = call(operator, 'get_authorization_token')['authorizationData']
+    assert base64.b64decode(granted['authorizationToken']).startswith(b'AWS:')
+    assert granted['proxyEndpoint'] == 'https://000000000000.dkr.ecr.us-east-1.amazonaws.com'
+    refused('UnknownOperationException', lambda: registry.describe_registry(), 501)
     call(registry, 'create_repository', repositoryName='scratch')
     assert call(registry, 'delete_repository', repositoryName='scratch', force=True)['repository']['repositoryName'] == 'scratch'
     return repository['repositoryArn']

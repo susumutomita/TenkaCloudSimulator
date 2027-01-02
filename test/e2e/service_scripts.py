@@ -33,6 +33,7 @@ NEWER = 'the SDK of requirements-newer-models.txt'
 
 # The job cannot start these by themselves. The value says what it does not have.
 SPECIAL = {
+    'apigateway_methods': 'a folder with the AWS Emulator',
     'apple_foundation_models': 'the Apple helper on a Mac',
     'azure_blob_structured_crc64_sdk': 'build receipts and a lock file of the SDK',
     'azure_queue_console_gui': LOOPBACK,
@@ -40,10 +41,13 @@ SPECIAL = {
     'batch_job_definition_console': 'jsdom and a source revision',
     'claude_platform_console': 'the anthropic[aws] package, which the pinned requirements do not have',
     'claude_platform': 'the anthropic[aws] package, which the pinned requirements do not have',
+    'codebuild_s3_download': 'a folder with the AWS Emulator, a container engine and an image with the AWS CLI',
     'codebuild_service_routes': 'a folder with the AWS Emulator',
     'cognito_password_console': LOOPBACK,
+    'connect_health_appointments': NEWER,
     'connect_health_text': NEWER,
     'devops_agent_spaces': NEWER,
+    'devops_investigations': NEWER,
     'documentdb_wire': 'the pymongo package',
     'evs_environment': NEWER,
     'gcp_dns_console_gui': LOOPBACK,
@@ -51,10 +55,12 @@ SPECIAL = {
     'gcp_license_manager': 'the google-cloud-licensemanager package',
     'gcp_telco_automation': 'the google-cloud-telcoautomation package',
     'gcp_universal_ledger': 'the google-cloud-universalledger package, which needs a newer google-api-core than the pinned one',
+    'github_app': 'the Forgejo binary, a folder with the AWS Emulator, a container engine and an image with git',
     'fsx_nfs': 'the tools and the library of libnfs',
     'keyspaces_cql': 'the cassandra-driver and cassandra-sigv4 packages',
     'kinesis_video_fragments': 'Java and its video libraries; the kinesis_video input of a manual run starts it',
     'kinesis_video_media_console': LOOPBACK + '; run_kinesis_video.py starts it in one',
+    'marketplace_agreements': NEWER,
     'mediapackage_hls': 'ffmpeg and ffprobe',
     'run_kinesis_video': 'Java and its video libraries; the kinesis_video input of a manual run starts it',
     'network_security_manager': NEWER,
@@ -75,6 +81,8 @@ SPECIAL = {
     'rosa': 'the official OpenShift Cluster Manager client, built from test/sdk/rosa',
     'vmware_cloud': 'the official Go client, built from test/sdk/vmware-cloud',
 }
+# These take the Query model of CloudWatch from the pinned SDK, whose data folder --newer gets in PINNED_SDK_DATA.
+PINNED_MODELS = {'devops_investigations'}
 # Without these a script leaves its console or its SDK out.
 OPTIONS = {'gcp_error_reporting': ['--browser'], 'support_console': ['--sdk']}
 
@@ -161,8 +169,9 @@ def run(name, env, reports):
         if re.search(r'add_argument\(\s*[\'"]%s[\'"]' % option, path.read_text()):
             command += [option, env[variable]]
     with log.open('wb') as output:
+        models = {'AWS_DATA_PATH': env['PINNED_SDK_DATA']} if name in PINNED_MODELS else {}
         # Unbuffered, so that the output of a script that is stopped can be read.
-        process = subprocess.Popen(command, cwd=ROOT, env={**env, 'PYTHONUNBUFFERED': '1'}, stdin=subprocess.DEVNULL, stdout=output,
+        process = subprocess.Popen(command, cwd=ROOT, env={**env, **models, 'PYTHONUNBUFFERED': '1'}, stdin=subprocess.DEVNULL, stdout=output,
                                    stderr=subprocess.STDOUT, start_new_session=True)
         try:
             code = process.wait(LIMIT)

@@ -591,6 +591,8 @@ jobs:
           python="$RUNNER_TOOL_CACHE/Python/3.12.16/x64/bin/python3.12"
           "$python" -m venv /tmp/simulator-newer-sdk
           /tmp/simulator-newer-sdk/bin/pip install -r test/e2e/requirements-newer-models.txt
+          PINNED_SDK_DATA="$(/tmp/simulator-tests/bin/python -c 'import botocore, os; print(os.path.join(os.path.dirname(botocore.__file__), "data"))')"
+          export PINNED_SDK_DATA
           AXE_SCRIPT=/tmp/simulator-audit/axe.min.js /tmp/simulator-newer-sdk/bin/python test/e2e/service_scripts.py --newer
       - name: Retain the output of the scripts
         if: always()
