@@ -2859,6 +2859,25 @@ fn appstream_updates_stored_fleet_descriptions() {
     });
     db.execute("INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation)
         VALUES('appstream','us-east-1','fleet','','studio','studio',?,?,'{}',20,1)", [arn,&fleet.to_string()]).unwrap();
+    let missing_platform = json!({"Name":"incomplete","FleetType":"ELASTIC","State":"STOPPED",
+        "InstanceType":"stream.standard.small","ComputeCapacityStatus":fleet["ComputeCapacityStatus"]});
+    db.execute("INSERT INTO aws_catalog_resources VALUES('appstream','us-east-1','fleet','','incomplete','incomplete',?,?,'{}',21,1)",
+        [arn.replace("/studio","/incomplete"),missing_platform.to_string()]).unwrap();
+    let error = send(
+        op,
+        json!({"Name":"incomplete","DisplayName":"rejected"}),
+        400,
+    );
+    assert_eq!(error["__type"], "InvalidParameterCombinationException");
+    assert_eq!(
+        error["Message"],
+        "Elastic fleets need Platform WINDOWS_SERVER_2019 or AMAZON_LINUX2."
+    );
+    assert!(
+        send("DescribeFleets", json!({"Names":["incomplete"]}), 200)["Fleets"][0]
+            .get("DisplayName")
+            .is_none()
+    );
     fleet["DisplayName"] = json!("Desk");
     fleet["Description"] = json!("first");
     assert_eq!(send(op, change, 200)["Fleet"], fleet);

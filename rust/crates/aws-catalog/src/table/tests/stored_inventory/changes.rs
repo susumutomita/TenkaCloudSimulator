@@ -111,10 +111,7 @@ fn gateway_cache_changes_are_atomic() {
             assert_eq!(send("AddCache", add, 400)["error"]["errorCode"], expected);
             continue;
         }
-        for (id, reason) in [
-            ("missing", "DiskDoesNotExist"),
-            ("a", "DiskAlreadyAllocated"),
-        ] {
+        for (id, reason) in [("missing", "DiskDoesNotExist"), ("a", "InvalidParameters")] {
             assert_eq!(
                 send(
                     "AddCache",
@@ -131,10 +128,9 @@ fn gateway_cache_changes_are_atomic() {
                 .is_none()
         );
         assert_eq!(send("AddCache", add.clone(), 200)["GatewayARN"], arn);
-        assert_eq!(
-            send("AddCache", add, 400)["error"]["errorCode"],
-            "DiskAlreadyAllocated"
-        );
+        let allocated = send("AddCache", add, 400);
+        assert_eq!(allocated["error"]["errorCode"], "DiskAlreadyAllocated");
+        assert_eq!(allocated["message"], "Disk a is already allocated.");
         let out = send("ListLocalDisks", list, 200);
         for i in 0..2 {
             assert_eq!(out["Disks"][i]["DiskAllocationType"], "CACHE_STORAGE");

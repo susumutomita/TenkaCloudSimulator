@@ -33,7 +33,7 @@ fn detail(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
         attach::fault(
             "notfound",
             "ResourceNotFoundException",
-            "The human loop does not exist.",
+            format!("Human loop {name} does not exist."),
         )
     };
     if q.call.name == "DeleteHumanLoop" {
@@ -50,7 +50,9 @@ fn detail(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
                 |r|r.get(0),
             )?;
             return Err(if exists {
-                invalid("An in-progress human loop cannot be deleted.")
+                invalid(&format!(
+                    "Human loop {name} is InProgress; stop it before deleting it."
+                ))
             } else {
                 missing()
             }
@@ -100,7 +102,7 @@ fn list(q: &mut Lookup, input: &Input, _: &mut Projection) -> Result<Fields> {
     let cursor_scope = |ms: i64| format!("{scope}\0{ms}");
     let (start, seq) = match q.input.get("NextToken") {
         Some(Raw::String(t)) => {
-            let bad = || invalid("Invalid NextToken.");
+            let bad = || invalid("NextToken is not valid for this request.");
             let (ms, token) = t.split_once('.').ok_or_else(bad)?;
             let ms = ms.parse::<i64>().map_err(|_| bad())?;
             let seq = page::page_after(token, call.name, &call.region, &cursor_scope(ms))

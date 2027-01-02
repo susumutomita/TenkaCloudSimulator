@@ -487,17 +487,21 @@ fn add_cache(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
         return Err(invalid_tags("DiskIds are required.").into());
     };
     if ids.is_empty() {
-        return Err(invalid_tags("At least one disk is required.").into());
+        return Err(invalid_tags("DiskIds must name at least one disk.").into());
     }
     let disks = gw.document.get_mut("Disks");
     let disks = match disks {
         Some(Raw::Array(items)) => items.as_mut_slice(),
         _ => &mut [],
     };
+    let mut chosen = std::collections::BTreeSet::new();
     for id in ids {
         let Raw::String(id) = id else {
             return Err(invalid_tags("A disk ID must be a string.").into());
         };
+        if !chosen.insert(id) {
+            return Err(invalid_tags(format!("Disk {id} is named twice.")).into());
+        }
         let disk = disks
             .iter_mut()
             .find_map(|item| match item {
@@ -507,12 +511,15 @@ fn add_cache(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
                 _ => None,
             })
             .ok_or_else(|| {
-                gateway_error("DiskDoesNotExist", format!("The disk {id} does not exist."))
+                gateway_error(
+                    "DiskDoesNotExist",
+                    format!("Disk {id} is not a local disk of the gateway."),
+                )
             })?;
-        if !attach::text(disk, "DiskAllocationType").is_empty() {
+        if disk.contains_key("DiskAllocationType") {
             return Err(gateway_error(
                 "DiskAlreadyAllocated",
-                format!("The disk {id} is already allocated."),
+                format!("Disk {id} is already allocated."),
             )
             .into());
         }

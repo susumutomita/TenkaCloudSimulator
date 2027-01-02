@@ -1178,7 +1178,10 @@ fn human_loop_metadata_pages_and_terminal_deletion() {
         request("GET", &next, 200)["HumanLoopSummaries"][0]["HumanLoopName"],
         "second"
     );
-    request("GET", &format!("{next}&SortOrder=Descending"), 400);
+    assert_eq!(
+        request("GET", &format!("{next}&SortOrder=Descending"), 400)["Message"],
+        "NextToken is not valid for this request."
+    );
     assert_eq!(
         request("GET", &format!("{path}&SortOrder=Descending"), 200)["HumanLoopSummaries"][0]["HumanLoopName"],
         "third"
@@ -1189,7 +1192,10 @@ fn human_loop_metadata_pages_and_terminal_deletion() {
         "s3://demo/output.json"
     );
     assert!(detail.get("Input").is_none());
-    request("DELETE", "/human-loops/third", 400);
+    assert_eq!(
+        request("DELETE", "/human-loops/third", 400)["Message"],
+        "Human loop third is InProgress; stop it before deleting it."
+    );
     assert_eq!(
         request("GET", "/human-loops/third", 200)["HumanLoopStatus"],
         "InProgress"
@@ -1203,7 +1209,13 @@ fn human_loop_metadata_pages_and_terminal_deletion() {
                 "second"
             );
         }
-        request("GET", &path, 404);
-        request("DELETE", &path, 404);
+        assert_eq!(
+            request("GET", &path, 404)["Message"],
+            format!("Human loop {name} does not exist.")
+        );
+        assert_eq!(
+            request("DELETE", &path, 404)["Message"],
+            format!("Human loop {name} does not exist.")
+        );
     }
 }

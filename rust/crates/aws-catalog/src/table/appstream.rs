@@ -193,6 +193,17 @@ fn update_fleet(
     {
         return Err(unsupported().into());
     }
+    if !matches!(
+        attach::text(&row.document, "Platform"),
+        "WINDOWS_SERVER_2019" | "AMAZON_LINUX2"
+    ) {
+        return Err(attach::fault(
+            "validation",
+            "InvalidParameterCombinationException",
+            "Elastic fleets need Platform WINDOWS_SERVER_2019 or AMAZON_LINUX2.",
+        )
+        .into());
+    }
     for member in ["DisplayName", "Description"] {
         if let Some(value) = q.input.get(member) {
             row.document.insert(member.into(), value.clone());
