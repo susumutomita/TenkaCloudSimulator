@@ -56347,6 +56347,8 @@
         "internal/aws/catalog/services_migration_test.go",
         "internal/aws/catalog/migration_inventory.go",
         "internal/aws/catalog/migration_workflow.go",
+        "rust/crates/aws-catalog/src/inventory.rs",
+        "rust/crates/aws-catalog/src/inventory/migration.rs",
         "internal/aws/catalog/discovery_import.go",
         "internal/aws/catalog/discovery_configurations.go",
         "internal/aws/catalog/migration_inventory_test.go",
@@ -92331,6 +92333,7 @@
       ],
       "limits": "The finite model checks that a live firewall always uses an existing policy, the per-Region firewall quota, that a denied, stale, foreign-Region or guarded request changes nothing, the three protection flags and their TRUE defaults, the read-time association count and peer Region isolation. It abstracts the HTTP wire, SQLite, tags, descriptions, subnet identifiers and the console, which are exercised by the Go tests and the boto3 script. It does not model the local evaluation of stored rules, the endpoints, the alert log or the filter for requests to a load balancer, and is not a proof of the implementation.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/inventory.rs",
         "internal/aws/catalog/network_firewall.go",
         "internal/aws/catalog/network_firewall_endpoints.go",
         "internal/aws/catalog/network_firewall_evaluate.go",

@@ -334,6 +334,31 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
             Hook::Handle(crate::table::inventory::clusters),
         )),
         "forecast" => hooks.extend_from_slice(crate::forecast::HOOKS),
+        "scheduler" => hooks.extend_from_slice(crate::inventory::GROUPS),
+        "mgh" => hooks.extend_from_slice(crate::inventory::MIGRATION),
+        "discovery" => hooks.extend_from_slice(crate::inventory::DISCOVERY),
+        "network-firewall" => hooks.extend([
+            ("network-firewall.ListFirewalls.handle",Hook::Handle(crate::inventory::firewalls)),
+            ("network-firewall.ListFirewallPolicies",Hook::Handle(generic)),
+            ("network-firewall.ListTLSInspectionConfigurations",Hook::Handle(generic)),
+            ("network-firewall.ListRuleGroups",Hook::Handle(|q,input,out|{q.call.service.checked(q.call.spec,&mut q.input.clone(),q.env.now)?;generic(q,input,out)})),
+            ("network-firewall.ListRuleGroups.check",Hook::Check(|input|{
+                if text(input,"Scope")=="MANAGED"{
+                    return Err(fault("validation","InvalidRequestException","AWS managed rule groups are not supported by the simulator."))
+                }
+                Ok(())
+            })),
+            ("network-firewall.TagResource",Hook::Handle(|q,input,out|{q.call.service.checked(q.call.spec,&mut q.input.clone(),q.env.now)?;generic(q,input,out)})),
+            ("network-firewall.TagResource.check",Hook::Check(|input|{
+                if let Some(Raw::Array(tags))=input.get("Tags")
+                    && tags.iter().any(|v|matches!(v,Raw::Object(tag) if text(tag,"Key").to_ascii_lowercase().starts_with("aws:"))){
+                    return Err(fault("validation","InvalidRequestException","Tag keys must not start with aws:, which is reserved for AWS use."))
+                }
+                Ok(())
+            })),
+            ("network-firewall.UntagResource",Hook::Handle(generic)),
+            ("network-firewall.ListTagsForResource",Hook::Handle(generic)),
+        ]),
         "neptune-graph" => hooks.extend_from_slice(crate::inventory::GRAPHS),
         "launch-wizard" => hooks.extend_from_slice(crate::inventory::DEPLOYMENTS),
         "datapipeline" => hooks.extend_from_slice(crate::inventory::PIPELINES),

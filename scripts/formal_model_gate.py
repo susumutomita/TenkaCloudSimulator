@@ -7371,6 +7371,8 @@ REQUIRED_SOURCE_SCOPES['MigrationHubTracking'] = {
     'internal/aws/catalog/services_migration_test.go',
     'internal/aws/catalog/migration_inventory.go',
     'internal/aws/catalog/migration_workflow.go',
+    'rust/crates/aws-catalog/src/inventory.rs',
+    'rust/crates/aws-catalog/src/inventory/migration.rs',
     'internal/aws/catalog/discovery_import.go',
     'internal/aws/catalog/discovery_configurations.go',
     'internal/aws/catalog/migration_inventory_test.go',
@@ -15358,6 +15360,7 @@ REQUIRED_MUTANTS['NetworkFirewallFirewalls'] = {
     'StoredAssociationCount',
 }
 REQUIRED_SOURCE_SCOPES['NetworkFirewallFirewalls'] = {
+    'rust/crates/aws-catalog/src/inventory.rs',
     'internal/aws/catalog/network_firewall.go',
     'internal/aws/catalog/network_firewall_endpoints.go',
     'internal/aws/catalog/network_firewall_evaluate.go',

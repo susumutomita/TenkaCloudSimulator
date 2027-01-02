@@ -198,4 +198,495 @@ fn index_field_metadata_distinguishes_pending_and_deployed_options() {
     assert!(active.contains("<State>Active</State>"));
     assert!(!active.contains("<IndexFieldName>title</IndexFieldName>"));
     assert!(call("missing", 409).contains("<Code>ResourceNotFound</Code>"));
+    let mut change = |action: &str, args: &str| {
+        let req = Request::post("/")
+            .header("x-simulator-service", "cloudsearch")
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(
+                format!("Action={action}&Version=2013-01-01&DomainName=movies&{args}").into_bytes(),
+            )
+            .unwrap();
+        String::from_utf8(send(req, 200)).unwrap()
+    };
+    let args = "IndexField.IndexFieldName=genre&IndexField.IndexFieldType=text";
+    assert!(change("DefineIndexField", args).contains("<UpdateVersion>1</UpdateVersion>"));
+    assert!(change("DefineIndexField", args).contains("<UpdateVersion>2</UpdateVersion>"));
+    assert!(change("DeleteIndexField", "IndexFieldName=genre").contains("<State>Active</State>"));
+    assert!(
+        change("DeleteIndexField", "IndexFieldName=author")
+            .contains("<PendingDeletion>true</PendingDeletion>")
+    );
+}
+
+#[test]
+fn discovery_counts_inventory_and_stale_agent_health() {
+    let db = store::testing::db();
+    db.execute_batch("INSERT INTO aws_ads_imports VALUES('i','us-east-1','demo','demo',NULL,'x','0',NULL,1,1);
+ INSERT INTO aws_ads_configurations VALUES('app','us-east-1','APPLICATION','example',NULL,'i'),('server','us-east-1','SERVER','machine',NULL,'i');
+ INSERT INTO aws_ads_members VALUES('server','app');
+ INSERT INTO aws_ads_collectors VALUES('demo','collector','0','1969-12-31T22:00:00Z','HEALTHY',0,0);").unwrap();
+    let mut send = inventory_dispatch(
+        &db,
+        crate::load("discovery").unwrap().with_service_checks(),
+        "AWSPoseidonService_V2015_11_01",
+    );
+    let out = send("GetDiscoverySummary", json!({}), 200);
+    assert_eq!(out["serversMappedToApplications"], 1);
+    assert_eq!(out["applications"], 1);
+    assert_eq!(out["agentSummary"]["unknownAgents"], 1);
+    assert_eq!(out["agentSummary"]["totalAgents"], 1);
+    assert_eq!(out["connectorSummary"]["totalConnectors"], 0);
+}
+
+#[test]
+fn graph_and_snapshot_tags_are_independent() {
+    let db = store::testing::db();
+    db.execute_batch("INSERT INTO aws_ng_graphs(region,id,seq,name,status,changed_ms,memory,public,replicas,dimension,protection,tags,created_ms,data)
+ VALUES('us-east-1','g-0000000001',1,'demo','AVAILABLE',0,32,0,1,10,1,'{}',0,'{}');
+ INSERT INTO aws_ng_snapshots(region,id,seq,name,source_graph,status,changed_ms,memory,tags,created_ms,data)
+ VALUES('us-east-1','gs-0000000001',1,'snap','g-0000000001','AVAILABLE',0,32,'{}',0,'{}');").unwrap();
+    let mut send = inventory_bytes(
+        &db,
+        crate::load("neptune-graph").unwrap().with_service_checks(),
+    );
+    let mut request = |method: &str, path: &str, body: Value, status| {
+        let req = Request::builder()
+            .method(method)
+            .uri(format!(
+                "/tags/arn%3Aaws%3Aneptune-graph%3Aus-east-1%3A000000000000%3A{path}"
+            ))
+            .header("x-simulator-service", "neptune-graph")
+            .header("content-type", "application/json")
+            .body(if body.is_null() {
+                vec![]
+            } else {
+                body.to_string().into_bytes()
+            })
+            .unwrap();
+        let bytes = send(req, status);
+        if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).unwrap()
+        }
+    };
+    let graph = "graph%2Fg-0000000001";
+    request("POST", graph, json!({"tags":{"team":"blue"}}), 200);
+    assert_eq!(
+        request("GET", graph, Value::Null, 200)["tags"]["team"],
+        "blue"
+    );
+    assert_eq!(
+        request("GET", "graph-snapshot%2Fgs-0000000001", Value::Null, 200)["tags"],
+        json!({})
+    );
+    request("DELETE", &format!("{graph}?tagKeys=team"), Value::Null, 200);
+    assert_eq!(request("GET", graph, Value::Null, 200)["tags"], json!({}));
+}
+
+#[test]
+fn migration_reports_observe_time_and_cascade() {
+    let db = store::testing::db();
+    let mut send = inventory_dispatch(
+        &db,
+        crate::load("mgh").unwrap().with_service_checks(),
+        "AWSMigrationHub",
+    );
+    let stream = json!({"ProgressUpdateStreamName":"tool"});
+    let task = json!({"ProgressUpdateStream":"tool","MigrationTaskName":"demo"});
+    send(
+        "CreateProgressUpdateStream",
+        json!({"ProgressUpdateStreamName":"tool","DryRun":true}),
+        400,
+    );
+    send("CreateProgressUpdateStream", stream.clone(), 200);
+    send("ImportMigrationTask", task.clone(), 200);
+    let report = json!({"ProgressUpdateStream":"tool","MigrationTaskName":"demo","UpdateDateTime":10,"NextUpdateSeconds":60,"Task":{"Status":"IN_PROGRESS"}});
+    send("NotifyMigrationTaskState", report.clone(), 200);
+    send("NotifyMigrationTaskState", report.clone(), 200);
+    let mut stale = report;
+    stale["UpdateDateTime"] = json!(9);
+    send("NotifyMigrationTaskState", stale, 400);
+    assert_eq!(
+        send("DescribeMigrationTask", task, 200)["MigrationTask"]["Task"]["Status"],
+        "IN_PROGRESS"
+    );
+    let count = || {
+        db.query_row("SELECT count(*) FROM aws_mgh_updates", [], |r| {
+            r.get::<_, i64>(0)
+        })
+        .unwrap()
+    };
+    assert_eq!(count(), 1);
+    send("DeleteProgressUpdateStream", stream, 200);
+    assert_eq!(count(), 0);
+    db.execute_batch(
+        "INSERT INTO aws_ads_imports VALUES('i','us-east-1','demo','demo',NULL,'x','0',NULL,1,1);
+ INSERT INTO aws_ads_configurations VALUES('app','us-east-1','APPLICATION','example',NULL,'i');",
+    )
+    .unwrap();
+    let app = json!({"ApplicationId":"app"});
+    assert_eq!(
+        send("DescribeApplicationState", app.clone(), 200)["ApplicationStatus"],
+        "NOT_STARTED"
+    );
+    send(
+        "NotifyApplicationState",
+        json!({"ApplicationId":"app","Status":"IN_PROGRESS","UpdateDateTime":5}),
+        200,
+    );
+    send(
+        "NotifyApplicationState",
+        json!({"ApplicationId":"app","Status":"COMPLETED","UpdateDateTime":5}),
+        400,
+    );
+    assert_eq!(
+        send("DescribeApplicationState", app, 200)["ApplicationStatus"],
+        "IN_PROGRESS"
+    );
+}
+
+#[test]
+fn firewall_catalog_labels_and_lists() {
+    let db = store::testing::db();
+    let mut send = inventory_dispatch(
+        &db,
+        crate::load("network-firewall")
+            .unwrap()
+            .with_service_checks(),
+        "NetworkFirewall_20201112",
+    );
+    for (op, key) in [
+        ("ListFirewallPolicies", "FirewallPolicies"),
+        (
+            "ListTLSInspectionConfigurations",
+            "TLSInspectionConfigurations",
+        ),
+        ("ListRuleGroups", "RuleGroups"),
+    ] {
+        assert_eq!(send(op, json!({}), 200)[key], json!([]));
+    }
+    send("ListRuleGroups", json!({"Scope":"MANAGED"}), 400);
+    let arn = "arn:aws:network-firewall:us-east-1:000000000000:firewall/demo";
+    let tx = db.unchecked_transaction().unwrap();
+    write::insert_row(
+        &tx,
+        &Row {
+            service: "network-firewall".into(),
+            region: "us-east-1".into(),
+            kind: "firewall".into(),
+            id: "demo".into(),
+            name: "demo".into(),
+            arn: arn.into(),
+            seq: 1,
+            ..Row::default()
+        },
+    )
+    .unwrap();
+    tx.commit().unwrap();
+    for (kind, op, key) in [
+        ("firewallPolicy", "ListFirewallPolicies", "FirewallPolicies"),
+        (
+            "tlsInspectionConfiguration",
+            "ListTLSInspectionConfigurations",
+            "TLSInspectionConfigurations",
+        ),
+        ("ruleGroup", "ListRuleGroups", "RuleGroups"),
+    ] {
+        let tx = db.unchecked_transaction().unwrap();
+        let arn = format!("arn:aws:network-firewall:us-east-1:000000000000:{kind}/demo");
+        write::insert_row(
+            &tx,
+            &Row {
+                service: "network-firewall".into(),
+                region: "us-east-1".into(),
+                kind: kind.into(),
+                id: "demo".into(),
+                name: "demo".into(),
+                arn: arn.clone(),
+                seq: write::next_seq(&tx).unwrap() + 100,
+                generation: 1,
+                document: crate::attach::document(&json!({"Name":"demo","Arn":arn})).unwrap(),
+                ..Row::default()
+            },
+        )
+        .unwrap();
+        tx.commit().unwrap();
+        assert_eq!(send(op, json!({}), 200)[key][0]["Name"], "demo");
+    }
+    let req = json!({"ResourceArn":arn});
+    send(
+        "TagResource",
+        json!({"ResourceArn":arn,"Tags":[{"Key":"AWS:reserved","Value":"x"}]}),
+        400,
+    );
+    send(
+        "TagResource",
+        json!({"ResourceArn":arn,"Tags":[{"Key":"team","Value":"blue"}]}),
+        200,
+    );
+    assert_eq!(
+        send("ListTagsForResource", req.clone(), 200)["Tags"][0]["Value"],
+        "blue"
+    );
+    send(
+        "UntagResource",
+        json!({"ResourceArn":arn,"TagKeys":["team"]}),
+        200,
+    );
+    assert_eq!(send("ListTagsForResource", req, 200)["Tags"], json!([]));
+}
+
+#[test]
+fn scheduler_group_lifecycle_without_scheduling() {
+    let db = store::testing::db();
+    let service = crate::load("scheduler").unwrap().with_service_checks();
+    assert!(!supported(&service, "CreateSchedule"));
+    let mut send = inventory_bytes(&db, service);
+    let mut request = |method: &str, path: &str, body: Value, status| {
+        let req = Request::builder()
+            .method(method)
+            .uri(path)
+            .header("x-simulator-service", "scheduler")
+            .header("content-type", "application/json")
+            .body(if body.is_null() {
+                vec![]
+            } else {
+                body.to_string().into_bytes()
+            })
+            .unwrap();
+        let bytes = send(req, status);
+        if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).unwrap()
+        }
+    };
+    let group = "/schedule-groups/team";
+    let tags = "/tags/arn%3Aaws%3Ascheduler%3Aus-east-1%3A000000000000%3Aschedule-group%2Fteam";
+    assert_eq!(
+        request("GET", "/schedule-groups/default", Value::Null, 200)["State"],
+        "ACTIVE"
+    );
+    request("DELETE", "/schedule-groups/default", Value::Null, 400);
+    request("POST", group, json!({}), 200);
+    assert_eq!(request("GET", group, Value::Null, 200)["Name"], "team");
+    let page = request("GET", "/schedule-groups?NamePrefix=tea", Value::Null, 200);
+    assert_eq!(page["ScheduleGroups"].as_array().unwrap().len(), 1);
+    request(
+        "POST",
+        tags,
+        json!({"Tags":[{"Key":"owner","Value":"blue"}]}),
+        200,
+    );
+    assert_eq!(
+        request("GET", tags, Value::Null, 200)["Tags"][0]["Value"],
+        "blue"
+    );
+    request("DELETE", &format!("{tags}?TagKeys=owner"), Value::Null, 200);
+    assert_eq!(request("GET", tags, Value::Null, 200)["Tags"], json!([]));
+    assert_eq!(
+        request("GET", "/schedules", Value::Null, 200)["Schedules"],
+        json!([])
+    );
+    request("GET", "/schedules/absent", Value::Null, 404);
+    let tx = db.unchecked_transaction().unwrap();
+    let arn = "arn:aws:scheduler:us-east-1:000000000000:schedule/default/sample";
+    write::insert_row(
+        &tx,
+        &Row {
+            service: "scheduler".into(),
+            region: "us-east-1".into(),
+            kind: "schedule".into(),
+            id: "sample".into(),
+            name: "sample".into(),
+            parent: "default".into(),
+            arn: arn.into(),
+            seq: write::next_seq(&tx).unwrap(),
+            generation: 1,
+            document: crate::attach::document(
+                &json!({"Name":"sample","Arn":arn,"GroupName":"default","State":"DISABLED"}),
+            )
+            .unwrap(),
+            ..Row::default()
+        },
+    )
+    .unwrap();
+    tx.commit().unwrap();
+    assert_eq!(
+        request("GET", "/schedules/sample", Value::Null, 200)["State"],
+        "DISABLED"
+    );
+    assert_eq!(
+        request("GET", "/schedules?NamePrefix=sam", Value::Null, 200)["Schedules"][0]["Name"],
+        "sample"
+    );
+    request("DELETE", group, Value::Null, 200);
+    request("GET", group, Value::Null, 404);
+}
+
+#[test]
+fn launch_wizard_saved_deployment() {
+    let db = store::testing::db();
+    db.execute_batch("INSERT INTO aws_lw_deployments VALUES(1,'us-east-1','item-1','test','Work','pattern','{}','{}','FAILED',1000);
+ INSERT INTO aws_lw_events VALUES(1,1,'check','sample','FAILED','example',1000);").unwrap();
+    let mut send = inventory_bytes(
+        &db,
+        crate::load("launch-wizard").unwrap().with_service_checks(),
+    );
+    let mut req = |method: &str, path: &str, body: Value, status| {
+        let request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header("x-simulator-service", "launchwizard")
+            .header("content-type", "application/json")
+            .body(if body.is_null() {
+                vec![]
+            } else {
+                body.to_string().into_bytes()
+            })
+            .unwrap();
+        let bytes = send(request, status);
+        if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).unwrap()
+        }
+    };
+    let body = json!({"deploymentId":"item-1"});
+    db.execute("UPDATE aws_lw_deployments SET status='INVALID'", [])
+        .unwrap();
+    req("POST", "/deleteDeployment", body.clone(), 500);
+    db.execute("UPDATE aws_lw_deployments SET status='FAILED'", [])
+        .unwrap();
+    db.execute("UPDATE aws_lw_events SET status='INVALID'", [])
+        .unwrap();
+    req("POST", "/listDeploymentEvents", body.clone(), 500);
+    db.execute("UPDATE aws_lw_events SET status='FAILED'", [])
+        .unwrap();
+    let tags = "/tags/arn%3Aaws%3Alaunchwizard%3Aus-east-1%3A000000000000%3Adeployment%2Fitem-1";
+    req("POST", tags, json!({"tags":{"team":"blue"}}), 200);
+    assert_eq!(req("GET", tags, Value::Null, 200)["tags"]["team"], "blue");
+    req("DELETE", &format!("{tags}?tagKeys=team"), Value::Null, 200);
+    assert_eq!(
+        req("POST", "/getDeployment", body.clone(), 200)["deployment"]["tags"],
+        json!({})
+    );
+    assert_eq!(
+        req("POST", "/listDeploymentEvents", body.clone(), 200)["deploymentEvents"][0]["statusReason"],
+        "example"
+    );
+    assert_eq!(
+        req("POST", "/deleteDeployment", body.clone(), 200)["status"],
+        "DELETED"
+    );
+    req("POST", "/getDeployment", body, 404);
+}
+
+#[test]
+fn pipeline_record_is_idempotent_and_does_not_run() {
+    let db = store::testing::db();
+    let mut send = inventory_dispatch(
+        &db,
+        crate::load("datapipeline").unwrap().with_service_checks(),
+        "DataPipeline",
+    );
+    let body = json!({"name":"demo","uniqueId":"example"});
+    let first = send("CreatePipeline", body.clone(), 200);
+    assert_eq!(first, send("CreatePipeline", body, 200));
+    let id = &first["pipelineId"];
+    assert_eq!(
+        send("GetPipelineDefinition", json!({"pipelineId":id}), 200)["pipelineObjects"],
+        json!([])
+    );
+    send(
+        "GetPipelineDefinition",
+        json!({"pipelineId":id,"version":"active"}),
+        400,
+    );
+    let objects = json!([{"id":"item","name":"item","fields":[{"key":"description","stringValue":"sample"}]}]);
+    db.execute(
+        "UPDATE aws_dp_pipelines SET latest=?",
+        [objects.to_string()],
+    )
+    .unwrap();
+    assert_eq!(
+        send("GetPipelineDefinition", json!({"pipelineId":id}), 200)["pipelineObjects"],
+        objects
+    );
+}
+
+#[test]
+fn server_links_and_local_deletion_receipt() {
+    let db = store::testing::db();
+    db.execute_batch(
+        "INSERT INTO aws_ads_imports VALUES('i','us-east-1','demo','demo',NULL,'x','0',NULL,1,0);
+ INSERT INTO aws_ads_configurations VALUES('server','us-east-1','SERVER','machine',NULL,'i');",
+    )
+    .unwrap();
+    let mut mgh = inventory_dispatch(
+        &db,
+        crate::load("mgh").unwrap().with_service_checks(),
+        "AWSMigrationHub",
+    );
+    mgh(
+        "CreateProgressUpdateStream",
+        json!({"ProgressUpdateStreamName":"tool"}),
+        200,
+    );
+    let mut task = json!({"ProgressUpdateStream":"tool","MigrationTaskName":"demo"});
+    mgh("ImportMigrationTask", task.clone(), 200);
+    let mut link = task.clone();
+    link["DiscoveredResource"] = json!({"ConfigurationId":"server","Description":"example"});
+    mgh("AssociateDiscoveredResource", link.clone(), 200);
+    task["ConfigurationId"] = json!("server");
+    mgh("DisassociateDiscoveredResource", task, 200);
+    mgh("AssociateDiscoveredResource", link, 200);
+    let mut ads = inventory_dispatch(
+        &db,
+        crate::load("discovery").unwrap().with_service_checks(),
+        "AWSPoseidonService_V2015_11_01",
+    );
+    let id = ads(
+        "StartBatchDeleteConfigurationTask",
+        json!({"configurationType":"SERVER","configurationIds":["server","other"]}),
+        200,
+    );
+    let result = ads("DescribeBatchDeleteConfigurationTask", id, 200);
+    assert_eq!(result["task"]["deletedConfigurations"], json!(["server"]));
+    assert_eq!(
+        result["task"]["failedConfigurations"][0]["errorStatusCode"],
+        404
+    );
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM aws_mgh_associations", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+}
+
+#[test]
+fn resource_collection_removal_is_atomic() {
+    let db = store::testing::db();
+    let model = crate::load("devops-guru").unwrap().with_service_checks();
+    let mut send = inventory_bytes(&db, model);
+    let mut update = |action: &str, values: Value, status| {
+        let req=Request::put("/resource-collections")
+ .header("x-simulator-service","devops-guru").header("content-type","application/json")
+ .body(json!({"Action":action,"ResourceCollection":{"Tags":[{"AppBoundaryKey":"Devops-guru-test","TagValues":values}]}}).to_string().into_bytes()).unwrap();
+        send(req, status);
+    };
+    update("ADD", json!(["blue", "red"]), 200);
+    update("REMOVE", json!(["red", "missing"]), 400);
+    let mut get = rest(&db, "devops-guru");
+    assert_eq!(
+        get("/resource-collections/AWS_TAGS", None, 200)["ResourceCollection"]["Tags"][0]["TagValues"],
+        json!(["blue", "red"])
+    );
+    update("REMOVE", json!(["red"]), 200);
+    assert_eq!(
+        get("/resource-collections/AWS_TAGS", None, 200)["ResourceCollection"]["Tags"][0]["TagValues"],
+        json!(["blue"])
+    );
 }
