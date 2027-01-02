@@ -203,6 +203,7 @@ fn timestream_settings_through_dispatch() {
     feature = "service-controltower",
     feature = "service-managedblockchain",
     feature = "service-savingsplans",
+    feature = "service-marketplace-catalog",
     feature = "service-sesv2"
 ))]
 fn rest<'a>(
@@ -212,7 +213,7 @@ fn rest<'a>(
     let model = crate::load(service).unwrap();
     let model = if matches!(
         service,
-        "savingsplans" | "controltower" | "managedblockchain"
+        "savingsplans" | "controltower" | "managedblockchain" | "marketplace-catalog"
     ) {
         model.with_service_checks()
     } else {
@@ -3075,5 +3076,74 @@ fn control_labels_do_not_change_governance() {
         )
         .unwrap(),
         "unchanged"
+    );
+}
+
+#[cfg(any(feature = "all-services", feature = "service-marketplace-catalog"))]
+#[test]
+fn marketplace_views_page_and_read_without_settlement() {
+    let db = store::testing::db();
+    let mut send = rest("marketplace-catalog", &db);
+    let list = json!({"Catalog":"AWSMarketplace","EntityType":"SaaSProduct","MaxResults":1});
+    assert_eq!(
+        send("POST", "/ListEntities", list.clone(), 200)["EntitySummaryList"],
+        json!([])
+    );
+    let first = "prod-1111111111111";
+    let second = "prod-2222222222222";
+    for (id, name) in [(first, "One"), (second, "Two")] {
+        db.execute("INSERT INTO aws_mpc_entities(id,region,type,revision,details,created_ms,modified_ms) VALUES(?,'us-east-1','SaaSProduct',1,?,0,1234)",rusqlite::params![id,json!({"Description":{"ProductTitle":name,"Visibility":"Draft"}}).to_string()]).unwrap();
+    }
+    let page = send("POST", "/ListEntities", list.clone(), 200);
+    assert_eq!(page["EntitySummaryList"][0]["EntityId"], second);
+    let mut next = list.clone();
+    next["NextToken"] = page["NextToken"].clone();
+    assert_eq!(
+        send("POST", "/ListEntities", next.clone(), 200)["EntitySummaryList"][0]["Name"],
+        "One"
+    );
+    next["MaxResults"] = json!(2);
+    send("POST", "/ListEntities", next, 422);
+    let mut filtered = list.clone();
+    filtered["EntityTypeFilters"] = json!({"SaaSProductFilters":{"ProductTitle":{"WildCardValue":"On"},"LastModifiedDate":{"DateRange":{"AfterValue":"1970-01-01T00:00:01Z","BeforeValue":"1970-01-01T00:00:01Z"}}}});
+    assert_eq!(
+        send("POST", "/ListEntities", filtered, 200)["EntitySummaryList"][0]["EntityId"],
+        first
+    );
+    let batch = json!({"EntityRequestList":[{"EntityId":first,"Catalog":"AWSMarketplace"},{"EntityId":"prod-3333333333333","Catalog":"AWSMarketplace"},{"EntityId":second,"Catalog":"other"}]});
+    let details = send("POST", "/BatchDescribeEntities", batch.clone(), 200);
+    assert_eq!(
+        details["EntityDetails"][first]["DetailsDocument"]["Description"]["ProductTitle"],
+        "One"
+    );
+    assert_eq!(
+        details["Errors"]["prod-3333333333333"]["ErrorCode"],
+        "ResourceNotFoundException"
+    );
+    assert_eq!(
+        details["Errors"][second]["ErrorCode"],
+        "ValidationException"
+    );
+    let changes =
+        json!({"Catalog":"AWSMarketplace","FilterList":[{"Name":"EntityId","ValueList":[first]}]});
+    db.execute("INSERT INTO aws_mpc_change_sets(id,region,name,fingerprint,status,changes,start_ms,due_ms) VALUES('1234567890123456789012345','us-east-1','sample','','PREPARING',?,1000,999999)",[json!([{"ChangeType":"UpdateInformation","EntityId":first},{"ChangeType":"CreateProduct","EntityId":second}]).to_string()]).unwrap();
+    assert_eq!(
+        send("POST", "/ListChangeSets", changes.clone(), 200)["ChangeSetSummaryList"][0]["EntityIdList"],
+        json!([first])
+    );
+    db.execute("UPDATE aws_mpc_change_sets SET due_ms=1000", [])
+        .unwrap();
+    for (path, body) in [
+        ("/ListEntities", list),
+        ("/ListChangeSets", changes),
+        ("/BatchDescribeEntities", batch),
+    ] {
+        send("POST", path, body, 501);
+    }
+    assert_eq!(
+        db.query_row("SELECT status FROM aws_mpc_change_sets", [], |r| r
+            .get::<_, String>(0))
+            .unwrap(),
+        "PREPARING"
     );
 }

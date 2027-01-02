@@ -66,6 +66,7 @@ mod kinesisvideo;
 pub mod list;
 pub mod lookup;
 mod managedblockchain;
+mod marketplace_views;
 mod mediapackage_vod;
 mod mediapackagev2;
 pub mod members;

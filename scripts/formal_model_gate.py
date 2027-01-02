@@ -11032,6 +11032,7 @@ REQUIRED_SOURCE_SCOPES['MarketplaceChangeSets'] = {
     'internal/aws/catalog/marketplace_catalog.go',
     'internal/aws/catalog/marketplace_changes.go',
     'internal/aws/catalog/marketplace_entities.go',
+    'rust/crates/aws-catalog/src/marketplace_views.rs',
     'internal/aws/catalog/marketplace_catalog_test.go',
     'internal/aws/catalog/models/marketplace-catalog.json',
     'internal/aws/catalog/selection.json',

@@ -510,6 +510,9 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "redshift-serverless" => hooks.extend_from_slice(crate::redshift::serverless::HOOKS),
         _ => {}
     }
+    if model == "marketplace-catalog" {
+        hooks.extend_from_slice(crate::marketplace_views::HOOKS);
+    }
     hooks
 }
 
