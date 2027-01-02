@@ -2,6 +2,10 @@ use super::{storage::fixture, *};
 
 fn seed(db: &Connection, model: &str, kind: &str, id: &str, seq: i64, document: Value) -> String {
     let (region, arn) = match model {
+        "gameliftstreams" if kind == "streamGroup" => (
+            "us-east-1",
+            format!("arn:aws:gameliftstreams:us-east-1:000000000000:streamgroup/{id}"),
+        ),
         "gameliftstreams" | "mediatailor" => (
             "us-east-1",
             format!("arn:aws:{model}:us-east-1:000000000000:{kind}/{id}"),
@@ -1889,5 +1893,133 @@ fn catalog_settings_project_tags_are_scoped() {
     assert_eq!(
         call("ListTagsForResource", json!({"ResourceARN":project}), 200)["Tags"],
         json!([])
+    );
+}
+
+#[test]
+fn local_prefetch_metadata_preserves_dependencies_and_scope() {
+    let db = store::testing::db();
+    let mut call = metadata_http(&db, "mediatailor", "mediatailor");
+    let config = "/playbackConfiguration/demo";
+    let list = "/prefetchSchedule/demo";
+    let schedule = "/prefetchSchedule/demo/morning";
+    let windows = json!({
+        "StreamId":"synthetic",
+        "Retrieval":{"EndTime":1795996800},
+        "Consumption":{"EndTime":1796083200}
+    });
+    call("POST", schedule, windows.clone(), 404);
+    for (seq, name) in [(1, "demo"), (2, "other")] {
+        seed(
+            &db,
+            "mediatailor",
+            "playbackConfiguration",
+            name,
+            seq,
+            json!({"Name":name}),
+        );
+    }
+    call("POST", schedule, json!({"ScheduleType":"RECURRING"}), 501);
+    call(
+        "POST",
+        schedule,
+        json!({"Retrieval":{},"Consumption":{"EndTime":1796083200}}),
+        400,
+    );
+    let saved = call("POST", schedule, windows.clone(), 200);
+    assert_eq!(saved["Name"], "morning");
+    assert_eq!(saved["ScheduleType"], "SINGLE");
+    assert_eq!(saved["PlaybackConfigurationName"], "demo");
+    assert_eq!(
+        saved["Arn"],
+        "arn:aws:mediatailor:us-east-1:000000000000:prefetchSchedule/demo/morning"
+    );
+    call("DELETE", config, Value::Null, 409);
+    let detail = call("GET", schedule, Value::Null, 200);
+    assert_eq!(detail["Retrieval"]["EndTime"].as_f64(), Some(1795996800.0));
+    let filtered = call(
+        "POST",
+        list,
+        json!({"StreamId":"synthetic","ScheduleType":"SINGLE"}),
+        200,
+    );
+    assert_eq!(filtered["Items"].as_array().unwrap().len(), 1);
+    call("GET", "/prefetchSchedule/other/morning", Value::Null, 404);
+    call("DELETE", schedule, Value::Null, 204);
+    call("DELETE", config, Value::Null, 204);
+    call("POST", schedule, windows, 404);
+    // Only a synthetic association marker, with no viewer or media data.
+    db.execute(
+        "INSERT INTO aws_mediatailor_sessions
+         (region,id,config,config_seq,asset,mode,variants,created_ms,expires_ms)
+         VALUES('us-east-1','marker','other',2,'','server','[]',0,1000)",
+        [],
+    )
+    .unwrap();
+    call("DELETE", "/playbackConfiguration/other", Value::Null, 501);
+    let retained: i64 = db
+        .query_row(
+            "SELECT count(*) FROM aws_catalog_resources
+         WHERE service='mediatailor' AND kind='playbackConfiguration' AND name='other'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(retained, 1);
+}
+
+#[test]
+fn saved_stream_group_expiry_is_projected_without_changing_storage() {
+    let db = store::testing::db();
+    let mut call = metadata_http(&db, "gameliftstreams", "gameliftstreams");
+    let list = "/streamgroups";
+    assert_eq!(call("GET", list, Value::Null, 200)["Items"], json!([]));
+    call("GET", "/streamgroups/sg-000000000", Value::Null, 404);
+    for (seq, id, expiry) in [
+        (1, "sg-111111111", "1970-01-01T00:00:00Z"),
+        (2, "sg-222222222", "1970-01-01T00:00:00.001Z"),
+    ] {
+        let arn = format!("arn:aws:gameliftstreams:us-east-1:000000000000:streamgroup/{id}");
+        seed(
+            &db,
+            "gameliftstreams",
+            "streamGroup",
+            id,
+            seq,
+            json!({
+                "Arn":arn,"Id":id,"Status":"ACTIVE","StreamClass":"gen4n_high","ExpiresAt":expiry,
+                "AssociatedApplications":[],"LocationStates":[]
+            }),
+        );
+    }
+    let page = call("GET", "/streamgroups?MaxResults=1", Value::Null, 200);
+    assert_eq!(page["Items"][0]["Status"], "EXPIRED");
+    assert!(page["Items"][0].get("LocationStates").is_none());
+    let token = page["NextToken"].as_str().unwrap();
+    let next = call(
+        "GET",
+        &format!("{list}?MaxResults=1&NextToken={token}"),
+        Value::Null,
+        200,
+    );
+    assert_eq!(next["Items"][0]["Id"], "sg-222222222");
+    assert_eq!(next["Items"][0]["Status"], "ACTIVE");
+    assert!(next.get("NextToken").is_none());
+    let detail = call("GET", "/streamgroups/sg-111111111", Value::Null, 200);
+    assert_eq!(detail["Status"], "EXPIRED");
+    assert_eq!(detail["AssociatedApplications"], json!([]));
+    let arn = detail["Arn"].as_str().unwrap();
+    let stored = store::read::find_arn(&db, "gameliftstreams", arn).unwrap();
+    assert_eq!(crate::attach::text(&stored.document, "Status"), "ACTIVE");
+    let tags = format!("/tags/{}", arn.replace('/', "%2F"));
+    call("POST", &tags, json!({"Tags":{"stage":"demo"}}), 200);
+    assert_eq!(
+        call("GET", &tags, Value::Null, 200)["Tags"]["stage"],
+        "demo"
+    );
+    call("DELETE", &format!("{tags}?tagKeys=stage"), Value::Null, 200);
+    assert_eq!(
+        call("GET", &tags, Value::Null, 200)["Tags"],
+        json!({"team":"blue"})
     );
 }

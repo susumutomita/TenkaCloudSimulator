@@ -10613,6 +10613,7 @@ REQUIRED_MUTANTS['MediaTailorSessions'] = {
     'TickEndsSessions',
 }
 REQUIRED_SOURCE_SCOPES['MediaTailorSessions'] = {
+    'rust/crates/aws-catalog/src/remove.rs',
     'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
     'rust/crates/aws-catalog/src/checks/mediatailor.rs',
     'rust/crates/aws-catalog/src/mediapackagev2.rs',
