@@ -1086,7 +1086,7 @@ fn migration_hub_reads_saved_streams_and_scopes_tasks_to_their_parent() {
     send(list, json!({"MaxResults":0}), 400);
 }
 
-#[cfg(feature = "all-services")]
+#[cfg(any(feature = "all-services", feature = "service-appstream"))]
 fn inventory_dispatch(
     db: &Connection,
     service: Service,
@@ -1106,13 +1106,13 @@ fn inventory_dispatch(
 #[cfg(feature = "all-services")]
 mod inventory;
 
-#[cfg(feature = "all-services")]
+#[cfg(any(feature = "all-services", feature = "service-appstream"))]
 fn inventory_http(db: &Connection, service: Service) -> impl FnMut(Request<Vec<u8>>, u16) -> Value {
     let mut send = inventory_bytes(db, service);
     move |req, status| serde_json::from_slice(&send(req, status)).unwrap()
 }
 
-#[cfg(feature = "all-services")]
+#[cfg(any(feature = "all-services", feature = "service-appstream"))]
 fn inventory_bytes(
     db: &Connection,
     service: Service,
@@ -2385,4 +2385,80 @@ fn connect_health_only_domain_summaries_and_tags() {
     let path = "/tags/arn%3Aaws%3Ahealth-agent%3Aus-east-1%3A000000000000%3Adomain%2Fdom-12345678901234567";
     assert_eq!(get(path, 200)["tags"]["team"], "blue");
     get(&format!("{path}%2Fsubscription%2Fdemo"), 400);
+}
+
+#[cfg(any(feature = "all-services", feature = "service-appstream"))]
+#[test]
+fn appstream_deletes_only_unassociated_metadata() {
+    let db = store::testing::db();
+    let service = crate::load("appstream").unwrap().with_service_checks();
+    let mut send = inventory_dispatch(&db, service, "PhotonAdminProxyService");
+    let stack = json!({"Name":"desk"});
+    assert_eq!(send("DescribeStacks", json!({}), 200)["Stacks"], json!([]));
+    send("CreateStack", stack.clone(), 200);
+    send(
+        "UpdateStack",
+        json!({"Name":"desk","Description":"local"}),
+        200,
+    );
+    assert_eq!(
+        send("DescribeStacks", json!({}), 200)["Stacks"][0]["Description"],
+        "local"
+    );
+    send("DeleteStack", stack.clone(), 200);
+    assert_eq!(send("DescribeStacks", json!({}), 200)["Stacks"], json!([]));
+    assert_eq!(
+        send("DeleteStack", stack.clone(), 400)["__type"],
+        "ResourceNotFoundException"
+    );
+    let created = send("CreateStack", stack.clone(), 200);
+
+    // Fleet creation is outside this path. Seed a stopped fleet and its link.
+    let arn = "arn:aws:appstream:us-east-1:000000000000:fleet/pool";
+    let doc = json!({"Name":"pool","Arn":arn,"FleetType":"ELASTIC","State":"STOPPED","InstanceType":"stream.standard.small","ComputeCapacityStatus":{"Desired":0,"Running":0,"InUse":0,"Available":0}});
+    db.execute("INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation)
+        VALUES('appstream','us-east-1','fleet','','pool','pool',?,?,'{}',50,1)", [arn,&doc.to_string()]).unwrap();
+    db.execute(
+        "INSERT INTO aws_appstream_fleet_stacks(fleet,stack) VALUES(?,?)",
+        [arn, created["Stack"]["Arn"].as_str().unwrap()],
+    )
+    .unwrap();
+    let fleet = json!({"Name":"pool"});
+    for (op, input) in [
+        ("DeleteFleet", fleet.clone()),
+        ("DeleteStack", stack.clone()),
+    ] {
+        assert_eq!(send(op, input, 400)["__type"], "ResourceInUseException");
+    }
+    assert_eq!(
+        send("DescribeFleets", json!({}), 200)["Fleets"][0]["State"],
+        "STOPPED"
+    );
+    assert_eq!(
+        db.execute(
+            "DELETE FROM aws_appstream_fleet_stacks WHERE fleet=?",
+            [arn]
+        )
+        .unwrap(),
+        1
+    );
+    let mut occupied = doc.clone();
+    occupied["ComputeCapacityStatus"]["InUse"] = json!(1);
+    let replace = |value: &Value| {
+        db.execute(
+            "UPDATE aws_catalog_resources SET document=? WHERE arn=?",
+            [&value.to_string(), arn],
+        )
+        .unwrap()
+    };
+    assert_eq!(replace(&occupied), 1);
+    send("DeleteFleet", fleet.clone(), 501);
+    assert_eq!(replace(&doc), 1);
+    send("DeleteFleet", fleet.clone(), 200);
+    assert_eq!(
+        send("DeleteFleet", fleet, 400)["__type"],
+        "ResourceNotFoundException"
+    );
+    assert_eq!(send("DescribeFleets", json!({}), 200)["Fleets"], json!([]));
+    send("DeleteStack", stack, 200);
 }
