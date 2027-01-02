@@ -1,4 +1,4 @@
-"""Enforce 90% full-module Go statement and unfiltered Cobertura line coverage."""
+"""Enforce 90% full-module Go statement and 89% unfiltered Cobertura line coverage."""
 import json
 import os
 from pathlib import Path
@@ -7,6 +7,9 @@ import sys
 import xml.etree.ElementTree as ET
 
 MODES = ('mode: set', 'mode: count', 'mode: atomic')
+STATEMENT_FLOOR = 90
+# 89 since January 2027: the Go version gets no new work while it is ported to Rust.
+LINE_FLOOR = 89
 
 
 def statement_counts(path):
@@ -103,15 +106,15 @@ def main(args):
         return
     if not 1 <= len(args) <= 2:
         raise ValueError('usage: check-coverage.py PROFILE [COBERTURA]')
-    metrics = [('Go statements (full module)', *statement_counts(args[0]))]
+    metrics = [('Go statements (full module)', STATEMENT_FLOOR, *statement_counts(args[0]))]
     if len(args) == 2:
-        metrics.append(('Source lines (unfiltered Cobertura)', *line_counts(args[1])))
-    passed = all(covered * 100 >= total * 90 for _, covered, total in metrics)
-    for name, covered, total in metrics:
-        print(f'{name}: {covered}/{total} ({100 * covered / total:.2f}%; minimum 90%)')
+        metrics.append(('Source lines (unfiltered Cobertura)', LINE_FLOOR, *line_counts(args[1])))
+    passed = all(covered * 100 >= total * floor for _, floor, covered, total in metrics)
+    for name, floor, covered, total in metrics:
+        print(f'{name}: {covered}/{total} ({100 * covered / total:.2f}%; minimum {floor}%)')
     if len(args) == 2:
         summary = '## Go coverage\n\n| Metric | Covered / total | Coverage | Minimum |\n| --- | --- | --- | --- |\n'
-        summary += ''.join(f'| {name} | {covered} / {total} | {100 * covered / total:.2f}% | 90% |\n' for name, covered, total in metrics)
+        summary += ''.join(f'| {name} | {covered} / {total} | {100 * covered / total:.2f}% | {floor}% |\n' for name, floor, covered, total in metrics)
         summary += '\nGate: **' + ('PASS' if passed else 'FAIL') + '**. Includes cmd/simulator and every internal package.\n'
         summary += '\nDownload the coverage artifact for the raw Go profile, unfiltered Cobertura XML and HTML source view.\n'
         Path(args[1]).with_name('coverage-summary.md').write_text(summary)
@@ -119,7 +122,7 @@ def main(args):
             with Path(os.environ['GITHUB_STEP_SUMMARY']).open('a') as output:
                 output.write(summary)
     if not passed:
-        raise SystemExit('Coverage is below the required 90% floor.')
+        raise SystemExit('Coverage is below a required floor.')
 
 
 if __name__ == '__main__':

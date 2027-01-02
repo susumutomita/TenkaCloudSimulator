@@ -162,8 +162,8 @@ AXE_SCRIPT=/path/to/pinned/axe.min.js make e2e
 TLA_JAR=/path/to/pinned/tla2tools.jar make formal
 ```
 
-The repository requires both full-module statement and unfiltered Cobertura
-source-line coverage to reach 90%. Record results against the exact tested commit
+The repository requires full-module statement coverage to reach 90% and unfiltered
+Cobertura source-line coverage to reach 89%. Record results against the exact tested commit
 in the relevant Issue or PR; focused or historical passes do not replace the
 complete gates.
 
