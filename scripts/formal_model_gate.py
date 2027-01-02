@@ -16742,6 +16742,8 @@ REQUIRED_SOURCE_SCOPES['SupplyChainLake'] = {
     'internal/aws/catalog/supplychain_test.go',
     'internal/aws/supplychain_s3.go',
     'internal/aws/supplychain_s3_test.go',
+    'rust/crates/catalog-business/src/supplychain/mod.rs',
+    'rust/crates/catalog-business/src/supplychain/schema.rs',
     'test/e2e/catalog_fixtures/supplychain.json',
     'test/e2e/supplychain_workflow.py',
 }
