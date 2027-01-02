@@ -26218,6 +26218,7 @@ for _owners, _files in (
             'rust/crates/gcp/src/bigquery/mod.rs',
             'rust/crates/gcp/src/bigquery/datasets.rs',
             'rust/crates/gcp/src/bigquery/metadata.rs',
+            'rust/crates/gcp/src/bigquery/rows.rs',
             'rust/crates/gcp/src/bigquery/service.rs',
             'rust/crates/gcp/tests/bigquery_datasets.rs',
             'rust/crates/simulator/tests/gcp_bigquery.rs',

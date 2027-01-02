@@ -1,6 +1,7 @@
-//! BigQuery metadata. The HTTP surface ends at dataset and table metadata.
+//! Local BigQuery metadata and typed row storage.
 mod datasets;
 mod metadata;
+mod rows;
 pub use datasets::{dataset_response, read_datasets};
 pub use metadata::{capabilities, handle, owns};
 pub mod parse;
