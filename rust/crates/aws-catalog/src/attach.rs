@@ -368,7 +368,28 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
             ("signer.ListSigningProfiles", Hook::Handle(generic)),
             ("signer.ListTagsForResource", Hook::Handle(generic)),
         ]),
+        "workspaces-web" => hooks.extend([
+            ("workspaces-web.TagResource.check", Hook::Check(crate::table::portal_tags)),
+            ("workspaces-web.DeletePortal", Hook::Handle(|q, input, out| {
+                crate::table::portal_lookup(q.input)?;
+                generic(q, input, out)
+            })),
+        ]),
         "nova-act" => hooks.extend([
+            ("nova-act.CreateWorkflowDefinition", Hook::Handle(|q, input, out| {
+                if q.input.contains_key("exportConfig") {
+                    return Err(fault("validation", "ValidationException", "exportConfig: no workflow data exists that the simulator could export to Amazon S3.").into());
+                }
+                generic(q, input, out).map_err(|error| {
+                    let mut failure = refusal(error);
+                    if failure.fault.kind == "conflict" && failure.fields.is_empty() {
+                        failure.fields.insert("resourceType".into(), Raw::String("workflowDefinition".into()));
+                        failure.fields.insert("resourceId".into(), Raw::String(text(q.input, "name").into()));
+                    }
+                    failure.into()
+                })
+            })),
+            ("nova-act.DeleteWorkflowDefinition", Hook::Handle(generic)),
             ("nova-act.GetWorkflowDefinition", Hook::Handle(generic)),
             ("nova-act.ListWorkflowDefinitions", Hook::Handle(generic)),
         ]),

@@ -50,6 +50,8 @@ Rust 版のネイティブ CLI で `gcp-cloudscheduler` を有効にすると、
 
 Rust 版では `/_simulator/v1/capabilities` の `services.catalog.enabledOperations` と `services.catalog.unavailableOperations` に、実行対象と未対応の操作をサービス別に示します。未対応の処理が必要な要求には HTTP 501 を返します。SDK の資料には未対応の操作も掲載しています。
 
+Rust 版の Nova Act は名前と説明を持つ定義を作成、取得、一覧表示できます。実行レコードがある定義の削除には HTTP 501 を返します。エクスポート、ワークフロー実行、セッション、アクトには対応していません。WorkSpaces Web の `TagResource` はポータルのラベルだけを保存します。設定が関連付けられたポータルの削除には HTTP 501 を返します。ポータルは未完成のままで、ブラウザーセッションは提供しません。
+
 AWS を有効にしたネイティブ Rust 版は、次のサービスで Go 版と同じ操作をすべて扱います。リンク先の説明は両方に当てはまります。
 
 - [AWS IoT Core](../aws-iot-core.md)：`iot` と `iot-data`。`/mqtt` の WebSocket で MQTT 3.1.1 に接続でき、トピックルールとそのアクション、`iot-jobs-data` を含む [Device Management](../aws-iot-device-management.md)、[Device Defender](../aws-iot-device-defender.md) も使えます。ルールから AWS IoT Wireless の機器へはまだ送れません。

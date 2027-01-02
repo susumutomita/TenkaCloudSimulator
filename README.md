@@ -1056,6 +1056,8 @@ The Rust program runs the 145 AWS catalog services listed in `services.catalog` 
 
 The Rust AWS catalog stores local metadata for these operations.
 
+- Nova Act stores workflow definitions by name and description. You can create, read, list and delete an unused definition. Exports, workflow runs, sessions and acts are unsupported.
+- WorkSpaces Web stores portal display names and labels. `TagResource` accepts portal ARNs only. `DeletePortal` returns HTTP 501 if the portal has associated settings. Portals stay incomplete and provide no browser sessions.
 - Amazon Location accepts create and update requests for place indexes, route calculators, trackers and geofence collections. DescribeGeofenceCollection counts rows belonging to that collection. Tracker and collection writes that specify KMS or EventBridge options return HTTP 501. These records do not start tracking, search for places or calculate routes.
 - DataZone supports creating and updating project records in an existing domain. Deletion checks for asset types, assets and subscription requests that still reference the project.
 - MediaLive reads saved channels by ID or as a list. Image Builder lists saved recipes, pipelines and infrastructure configurations. CodeGuru Reviewer lists saved repository associations. These reads do not start channels, builds or code reviews.
