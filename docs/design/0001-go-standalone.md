@@ -138,7 +138,7 @@ Rust 版はこのほか、`CreateJob`、`GetJob`、`ListJobs`、`UpdateJob` と�
 
 Deadline の静的なジョブ名は1〜128文字、ステップ名は1〜64文字で、Unicode スカラー値を数える。ASCII の英数字・空白・ピリオド・アンダースコア・ハイフン、漢字・ひらがな・カタカナの文字、長音符「ー」と記号 `・、。（）「」『』【】［］` を許可する。例としてジョブ「月次・集計」のステップ「集計（東京）」を保存できる。制御文字やその他の記号には対応しない。
 
-Rust 版の AppStream は `CreateStack`、`DescribeStacks`、`UpdateStack` でローカルのスタック情報を保存・参照・更新する。作成時と `TagResource` では入れ子の文字列とタグキーを保存前に検査する。`DeleteStack` は未割当のスタック、`DeleteFleet` は保存済みの停止中かつ容量ゼロの Elastic フリートを削除する。削除と同じトランザクションで両者の関連付けを確認し、関連付けがあれば `ResourceInUseException` を返す。ユーザー割当のあるスタックや条件外のフリートの削除は HTTP 501 のままとする。ストリーミングは開始しない。
+Rust 版の AppStream は `CreateStack`、`DescribeStacks`、`UpdateStack` でローカルのスタック情報を保存・参照・更新する。作成時と `TagResource` では入れ子の文字列とタグキーを保存前に検査する。`DeleteStack` は未割当のスタック、`DeleteFleet` は保存済みの停止中かつ容量ゼロの Elastic フリートを削除する。削除と同じトランザクションで両者の関連付けを確認し、関連付けがあれば `ResourceInUseException` を返す。ユーザー割当のあるスタックや条件外のフリートの削除は HTTP 501 のままとする。保存済みの停止中かつ容量ゼロの Elastic フリートでは `UpdateFleet` で `DisplayName` と `Description` を更新できる。他の更新項目が混在する場合は何も保存せず HTTP 501 を返す。`CreateFleet` は未対応。ストリーミングは開始しない。
 
 Rust 版の Rekognition は `CreateProject` でプロジェクト情報を保存する。Go 版と同じく `AutoUpdate` を指定する場合は、無効化する場合も `Feature=CONTENT_MODERATION` が必要になる。作成時に学習や画像処理は行わない。
 

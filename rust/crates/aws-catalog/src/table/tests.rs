@@ -2835,3 +2835,46 @@ fn existing_plan_tags_do_not_change_plan_state() {
         assert!(!supported(&service, name));
     }
 }
+
+#[cfg(any(feature = "all-services", feature = "service-appstream"))]
+#[test]
+fn appstream_updates_stored_fleet_descriptions() {
+    let db = store::testing::db();
+    let service = crate::load("appstream").unwrap().with_service_checks();
+    let mut send = inventory_dispatch(&db, service, "PhotonAdminProxyService");
+    let op = "UpdateFleet";
+    let change = json!({"Name":"studio","DisplayName":"Desk","Description":"first"});
+    assert_eq!(
+        send(op, change.clone(), 400)["__type"],
+        "ResourceNotFoundException"
+    );
+
+    // Independent fixture for an existing Elastic fleet. No create or start.
+    let arn = "arn:aws:appstream:us-east-1:000000000000:fleet/studio";
+    let mut fleet = json!({
+        "Name":"studio", "Arn":arn, "FleetType":"ELASTIC", "State":"STOPPED",
+        "InstanceType":"stream.standard.small", "Platform":"AMAZON_LINUX2",
+        "MaxConcurrentSessions":2, "VpcConfig":{"SubnetIds":["local-a","local-b"]},
+        "ComputeCapacityStatus":{"Desired":0,"Running":0,"InUse":0,"Available":0}
+    });
+    db.execute("INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation)
+        VALUES('appstream','us-east-1','fleet','','studio','studio',?,?,'{}',20,1)", [arn,&fleet.to_string()]).unwrap();
+    fleet["DisplayName"] = json!("Desk");
+    fleet["Description"] = json!("first");
+    assert_eq!(send(op, change, 200)["Fleet"], fleet);
+    fleet["Description"] = json!("second");
+    assert_eq!(
+        send(op, json!({"Name":"studio","Description":"second"}), 200)["Fleet"],
+        fleet
+    );
+    send(
+        op,
+        json!({"Name":"studio","DisplayName":"ignored","InstanceType":"stream.standard.large"}),
+        501,
+    );
+    assert_eq!(
+        send("DescribeFleets", json!({"Names":["studio"]}), 200)["Fleets"],
+        json!([fleet])
+    );
+    send("DeleteFleet", json!({"Name":"studio"}), 200);
+}
