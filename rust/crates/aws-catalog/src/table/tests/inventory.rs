@@ -947,3 +947,117 @@ fn runtime_change_preserves_legacy_version_and_rejects_stale_writes() {
         .unwrap();
     assert_eq!(versions, ["FLINK-1_18", "FLINK-1_20"]);
 }
+
+#[test]
+fn sagemaker_deletes_only_stored_definitions() {
+    let service = crate::load("sagemaker").unwrap().with_service_checks();
+    for name in [
+        "CreateEndpoint",
+        "UpdateEndpoint",
+        "DeleteEndpoint",
+        "DeleteTrainingJob",
+    ] {
+        assert!(!supported(&service, name), "{name}");
+    }
+    let db = store::testing::db();
+    let mut send = inventory_dispatch(&db, service, "SageMaker");
+    let tx = db.unchecked_transaction().unwrap();
+    for region in ["us-east-1", "us-west-2"] {
+        let row = Row {
+            service: "sagemaker".into(),
+            region: region.into(),
+            kind: "model".into(),
+            id: "sample".into(),
+            name: "sample".into(),
+            arn: format!("arn:aws:sagemaker:{region}:000000000000:model/sample"),
+            document: [("ModelName".into(), crate::raw::Raw::String("sample".into()))].into(),
+            seq: write::next_seq(&tx).unwrap(),
+            generation: 1,
+            ..Row::default()
+        };
+        write::insert_row(&tx, &row).unwrap();
+    }
+    tx.commit().unwrap();
+    let config = json!({"EndpointConfigName":"demo","ProductionVariants":[{"VariantName":"blue","ModelName":"sample","InstanceType":"ml.m5.large","InitialInstanceCount":1}]});
+    send("CreateEndpointConfig", config, 200);
+    let key = json!({"EndpointConfigName":"demo"});
+    let detail = send("DescribeEndpointConfig", key.clone(), 200);
+    assert_eq!(detail["ProductionVariants"][0]["ModelName"], "sample");
+    send("DeleteEndpointConfig", key.clone(), 200);
+    send("DescribeEndpointConfig", key, 400);
+    send("DeleteModel", json!({"ModelName":"sample"}), 200);
+    send("DeleteModel", json!({"ModelName":"sample"}), 400);
+    assert_eq!(
+        db.query_row(
+            "SELECT region FROM aws_catalog_resources WHERE service='sagemaker'",
+            [],
+            |row| row.get::<_, String>(0)
+        )
+        .unwrap(),
+        "us-west-2"
+    );
+}
+
+#[test]
+fn human_loop_metadata_pages_and_terminal_deletion() {
+    let db = store::testing::db();
+    let service = crate::load("sagemaker-a2i-runtime")
+        .unwrap()
+        .with_service_checks();
+    for op in ["StartHumanLoop", "StopHumanLoop"] {
+        assert!(!supported(&service, op));
+    }
+    let mut send = inventory_http(&db, service);
+    let mut request = |method: &str, path: &str, status| {
+        send(
+            Request::builder()
+                .method(method)
+                .uri(path)
+                .header("x-simulator-service", "sagemaker")
+                .body(vec![])
+                .unwrap(),
+            status,
+        )
+    };
+    let prefix = "arn:aws:sagemaker:us-east-1:000000000000";
+    let flow = format!("{prefix}:flow-definition/demo");
+    let path = format!("/human-loops?FlowDefinitionArn={flow}&MaxResults=1");
+    assert_eq!(request("GET", &path, 200)["HumanLoopSummaries"], json!([]));
+    for (name, status, uri) in [
+        ("first", "Completed", "s3://demo/output.json"),
+        ("second", "Stopped", ""),
+        ("third", "InProgress", ""),
+    ] {
+        db.execute("INSERT INTO aws_a2i_human_loops(region,name,arn,flow_arn,status,created_ms,input,output_uri)
+         VALUES('us-east-1',?,?,?,?,1000,'{}',?)",rusqlite::params![name,format!("{prefix}:human-loop/{name}"),flow,status,uri]).unwrap();
+    }
+    let page = request("GET", &path, 200);
+    assert_eq!(page["HumanLoopSummaries"][0]["HumanLoopName"], "first");
+    let next = format!("{path}&NextToken={}", page["NextToken"].as_str().unwrap());
+    assert_eq!(
+        request("GET", &next, 200)["HumanLoopSummaries"][0]["HumanLoopName"],
+        "second"
+    );
+    request("GET", &format!("{next}&SortOrder=Descending"), 400);
+    assert_eq!(
+        request("GET", &format!("{path}&SortOrder=Descending"), 200)["HumanLoopSummaries"][0]["HumanLoopName"],
+        "third"
+    );
+    let detail = request("GET", "/human-loops/first", 200);
+    assert_eq!(
+        detail["HumanLoopOutput"]["OutputS3Uri"],
+        "s3://demo/output.json"
+    );
+    assert!(detail.get("Input").is_none());
+    request("DELETE", "/human-loops/third", 400);
+    assert_eq!(
+        request("GET", "/human-loops/third", 200)["HumanLoopStatus"],
+        "InProgress"
+    );
+    for name in ["first", "second"] {
+        let path = format!("/human-loops/{name}");
+        request("DELETE", &path, 200);
+        request("GET", &path, 404);
+        request("DELETE", &path, 404);
+    }
+}
