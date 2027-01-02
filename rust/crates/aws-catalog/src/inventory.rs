@@ -24,6 +24,30 @@ pub(crate) mod pools;
 
 pub(crate) const GRAPHS: &[Attachment] = &[
     (
+        "neptune-graph.CreateGraph.handle",
+        Hook::Handle(graph::change),
+    ),
+    (
+        "neptune-graph.UpdateGraph.handle",
+        Hook::Handle(graph::change),
+    ),
+    (
+        "neptune-graph.DeleteGraph.handle",
+        Hook::Handle(graph::change),
+    ),
+    (
+        "neptune-graph.CreateGraphSnapshot.handle",
+        Hook::Handle(graph::change),
+    ),
+    (
+        "neptune-graph.DeleteGraphSnapshot.handle",
+        Hook::Handle(graph::change),
+    ),
+    (
+        "neptune-graph.GetGraphSummary.handle",
+        Hook::Handle(graph::summary),
+    ),
+    (
         "neptune-graph.TagResource.handle",
         Hook::Handle(graph::tags),
     ),

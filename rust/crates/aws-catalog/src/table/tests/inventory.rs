@@ -1063,3 +1063,145 @@ fn runtime_change_preserves_legacy_version_and_rejects_stale_writes() {
         .unwrap();
     assert_eq!(versions, ["FLINK-1_18", "FLINK-1_20"]);
 }
+
+#[test]
+fn graph_configuration_and_independent_snapshot() {
+    let db = store::testing::db();
+    let service = crate::load("neptune-graph").unwrap().with_service_checks();
+    for op in [
+        "ExecuteQuery",
+        "StartGraph",
+        "StopGraph",
+        "ResetGraph",
+        "RestoreGraphFromSnapshot",
+    ] {
+        assert!(!supported(&service, op));
+    }
+    let mut send = inventory_bytes(&db, service);
+    let mut request = |method: &str, path: &str, body: Value, status| {
+        let req = Request::builder()
+            .method(method)
+            .uri(path)
+            .header("x-simulator-service", "neptune-graph")
+            .header("content-type", "application/json")
+            .body(if body.is_null() {
+                vec![]
+            } else {
+                body.to_string().into_bytes()
+            })
+            .unwrap();
+        serde_json::from_slice::<Value>(&send(req, status)).unwrap()
+    };
+    let create = json!({"graphName":"sample","provisionedMemory":32,"vectorSearchConfiguration":{"dimension":16},"tags":{"team":"sample"}});
+    let g = request("POST", "/graphs", create.clone(), 201);
+    assert_eq!(g["status"], "CREATING");
+    assert_eq!(g["deletionProtection"], true);
+    let path = format!("/graphs/{}", g["id"].as_str().unwrap());
+    request("POST", "/graphs", create, 409);
+    request("PATCH", &path, json!({"provisionedMemory":64}), 409);
+    db.execute("UPDATE aws_ng_graphs SET changed_ms=-2000", [])
+        .unwrap();
+    let delete = format!("{path}?skipSnapshot=true");
+    request("DELETE", &delete, Value::Null, 400);
+    assert_eq!(
+        request("PATCH", &path, json!({"provisionedMemory":64}), 200)["status"],
+        "UPDATING"
+    );
+    db.execute("UPDATE aws_ng_graphs SET changed_ms=-2000", [])
+        .unwrap();
+    let snap = request(
+        "POST",
+        "/snapshots",
+        json!({"graphIdentifier":g["id"],"snapshotName":"snapshot"}),
+        201,
+    );
+    let snapshot = format!("/snapshots/{}", snap["id"].as_str().unwrap());
+    request("DELETE", &snapshot, Value::Null, 409);
+    db.execute_batch(
+        "UPDATE aws_ng_snapshots SET changed_ms=-2000; UPDATE aws_ng_graphs SET changed_ms=-2000;",
+    )
+    .unwrap();
+    assert_eq!(
+        db.query_row("SELECT memory,dimension FROM aws_ng_snapshots", [], |r| Ok(
+            (r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)
+        ))
+        .unwrap(),
+        (64, 16)
+    );
+    request("PATCH", &path, json!({"deletionProtection":false}), 200);
+    assert_eq!(
+        db.query_row(
+            "SELECT changed_ms FROM aws_ng_graphs WHERE name='sample'",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        -2000
+    );
+    assert_eq!(
+        request("DELETE", &delete, Value::Null, 200)["status"],
+        "DELETING"
+    );
+    request("GET", &path, Value::Null, 404);
+    assert_eq!(
+        request("GET", &snapshot, Value::Null, 200)["sourceGraphId"],
+        g["id"]
+    );
+    assert_eq!(
+        request("DELETE", &snapshot, Value::Null, 200)["status"],
+        "DELETING"
+    );
+    request("GET", &snapshot, Value::Null, 404);
+}
+
+#[test]
+fn graph_statistics_on_saved_properties() {
+    let db = store::testing::db();
+    let data = json!({"nodes":[{"id":"a","labels":["Person"],"props":{"name":"one","team":"a"}},{"id":"b","props":{"name":"two"}}],
+ "edges":[{"id":"edge","start":"a","end":"b","type":"KNOWS"}]});
+    db.execute("INSERT INTO aws_ng_graphs(region,id,seq,name,status,changed_ms,memory,public,replicas,protection,tags,created_ms,data)
+ VALUES('us-east-1','g-0000000001',1,'sample','AVAILABLE',0,32,0,1,1,'{}',0,?)",[data.to_string()]).unwrap();
+    let mut send = inventory_http(
+        &db,
+        crate::load("neptune-graph").unwrap().with_service_checks(),
+    );
+    let req = Request::get("/summary?mode=DETAILED")
+        .header("graphIdentifier", "g-0000000001")
+        .header("x-simulator-service", "neptune-graph")
+        .body(vec![])
+        .unwrap();
+    let result = send(req, 200);
+    let summary = &result["graphSummary"];
+    assert_eq!(summary["numNodes"], 2);
+    assert_eq!(summary["nodeProperties"], json!([{"name":2},{"team":1}]));
+    assert_eq!(
+        summary["nodeStructures"][0]["distinctOutgoingEdgeLabels"],
+        json!(["KNOWS"])
+    );
+}
+
+#[test]
+fn graph_regional_quotas_leave_the_source_unchanged() {
+    let db = store::testing::db();
+    let mut send = rest(&db, "neptune-graph");
+    db.execute_batch("WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<10)
+    INSERT INTO aws_ng_graphs(region,id,seq,name,status,changed_ms,memory,public,replicas,protection,tags,created_ms,data)
+    SELECT 'us-east-1',printf('g-%010d',i),i,'graph-'||i,'AVAILABLE',0,16,0,1,1,'{}',0,'{}' FROM n;
+    WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<50)
+    INSERT INTO aws_ng_snapshots(region,id,seq,name,source_graph,status,changed_ms,memory,tags,created_ms,data)
+    SELECT 'us-east-1',printf('gs-%010d',i),i,'snap-'||i,'g-0000000001','AVAILABLE',0,16,'{}',0,'{}' FROM n;").unwrap();
+    send(
+        "/graphs",
+        Some(json!({"graphName":"extra","provisionedMemory":16})),
+        402,
+    );
+    send(
+        "/snapshots",
+        Some(json!({"graphIdentifier":"g-0000000001","snapshotName":"extra"})),
+        402,
+    );
+    assert_eq!(
+        send("/graphs/g-0000000001", None, 200)["status"],
+        "AVAILABLE"
+    );
+}
