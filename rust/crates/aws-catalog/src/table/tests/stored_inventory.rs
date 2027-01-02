@@ -1832,3 +1832,78 @@ fn scoped_connect_metadata_tags() {
         501,
     );
 }
+
+#[test]
+fn scoped_opensearch_syntax_before_missing_domain() {
+    let db = store::testing::db();
+    let path = "/2021-01-01/opensearch/domain/demo/index";
+    let item = format!("{path}/sample");
+    let mut dispatch = fixture("opensearch", &db);
+    let mut send = |method: &str, path: &str, v: Value, status| {
+        dispatch(metadata_call("es", method, path, v), status)
+    };
+    for (schema, message) in [
+        (
+            json!({"settings":{}}),
+            "Index settings are not supported by the simulator: no shard, replica or analysis setting has an effect.",
+        ),
+        (
+            json!({"extra":{}}),
+            r#"Index member "extra" is not supported by the simulator; only mappings is."#,
+        ),
+        (
+            json!({"mappings":{"dynamic":true}}),
+            r#"mappings.dynamic is accepted only as "strict": dynamic mapping is not implemented and every index refuses unmapped fields."#,
+        ),
+        (
+            json!({"mappings":{"properties":{"a.b":{}}}}),
+            r#"Field name "a.b" is not supported: the simulator serves top-level fields named by 1 to 64 letters, digits, _ and -, beginning with a letter or digit."#,
+        ),
+        (
+            json!({"mappings":{"properties":{"count":{"type":"long"}}}}),
+            "Field count must have type text or keyword; other field types are not supported by the simulator.",
+        ),
+        (
+            json!({"mappings":{"properties":{"title":{"analyzer":"basic"}}}}),
+            r#"Field title parameter "analyzer" is not supported by the simulator; only type is."#,
+        ),
+    ] {
+        assert_eq!(
+            send(
+                "POST",
+                path,
+                json!({"IndexName":"sample","IndexSchema":schema}),
+                400
+            )["message"],
+            message
+        );
+    }
+    assert_eq!(
+        send(
+            "POST",
+            path,
+            json!({"IndexName":"Bad","IndexSchema":{}}),
+            400
+        )["message"],
+        r#"IndexName must be 1 to 255 bytes of UTF-8, lowercase, not . or .., not begin with _ or -, and contain no space, control character or any of , : " + / * \ | ? # > <."#
+    );
+    assert_eq!(
+        send("PUT", &item, json!({"IndexSchema":{"settings":{}}}), 400)["message"],
+        "Index settings cannot be updated; delete and recreate the index."
+    );
+    assert_eq!(
+        send("PUT", &item, json!({"IndexSchema":{}}), 409)["message"],
+        "The domain demo does not exist."
+    );
+    db.execute("INSERT INTO aws_catalog_resources VALUES('opensearch','us-east-1','domain','','demo','demo','arn:aws:es:us-east-1:000000000000:domain/demo',?,'{}',55,1)",[json!({"EngineVersion":"OpenSearch_0.0"}).to_string()]).unwrap();
+    assert_eq!(
+        send("GET", &item, Value::Null, 400)["message"],
+        "The domain demo was stored with an engine version the simulator does not serve; indexes and the endpoint are not available for it."
+    );
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM aws_opensearch_indexes", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+}

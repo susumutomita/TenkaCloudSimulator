@@ -1,6 +1,6 @@
 //! Bounded index mappings keyed by the synthetic domain's creation sequence.
 use super::*;
-use crate::mutation;
+use crate::{handover::quote, mutation};
 use rusqlite::{OptionalExtension, params};
 use std::collections::BTreeMap;
 
@@ -34,59 +34,114 @@ fn field_name(name: &str) -> bool {
 }
 
 impl Mapping {
-    fn merge(&mut self, schema: Option<&Raw>) -> Result<()> {
+    fn parse(schema: Option<&Raw>, update: bool) -> Result<Self> {
+        let mut parsed = Self::default();
         let Some(Raw::Object(schema)) = schema else {
             return Err(invalid("IndexSchema must be an object."));
         };
-        if schema.keys().any(|k| k != "mappings") {
-            return Err(invalid("Only mappings is supported in IndexSchema."));
+        for key in schema.keys() {
+            match key.as_str() {
+                "mappings" => (),
+                "settings" if update => {
+                    return Err(invalid(
+                        "Index settings cannot be updated; delete and recreate the index.",
+                    ));
+                }
+                "settings" => {
+                    return Err(invalid(
+                        "Index settings are not supported by the simulator: no shard, replica or analysis setting has an effect.",
+                    ));
+                }
+                _ => {
+                    return Err(invalid(format!(
+                        "Index member {} is not supported by the simulator; only mappings is.",
+                        quote(key)
+                    )));
+                }
+            }
         }
         let Some(mappings) = schema.get("mappings") else {
-            return Ok(());
+            return Ok(parsed);
         };
         let Raw::Object(m) = mappings else {
             return Err(invalid("mappings must be an object."));
         };
-        if m.keys().any(|k| k != "properties" && k != "dynamic") {
-            return Err(invalid(
-                "Only properties and dynamic are supported in mappings.",
-            ));
-        }
-        if m.contains_key("dynamic") {
-            if text(m, "dynamic") != "strict" {
-                return Err(invalid("mappings.dynamic must be strict."));
+        for key in m.keys() {
+            match key.as_str() {
+                "properties" => (),
+                "dynamic" if text(m, "dynamic") == "strict" => parsed.strict = true,
+                "dynamic" => {
+                    return Err(invalid(
+                        r#"mappings.dynamic is accepted only as "strict": dynamic mapping is not implemented and every index refuses unmapped fields."#,
+                    ));
+                }
+                _ => {
+                    return Err(invalid(format!(
+                        "mappings member {} is not supported by the simulator; only properties and dynamic are.",
+                        quote(key)
+                    )));
+                }
             }
-            self.strict = true;
         }
         let Some(props) = m.get("properties") else {
-            return Ok(());
+            return Ok(parsed);
         };
         let Raw::Object(props) = props else {
             return Err(invalid("mappings.properties must be an object."));
         };
         for (name, field) in props {
+            if !field_name(name) {
+                return Err(invalid(format!(
+                    "Field name {} is not supported: the simulator serves top-level fields named by 1 to 64 letters, digits, _ and -, beginning with a letter or digit.",
+                    quote(name)
+                )));
+            }
             let Raw::Object(def) = field else {
                 return Err(invalid(format!(
                     "Field {name} must be an object with a type."
                 )));
             };
+            for key in def.keys() {
+                match key.as_str() {
+                    "type" => (),
+                    "semantic_enrichment" => {
+                        return Err(invalid(format!(
+                            "Field {name} asks for semantic_enrichment, which needs a machine learning model the simulator does not have."
+                        )));
+                    }
+                    _ => {
+                        return Err(invalid(format!(
+                            "Field {name} parameter {} is not supported by the simulator; only type is.",
+                            quote(key)
+                        )));
+                    }
+                }
+            }
             let kind = text(def, "type");
-            if !field_name(name) || def.len() != 1 || !matches!(kind, "text" | "keyword") {
+            if !matches!(kind, "text" | "keyword") {
                 return Err(invalid(format!(
-                    "Unsupported field {name}. Only top-level text and keyword fields are supported."
+                    "Field {name} must have type text or keyword; other field types are not supported by the simulator."
                 )));
             }
-            if let Some(prev) = self.fields.get(name)
-                && prev != kind
+            parsed.fields.insert(name.clone(), kind.to_owned());
+        }
+        Ok(parsed)
+    }
+
+    fn merge(&mut self, patch: Self) -> Result<()> {
+        self.strict |= patch.strict;
+        for (name, kind) in patch.fields {
+            if let Some(prev) = self.fields.get(&name)
+                && prev != &kind
             {
                 return Err(invalid(format!(
                     "Field {name} is mapped as {prev}; the type of a mapped field cannot be changed."
                 )));
             }
-            self.fields.insert(name.clone(), kind.to_owned());
-            if self.fields.len() > 16 {
-                return Err(invalid("An index maps at most 16 fields in the simulator."));
-            }
+            self.fields.insert(name, kind);
+        }
+        if self.fields.len() > 16 {
+            return Err(invalid("An index maps at most 16 fields in the simulator."));
         }
         Ok(())
     }
@@ -114,8 +169,18 @@ fn index(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
             .chars()
             .any(|c| c.is_control() || c.is_ascii_uppercase() || r#" ,:"+/*\|?#><"#.contains(c))
     {
-        return Err(invalid("Invalid IndexName."));
+        return Err(invalid(
+            r#"IndexName must be 1 to 255 bytes of UTF-8, lowercase, not . or .., not begin with _ or -, and contain no space, control character or any of , : " + / * \ | ? # > <."#,
+        ));
     }
+    // Pure syntax checks precede authorization. Only inspect existing state after it.
+    let patch = match q.call.name {
+        "CreateIndex" | "UpdateIndex" => Some(Mapping::parse(
+            q.input.get("IndexSchema"),
+            q.call.name == "UpdateIndex",
+        )?),
+        _ => None,
+    };
     let domain = text(q.input, "DomainName");
     let region = &q.call.region;
     let arn = attach::arn(q, "domain", domain)?;
@@ -138,7 +203,9 @@ fn index(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
             .strip_prefix("OpenSearch_")
             .is_some_and(|v| VERSIONS.contains(&v))
     {
-        return Err(invalid("The domain engine version is not supported."));
+        return Err(invalid(format!(
+            "The domain {domain} was stored with an engine version the simulator does not serve; indexes and the endpoint are not available for it."
+        )));
     }
     let stored: Option<String> = tx
         .query_row(
@@ -187,10 +254,8 @@ fn index(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
             })
             .ok_or(store::Error::Invalid("invalid stored index mapping"))?
     };
-    let reply = if q.call.name == "GetIndex" {
-        mapping.schema()
-    } else {
-        mapping.merge(q.input.get("IndexSchema"))?;
+    let reply = if let Some(patch) = patch {
+        mapping.merge(patch)?;
         let encoded = serde_json::to_string(&mapping).map_err(|_| attach::internal())?;
         tx.execute(
             "INSERT INTO aws_opensearch_indexes(region,domain_seq,name,mappings) VALUES(?,?,?,?)
@@ -198,6 +263,8 @@ fn index(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
             params![region, seq, name, encoded],
         )?;
         json!({"Status":if create{"CREATED"}else{"UPDATED"}})
+    } else {
+        mapping.schema()
     };
     let result = attach::reply(q, &reply)?;
     mutation::commit(q.call.request, tx)?;
