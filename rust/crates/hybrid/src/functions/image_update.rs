@@ -5,6 +5,7 @@
 use super::containers::Containers;
 use crate::{
     Input, Reply,
+    browser::target::decoded,
     clock::Ctx,
     forward::admit::CALL,
     ports::{CodeChanges, Send},
@@ -28,14 +29,14 @@ static CODE: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// The function whose code a request changes.
-fn changed<'a>(request: &'a Input, service: &str) -> Option<&'a str> {
-    let path = request.uri().path();
+fn changed(request: &Input, service: &str) -> Option<String> {
+    let path = decoded(request.uri().path())?; // SDKs escape the colons of an ARN.
     let whole = service == "lambda"
         && request.method() == Method::PUT
         && request.uri().query().unwrap_or_default().is_empty()
         && (1..=BODY).contains(&request.body().len());
-    let name = CODE.captures(path).filter(|_| whole)?.get(1)?;
-    Some(name.as_str())
+    let name = CODE.captures(&path).filter(|_| whole)?.get(1)?;
+    Some(name.as_str().into())
 }
 
 /// The fields of a request that names an image and no other code.
@@ -74,7 +75,7 @@ impl CodeChanges for Containers {
             return Ok(answer);
         };
         let (ctx, region) = (ctx.within(CALL), signature.region.as_str());
-        let present = match self.emulator.function(&ctx, region, name) {
+        let present = match self.emulator.function(&ctx, region, &name) {
             Ok((Some(description), _)) => self
                 .emulator
                 .stand_in(&ctx, &description)
@@ -153,12 +154,14 @@ fn only_an_image_alone_is_a_wish_for_another_image() {
     }
     let request = |method: &str, path: &str, body: &str| {
         let request = http::Request::builder().method(method).uri(path);
-        changed(&request.body(body.into()).unwrap(), "lambda").map(str::to_owned)
+        changed(&request.body(body.into()).unwrap(), "lambda")
     };
     let path = "/2015-03-31/functions/tide/code";
     assert_eq!(request("PUT", path, "{}"), Some("tide".into()));
     let arn = "/2015-03-31/functions/arn:aws:lambda:eu-west-1:000000000000:function:tide/code";
     assert_eq!(request("PUT", arn, "{}"), Some("tide".into()));
+    let escaped = arn.replace(':', "%3A"); // The AWS SDKs send it so.
+    assert_eq!(request("PUT", &escaped, "{}"), Some("tide".into()));
     for (method, path, body) in [
         ("POST", path, "{}"),
         ("PUT", path, ""),

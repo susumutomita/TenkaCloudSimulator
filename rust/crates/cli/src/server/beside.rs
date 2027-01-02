@@ -12,7 +12,7 @@ use std::{
     io::Write,
     net::SocketAddr,
     path::Path,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex, Once, PoisonError},
     thread::JoinHandle,
 };
 use tenka_simulator::{
@@ -75,11 +75,16 @@ struct Parts {
     images: Option<Arc<Containers>>,
     settings: Option<Arc<KeptSettings>>,
     restoring: Mutex<Option<JoinHandle<()>>>,
+    ended: Once,
 }
 
 impl Parts {
-    /// It waits for the threads.
+    /// It waits for the threads. Only the first call does something.
     fn close(&self) {
+        self.ended.call_once(|| self.end());
+    }
+
+    fn end(&self) {
         // The functions hear first that the simulator stops.
         if let Some(images) = &self.images {
             images.close();
@@ -99,6 +104,16 @@ impl Parts {
         if let Some(settings) = &self.settings {
             settings.close();
         }
+    }
+}
+
+/// Parts that have files in the directory of the SDK profile. They end with this, so
+/// that the directory is empty when the profile removes it.
+pub struct Served(Arc<Parts>);
+
+impl Drop for Served {
+    fn drop(&mut self) {
+        tokio::task::block_in_place(|| self.0.close());
     }
 }
 
@@ -247,6 +262,7 @@ impl Beside {
                 images,
                 settings,
                 restoring: Mutex::new(restoring),
+                ended: Once::new(),
             }),
             tasks,
             reports,
@@ -300,8 +316,10 @@ impl Beside {
     }
 
     /// Opens the listeners that belong to the directory of the SDK profile.
-    pub fn serve(&self, directory: &Path, authority: &str) -> Result<()> {
-        self.parts.browser.serve(directory, authority)
+    pub fn serve(&self, directory: &Path, authority: &str) -> Result<Served> {
+        let served = Served(self.parts.clone());
+        self.parts.browser.serve(directory, authority)?;
+        Ok(served)
     }
 
     /// Gives the containers of functions the HTTPS endpoint of the SDK profile.

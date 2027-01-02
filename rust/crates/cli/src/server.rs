@@ -618,8 +618,9 @@ pub async fn run(opts: Options) -> Result<()> {
                 |dir| match &beside {
                     Some(beside) => {
                         tokio::task::block_in_place(|| beside.serve(dir, &identity.authority))
+                            .map(Some)
                     }
-                    None => Ok(()),
+                    None => Ok(None),
                 },
             )
         })
