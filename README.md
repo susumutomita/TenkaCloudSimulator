@@ -1051,6 +1051,11 @@ The Rust AWS catalog stores local metadata for these operations.
 - Device Farm supports creating, reading, listing, editing and deleting device pool definitions within a local project. No devices are allocated.
 - AppConfig derives environment state from saved timestamps for detail and list responses. An active record blocks deletion of the associated environment or deployment strategy. These operations never start deployments.
 - DataZone supports editing the name and description of a stored domain. Other domain configuration changes remain unsupported.
+- ACM stores regional certificate expiry notification preferences through `GetAccountConfiguration` and `PutAccountConfiguration`. These calls send no notifications.
+- Entity Resolution supports creating, revising and deleting schema mappings. Lex supports creating, describing, listing and editing locales for a stored DRAFT bot. Neither operation group runs a matching job or builds a bot.
+- FSx supports renaming a stored snapshot and deleting local backup and file cache records. Storage Gateway can delete an empty custom tape pool.
+- CloudSearch stores domain definitions for create, describe and delete. Discovery can remove imported records, Scheduler can delete a stored schedule and Kinesis Data Analytics can version a saved Flink runtime setting. These changes start no jobs.
+- Savings Plans supports adding, listing and removing tags on existing local plans. The plan state stays unchanged.
 
 The Rust AWS catalog has a narrower saved-metadata subset of the following five services than the Go workflows described above. The addition covers 32 catalog operation registrations, not full service parity:
 
