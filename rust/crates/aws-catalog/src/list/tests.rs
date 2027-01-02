@@ -739,3 +739,194 @@ fn pending_dns_inventory_requires_no_validation_transition() {
         }
     }
 }
+
+fn inventory(
+    db: &Connection,
+    model: &str,
+    path: &str,
+    input: Value,
+    expected: &str,
+    status: u16,
+) -> Value {
+    use crate::{
+        dispatch::Dispatcher,
+        route::Index,
+        table::{Tables, supported},
+    };
+    let service = crate::load(model).unwrap().with_service_checks();
+    if model == "lexv2-models" {
+        for op in [
+            "DescribeBot",
+            "ListBotLocales",
+            "CreateBotAlias",
+            "BuildBotLocale",
+        ] {
+            assert!(!supported(&service, op), "{op}");
+        }
+    } else {
+        assert!(!supported(&service, "CreateEnvironment"));
+    }
+    let req = http::Request::builder()
+        .method(if model == "mwaa" { "GET" } else { "POST" })
+        .uri(path)
+        .header("x-simulator-service", service.model().signing_name())
+        .header("content-type", "application/json")
+        .body(if input.is_null() {
+            vec![]
+        } else {
+            serde_json::to_vec(&input).unwrap()
+        })
+        .unwrap();
+    let index = Index::new(vec![service]).unwrap();
+    let mut policy = Decisions {
+        deny: status == 403,
+        ..Default::default()
+    };
+    let rep = Dispatcher {
+        index: &index,
+        regions: &["us-east-1".into()],
+        default_principal: "user",
+    }
+    .serve(
+        &req,
+        "request",
+        &mut Tables {
+            db,
+            account: "000000000000",
+            now: time::OffsetDateTime::UNIX_EPOCH,
+            entropy: &mut NoEntropy,
+            policy: &mut policy,
+            rds: Default::default(),
+            quota: None,
+            objects: None,
+            audit: &mut |_, _| {},
+        },
+    );
+    assert_eq!(
+        rep.status(),
+        status,
+        "{path} {}",
+        String::from_utf8_lossy(rep.body())
+    );
+    assert_eq!(policy.calls, [expected]);
+    serde_json::from_slice(rep.body()).unwrap()
+}
+
+#[test]
+fn bot_and_alias_inventory_respects_parent() {
+    use serde_json::json;
+    let db = db();
+    let tx = db.unchecked_transaction().unwrap();
+    let bot = "arn:aws:lex:us-east-1:000000000000:bot/ABCDEFGHIJ";
+    for (seq, kind, id, parent, doc) in [
+        (
+            1,
+            "bot",
+            "ABCDEFGHIJ",
+            "",
+            json!({"botId":"ABCDEFGHIJ","botName":"sample","description":"test","extra":"omit"}),
+        ),
+        (
+            2,
+            "botAlias",
+            "1234567890",
+            "ABCDEFGHIJ",
+            json!({"botAliasId":"1234567890","botAliasName":"alias","extra":"omit"}),
+        ),
+        (
+            3,
+            "botAlias",
+            "1234567891",
+            "KLMNOPQRST",
+            json!({"botAliasId":"1234567891","botAliasName":"other"}),
+        ),
+    ] {
+        insert_row(
+            &tx,
+            &Row {
+                service: "lexv2-models".into(),
+                region: "us-east-1".into(),
+                kind: kind.into(),
+                id: id.into(),
+                name: id.into(),
+                parent: parent.into(),
+                arn: if kind == "bot" {
+                    bot.into()
+                } else {
+                    format!("arn:aws:lex:us-east-1:000000000000:bot-alias/{parent}/{id}")
+                },
+                document: crate::attach::document(&doc).unwrap(),
+                seq,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    }
+    tx.commit().unwrap();
+    let model = "lexv2-models";
+    let bots = inventory(
+        &db,
+        model,
+        "/bots/",
+        json!({}),
+        "arn:aws:lex:us-east-1:000000000000:bot/*",
+        200,
+    );
+    assert_eq!(
+        bots["botSummaries"],
+        json!([{"botId":"ABCDEFGHIJ","botName":"sample","description":"test"}])
+    );
+    let path = "/bots/ABCDEFGHIJ/botaliases/";
+    inventory(&db, model, path, json!({}), bot, 403);
+    let aliases = inventory(&db, model, path, json!({}), bot, 200);
+    assert_eq!(
+        aliases["botAliasSummaries"],
+        json!([{"botAliasId":"1234567890","botAliasName":"alias"}])
+    );
+}
+
+#[test]
+fn airflow_environment_names_only() {
+    use serde_json::json;
+    let db = db();
+    let tx = db.unchecked_transaction().unwrap();
+    for (seq, name) in [(1, "alpha"), (2, "beta")] {
+        insert_row(
+            &tx,
+            &Row {
+                service: "mwaa".into(),
+                region: "us-east-1".into(),
+                kind: "environment".into(),
+                id: name.into(),
+                name: name.into(),
+                arn: format!("arn:aws:airflow:us-east-1:000000000000:environment/{name}"),
+                document: crate::attach::document(&json!({"Name":name,"extra":"omit"})).unwrap(),
+                seq,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    }
+    tx.commit().unwrap();
+    let target = "arn:aws:airflow:us-east-1:000000000000:environment/*";
+    inventory(&db, "mwaa", "/environments", Value::Null, target, 403);
+    let first = inventory(
+        &db,
+        "mwaa",
+        "/environments?MaxResults=1",
+        Value::Null,
+        target,
+        200,
+    );
+    assert_eq!(first["Environments"], json!(["alpha"]));
+    let token = first["NextToken"].as_str().unwrap();
+    let second = inventory(
+        &db,
+        "mwaa",
+        &format!("/environments?NextToken={token}"),
+        Value::Null,
+        target,
+        200,
+    );
+    assert_eq!(second, json!({"Environments":["beta"]}));
+}

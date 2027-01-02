@@ -249,6 +249,7 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "personalize" => hooks.extend_from_slice(crate::personalize::HOOKS),
         "resource-explorer-2" => hooks.extend_from_slice(crate::resource_explorer::HOOKS),
         "security-ir" => hooks.extend_from_slice(crate::security_ir::HOOKS),
+        "opensearchserverless" => hooks.extend_from_slice(crate::tagging::COLLECTION_CHECKS),
         "redshift" => hooks.extend(
             crate::redshift::CHECKS
                 .iter()

@@ -68385,6 +68385,8 @@
       "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; record removal with the workflow, and that a step leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer Region, so isolation itself is covered by the Go tests). It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation.",
       "source_scope": [
         "internal/aws/catalog/entityresolution.go",
+        "rust/crates/catalog-data/src/inventory.rs",
+        "rust/crates/catalog-data/tests/inventory.rs",
         "internal/aws/catalog/entityresolution_test.go",
         "internal/aws/catalog/services_analytics.go",
         "internal/aws/catalog/semantics.go",
@@ -74285,6 +74287,8 @@
       "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment with a VCF version is reported past CREATING; EVSSelfDeployed models the environments with SELF_DEPLOYED. The tag operations (TagResource, UntagResource, ListTagsForResource), including their check that an ARN names the request's Region and account, the error members, pagination tokens, the input rules other than the create decision, the HTTP wire, SQLite and the console are outside the model, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation.",
       "source_scope": [
         "internal/aws/catalog/evs.go",
+        "rust/crates/catalog-compute/src/evs.rs",
+        "rust/crates/catalog-compute/tests/evs.rs",
         "internal/aws/catalog/evs_test.go",
         "internal/aws/catalog/models/evs.json",
         "internal/aws/catalog/selection.json",
@@ -74549,6 +74553,8 @@
       "limits": "The finite model checks that a signup token links at most once and only in its own Region, that a fixture number is linked once per Region, that the WABA quota and the pending-signup limit hold, and that a refused finalization or disassociation changes nothing. The quota of 25 and the pending limit of 25 are scaled down to two. It abstracts the HTTP wire, SQLite, tags, event destinations, pagination and the IAM evaluation itself, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code.",
       "source_scope": [
         "internal/aws/catalog/socialmessaging.go",
+        "rust/crates/catalog-integration/src/social_tags.rs",
+        "rust/crates/catalog-integration/tests/social_tags.rs",
         "internal/server/social_sink.go",
         "internal/aws/catalog/socialmessaging_sink.go",
         "internal/aws/catalog/socialmessaging_test.go",
@@ -81952,6 +81958,8 @@
       "limits": "The finite model checks that a denied operation changes nothing, that findings are written only through an enabled hub, that an import with an UpdatedAt that is not later is ignored, that an accepted import records the provider value, never replaces a value the customer set and keeps the workflow status, that a customer update keeps UpdatedAt and the provider value, that disabling the hub keeps the finding, and that the two Regions do not write each other's state. It abstracts ASFF validation, the five provider attributes into one value, filters, sorting, pagination, retention by the clock, standards, controls, members, tags, the HTTP wire and SQLite. It is not a proof of the Go code.",
       "source_scope": [
         "internal/aws/catalog/securityhub_state.go",
+        "rust/crates/catalog-security/src/standards.rs",
+        "rust/crates/catalog-security/tests/standards.rs",
         "internal/aws/catalog/securityhub_findings.go",
         "internal/aws/catalog/securityhub_filters.go",
         "internal/aws/catalog/securityhub_standards.go",
@@ -85313,6 +85321,8 @@
         "internal/aws/catalog/securitylake_records.go",
         "internal/aws/catalog/securitylake_sources.go",
         "internal/aws/catalog/securitylake_subscribers.go",
+        "rust/crates/catalog-security/src/lake_tags.rs",
+        "rust/crates/catalog-security/tests/lake_tags.rs",
         "internal/aws/catalog/securitylake_test.go",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/services_security2.go",
@@ -85682,6 +85692,8 @@
         "internal/aws/catalog/opensearch_config.go",
         "internal/aws/catalog/opensearch_domain.go",
         "internal/aws/catalog/opensearch_serverless.go",
+        "rust/crates/catalog-data/src/inventory.rs",
+        "rust/crates/catalog-data/tests/inventory.rs",
         "internal/aws/catalog/opensearch_serverless_test.go",
         "internal/aws/catalog/opensearch_test.go",
         "internal/aws/catalog/services_analytics.go",
@@ -100533,6 +100545,8 @@
       "limits": "The finite model checks which policy decides the default action, that a draft has no effect, how each resolution treats the web ACL of the customer, and that nothing of the service stays when no deployed policy corrects anything. remediationEnabled and the resolutions do not change while the policies are deployed. It abstracts scopes, templates, versions, the other settings, several stages with one web ACL, the limit of web ACLs, the deletion of a stage, IAM, SQLite and the HTTP wire. The Go tests exercise references, versions, merged settings, two stages, the limit, the deletion of a stage and the permissions; the boto3 script exercises templates, IAM and the answers of the stage. It is not a proof of the Go code.",
       "source_scope": [
         "internal/aws/catalog/nsm.go",
+        "rust/crates/catalog-network/src/nsm.rs",
+        "rust/crates/catalog-network/tests/nsm.rs",
         "internal/aws/catalog/nsm_enforce.go",
         "internal/aws/catalog/services_nsm.go",
         "internal/aws/catalog/nsm_test.go",

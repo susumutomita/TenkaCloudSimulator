@@ -638,17 +638,36 @@ pub fn supported(service: &Service, name: &str) -> bool {
     {
         return false;
     }
+    let labels = kind == OperationKind::Table && tagging::stored_labels(service, name, spec);
+    // Lex checks dependent actions for bot descriptions and mutations. These
+    // summaries depend only on the list target (the parent bot for aliases).
+    let lex_list = model == "lexv2-models"
+        && kind == OperationKind::Table
+        && action == "list"
+        && match (name, resource) {
+            ("ListBots", "bot") => spec.as_object().is_some_and(|m| m.len() == 3),
+            ("ListBotAliases", "botAlias") => {
+                spec["Parent"] == "botId"
+                    && spec["AuthorizeParent"] == true
+                    && spec.as_object().is_some_and(|m| m.len() == 5)
+            }
+            _ => false,
+        };
     // Go executeKind and the enclosing service workflows also contain
     // overrides that are not represented as generated callback fields.
     if matches!(
         model,
-        "service-quotas" | "rds" | "lexv2-models" | "dsql" | "auditmanager"
-    ) || matches!(
-        (model, resource),
-        ("bedrock", "foundationModel") | ("sesv2", "domainIdentity") | ("batch", "jobDefinition")
-    ) || matches!(
-        (model, name),
-        ("resource-groups", "ListGroupResources")
+        "service-quotas" | "rds" | "dsql" | "auditmanager"
+    ) || (model == "lexv2-models" && !lex_list && !labels)
+        || matches!(
+            (model, resource),
+            ("bedrock", "foundationModel")
+                | ("sesv2", "domainIdentity")
+                | ("batch", "jobDefinition")
+        )
+        || matches!(
+            (model, name),
+            ("resource-groups", "ListGroupResources")
             // Discovery needs a working media transport, not a projected stream row.
             | ("kinesisvideo", "GetDataEndpoint")
             | ("sesv2", "TestRenderEmailTemplate")
@@ -664,7 +683,8 @@ pub fn supported(service: &Service, name: &str) -> bool {
                 "serverlessrepo",
                 "CreateApplication" | "GetApplication" | "UpdateApplication"
             )
-    ) {
+        )
+    {
         return false;
     }
     if matches!(action, "tag" | "untag" | "list-tags") {
@@ -675,9 +695,10 @@ pub fn supported(service: &Service, name: &str) -> bool {
                 model,
                 "pcs" | "billingconductor" | "guardduty" | "fis" | "backup"
             )
-            && d.resources.iter().all(|res| {
-                complete_but(service, res, "CheckCreate") || ivs::tag_target(service, res)
-            });
+            && (labels
+                || d.resources.iter().all(|res| {
+                    complete_but(service, res, "CheckCreate") || ivs::tag_target(service, res)
+                }));
     }
     if !(matches!(action, "read" | "create" | "list" | "update" | "delete")
         // The reference declares a message as a put of its sender's identity.
@@ -719,8 +740,42 @@ pub fn supported(service: &Service, name: &str) -> bool {
                     | ("ListEndpoints", "list", "endpoint")
             )
             && complete_but(service, res, "CheckCreate");
+        // These callbacks only construct new rows. The list still checks
+        // every parent, reference and all remaining resource callbacks.
+        let summary = action == "list"
+            && kind == resource
+            && match (model, name, kind) {
+                ("entityresolution", "ListMatchingWorkflows", "matchingWorkflow") => {
+                    spec.as_object().is_some_and(|m| m.len() == 3)
+                }
+                ("opensearchserverless", "ListCollections", "collection") => {
+                    spec["ListRequiresWildcard"] == true
+                        && matches!(service.attached(spec, "Keep"), Some(Hook::Keep(_)))
+                }
+                _ => false,
+            }
+            && matches!(
+                service.attached(res, "ProjectResponse"),
+                Some(Hook::Document(_))
+            )
+            && res["CheckCreate"] == format!("{model}.Resources.{kind}.checkCreate")
+            && complete_but(service, res, "CheckCreate");
+        let stored_list = summary
+            || (lex_list
+                && kind == "botAlias"
+                && res["CheckCreate"] == "lexv2-models.Resources.botAlias.checkCreate"
+                && complete_but(service, res, "CheckCreate"))
+            || (model == "mwaa"
+                && name == "ListEnvironments"
+                && action == "list"
+                && kind == "environment"
+                && spec["ListValue"] == "Name"
+                && spec.as_object().is_some_and(|m| m.len() == 4)
+                && res["InitDocument"] == "mwaa.Resources.environment.initDocument"
+                && complete_but(service, res, "InitDocument"));
         if !(ready(service, res)
             || saved_status
+            || stored_list
             || (media && mediaconvert::queue_resource(service, res)))
             || (d.model == "serverlessrepo" && kind == "policy")
         {

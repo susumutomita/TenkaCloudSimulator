@@ -9891,6 +9891,8 @@ REQUIRED_MUTANTS['EntityResolutionMatching'] = {
 }
 REQUIRED_SOURCE_SCOPES['EntityResolutionMatching'] = {
     'internal/aws/catalog/entityresolution.go',
+    'rust/crates/catalog-data/src/inventory.rs',
+    'rust/crates/catalog-data/tests/inventory.rs',
     'internal/aws/catalog/entityresolution_test.go',
     'internal/aws/catalog/services_analytics.go',
     'internal/aws/catalog/semantics.go',
@@ -11194,6 +11196,8 @@ REQUIRED_MUTANTS['EVSEnvironments'] = {
 }
 REQUIRED_SOURCE_SCOPES['EVSEnvironments'] = {
     'internal/aws/catalog/evs.go',
+    'rust/crates/catalog-compute/src/evs.rs',
+    'rust/crates/catalog-compute/tests/evs.rs',
     'internal/aws/catalog/evs_test.go',
     'internal/aws/catalog/models/evs.json',
     'internal/aws/catalog/selection.json',
@@ -11284,6 +11288,8 @@ REQUIRED_SOURCE_SCOPES['SocialMessagingLink'] = {
     'internal/server/social_sink.go',
     'internal/aws/catalog/socialmessaging_sink.go',
     'internal/aws/catalog/socialmessaging.go',
+    'rust/crates/catalog-integration/src/social_tags.rs',
+    'rust/crates/catalog-integration/tests/social_tags.rs',
     'internal/aws/catalog/socialmessaging_test.go',
     'internal/aws/catalog/models/socialmessaging.json',
     'internal/aws/catalog/selection.json',
@@ -12227,6 +12233,8 @@ REQUIRED_MUTANTS['SecurityHubFindings'] = {
 }
 REQUIRED_SOURCE_SCOPES['SecurityHubFindings'] = {
     'internal/aws/catalog/securityhub_state.go',
+    'rust/crates/catalog-security/src/standards.rs',
+    'rust/crates/catalog-security/tests/standards.rs',
     'internal/aws/catalog/securityhub_findings.go',
     'internal/aws/catalog/securityhub_filters.go',
     'internal/aws/catalog/securityhub_standards.go',
@@ -13881,6 +13889,8 @@ REQUIRED_SOURCE_SCOPES['SecurityLakeSubscribers'] = {
     'internal/aws/catalog/securitylake_records.go',
     'internal/aws/catalog/securitylake_sources.go',
     'internal/aws/catalog/securitylake_subscribers.go',
+    'rust/crates/catalog-security/src/lake_tags.rs',
+    'rust/crates/catalog-security/tests/lake_tags.rs',
     'internal/aws/catalog/securitylake_test.go',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/services_security2.go',
@@ -13982,6 +13992,8 @@ REQUIRED_SOURCE_SCOPES['OpenSearchDocumentStore'] = {
     'internal/aws/catalog/opensearch_config.go',
     'internal/aws/catalog/opensearch_domain.go',
     'internal/aws/catalog/opensearch_serverless.go',
+    'rust/crates/catalog-data/src/inventory.rs',
+    'rust/crates/catalog-data/tests/inventory.rs',
     'internal/aws/catalog/opensearch_serverless_test.go',
     'internal/aws/catalog/opensearch_test.go',
     'internal/aws/catalog/selection.json',
@@ -16836,6 +16848,8 @@ REQUIRED_MUTANTS['NetworkSecurityManager'] = {
 }
 REQUIRED_SOURCE_SCOPES['NetworkSecurityManager'] = {
     'internal/aws/catalog/nsm.go',
+    'rust/crates/catalog-network/src/nsm.rs',
+    'rust/crates/catalog-network/tests/nsm.rs',
     'internal/aws/catalog/nsm_enforce.go',
     'internal/aws/catalog/services_nsm.go',
     'internal/aws/catalog/nsm_test.go',

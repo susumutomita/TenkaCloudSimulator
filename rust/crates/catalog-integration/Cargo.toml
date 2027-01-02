@@ -20,3 +20,8 @@ form_urlencoded = "1"
 rusqlite.workspace = true
 tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["aws"] }
 tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", default-features = false }
+
+[dev-dependencies]
+anyhow.workspace = true
+time.workspace = true
+tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", default-features = false, features = ["service-socialmessaging"] }
