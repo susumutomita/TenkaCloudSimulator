@@ -1,5 +1,6 @@
 """Offline checks for build_bundle.py helpers; nothing is downloaded, built or booted."""
 import copy
+import gzip
 import hashlib
 import json
 import pathlib
@@ -168,6 +169,25 @@ class BuildBundleHelperTests(unittest.TestCase):
             fresh = build_bundle.scratch_directory(str(pathlib.Path(parent, 'new', 'work')))
             self.assertTrue(fresh.is_dir())
             self.assertEqual(list(fresh.iterdir()), [])
+
+    def test_the_disk_for_other_machines_names_every_package_and_its_own_digests(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            disk = root / 'disk.qcow2'
+            disk.write_bytes(b'disk' * 1000)
+            console = "+ echo 'PACKAGES 2'\nPACKAGE nginx\t1\tBSD\tnginx.src.rpm\nPACKAGE bash\t5\tGPLv3+\tbash.src.rpm\n"
+            with self.assertRaises(SystemExit):
+                build_bundle.write_disk(disk, console, root / 'incomplete', None)
+            pin = build_bundle.write_disk(disk, console + 'PACKAGES 2\n', root / 'out', 'https://example.test/disk')
+            packed = (root / 'out' / build_bundle.DISK).read_bytes()
+            self.assertEqual(gzip.decompress(packed), disk.read_bytes())
+            self.assertEqual(json.loads((root / 'out/battle-disk.json').read_text()), pin)
+            self.assertEqual((pin['url'], pin['bytes'], pin['sha256'], pin['disk_bytes'], pin['disk_sha256']), (
+                'https://example.test/disk', len(packed), hashlib.sha256(packed).hexdigest(),
+                4000, hashlib.sha256(disk.read_bytes()).hexdigest()))
+            listed = (root / 'out' / build_bundle.PACKAGES).read_text()
+            self.assertIn('/SRPMS/mirror.list', listed)
+            self.assertTrue(listed.endswith('bash\t5\tGPLv3+\tbash.src.rpm\nnginx\t1\tBSD\tnginx.src.rpm\n'))
 
     def test_qcow2_header_length_reads_version_and_length(self):
         with tempfile.NamedTemporaryFile() as disk:

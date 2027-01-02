@@ -255,6 +255,18 @@ REPO
   cat /etc/hostname || true
   rm -f /etc/hostname
   cloud-init clean --logs
+  # The same disk starts many machines, on the computers of other people too: each
+  # makes its own keys and its own id at its first start.
+  rm -f /etc/ssh/ssh_host_* /var/lib/systemd/random-seed
+  : > /etc/machine-id
+  local package='PACKAGE %{NAME}\t%{VERSION}-%{RELEASE}\t%{LICENSE}\t%{SOURCERPM}\n'
+  (rpm -qa --qf "$package"; rpm -qp --qf "$package" $OFFLINE/*.rpm) | sort -u > /root/packages.txt
+  cat /root/packages.txt
+  echo "PACKAGES $(wc -l < /root/packages.txt)"
+  rm -f /root/packages.txt
+  # Give the space of the deleted files back, or they stay in the disk that is downloaded.
+  sync
+  fstrim -v /
   finish BUILDER-DONE
 }
 main

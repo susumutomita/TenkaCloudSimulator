@@ -3,6 +3,7 @@
 
 Usage: build_bundle.py --out NEW_DIR [--work NEW_DIR] [--qemu PATH] [--keep-work]
                        [--exercise SCRIPT [--host NAME ...]]
+                       [--disk-out NEW_DIR [--disk-url URL]]
        build_bundle.py --overlay-only --out NEW_DIR [--work NEW_DIR] [--keep-work]
 
 This automates the procedure in ../README.md, with nothing left to fill in by hand:
@@ -22,6 +23,9 @@ This automates the procedure in ../README.md, with nothing left to fill in by ha
    script runs without the Internet.
 4. Pack the emulator found on this machine, its firmware and modules, and the
    prepared disk with pack_bundle.py.
+   With --disk-out, also write the prepared disk alone in the form that another
+   machine downloads to make its own bundle (see ../README.md, "The disk for
+   other machines").
 
 The emulator runs later from the extracted bundle with an empty environment and
 the shared libraries of THIS machine, so build the bundle where it will run.
@@ -29,10 +33,12 @@ A full build can fetch checksum-pinned Go inputs, the official image and guest
 package files. --overlay-only uses cached Go inputs and never downloads an image,
 runs QEMU or launches the guest relay.
 The result establishes integrity of the inputs it names, not an independent
-review of the image. The bundle is for local use; review licensing before
-redistributing it (see scripts/guest-image/SESSION-IMAGE.md).
+review of the image. The bundle is for local use: it holds the emulator of this
+machine. Review licensing before redistributing it or the disk (see
+scripts/guest-image/SESSION-IMAGE.md).
 """
 import argparse
+import gzip
 import hashlib
 import json
 import os
@@ -73,6 +79,21 @@ WEB_HOSTS = ('api.github.com', 'auth.docker.io', 'cdn.amazonlinux.com', 'codeloa
 BUILD_TIMEOUT = 3600
 RECORD_TIMEOUT = 3 * 3600
 CARGO_BYTES = 24 << 30  # sparse
+DISK, PACKAGES = 'battle-disk.qcow2.gz', 'battle-disk.packages.txt'
+NOTICE = f'''This disk is {IMAGE_NAME} of Amazon
+with the changes of test/battle/image/builder-user-data.sh in
+https://github.com/susumutomita/TenkaCloudSimulator: packages for exercises,
+settings, and a session relay (MIT, built from that repository). Amazon neither
+makes nor supports this changed disk.
+
+Each package has its own licence, listed below. The disk holds the texts in
+/usr/share/licenses, and the packages themselves are not changed. Their source
+packages, named in the last column, are in the repository of Amazon Linux:
+https://cdn.amazonlinux.com/al2023/core/mirrors/{IMAGE_RELEASE.rsplit('.', 1)[0]}/SRPMS/mirror.list
+The source of session-manager-plugin is https://github.com/aws/session-manager-plugin
+
+name\tversion\tlicence\tsource package
+'''
 
 
 def log(message):
@@ -153,7 +174,7 @@ def builder_command(emulator, disk, iso, serial, cpus, cargo=None, throwaway=Fal
     extra = ['-drive', f'file={cargo},if=virtio,format=raw,readonly={"off" if throwaway else "on"}'] if cargo else []
     return [str(emulator), '-machine', 'q35', '-accel', 'tcg', '-cpu', 'max', '-smp', str(cpus), '-m', '3072',
             '-display', 'none', '-no-reboot', '-monitor', 'none',
-            '-drive', f'file={disk},if=virtio,format=qcow2,snapshot={"on" if throwaway else "off"}',
+            '-drive', f'file={disk},if=virtio,format=qcow2,discard=unmap,snapshot={"on" if throwaway else "off"}',
             '-drive', f'file={iso},if=virtio,format=raw,readonly=on', *extra,
             '-netdev', 'user,id=n0', '-device', 'virtio-net-pci,netdev=n0',
             '-serial', f'file:{serial}']
@@ -207,6 +228,32 @@ def qcow2_header_length(path):
     if header[:4] != b'QFI\xfb':
         raise SystemExit(f'{path} is not a qcow2 image')
     return int.from_bytes(header[4:8], 'big'), int.from_bytes(header[100:104], 'big')
+
+
+def packages(console):
+    """The packages in the disk, with licence and source package, from the console of its last boot."""
+    lines = console.splitlines()
+    found = sorted({line.removeprefix('PACKAGE ') for line in lines if line.startswith('PACKAGE ')})
+    if f'PACKAGES {len(found)}' not in lines or not found:
+        raise SystemExit('the list of packages on the console is not complete')
+    return found
+
+
+def write_disk(disk, console, out, url):
+    """The disk alone, for a machine that adds its own emulator, and what a reader checks it against.
+
+    A gzip member can be joined to others without being compressed again, so the
+    reader makes its guest-bundle.tar.gz out of these bytes as they are."""
+    listed = packages(console)
+    out.mkdir(parents=True, exist_ok=False)
+    with open(disk, 'rb') as source, open(out / DISK, 'xb') as raw, \
+            gzip.GzipFile(filename='', fileobj=raw, mode='wb', compresslevel=6, mtime=0) as target:
+        shutil.copyfileobj(source, target, 1 << 20)
+    (out / PACKAGES).write_text(NOTICE + '\n'.join(listed) + '\n')
+    pin = {'url': url or DISK, 'bytes': (out / DISK).stat().st_size, 'sha256': sha256(out / DISK),
+           'disk_bytes': disk.stat().st_size, 'disk_sha256': sha256(disk), 'image_release': IMAGE_RELEASE}
+    (out / 'battle-disk.json').write_text(json.dumps(pin, indent=2) + '\n')
+    return pin
 
 
 def fetch(url, target):
@@ -296,6 +343,8 @@ def main():
                         help='start script of one exercise (its rendered UserData) that must later run without the Internet')
     parser.add_argument('--host', action='append', default=[], metavar='NAME',
                         help='one more host, such as tools.example.com, that the script of --exercise may fetch from')
+    parser.add_argument('--disk-out', metavar='NEW_DIR', help='also write the prepared disk alone, for other machines')
+    parser.add_argument('--disk-url', metavar='URL', help='where that disk will be downloaded from, for its battle-disk.json')
     parser.add_argument('--cpus', type=int, default=max(1, min(4, os.cpu_count() or 1)))
     parser.add_argument('--keep-work', action='store_true')
     args = parser.parse_args()
@@ -305,8 +354,12 @@ def main():
     for host in args.host:
         if not re.fullmatch(HOST, host):
             parser.error(f'--host {host}: {HOST_RULE}')
-    if args.overlay_only and (args.qemu or args.exercise):
-        parser.error('--qemu and --exercise are not used with --overlay-only')
+    if args.overlay_only and (args.qemu or args.exercise or args.disk_out):
+        parser.error('--qemu, --exercise and --disk-out are not used with --overlay-only')
+    if args.disk_url and not args.disk_out:
+        parser.error('--disk-url is for the disk of --disk-out')
+    if args.exercise and args.disk_out:
+        parser.error('--disk-out is not for an exercise: its image holds a private key and what its script downloaded')
     exercise = pathlib.Path(args.exercise).read_bytes() if args.exercise else None
     if not args.overlay_only:
         if sys.platform not in ('linux', 'darwin') or os.uname().machine not in ('x86_64', 'aarch64', 'arm64'):
@@ -331,6 +384,9 @@ def main():
     out = pathlib.Path(args.out).resolve()
     if out.exists():
         raise SystemExit(f'--out {out} already exists; name a new directory')
+    disk_out = pathlib.Path(args.disk_out).resolve() if args.disk_out else None
+    if disk_out and disk_out.exists():
+        raise SystemExit(f'--disk-out {disk_out} already exists; name a new directory')
     work = scratch_directory(args.work)
     try:
         # Always verify and build the exact guest artifact before any fetch or boot.
@@ -387,6 +443,9 @@ def main():
         boot(builder_command(emulator, disk, iso, serial, args.cpus, cargo), serial, 'BUILDER-DONE', relay, BUILD_TIMEOUT)
         if qcow2_header_length(disk) != (3, 104):
             raise SystemExit('prepared disk header is not the shipped version 3 / 104-byte header')
+        if disk_out:
+            log('compress the disk')
+            log(json.dumps(write_disk(disk, serial.read_text(errors='replace'), disk_out, args.disk_url)))
 
         # 4. Bundle tree and pinned archive.
         tree = work / 'tree'
