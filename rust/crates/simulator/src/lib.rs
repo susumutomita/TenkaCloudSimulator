@@ -82,7 +82,7 @@ pub mod builds {
     pub use crate::ingress::builds::Worker;
 }
 #[cfg(feature = "aws")]
-pub mod inference;
+mod inference;
 #[cfg(all(
     feature = "aws",
     feature = "containers",
@@ -167,6 +167,10 @@ pub const CATALOG_SECTORS: &[&str] = &[
     tenka_sim_catalog_security::SECTOR,
 ];
 
+#[cfg(feature = "aws-bedrock-runtime")]
+pub use tenka_sim_aws::bedrock_runtime::{Inference, selected as bedrock_runtime_selected};
+#[cfg(feature = "aws-claude-platform")]
+pub use tenka_sim_aws::claudeplatform::body_limit as claude_platform_limit;
 #[cfg(feature = "aws-route53")]
 pub use tenka_sim_aws::route53::selected as route53_selected;
 

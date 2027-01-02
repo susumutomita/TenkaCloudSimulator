@@ -33,7 +33,6 @@ hyper = { version = "1", features = ["client", "server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
 anyhow.workspace = true
-httparse.workspace = true
 rusqlite = { workspace = true, features = ["hooks"] }
 sha2.workspace = true
 time.workspace = true

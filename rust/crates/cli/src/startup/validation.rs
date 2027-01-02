@@ -30,11 +30,10 @@ fn implicit_routes(opts: &Options) -> bool {
         || (provided(opts, "aws-emulator-dir") && !opts.supplied("aws-route"))
 }
 
-pub(super) fn runtime(opts: &Options) -> Result<()> {
+fn bedrock(opts: &Options) -> Result<rules::Bedrock<'_>> {
     let explicit = |name: &str| opts.values(name).last().map(String::as_str);
-    let unauthenticated = opts.get("unsafe-no-auth") == Some("true");
-    rules::Bedrock {
-        unauthenticated,
+    Ok(rules::Bedrock {
+        unauthenticated: opts.get("unsafe-no-auth") == Some("true"),
         backend: explicit("bedrock-runtime-backend"),
         url: explicit("bedrock-ollama-url"),
         helper: opts.supplied("bedrock-apple-helper"),
@@ -45,9 +44,26 @@ pub(super) fn runtime(opts: &Options) -> Result<()> {
         concurrency: explicit("bedrock-runtime-concurrency")
             .map(str::parse)
             .transpose()?,
+    })
+}
+
+/// The local backend that the operator selected, or none. A selected backend
+/// that is not available stops startup. Call it where a thread may wait: an
+/// Apple helper answers a check first.
+pub fn inference(opts: &Options) -> Result<Option<tenka_simulator::Inference>> {
+    let config = bedrock(opts)?;
+    if config.backend.is_none() {
+        return Ok(None);
     }
-    .validate()
-    .map_err(Error::msg)?;
+    let helper = opts.values("bedrock-apple-helper").last().map(Path::new);
+    tenka_simulator::Inference::start(&config, helper)
+        .map(Some)
+        .map_err(Error::msg)
+}
+
+pub(super) fn runtime(opts: &Options) -> Result<()> {
+    let unauthenticated = opts.get("unsafe-no-auth") == Some("true");
+    bedrock(opts)?.validate().map_err(Error::msg)?;
 
     let routes = opts.values("aws-route");
     let implicit = implicit_routes(opts);

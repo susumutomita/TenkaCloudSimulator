@@ -4,7 +4,7 @@
 //! the service completes its answer in a second pass of the same request.
 //! Nothing here is stored or logged, and no type shows its text by Debug.
 use crate::{dispatch::Fields, lookup::Lookup};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, atomic::AtomicBool};
 
 /// One question without an earlier conversation.
 pub struct Prompt {
@@ -31,8 +31,8 @@ pub enum Failed {
 }
 
 pub trait Model: Send + Sync {
-    /// `stopped` tells when nobody waits for the answer any more.
-    fn generate(&self, prompt: &Prompt, stopped: &dyn Fn() -> bool) -> Result<Answer, Failed>;
+    /// `gone` says that nobody waits for the answer any more.
+    fn generate(&self, prompt: Prompt, gone: Option<&AtomicBool>) -> Result<Answer, Failed>;
 }
 
 #[derive(Default)]
@@ -74,9 +74,9 @@ impl Turn {
     }
 
     /// Generate what the first pass asked for. The caller holds no database.
-    pub fn generate(&self, model: &dyn Model, stopped: &dyn Fn() -> bool) {
+    pub fn generate(&self, model: &dyn Model, gone: Option<&AtomicBool>) {
         if let State::Asked(prompt, reply) = self.take() {
-            let answer = model.generate(&prompt, stopped);
+            let answer = model.generate(prompt, gone);
             self.put(State::Answered(answer, reply));
         }
     }

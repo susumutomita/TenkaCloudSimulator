@@ -32,6 +32,7 @@ form_urlencoded = "1"
 tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["aws"] }
 rusqlite.workspace = true
 tenka-sim-core = { version = "0.1.0", path = "../core" }
+tenka-sim-wire = { version = "0.1.0", path = "../wire" }
 time = { workspace = true, features = ["formatting","macros"] }
 yaml-rust2 = { version = "=0.13.2", default-features = false }
 [build-dependencies]
@@ -53,12 +54,15 @@ python = ["dep:tenka-sim-python", "dep:barbacane-libinjection"]
 tenka-sim-python = { version = "0.1.0", path = "../python", optional = true, features = ["browser-package"] }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
 tenka-sim-python = { version = "0.1.0", path = "../python", optional = true }
+tokio = { version = "1", features = ["macros", "net", "process", "io-util", "rt", "time"] }
 
 [target.'cfg(any(target_os = "linux",target_os = "macos"))'.dependencies]
 anyhow.workspace = true
 tenka-sim-guest = { version = "0.1.0", path = "../guest" }
-tenka-sim-wire = { version = "0.1.0", path = "../wire" }
 tokio = { version = "1", features = ["time", "rt", "sync"] }
 
 [target.'cfg(any(target_os = "linux",target_os = "macos"))'.dev-dependencies]

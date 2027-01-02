@@ -427,6 +427,30 @@ pub enum DeploymentTime {
     ParameterDefault { unix_seconds: i64, nanos: u32 },
 }
 
+impl DeploymentTime {
+    /// The function `utcNow`.
+    pub fn utc_now(self, args: &[Data]) -> Result<Data, String> {
+        let Self::ParameterDefault {
+            unix_seconds,
+            nanos,
+        } = self
+        else {
+            return Err("The template function 'utcNow' is only allowed in the default value of a parameter.".into());
+        };
+        let mut base = Timestamp::epoch(unix_seconds)?;
+        if nanos >= 1_000_000_000 {
+            return Err(BAD_DATE.into());
+        }
+        base.nanos = nanos;
+        let spec = match args.first() {
+            None => "yyyyMMddTHHmmssZ",
+            Some(Text(s)) => s.as_ref(),
+            Some(_) => "",
+        };
+        Ok(Text(base.format(spec)?.into()))
+    }
+}
+
 impl Budget<'_> {
     pub(super) fn date(&mut self, name: &str, args: &[Data]) -> Result<Data, String> {
         let output = match name {
@@ -447,24 +471,10 @@ impl Budget<'_> {
                 }
             }
             "utcnow" => {
-                let Some(DeploymentTime::ParameterDefault {
-                    unix_seconds,
-                    nanos,
-                }) = self.deployment_time
-                else {
-                    return Err("The template function 'utcNow' is only allowed in the default value of a parameter.".into());
-                };
-                let mut base = Timestamp::epoch(unix_seconds)?;
-                if nanos >= 1_000_000_000 {
-                    return Err(BAD_DATE.into());
-                }
-                base.nanos = nanos;
-                let spec = match args.first() {
-                    None => "yyyyMMddTHHmmssZ",
-                    Some(Text(s)) => s.as_ref(),
-                    Some(_) => "",
-                };
-                base.format(spec)?
+                return self
+                    .deployment_time
+                    .unwrap_or(DeploymentTime::OutsideDefault)
+                    .utc_now(args);
             }
             _ => unreachable!(),
         };
