@@ -283,6 +283,7 @@ const DIRECTORY: &[Attachment] = &[
 pub(crate) fn own(model: &str) -> Vec<Attachment> {
     let mut hooks = crate::checks::attached(model);
     match model {
+        "iotsitewise" => hooks.extend_from_slice(crate::table::sitewise::HOOKS),
         "acm" => hooks.extend([
             (
                 "acm.DescribeCertificate",
@@ -310,6 +311,7 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "appconfig" => hooks.extend_from_slice(crate::inventory::environments::HOOKS),
         "devicefarm" => hooks.extend_from_slice(crate::inventory::pools::HOOKS),
         "datazone" => {
+            hooks.extend_from_slice(crate::inventory::assets::HOOKS);
             hooks.push((
                 "datazone.DeleteProject.checkInUse",
                 Hook::Stored(crate::checks::project_unused),
@@ -333,14 +335,24 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
                 }),
             ));
         }
-        "codeguru-reviewer" => hooks.push((
-            "codeguru-reviewer.ListRepositoryAssociations.keep",
-            Hook::Keep(crate::checks::association_matches),
-        )),
+        "codecommit" => hooks.extend_from_slice(crate::inventory::branches::HOOKS),
+        "codedeploy" => hooks.extend_from_slice(crate::inventory::deployment_configs::HOOKS),
+        "codeguru-reviewer" => {
+            hooks.push((
+                "codeguru-reviewer.ListRepositoryAssociations.keep",
+                Hook::Keep(crate::checks::association_matches),
+            ));
+            hooks.push(("codeguru-reviewer.TagResource", Hook::Handle(generic)));
+            hooks.push(("codeguru-reviewer.UntagResource", Hook::Handle(generic)));
+            hooks.push(("codeguru-reviewer.ListTagsForResource", Hook::Handle(generic)));
+        }
         "appstream" => hooks.extend_from_slice(crate::table::appstream::HOOKS),
         "tnb" => hooks.extend_from_slice(crate::table::TNB_HOOKS),
         "bedrock" => hooks.extend_from_slice(crate::bedrock::HOOKS),
-        "codeartifact" => hooks.extend_from_slice(crate::codeartifact::HOOKS),
+        "codeartifact" => {
+            hooks.extend_from_slice(crate::codeartifact::HOOKS);
+            hooks.extend_from_slice(crate::inventory::packages::HOOKS);
+        }
         "arc-zonal-shift" => hooks.push((
             "arc-zonal-shift.ListZonalShifts.handle",
             Hook::Handle(crate::table::inventory::recovery::shifts),
@@ -355,10 +367,9 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "workspaces-instances" => {
             hooks.extend_from_slice(crate::table::inventory::workspaces::HOOKS)
         }
-        "xray" => hooks.push((
-            "xray.ListTagsForResource.check",
-            Hook::Check(crate::table::inventory::xray_target),
-        )),
+        "xray" => hooks.extend_from_slice(crate::inventory::sampling::HOOKS),
+        "grafana" => hooks.extend_from_slice(crate::inventory::dashboard::HOOKS),
+        "elasticbeanstalk" => hooks.extend_from_slice(crate::inventory::applications::HOOKS),
         "connect" => hooks.extend_from_slice(crate::connect::HOOKS),
         "controltower" => hooks.extend_from_slice(crate::controltower::HOOKS),
         "ds" => hooks.extend_from_slice(DIRECTORY),

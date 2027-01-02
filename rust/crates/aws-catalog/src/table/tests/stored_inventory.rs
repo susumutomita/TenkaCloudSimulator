@@ -42,6 +42,10 @@ fn seed(db: &Connection, model: &str, kind: &str, id: &str, seq: i64, document: 
             "us-east-1",
             format!("arn:aws:interconnect:us-east-1:000000000000:connection/{id}"),
         ),
+        "grafana" => (
+            "us-east-1",
+            format!("arn:aws:grafana:us-east-1:000000000000:/workspaces/{id}"),
+        ),
         "appsync" => (
             "us-east-1",
             format!("arn:aws:appsync:us-east-1:000000000000:apis/{id}"),
@@ -1668,4 +1672,642 @@ fn hosted_profile_writes_preserve_unsupported_metadata_and_version_rows() {
     let saved = call("GET", &path, Value::Null, 200);
     assert_eq!(saved["Type"], "AWS.AppConfig.FeatureFlags");
     assert_eq!(saved["Name"], "original");
+}
+
+#[test]
+fn definition_group_sampling() {
+    let db = store::testing::db();
+    let mut dispatch = fixture("xray", &db);
+    let mut call = |op: &str, body: Value, status| {
+        dispatch(
+            Request::post(format!("/{op}"))
+                .header("x-simulator-service", "xray")
+                .header("content-type", "application/json")
+                .body(body.to_string().into_bytes())
+                .unwrap(),
+            status,
+        )
+    };
+    let create = json!({"SamplingRule":{"RuleName":"sample","ResourceARN":"*","Priority":2,"FixedRate":0.5,"ReservoirSize":1,"ServiceName":"*","ServiceType":"*","Host":"*","HTTPMethod":"*","URLPath":"*","Version":1}});
+    let made = call("CreateSamplingRule", create.clone(), 200);
+    let arn = &made["SamplingRuleRecord"]["SamplingRule"]["RuleARN"];
+    assert!(arn.is_string());
+    call("CreateSamplingRule", create, 400);
+    call(
+        "TagResource",
+        json!({"ResourceARN":arn,"Tags":[{"Key":"team","Value":"demo"}]}),
+        200,
+    );
+    assert_eq!(
+        call("ListTagsForResource", json!({"ResourceARN":arn}), 200)["Tags"][0]["Value"],
+        "demo"
+    );
+    call(
+        "UntagResource",
+        json!({"ResourceARN":arn,"TagKeys":["team"]}),
+        200,
+    );
+    assert_eq!(
+        call("ListTagsForResource", json!({"ResourceARN":arn}), 200)["Tags"],
+        json!([])
+    );
+    call(
+        "UpdateSamplingRule",
+        json!({"SamplingRuleUpdate":{"RuleARN":arn,"Priority":3}}),
+        200,
+    );
+    call(
+        "UpdateSamplingRule",
+        json!({"SamplingRuleUpdate":{"RuleName":"Default","Priority":3}}),
+        400,
+    );
+    let rules = call("GetSamplingRules", json!({}), 200);
+    assert_eq!(
+        rules["SamplingRuleRecords"][0]["SamplingRule"]["Priority"],
+        3
+    );
+    assert_eq!(
+        rules["SamplingRuleRecords"][1]["SamplingRule"]["RuleName"],
+        "Default"
+    );
+    call("DeleteSamplingRule", json!({"RuleName":"Default"}), 400);
+    call("DeleteSamplingRule", json!({"RuleName":"sample"}), 200);
+    assert_eq!(
+        call("GetSamplingRules", json!({}), 200)["SamplingRuleRecords"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn definition_group_dashboard() {
+    let db = store::testing::db();
+    seed(
+        &db,
+        "grafana",
+        "workspace",
+        "g-1234567890",
+        1,
+        json!({"id":"g-1234567890","grafanaVersion":"09.04.0"}),
+    );
+    let mut send = inventory_bytes(&db, crate::load("grafana").unwrap().with_service_checks());
+    let mut call = |path: &str, body: Value, status| {
+        let mut req = if body.is_null() {
+            Request::get(path)
+        } else {
+            Request::put(path)
+        };
+        req = req
+            .header("x-simulator-service", "grafana")
+            .header("content-type", "application/json");
+        let data = send(
+            req.body(if body.is_null() {
+                vec![]
+            } else {
+                body.to_string().into_bytes()
+            })
+            .unwrap(),
+            status,
+        );
+        if data.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&data).unwrap()
+        }
+    };
+    let path = "/workspaces/g-1234567890/configuration";
+    assert_eq!(call(path, Value::Null, 200)["configuration"], "{}");
+    let versions = call(
+        "/versions?workspace-id=g-1234567890&maxResults=1",
+        Value::Null,
+        200,
+    );
+    assert_eq!(versions["grafanaVersions"], json!(["10.4"]));
+    assert!(versions["nextToken"].is_string());
+    let config = r#" { "unifiedAlerting": {"enabled":false} } "#;
+    call(
+        path,
+        json!({"configuration":config,"grafanaVersion":"10.4"}),
+        202,
+    );
+    call(
+        path,
+        json!({"configuration":"{}","grafanaVersion":"9.4"}),
+        400,
+    );
+    call(
+        path,
+        json!({"configuration":r#"{"plugins":{},"plugins":{}}"#}),
+        400,
+    );
+    call(
+        path,
+        json!({"configuration":r#"{"plugins":{"pluginAdminEnabled":true}}"#}),
+        501,
+    );
+    let saved = call(path, Value::Null, 200);
+    assert_eq!(saved["configuration"], config);
+    assert_eq!(saved["grafanaVersion"], "10.4");
+}
+
+#[test]
+fn definition_group_applications() {
+    let db = store::testing::db();
+    let service = crate::load("elasticbeanstalk")
+        .unwrap()
+        .with_service_checks();
+    let mut send = inventory_bytes(&db, service);
+    let mut call = |body: &str, status| {
+        let req = Request::post("/")
+            .header("x-simulator-service", "elasticbeanstalk")
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(format!("Version=2010-12-01&Action={body}").into_bytes())
+            .unwrap();
+        String::from_utf8(send(req, status)).unwrap()
+    };
+    call("CreateApplication&ApplicationName=a%2Fb", 400);
+    let created = call(
+        "CreateApplication&ApplicationName=sample&Tags.member.1.Key=team&Tags.member.1.Value=demo",
+        200,
+    );
+    assert!(
+        created.contains("<ApplicationName>sample</ApplicationName>"),
+        "{created}"
+    );
+    call(
+        "UpdateApplication&ApplicationName=sample&Description=edited",
+        200,
+    );
+    assert!(call("DescribeApplications", 200).contains("<Description>edited</Description>"));
+    let tags = call(
+        "ListTagsForResource&ResourceArn=arn:aws:elasticbeanstalk:us-east-1:000000000000:application/sample",
+        200,
+    );
+    assert!(tags.contains("<Value>demo</Value>"), "{tags}");
+    call(
+        "CreateApplicationVersion&ApplicationName=sample&VersionLabel=v1&Process=true",
+        400,
+    );
+    call(
+        "CreateApplicationVersion&ApplicationName=sample&VersionLabel=v1&Process=false",
+        200,
+    );
+    call("DescribeApplicationVersions", 400);
+    assert!(
+        call("DescribeApplicationVersions&ApplicationName=sample", 200)
+            .contains("<VersionLabel>v1</VersionLabel>")
+    );
+    call(
+        "DeleteApplication&ApplicationName=sample&TerminateEnvByForce=true",
+        501,
+    );
+    call(
+        "DeleteApplicationVersion&ApplicationName=sample&VersionLabel=v1",
+        200,
+    );
+    assert!(
+        !call("DescribeApplicationVersions&ApplicationName=sample", 200).contains("<VersionLabel>")
+    );
+    call("DeleteApplication&ApplicationName=sample", 200);
+    assert!(!call("DescribeApplications", 200).contains("<ApplicationName>"));
+}
+
+#[test]
+fn owned_catalog_package_metadata() {
+    let service = crate::load("codeartifact").unwrap().with_service_checks();
+    assert_eq!(crate::describe::advertised(&service).0.len(), 17);
+    let db = store::testing::db();
+    let mut call = metadata_http(&db, "codeartifact", "codeartifact");
+    call("POST", "/v1/domain?domain=demo", json!({}), 200);
+    let repo = call(
+        "POST",
+        "/v1/repository?domain=demo&repository=docs",
+        json!({}),
+        200,
+    );
+    let arn = repo["repository"]["arn"].as_str().unwrap();
+    let base = "domain=demo&repository=docs";
+    call(
+        "POST",
+        &format!("/v1/packages?{base}&domain-owner=111111111111"),
+        Value::Null,
+        400,
+    );
+    let pkg = format!("{base}&format=generic&namespace=team&package=item");
+    let version = format!("{pkg}&version=1");
+    assert_eq!(
+        call("POST", &format!("/v1/packages?{base}"), Value::Null, 200)["packages"],
+        json!([])
+    );
+    db.execute("INSERT INTO aws_codeartifact_packages VALUES(1,?,'us-east-1','demo','generic','team','item')",[arn]).unwrap();
+    db.execute("INSERT INTO aws_codeartifact_versions VALUES(1,1,'1','r1',1000,'Archived'),(2,1,'2','r2',2000,'Published')",[]).unwrap();
+    db.execute("INSERT INTO aws_codeartifact_assets VALUES(1,1,'us-east-1','empty',0,'a','b','c','d',zeroblob(0))",[]).unwrap();
+    let list = call(
+        "POST",
+        &format!("/v1/packages?{base}&namespace=te&package-prefix=it"),
+        Value::Null,
+        200,
+    );
+    assert_eq!(list["packages"][0]["package"], "item");
+    assert_eq!(
+        call("GET", &format!("/v1/package?{pkg}"), Value::Null, 200)["package"]["name"],
+        "item"
+    );
+    let rows = call(
+        "POST",
+        &format!("/v1/package/versions?{pkg}"),
+        Value::Null,
+        200,
+    );
+    assert_eq!(rows["versions"][0]["version"], "2");
+    assert_eq!(rows["versions"][1]["status"], "Archived");
+    call(
+        "POST",
+        &format!("/v1/package/versions?{pkg}&max-results=1"),
+        Value::Null,
+        501,
+    );
+    call(
+        "POST",
+        &format!("/v1/package/versions?{pkg}&status=Deleted"),
+        Value::Null,
+        400,
+    );
+    let info = call(
+        "GET",
+        &format!("/v1/package/version?{version}"),
+        Value::Null,
+        200,
+    );
+    assert_eq!(info["packageVersion"]["revision"], "r1");
+    assert_eq!(info["packageVersion"]["publishedTime"].as_f64(), Some(1.0));
+    let assets = call(
+        "POST",
+        &format!("/v1/package/version/assets?{version}"),
+        Value::Null,
+        200,
+    );
+    assert_eq!(assets["assets"][0]["name"], "empty");
+    assert_eq!(assets["assets"][0]["hashes"]["SHA-256"], "c");
+    assert!(assets["assets"][0].get("body").is_none());
+    call(
+        "GET",
+        "/v1/package?domain=demo&repository=other&format=generic&namespace=team&package=item",
+        Value::Null,
+        404,
+    );
+    call(
+        "GET",
+        "/v1/package?domain=demo&repository=docs&format=generic&package=item",
+        Value::Null,
+        400,
+    );
+}
+
+#[test]
+fn owned_catalog_private_asset_revisions() {
+    let db = store::testing::db();
+    let service = crate::load("datazone").unwrap().with_service_checks();
+    assert_eq!(crate::describe::advertised(&service).0.len(), 20);
+    let mut call = metadata_http(&db, "datazone", "datazone");
+    let domain = "dzd_12345678901234";
+    seed(
+        &db,
+        "datazone",
+        "domain",
+        domain,
+        1,
+        json!({"name":"docs","id":domain,"status":"AVAILABLE"}),
+    );
+    let base = format!("/v2/domains/{domain}");
+    let project = call(
+        "POST",
+        &format!("{base}/projects"),
+        json!({"name":"ordinary"}),
+        201,
+    );
+    let owner = &project["id"];
+    let types = format!("{base}/asset-types");
+    let ty = format!("{types}/Example");
+    let create = json!({"name":"Example","owningProjectIdentifier":owner,"formsInput":{}});
+    let made = call("POST", &types, create.clone(), 201);
+    assert_eq!(made["owningProjectId"], *owner);
+    assert_eq!(made["revision"], "1");
+    call("POST", &types, create, 409);
+    assert_eq!(call("GET", &ty, Value::Null, 200)["name"], "Example");
+    call("GET", &format!("{ty}?revision=2"), Value::Null, 404);
+    let assets = format!("{base}/assets");
+    let made = call(
+        "POST",
+        &assets,
+        json!({"name":"First","typeIdentifier":"Example","owningProjectIdentifier":owner}),
+        201,
+    );
+    let asset = format!("{assets}/{}", made["id"].as_str().unwrap());
+    assert_eq!(made["revision"], "1");
+    call("DELETE", &ty, Value::Null, 409);
+    let revisions = format!("{asset}/revisions");
+    let revised = call(
+        "POST",
+        &revisions,
+        json!({"name":"Second","description":"local"}),
+        200,
+    );
+    assert_eq!(revised["revision"], "2");
+    assert_eq!(
+        call("GET", &format!("{asset}?revision=1"), Value::Null, 200)["name"],
+        "First"
+    );
+    assert_eq!(call("GET", &asset, Value::Null, 200)["name"], "Second");
+    assert_eq!(
+        call("GET", &revisions, Value::Null, 200)["items"][1]["revision"],
+        "2"
+    );
+    call(
+        "GET",
+        &format!("{revisions}?maxResults=1"),
+        Value::Null,
+        501,
+    );
+    for i in 3..=32 {
+        assert_eq!(
+            call(
+                "POST",
+                &revisions,
+                json!({"name":format!("revision{i}")}),
+                200
+            )["revision"],
+            i.to_string()
+        );
+    }
+    call("POST", &revisions, json!({"name":"extra"}), 409);
+    assert_eq!(call("GET", &asset, Value::Null, 200)["revision"], "32");
+    call("DELETE", &asset, Value::Null, 204);
+    call("GET", &asset, Value::Null, 404);
+    call("DELETE", &ty, Value::Null, 204);
+    call("GET", &ty, Value::Null, 404);
+}
+
+#[test]
+fn owned_catalog_asset_scope() {
+    let db = store::testing::db();
+    let domain = "dzd_12345678901234";
+    let arn = seed(
+        &db,
+        "datazone",
+        "domain",
+        domain,
+        1,
+        json!({"name":"docs","id":domain,"status":"AVAILABLE"}),
+    );
+    let project = "12345678901234";
+    let project_arn = format!("{arn}/project/{project}");
+    let tx = db.unchecked_transaction().unwrap();
+    write::insert_row(
+        &tx,
+        &Row {
+            service: "datazone".into(),
+            region: "us-east-1".into(),
+            kind: "project".into(),
+            parent: domain.into(),
+            id: project.into(),
+            name: "other".into(),
+            arn: project_arn.clone(),
+            seq: 2,
+            document: crate::attach::document(
+                &json!({"createdBy":"another","id":project,"domainId":domain}),
+            )
+            .unwrap(),
+            ..Row::default()
+        },
+    )
+    .unwrap();
+    tx.commit().unwrap();
+    db.execute(
+        "INSERT INTO aws_datazone_asset_types VALUES(?,'Other',?,'',0,'another',1)",
+        [&arn, &project_arn],
+    )
+    .unwrap();
+    let mut call = metadata_http(&db, "datazone", "datazone");
+    let base = format!("/v2/domains/{domain}");
+    call(
+        "GET",
+        &format!("{base}/asset-types/Other"),
+        Value::Null,
+        403,
+    );
+    call(
+        "DELETE",
+        &format!("{base}/asset-types/Other"),
+        Value::Null,
+        403,
+    );
+    call(
+        "POST",
+        &format!("{base}/assets"),
+        json!({"name":"First","typeIdentifier":"Other","owningProjectIdentifier":project}),
+        403,
+    );
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM aws_datazone_assets", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM aws_datazone_asset_types", [], |r| r
+            .get::<_, i64>(
+            0
+        ))
+        .unwrap(),
+        1
+    );
+}
+
+#[test]
+fn developer_metadata_custom_configs() {
+    let db = store::testing::db();
+    let service = crate::load("codedeploy").unwrap().with_service_checks();
+    let mut call = inventory_dispatch(&db, service, "CodeDeploy_20141006");
+    let app = call(
+        "CreateApplication",
+        json!({"applicationName":"sample","tags":[{"Key":"stage","Value":"one"}]}),
+        200,
+    );
+    assert!(app["applicationId"].is_string());
+    let arn = "arn:aws:codedeploy:us-east-1:000000000000:application:sample";
+    call(
+        "TagResource",
+        json!({"ResourceArn":arn,"Tags":[{"Key":"stage","Value":"two"}]}),
+        200,
+    );
+    call(
+        "TagResource",
+        json!({"ResourceArn":arn,"Tags":[{"Key":"stage","Value":"old"},{"Key":"stage","Value":"new"}]}),
+        400,
+    );
+    assert_eq!(
+        store::read::find_arn(&db, "codedeploy", arn).unwrap().tags["stage"],
+        "two"
+    );
+    call(
+        "CreateApplication",
+        json!({"applicationName":"other","computePlatform":"Lambda"}),
+        501,
+    );
+    let legacy = "arn:aws:codedeploy:us-east-1:000000000000:deploymentconfig:legacy";
+    let tx = db.unchecked_transaction().unwrap();
+    write::insert_row(
+        &tx,
+        &Row {
+            service: "codedeploy".into(),
+            region: "us-east-1".into(),
+            kind: "deploymentConfig".into(),
+            name: "legacy".into(),
+            id: "fixture".into(),
+            arn: legacy.into(),
+            seq: 99,
+            document: crate::attach::document(
+                &json!({"deploymentConfigName":"legacy","computePlatform":"Lambda"}),
+            )
+            .unwrap(),
+            ..Row::default()
+        },
+    )
+    .unwrap();
+    tx.commit().unwrap();
+    call(
+        "TagResource",
+        json!({"ResourceArn":legacy,"Tags":[{"Key":"stage","Value":"demo"}]}),
+        501,
+    );
+    for op in ["GetDeploymentConfig", "DeleteDeploymentConfig"] {
+        call(op, json!({"deploymentConfigName":"legacy"}), 501);
+    }
+    assert!(
+        store::read::find_arn(&db, "codedeploy", legacy)
+            .unwrap()
+            .tags
+            .is_empty()
+    );
+    let key = json!({"deploymentConfigName":"ordinary"});
+    call("CreateDeploymentConfig", key.clone(), 400);
+    call(
+        "GetDeploymentConfig",
+        json!({"deploymentConfigName":"CodeDeployDefault.AllAtOnce"}),
+        400,
+    );
+    let made = call(
+        "CreateDeploymentConfig",
+        json!({"deploymentConfigName":"ordinary","minimumHealthyHosts":{"type":"HOST_COUNT","value":1}}),
+        200,
+    );
+    let info = call("GetDeploymentConfig", key.clone(), 200);
+    let config = &info["deploymentConfigInfo"];
+    assert!(made["deploymentConfigId"].is_string());
+    assert_eq!(config["deploymentConfigId"], made["deploymentConfigId"]);
+    assert_eq!(config["computePlatform"], "Server");
+    assert_eq!(config["minimumHealthyHosts"]["value"], 1);
+    call("DeleteDeploymentConfig", key.clone(), 200);
+    call("GetDeploymentConfig", key, 400);
+}
+
+#[test]
+fn developer_metadata_association_tags() {
+    let db = store::testing::db();
+    let model = "codeguru-reviewer";
+    let arn = seed(
+        &db,
+        model,
+        "association",
+        "11111111-1111-4111-8111-111111111111",
+        1,
+        json!({"Name":"fixture","State":"Associated","ProviderType":"CodeCommit"}),
+    );
+    let path = format!("/tags/{arn}");
+    let mut call = metadata_http(&db, model, model);
+    call("POST", &path, json!({"Tags":{"stage":"demo"}}), 200);
+    assert_eq!(
+        call("GET", &path, Value::Null, 200)["Tags"],
+        json!({"team":"blue","stage":"demo"})
+    );
+    call("DELETE", &format!("{path}?tagKeys=stage"), Value::Null, 200);
+    assert_eq!(
+        call("GET", &path, Value::Null, 200)["Tags"],
+        json!({"team":"blue"})
+    );
+    call(
+        "GET",
+        &path.replace("us-east-1", "us-west-2"),
+        Value::Null,
+        404,
+    );
+    let tags: serde_json::Map<String, Value> =
+        (0..50).map(|i| (format!("key{i}"), json!("x"))).collect();
+    call("POST", &path, json!({"Tags":tags}), 400);
+    assert_eq!(
+        call("GET", &path, Value::Null, 200)["Tags"],
+        json!({"team":"blue"})
+    );
+}
+
+#[test]
+fn developer_metadata_branch_references() {
+    let db = store::testing::db();
+    let service = crate::load("codecommit").unwrap().with_service_checks();
+    let mut call = inventory_dispatch(&db, service, "CodeCommit_20150413");
+    let repo = json!({"repositoryName":"sample"});
+    call("ListBranches", repo.clone(), 400);
+    let made = call("CreateRepository", repo.clone(), 200);
+    let arn = made["repositoryMetadata"]["Arn"].as_str().unwrap();
+    assert_eq!(
+        call("ListBranches", repo.clone(), 200)["branches"],
+        json!([])
+    );
+    // An empty placeholder satisfies the schema FK. No object is read.
+    let tip = "1234567890123456789012345678901234567890";
+    db.execute("INSERT INTO aws_codecommit_objects(repository,oid,kind,body) VALUES(?,?,'commit',zeroblob(0))",[arn,tip]).unwrap();
+    let seed_ref = |name: &str| {
+        db.execute(
+            "INSERT INTO aws_codecommit_branches(repository,name,tip) VALUES(?,?,?)",
+            [arn, name, tip],
+        )
+        .unwrap()
+    };
+    seed_ref("stable");
+    seed_ref("demo/one");
+    assert_eq!(
+        call("ListBranches", repo.clone(), 200)["branches"],
+        json!(["stable", "demo/one"])
+    );
+    let query = |name: &str| json!({"repositoryName":"sample","branchName":name});
+    assert_eq!(
+        call("GetBranch", query("demo/one"), 200)["branch"],
+        json!({"branchName":"demo/one","commitId":tip})
+    );
+    call("GetBranch", query("missing"), 400);
+    call("GetBranch", query("HEAD"), 400);
+    for i in 0..9 {
+        seed_ref(&format!("test-{i}"));
+    }
+    call("ListBranches", repo, 501);
+}
+
+#[test]
+fn developer_metadata_registration() {
+    for (model, active) in [
+        ("codedeploy", 11),
+        ("codeguru-reviewer", 5),
+        ("codecommit", 10),
+    ] {
+        let service = crate::load(model).unwrap().with_service_checks();
+        let (registered, missing) = crate::describe::advertised(&service);
+        assert_eq!(
+            registered.len(),
+            active,
+            "{model} {registered:?} {missing:?}"
+        );
+    }
 }

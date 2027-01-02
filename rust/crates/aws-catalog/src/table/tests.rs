@@ -2976,3 +2976,6 @@ fn appstream_updates_stored_fleet_descriptions() {
     );
     send("DeleteFleet", json!({"Name":"studio"}), 200);
 }
+
+#[cfg(any(feature = "all-services", feature = "service-iotsitewise"))]
+mod sitewise;

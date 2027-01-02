@@ -6141,6 +6141,7 @@ REQUIRED_MUTANTS['CodeCommitGitReferences'] = {
 }
 REQUIRED_SOURCE_SCOPES['CodeCommitGitReferences'] = {
     'internal/aws/catalog/codecommit_content.go',
+    'rust/crates/aws-catalog/src/inventory/branches.rs',
     'internal/aws/catalog/codecommit_objects.go',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/semantics.go',
@@ -8750,6 +8751,7 @@ REQUIRED_MUTANTS['XRayTraceStore'] = {
 REQUIRED_SOURCE_SCOPES['XRayTraceStore'] = {
     'internal/aws/catalog/xray_traces.go',
     'internal/aws/catalog/xray_sampling.go',
+    'rust/crates/aws-catalog/src/inventory/sampling.rs',
     'internal/aws/catalog/services_ops.go',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/semantics.go',
@@ -9109,6 +9111,7 @@ REQUIRED_SOURCE_SCOPES['CodeArtifactPackages'] = {
     'internal/aws/catalog/protocol.go',
     'rust/crates/aws-catalog/src/codeartifact.rs',
     'internal/aws/catalog/codeartifact_packages.go',
+    'rust/crates/aws-catalog/src/inventory/packages.rs',
     'internal/aws/catalog/codeartifact_packages_test.go',
     'internal/aws/catalog/services_compute.go',
     'internal/aws/catalog/engine.go',
@@ -11690,6 +11693,7 @@ REQUIRED_SOURCE_SCOPES['GrafanaWorkspacePermissions'] = {
     'internal/aws/catalog/grafana_panel.go',
     'internal/aws/catalog/grafana_panel_test.go',
     'internal/aws/catalog/grafana_workspace.go',
+    'rust/crates/aws-catalog/src/inventory/dashboard.rs',
     'internal/aws/catalog/grafana_workspace_test.go',
     'internal/aws/catalog/services_health.go',
     'internal/aws/catalog/services_health_test.go',
@@ -11890,6 +11894,7 @@ REQUIRED_MUTANTS['CodeDeployDeployments'] = {
 }
 REQUIRED_SOURCE_SCOPES['CodeDeployDeployments'] = {
     'internal/aws/catalog/codedeploy_groups.go',
+    'rust/crates/aws-catalog/src/inventory/deployment_configs.rs',
     'internal/aws/catalog/codedeploy_deployments.go',
     'internal/aws/catalog/codedeploy_test.go',
     'internal/aws/catalog/services_compute.go',
@@ -15335,6 +15340,7 @@ REQUIRED_MUTANTS['BeanstalkConfigurationTemplates'] = {
 }
 REQUIRED_SOURCE_SCOPES['BeanstalkConfigurationTemplates'] = {
     'internal/aws/catalog/beanstalk_config.go',
+    'rust/crates/aws-catalog/src/inventory/applications.rs',
     'internal/aws/catalog/beanstalk_config_test.go',
     'internal/aws/catalog/beanstalk_environments.go',
     'internal/aws/catalog/beanstalk_environments_test.go',
@@ -16342,6 +16348,9 @@ REQUIRED_SOURCE_SCOPES['SiteWiseAssets'] = {
     'internal/aws/catalog/semantics.go',
     'internal/aws/catalog/services_edge.go',
     'internal/aws/catalog/sitewise.go',
+    'rust/crates/aws-catalog/src/attach.rs',
+    'rust/crates/aws-catalog/src/table/sitewise.rs',
+    'rust/crates/aws-catalog/src/table/tests/sitewise.rs',
     'internal/aws/catalog/sitewise_faults_test.go',
     'internal/aws/catalog/sitewise_test.go',
     'internal/aws/catalog/sitewise_values.go',
@@ -16396,6 +16405,7 @@ REQUIRED_SOURCE_SCOPES['DataZoneSubscriptions'] = {
     'formal/DataZoneSubscriptions.tla',
     'internal/aws/catalog/datazone.go',
     'internal/aws/catalog/datazone_asset.go',
+    'rust/crates/aws-catalog/src/inventory/assets.rs',
     'internal/aws/catalog/datazone_listing.go',
     'internal/aws/catalog/datazone_rules_test.go',
     'internal/aws/catalog/datazone_subscription.go',
