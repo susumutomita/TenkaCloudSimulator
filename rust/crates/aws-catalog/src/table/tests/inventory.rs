@@ -1354,3 +1354,43 @@ fn flink_ready_application_has_no_job_snapshots() {
         "UnsupportedOperationException"
     );
 }
+
+#[test]
+fn pending_pipeline_lifecycle_refuses_any_run_history() {
+    let db = store::testing::db();
+    let mut send = inventory_dispatch(
+        &db,
+        crate::load("datapipeline").unwrap().with_service_checks(),
+        "DataPipeline",
+    );
+    let create = json!({"name":"sample","uniqueId":"demo","description":"saved"});
+    let record = send("CreatePipeline", create.clone(), 200);
+    let id = &record["pipelineId"];
+    let describe = "DescribePipelines";
+    let ids = json!({"pipelineIds":[id]});
+    let result = send(describe, ids.clone(), 200);
+    let doc = &result["pipelineDescriptionList"][0];
+    assert_eq!(doc["description"], "saved");
+    assert_eq!(doc["fields"][0]["stringValue"], "PENDING");
+    assert_eq!(doc["fields"][2]["stringValue"], "demo");
+    send(describe, json!({"pipelineIds":vec![id;26]}), 400);
+    send("DeletePipeline", record.clone(), 200);
+    send(describe, ids, 400);
+    send("DeletePipeline", record.clone(), 400);
+    let next = send("CreatePipeline", create, 200);
+    assert_ne!(record, next);
+    db.execute(
+        "INSERT INTO aws_dp_runs(pipeline,no,activated_ms,due_ms,state,definition,role_id)
+        SELECT seq,1,0,0,'CANCELED','{}','demo' FROM aws_dp_pipelines",
+        [],
+    )
+    .unwrap();
+    send(describe, json!({"pipelineIds":[next["pipelineId"]]}), 501);
+    send("DeletePipeline", next, 501);
+    assert_eq!(
+        db.query_row("SELECT state FROM aws_dp_runs", [], |r| r
+            .get::<_, String>(0))
+            .unwrap(),
+        "CANCELED"
+    );
+}
