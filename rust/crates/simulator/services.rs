@@ -14,7 +14,7 @@ pub struct Registration {
 
 macro_rules! service {
     (name: $name:literal, requires: $requires:expr, owns: $owns:expr, $(worker: $worker:expr,)?
-     $(catalog: $factory:path,)? $(configure: $configure:expr,)? $(visible: $visible:expr,)? $(console: $console:expr,)? $(describe: $describe:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
+     $(catalog: $factory:path,)? $(configure: $configure:expr,)? $(visible: $visible:expr,)? $(listed: $listed:literal,)? $(console: $console:expr,)? $(describe: $describe:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
         Registration {
             name: $name,
             requires: $requires,
@@ -72,6 +72,12 @@ pub fn selected() -> Vec<Registration> {
     add!("aws", "aws", "simpledb", aws);
     add!("aws", "aws", "sts", aws);
     add!("aws", "aws", "kms", cfg!(feature = "aws-kms"));
+    add!(
+        "aws",
+        "aws",
+        "claudeplatform",
+        cfg!(feature = "aws-claude-platform")
+    );
     // Model calls share the signing name of the Bedrock catalog.
     add!(
         "aws",
@@ -241,24 +247,14 @@ pub fn selected() -> Vec<Registration> {
         "workflows",
         cfg!(feature = "gcp-workflows") && !wasm
     );
+    add!("gcp", "gcp", "batch", cfg!(feature = "gcp-batch") && !wasm);
     add!("gcp", "gcp", "bigtable", cfg!(feature = "gcp-bigtable"));
     add!("gcp", "gcp", "catalog", cfg!(feature = "gcp-catalog"));
     add!("gcp", "gcp", "storage", cfg!(feature = "gcp-storage"));
     add!("gcp", "gcp", "pubsub", cfg!(feature = "gcp-pubsub"));
     add!("aws", "aws", "route53", cfg!(feature = "aws-route53"));
     add!("aws", "aws", "cloudfront", cfg!(feature = "aws-cloudfront"));
-    add!(
-        "azure-arm",
-        "azure",
-        "workspaces",
-        cfg!(feature = "azure-workspaces")
-    );
-    add!(
-        "azure-arm",
-        "azure",
-        "resource_groups",
-        cfg!(feature = "azure-resource-groups")
-    );
+    add!("azure-arm", "azure", "arm", cfg!(feature = "azure-arm"));
     add!(
         "aws",
         "aws",

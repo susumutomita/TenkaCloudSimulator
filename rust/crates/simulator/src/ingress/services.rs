@@ -16,6 +16,8 @@ struct Service<H> {
     name: &'static str,
     configure: Option<fn(&Simulator<H>, &mut http::Extensions)>,
     visible: Option<fn(&Principal) -> bool>,
+    /// The name in the capabilities, when it is not the name of the service.
+    listed: Option<&'static str>,
     /// What goes on after the answers of a Google Cloud service.
     #[cfg(all(has_gcp, not(target_family = "wasm")))]
     worker: Option<&'static tenka_sim_gcp::jobs::Worker>,
@@ -50,11 +52,12 @@ impl<'a> Connection<'a> {
 
 macro_rules! service {
     (name: $name:literal, requires: $requires:expr, owns: $owns:expr, $(worker: $worker:expr,)?
-     $(catalog: $factory:path,)? $(configure: $configure:expr,)? $(visible: $visible:expr,)? $(console: $console:expr,)? $(describe: $describe:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
+     $(catalog: $factory:path,)? $(configure: $configure:expr,)? $(visible: $visible:expr,)? $(listed: $listed:literal,)? $(console: $console:expr,)? $(describe: $describe:expr,)? capabilities: $cap:expr, before: $early:expr, handle: $handler:expr $(,)?) => {
         Service::<H> {
             name: $name,
             configure: [ $($configure as fn(&Simulator<H>, &mut http::Extensions))? ].first().copied(),
             visible: [ $($visible as fn(&Principal)->bool)? ].first().copied(),
+            listed: [ $($listed)? ].first().copied(),
             #[cfg(all(has_gcp, not(target_family = "wasm")))]
             worker: [ $($worker)? ].first().copied(),
             console: [ $($console as fn(&Principal)->bool)? ].first().copied(),
@@ -137,7 +140,8 @@ impl<H: Host> Simulator<H> {
                     describe(actor, output);
                 }
                 if let Some(console) = service.console {
-                    output["services"][service.name]["console"] = (team && console(actor)).into();
+                    let name = service.listed.unwrap_or(service.name);
+                    output["services"][name]["console"] = (team && console(actor)).into();
                 }
             }
         }
@@ -303,6 +307,7 @@ fn configured_connection_survives_both_catalog_orders_and_restarts() {
                         name: "catalog",
                         configure: None,
                         visible: None,
+                        listed: None,
                         #[cfg(has_gcp)]
                         worker: None,
                         console: None,

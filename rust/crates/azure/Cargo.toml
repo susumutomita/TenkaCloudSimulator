@@ -25,6 +25,7 @@ http = { version = "1", optional = true }
 time = { workspace = true, optional = true }
 percent-encoding = { version = "2", optional = true }
 form_urlencoded = { version = "1", optional = true }
+sha1 = { version = "0.10", optional = true }
 sha2 = { workspace = true, optional = true }
 
 # The command that owns the listeners links the same library.
@@ -37,8 +38,7 @@ openssl = { version = "0.10.83", features = ["vendored"], optional = true }
 [features]
 dataplane = ["dep:serde_json", "dep:tenka-sim-wire"]
 appconfig = ["dataplane", "dep:base64", "dep:http", "dep:percent-encoding", "dep:serde_json", "dep:sha2"]
-resource-groups = ["dep:tenka-sim-wire", "dep:time", "dep:base64", "dep:serde", "dep:serde_json", "dep:regex", "dep:http", "dep:percent-encoding", "dep:form_urlencoded"]
-workspaces = ["dep:base64", "dep:serde", "dep:serde_json", "dep:regex", "dep:http", "dep:percent-encoding", "dep:form_urlencoded"]
+arm = ["dep:tenka-sim-wire", "dep:sha1", "dep:sha2", "dep:time", "dep:base64", "dep:serde", "dep:serde_json", "dep:regex", "dep:http", "dep:percent-encoding", "dep:form_urlencoded"]
 blob = ["dep:tenka-sim-wire", "dep:base64", "dep:hmac", "dep:http", "dep:md-5", "dep:percent-encoding", "dep:serde", "dep:serde_json", "dep:sha2-blob", "dep:time"]
 queue = ["dep:http", "dep:percent-encoding", "dep:serde_json", "dep:time"]
 table = ["dataplane", "dep:tenka-sim-wire", "dep:base64", "dep:form_urlencoded", "dep:http", "dep:percent-encoding", "dep:regex", "dep:serde", "dep:serde_json", "dep:time"]

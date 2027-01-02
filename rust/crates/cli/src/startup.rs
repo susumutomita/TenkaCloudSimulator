@@ -9,7 +9,7 @@ mod fixtures;
 mod validation;
 pub use connections::connections;
 pub use fixtures::{codecatalyst, ledger_key, operator_file};
-pub use validation::listen_host;
+pub use validation::{inference, listen_host};
 
 use tenka_sim_rules::startup::standalone;
 
@@ -79,6 +79,13 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
                 | "codecatalyst-fixture"
                 | "health-events-file"
                 | "continuum-package-file"
+                | "bedrock-runtime-backend"
+                | "bedrock-ollama-url"
+                | "bedrock-apple-helper"
+                | "bedrock-model"
+                | "claude-platform-model"
+                | "bedrock-runtime-timeout"
+                | "bedrock-runtime-concurrency"
                 | "rds-private-postgres-topology"
                 | "token-file"
                 | "ssm-key-file"
@@ -105,24 +112,10 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
                 | "gcp-project"
                 | "gcp-project-number"
                 | "enable-telco-automation"
-                | "bedrock-runtime-backend"
-                | "bedrock-ollama-url"
-                | "bedrock-runtime-timeout"
-                | "bedrock-runtime-concurrency"
-                | "bedrock-model"
                 | "universal-ledger-operator-key-file"
         ) {
             bail!("unsupported startup option: --{name}");
         }
-    }
-    // Amazon Bedrock Runtime itself has no connection to the backend here. An
-    // operator must not take its refusals for a model that is not mapped.
-    if let Some(mapping) = opts
-        .values("bedrock-model")
-        .iter()
-        .find(|mapping| !tenka_simulator::inference::serves(mapping))
-    {
-        bail!("unsupported startup option: --bedrock-model {mapping}");
     }
     Ok(schema::Options {
         cloud_owner: Some(cloud_owner),
@@ -156,22 +149,14 @@ mod tests {
     }
 
     #[test]
-    fn a_model_is_mapped_only_to_a_service_that_uses_it() {
-        let flags = "--bedrock-runtime-backend=ollama --bedrock-model=local.amazon-q-business=a:1";
-        let args = flags.split(' ').map(String::from).collect::<Vec<_>>();
-        let crate::Invocation::Run(opts) = crate::parse(&args).unwrap() else {
+    fn each_service_of_the_local_models_takes_its_mapping() {
+        let flags = "--bedrock-runtime-backend=ollama --bedrock-model=local.amazon-q-business=a:1 \
+            --bedrock-model=amazon.nova-micro-v1:0=a:1 --claude-platform-model=claude-a=a:1";
+        let args = flags.split_ascii_whitespace().map(String::from);
+        let crate::Invocation::Run(opts) = crate::parse(&args.collect::<Vec<_>>()).unwrap() else {
             panic!("expected an invocation");
         };
         schema_options(&opts).unwrap();
-        for other in [
-            "--bedrock-model=amazon.nova-micro-v1:0=a:1",
-            "--claude-platform-model=claude-a=a:1",
-        ] {
-            assert!(
-                diagnostic(&format!("{flags} {other}"))
-                    .starts_with("unsupported startup option: --")
-            );
-        }
     }
 
     #[test]

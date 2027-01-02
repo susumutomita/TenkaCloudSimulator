@@ -162,7 +162,18 @@ pub(super) fn collect(
     fields(out)
 }
 
-const ENGINE: &str = "the simulator reads Amazon S3 manifests only and embeds no other data engine";
+/// An identifier that becomes part of an ARN.
+pub(super) fn resource(key: &str, id: &str, max: usize) -> Result<()> {
+    if id.is_empty() || id.chars().count() > max || id.contains('/') {
+        return Err(invalid(format!(
+            "{key} must be 1 to {max} characters without a slash."
+        )));
+    }
+    plain(key, id)
+}
+
+pub(super) const ENGINE: &str =
+    "the simulator reads Amazon S3 manifests only and embeds no other data engine";
 fn location<'a>(input: &'a Fields, id: &str, name: &str) -> Result<(&'a str, &'a str)> {
     for k in [
         "Credentials",
@@ -181,12 +192,7 @@ fn location<'a>(input: &'a Fields, id: &str, name: &str) -> Result<(&'a str, &'a
     if let Some(kind) = text(input, "Type").filter(|k| *k != "S3") {
         return Err(invalid(format!("Type {kind} is not supported: {ENGINE}.")));
     }
-    if id.is_empty() || id.chars().count() > 128 || id.contains('/') {
-        return Err(invalid(
-            "DataSourceId must be 1 to 128 characters without a slash.",
-        ));
-    }
-    plain("DataSourceId", id)?;
+    resource("DataSourceId", id, 128)?;
     plain("Name", name)?;
     let Some(Raw::Object(p)) = input.get("DataSourceParameters") else {
         return Err(invalid(
@@ -209,13 +215,7 @@ fn location<'a>(input: &'a Fields, id: &str, name: &str) -> Result<(&'a str, &'a
     };
     let bucket = loc.and_then(|v| text(v, "Bucket")).unwrap_or_default();
     let key = loc.and_then(|v| text(v, "Key")).unwrap_or_default();
-    let alnum = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit();
-    let bytes = bucket.as_bytes();
-    if !(3..=63).contains(&bucket.len())
-        || !alnum(bytes[0])
-        || !alnum(bytes[bytes.len() - 1])
-        || !bucket.bytes().all(|b| alnum(b) || matches!(b, b'.' | b'-'))
-    {
+    if !manifest::bucket_name(bucket) {
         return Err(invalid(
             "ManifestFileLocation.Bucket must be an Amazon S3 bucket name.",
         ));
@@ -325,6 +325,8 @@ pub(super) fn data(q: &mut Lookup, now: i64) -> Result<Fields> {
             doc["DataSourceParameters"] = json!({"S3Parameters": {"ManifestFileLocation": {"Bucket": string(r, 6)?, "Key": string(r, 7)?}}});
             out = json!({"DataSource": doc });
         }
+        "CreateDataSet" | "UpdateDataSet" => return datasets::save(q, &arn, id, now),
+        "CreateIngestion" => return datasets::refresh(q, &arn, id, now),
         _ => return ingestion(q, &arn, id),
     }
     fields(out)
@@ -344,6 +346,37 @@ fn record(r: &Row, set: &str) -> Result<Value> {
     }
     Ok(doc)
 }
+/// A stored data set whose documents were checked.
+pub(super) struct DataSet {
+    name: String,
+    pub source: String,
+    created: i64,
+    updated: i64,
+    pub physical: Raw,
+    pub columns: Vec<String>,
+}
+pub(super) fn stored(q: &Lookup, db: &Connection, arn: &str, id: &str) -> Result<DataSet> {
+    let mut stmt = db.prepare("SELECT name,source_arn,created_ms,updated_ms,physical,columns FROM aws_qs_data_sets WHERE arn=? AND region=?").map_err(store::Error::from)?;
+    let mut rows = stmt
+        .query(params![arn, q.call.region])
+        .map_err(store::Error::from)?;
+    let r = rows
+        .next()
+        .map_err(store::Error::from)?
+        .ok_or_else(|| missing(format!("Dataset {id} was not found.")))?;
+    let columns: Vec<String> = serde_json::from_str(&string(r, 5)?).map_err(|_| internal())?;
+    if columns.is_empty() {
+        return Err(internal().into());
+    }
+    Ok(DataSet {
+        name: string(r, 0)?,
+        source: string(r, 1)?,
+        created: get(r, 2)?,
+        updated: get(r, 3)?,
+        physical: definition::checked(q, "PhysicalTableMap", &string(r, 4)?)?,
+        columns,
+    })
+}
 fn ingestion(q: &mut Lookup, arn: &str, id: &str) -> Result<Fields> {
     let run = text(q.input, "IngestionId").unwrap_or_default();
     let page = match q.call.name {
@@ -362,28 +395,17 @@ fn ingestion(q: &mut Lookup, arn: &str, id: &str) -> Result<Fields> {
         }
         _ => return Err(internal().into()),
     };
-    let mut stmt = q.db.prepare("SELECT name,created_ms,updated_ms,physical,columns FROM aws_qs_data_sets WHERE arn=? AND region=?").map_err(store::Error::from)?;
-    let mut rows = stmt
-        .query(params![arn, q.call.region])
-        .map_err(store::Error::from)?;
-    let r = rows
-        .next()
-        .map_err(store::Error::from)?
-        .ok_or_else(|| missing(format!("Dataset {id} was not found.")))?;
-    let physical = definition::checked(q, "PhysicalTableMap", &string(r, 3)?)?;
-    let columns: Vec<String> = serde_json::from_str(&string(r, 4)?).map_err(|_| internal())?;
-    if columns.is_empty() {
-        return Err(internal().into());
-    }
+    let set = stored(q, q.db, arn, id)?;
     if q.call.name == "DescribeDataSet" {
-        let output: Vec<_> = columns
+        let output: Vec<_> = set
+            .columns
             .iter()
             .map(|c| json!({"Name": c, "Type": "STRING"}))
             .collect();
         let mut doc = fields(
-            json!({"Arn": arn, "DataSetId": id, "Name": string(r, 0)?, "CreatedTime": stamp(get(r, 1)?)?, "LastUpdatedTime": stamp(get(r, 2)?)?, "ImportMode": "SPICE", "OutputColumns": output }),
+            json!({"Arn": arn, "DataSetId": id, "Name": set.name, "CreatedTime": stamp(set.created)?, "LastUpdatedTime": stamp(set.updated)?, "ImportMode": "SPICE", "OutputColumns": output }),
         )?;
-        doc.insert("PhysicalTableMap".into(), physical);
+        doc.insert("PhysicalTableMap".into(), set.physical);
         return Ok(Fields::from([("DataSet".into(), Raw::Object(doc))]));
     }
     if let Some((limit, after)) = page {

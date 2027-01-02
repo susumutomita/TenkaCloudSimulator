@@ -22,10 +22,7 @@ use http::{Request, Response};
 use rusqlite::Connection;
 use std::{
     collections::BTreeMap,
-    sync::{
-        Arc, OnceLock,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Arc, OnceLock, atomic::AtomicBool},
 };
 use tenka_sim_aws_catalog::{
     self as catalog,
@@ -266,11 +263,9 @@ pub fn turn(request: &mut Request<Vec<u8>>, runtime: &Runtime) -> Option<Turn> {
 
 /// Generate what a service asked for, before it serves its request again.
 pub fn generate(turn: &Turn, request: &Request<Vec<u8>>, runtime: &Runtime) {
-    let left = request.extensions().get::<Arc<AtomicBool>>();
+    let gone = request.extensions().get::<Arc<AtomicBool>>();
     if let Some(model) = &runtime.given.chat {
-        turn.generate(model.as_ref(), &|| {
-            left.is_some_and(|left| left.load(Ordering::Acquire))
-        });
+        turn.generate(model.as_ref(), gone.map(|flag| &**flag));
     }
 }
 

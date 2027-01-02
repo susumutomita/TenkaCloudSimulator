@@ -31,6 +31,7 @@ use time::OffsetDateTime;
 mod account;
 mod amplify;
 mod appmesh;
+pub(crate) mod appstream;
 pub(crate) mod athena;
 #[path = "checks/b2bi.rs"]
 mod b2bi;
@@ -67,7 +68,17 @@ pub(crate) mod rtb;
 pub(crate) mod schemas;
 #[path = "checks/stepfunctions.rs"]
 mod stepfunctions;
-#[cfg(all(test, any(feature = "all-services", feature = "service-textract")))]
+#[cfg(all(
+    test,
+    any(
+        feature = "all-services",
+        feature = "service-textract",
+        feature = "service-sesv2",
+        feature = "service-schemas",
+        feature = "service-mediapackage-vod",
+        feature = "service-mediatailor"
+    )
+))]
 mod tests;
 pub mod timestream;
 pub(crate) use timestream::store_records as timestream_records;
@@ -157,6 +168,13 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
             if spec["Name"] == "CreateGateway" && spec["Resource"] == "gateway" =>
         {
             Some(mediaconnect::gateway)
+        }
+        ("medialive", "tag", "medialive.CreateTags.check", "")
+            if spec["Name"] == "CreateTags"
+                && spec["Lookup"] == "ResourceArn"
+                && spec.as_object().is_some_and(|m| m.len() == 4) =>
+        {
+            Some(medialive::tags)
         }
         ("medialive", "create", "medialive.CreateNetwork.check", "")
             if spec["Name"] == "CreateNetwork" && spec["Resource"] == "network" =>
@@ -276,6 +294,17 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         | ("stepfunctions", "update", "stepfunctions.UpdateStateMachine.check", "") => {
             Some(stepfunctions::state_machine_definition)
         }
+        ("appstream", "create", "appstream.CreateStack.check", "")
+            if spec["Name"] == "CreateStack" && spec["Resource"] == "stack" =>
+        {
+            Some(appstream::tags)
+        }
+        (model, "tag", _, "") if appstream::tag_spec(model, spec) => Some(appstream::tags),
+        ("rekognition", "create", "rekognition.CreateProject.check", "")
+            if spec["Name"] == "CreateProject" && spec["Resource"] == "project" =>
+        {
+            Some(project_updates)
+        }
         ("codecommit", "create", "codecommit.CreateRepository.check", "")
             if spec["Name"] == "CreateRepository" && spec["Resource"] == "repository" =>
         {
@@ -318,6 +347,14 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         {
             Some(crate::mediapackage_vod::group)
         }
+        // Both MediaPackage APIs use mpTagCheck in the Go catalog.
+        ("mediapackage", "tag", "mediapackage.TagResource.check", "")
+            if spec["Name"] == "TagResource"
+                && spec["Lookup"] == "ResourceArn"
+                && spec.as_object().is_some_and(|m| m.len() == 4) =>
+        {
+            Some(crate::mediapackage_vod::tags)
+        }
         (model, "tag", _, "") if crate::mediapackage_vod::tag_check(model, spec) => {
             Some(crate::mediapackage_vod::tags)
         }
@@ -354,6 +391,19 @@ fn repository_name(fields: &Fields) -> std::result::Result<(), Failure> {
             fields: Fields::new(),
             fault: Fault::invalid("Repository names cannot end in .git."),
             code: Some("InvalidRepositoryNameException".into()),
+        });
+    }
+    Ok(())
+}
+
+fn project_updates(fields: &Fields) -> std::result::Result<(), Failure> {
+    if fields.contains_key("AutoUpdate")
+        && !matches!(fields.get("Feature"), Some(crate::raw::Raw::String(feature)) if feature == "CONTENT_MODERATION")
+    {
+        return Err(Failure {
+            fields: Fields::new(),
+            fault: Fault::invalid("AutoUpdate applies only to CONTENT_MODERATION projects."),
+            code: Some("InvalidParameterException".into()),
         });
     }
     Ok(())
@@ -754,6 +804,12 @@ impl Executor for Tables<'_> {
         } else if call.service.attached(call.spec, "Check").is_some() {
             if let Err(err) = call.service.checked(call.spec, &mut fields, self.now) {
                 return Some(Err(err));
+            }
+            // Bind the cursor to the normalized filter, as for omitted ScheduleType.
+            if call.spec["Check"] == "mediatailor.ListPrefetchSchedules.check"
+                && !fields.contains_key("ScheduleType")
+            {
+                input.remove("ScheduleType");
             }
         } else if crate::ivs_realtime::handles(call.service, call.name, call.spec) {
             // The tagging entry point runs the check for TagResource.

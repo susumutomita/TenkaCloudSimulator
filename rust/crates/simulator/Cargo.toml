@@ -11,7 +11,7 @@ workspace = true
 
 [features]
 default = ["full"]
-full = ["aws", "gcp", "azure-resource-groups", "azure-workspaces", "azure-appconfig", "azure-blob", "azure-keyvault", "azure-queue", "azure-table", "entra", "sakura", "vmware-cloud", "console", "python", "containers", "vm", "official-aws"]
+full = ["aws", "gcp", "azure-arm", "azure-appconfig", "azure-blob", "azure-keyvault", "azure-queue", "azure-table", "entra", "sakura", "vmware-cloud", "console", "python", "containers", "vm", "official-aws"]
 aws-cloudformation = ["aws-lambda", "tenka-sim-aws/browser-stack"]
 aws-lambda = ["aws-ssm", "tenka-sim-aws/python"]
 aws-route53 = ["dep:tenka-sim-aws"]
@@ -22,9 +22,11 @@ aws-kms = ["aws-ssm"]
 aws-secretsmanager = ["aws-ssm"]
 aws-support = ["aws-ssm"]
 aws-bedrock-runtime = ["aws-ssm"]
+aws-claude-platform = ["aws-bedrock-runtime"]
 aws-codeconnections = ["dep:tenka-sim-aws", "dep:tenka-sim-aws-catalog", "tenka-sim-aws-catalog/service-codeconnections", "dep:tenka-sim-catalog-integration"]
 aws = [
     "aws-bedrock-runtime",
+    "aws-claude-platform",
     "aws-cloudfront",
     "aws-codecatalyst",
     "aws-codeconnections",
@@ -51,6 +53,7 @@ aws = [
     "tenka-sim-web?/aws",
 ]
 gcp-appengine = ["gcp-storage", "python"]
+gcp-batch = ["dep:tenka-sim-gcp"]
 gcp-bigtable = ["dep:tenka-sim-gcp"]
 gcp-catalog = ["dep:tenka-sim-gcp"]
 gcp-cloudscheduler = ["dep:tenka-sim-gcp"]
@@ -76,6 +79,7 @@ gcp-universalledger = ["dep:tenka-sim-gcp"]
 gcp-workflows = ["dep:tenka-sim-gcp"]
 gcp = [
     "gcp-appengine",
+    "gcp-batch",
     "gcp-bigtable",
     "gcp-catalog",
     "gcp-cloudscheduler",
@@ -101,8 +105,7 @@ gcp = [
 ]
 azure = ["dep:tenka-sim-azure", "tenka-sim-web?/azure"]
 azure-appconfig = ["azure", "tenka-sim-azure/appconfig"]
-azure-resource-groups = ["azure", "tenka-sim-azure/resource-groups"]
-azure-workspaces = ["azure", "tenka-sim-azure/workspaces"]
+azure-arm = ["azure", "tenka-sim-azure/arm"]
 azure-blob = ["azure", "tenka-sim-azure/blob"]
 azure-keyvault = ["azure", "tenka-sim-azure/keyvault"]
 azure-queue = ["azure", "tenka-sim-azure/queue"]
