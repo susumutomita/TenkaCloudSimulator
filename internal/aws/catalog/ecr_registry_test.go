@@ -20,6 +20,20 @@ const ecrTestHost = "000000000000.dkr.ecr.us-east-1.amazonaws.com"
 // registryClient sends what docker push and docker pull send.
 type registryClient struct{ *harness }
 
+// newRegistry refuses to answer a question about a permission while a transaction
+// holds the one connection of the store: the policy of a participant is read with it.
+func newRegistry(t *testing.T) registryClient {
+	t.Helper()
+	h := newHarness(t, ecr)
+	h.engine.cfg.AuthorizeTagged = func(ctx context.Context, principal, action, resource string, _ map[string]string) (string, error) {
+		if h.db.Stats().InUse > 0 {
+			t.Errorf("%s is authorized inside a transaction", action)
+		}
+		return h.policy.authorize(ctx, principal, action, resource)
+	}
+	return registryClient{h}
+}
+
 func (c registryClient) send(method, path, media string, body []byte, headers ...string) *http.Response {
 	c.t.Helper()
 	r := httptest.NewRequest(method, "https://"+ecrTestHost+path, bytes.NewReader(body))
@@ -76,7 +90,7 @@ func (c registryClient) blobs() (rows, parts, bytes int) {
 }
 
 func TestECRStoresWhatDockerPushSends(t *testing.T) {
-	c := registryClient{newHarness(t, ecr)}
+	c := newRegistry(t)
 	for _, name := range []string{"shop/users", "shop/orders"} {
 		expect(t, c.json1("ecr", "CreateRepository", map[string]any{"repositoryName": name}), 200, "")
 	}
@@ -174,7 +188,7 @@ func TestECRStoresWhatDockerPushSends(t *testing.T) {
 }
 
 func TestECRRefusesWhatDoesNotFit(t *testing.T) {
-	c := registryClient{newHarness(t, ecr)}
+	c := newRegistry(t)
 	expect(t, c.json1("ecr", "CreateRepository", map[string]any{"repositoryName": "shop", "imageTagMutability": "IMMUTABLE_WITH_EXCLUSION",
 		"imageTagMutabilityExclusionFilters": []any{map[string]any{"filterType": "WILDCARD", "filter": "dev-*"}}}), 200, "")
 	config := c.layer("shop", []byte("{}"))
@@ -257,7 +271,7 @@ func TestECRRefusesWhatDoesNotFit(t *testing.T) {
 }
 
 func TestECRStorageLimit(t *testing.T) {
-	c := registryClient{newHarness(t, ecr)}
+	c := newRegistry(t)
 	for _, name := range []string{"team/one", "team/two"} {
 		expect(t, c.json1("ecr", "CreateRepository", map[string]any{"repositoryName": name}), 200, "")
 	}

@@ -267,7 +267,7 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 	switch {
 	case rendered == nil && !reused:
 		return body, source, nil
-	case reused && bytes.Equal(rendered, present):
+	case reused && (bytes.Equal(rendered, present) || rendered == nil && bytes.Equal(source, present)):
 		return body, nil, nil // The parameters change nothing that Tenka prepared.
 	case rendered == nil:
 		rendered = source
@@ -290,13 +290,12 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 	return []byte(form.Encode()), rendered, nil
 }
 
-// previousTemplate returns the caller's own template of a stack and the prepared
-// one that the stack has, if that has the stand-in of a container image, typed values
-// of a build project or the helper of a table. All hold the values that the parameters
-// had, so other ones need another template. It returns nothing for every other stack.
+// previousTemplate returns the caller's template and the stack's current template
+// when parameters can affect preparation, even before the first response helper.
 func (s *stackProvisioner) previousTemplate(ctx context.Context, region, stack string) (source, present []byte, err error) {
 	images, projects, tables := s.images != nil && s.egress != nil, s.provisions(stackProject), s.provisions(stackTable)
-	if !images && !projects && !tables {
+	responses := s.provisions(provision.MethodResponsesType) && !s.provisions(stackMethod)
+	if !images && !projects && !tables && !responses {
 		return nil, nil, nil
 	}
 	question := cfnFields("GetTemplate", stack)
@@ -309,6 +308,17 @@ func (s *stackProvisioner) previousTemplate(ctx context.Context, region, stack s
 		return nil, nil, nil
 	}
 	source, sealed := provision.Original(present, s.emulator.secret)
+	// A stage can select a different deployment even after the last method
+	// was removed. Its helper still needs the caller's original expression.
+	if responses && (template.Has(stackMethod) || template.Has(provision.MethodResponsesType)) {
+		if sealed {
+			return source, present, nil
+		}
+		if provision.Prepared(present) || template.Has(provision.MethodResponsesType) {
+			return nil, nil, errors.New("tenka cannot read the original template for API method responses. Send the template again instead of UsePreviousTemplate")
+		}
+		return present, present, nil
+	}
 	if (!images || !template.HasStandIns()) && (!tables || !template.Has(provision.TableIndexesType)) {
 		if !projects || !sealed || !template.Has(stackProject) {
 			return nil, nil, nil
@@ -556,6 +566,13 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 	}
 	if present != nil {
 		changed, err := s.keepIndexes(ctx, region, stack, template, present, input)
+		if err != nil {
+			return nil, err
+		}
+		custom = append(custom, changed...)
+	}
+	if present != nil {
+		changed, err := s.keepResponses(ctx, region, stack, template, present, input)
 		if err != nil {
 			return nil, err
 		}

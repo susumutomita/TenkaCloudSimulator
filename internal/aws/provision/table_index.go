@@ -25,7 +25,7 @@ var (
 
 // helpers are the types of the resources whose work an update without Tenka undoes,
 // with the end of their logical ID.
-var helpers = map[string]string{MFAType: MFASuffix, WebACLSettingsType: WebACLSettingsSuffix, TableIndexesType: TableIndexesSuffix}
+var helpers = map[string]string{MFAType: MFASuffix, WebACLSettingsType: WebACLSettingsSuffix, TableIndexesType: TableIndexesSuffix, MethodResponsesType: MethodResponsesSuffix}
 
 // KeepIndexes returns the tables whose helper changes their indexes, for the update that
 // leads from the template of was to t, the one of now. Render leaves such a table the

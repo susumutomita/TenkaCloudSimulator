@@ -1329,12 +1329,12 @@
 {"id":"ec2.UnlockSnapshot.handle","function":"catalog.ebsOn.func1","file":"internal/aws/catalog/ebs_ec2.go","line":103}
 {"id":"ec2.UpdateSecurityGroupRuleDescriptionsEgress.handle","function":"catalog.(*request).sgDescribeRules","file":"internal/aws/catalog/vpc_security_group_rules.go","line":575}
 {"id":"ec2.UpdateSecurityGroupRuleDescriptionsIngress.handle","function":"catalog.(*request).sgDescribeRules","file":"internal/aws/catalog/vpc_security_group_rules.go","line":575}
-{"id":"ecr.BatchDeleteImage.handle","function":"catalog.ecrBatchDeleteImage","file":"internal/aws/catalog/ecr_images.go","line":465}
-{"id":"ecr.BatchGetImage.handle","function":"catalog.ecrBatchGetImage","file":"internal/aws/catalog/ecr_images.go","line":433}
-{"id":"ecr.DeleteRepository.record","function":"catalog.ecrDeleteRepository","file":"internal/aws/catalog/ecr_images.go","line":586}
-{"id":"ecr.DescribeImages.handle","function":"catalog.ecrDescribeImages","file":"internal/aws/catalog/ecr_images.go","line":314}
-{"id":"ecr.GetAuthorizationToken.handle","function":"catalog.ecrAuthorizationToken","file":"internal/aws/catalog/ecr_images.go","line":220}
-{"id":"ecr.ListImages.handle","function":"catalog.ecrListImages","file":"internal/aws/catalog/ecr_images.go","line":286}
+{"id":"ecr.BatchDeleteImage.handle","function":"catalog.ecrBatchDeleteImage","file":"internal/aws/catalog/ecr_images.go","line":481}
+{"id":"ecr.BatchGetImage.handle","function":"catalog.ecrBatchGetImage","file":"internal/aws/catalog/ecr_images.go","line":445}
+{"id":"ecr.DeleteRepository.record","function":"catalog.ecrDeleteRepository","file":"internal/aws/catalog/ecr_images.go","line":606}
+{"id":"ecr.DescribeImages.handle","function":"catalog.ecrDescribeImages","file":"internal/aws/catalog/ecr_images.go","line":322}
+{"id":"ecr.GetAuthorizationToken.handle","function":"catalog.ecrAuthorizationToken","file":"internal/aws/catalog/ecr_images.go","line":224}
+{"id":"ecr.ListImages.handle","function":"catalog.ecrListImages","file":"internal/aws/catalog/ecr_images.go","line":290}
 {"id":"ecs.CreateCluster.check","function":"catalog.ecsCreateCluster","file":"internal/aws/catalog/services_compute.go","line":254}
 {"id":"ecs.CreateService.handle","function":"catalog.ecsCreateService","file":"internal/aws/catalog/ecs_services.go","line":145}
 {"id":"ecs.DeleteCluster.checkInUse","function":"catalog.ecsClusterInUse","file":"internal/aws/catalog/ecs_services.go","line":538}
@@ -3014,7 +3014,7 @@
 {"id":"pcs.CreateComputeNodeGroup.check","function":"catalog.pcsNodeGroup","file":"internal/aws/catalog/services_compute3.go","line":438}
 {"id":"pcs.CreateQueue.check","function":"catalog.pcsQueue","file":"internal/aws/catalog/services_compute3.go","line":467}
 {"id":"pcs.DeleteComputeNodeGroup.checkDelete","function":"catalog.pcsCheckDeleteComputeNodeGroup","file":"internal/aws/catalog/pcs_queue_references.go","line":54}
-{"id":"pcs.DeleteQueue.record","function":"catalog.pcsQueueDeleting","file":"internal/aws/catalog/pcs_jobs.go","line":436}
+{"id":"pcs.DeleteQueue.record","function":"catalog.pcsQueueDeleting","file":"internal/aws/catalog/pcs_jobs.go","line":423}
 {"id":"pcs.Resources.cluster.initDocument","function":"catalog.pcsInitCluster","file":"internal/aws/catalog/pcs_lifecycle.go","line":125}
 {"id":"pcs.Resources.computeNodeGroup.initDocument","function":"catalog.pcsInitLifecycle","file":"internal/aws/catalog/pcs_lifecycle.go","line":59}
 {"id":"pcs.Resources.queue.initDocument","function":"catalog.pcsInitLifecycle","file":"internal/aws/catalog/pcs_lifecycle.go","line":59}

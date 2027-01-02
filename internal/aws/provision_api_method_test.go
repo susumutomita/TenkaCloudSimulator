@@ -27,7 +27,7 @@ func TestGatewayMethodUnconfirmedCreate(t *testing.T) {
 		}
 		return true
 	}
-	target := gatewayTarget{deployChannel(t, f).emulator, "us-east-1", m}
+	target := gatewayTarget{deployChannel(t, f).emulator, "us-east-1", m, gatewayWrites}
 	wanted := desiredGateway(m)
 	err := target.apply(t.Context(), nil, wanted, gatewayWrites(nil, wanted), gatewayWrites(wanted, nil))
 	if err == nil || !strings.Contains(err.Error(), "previous method could not be confirmed") {

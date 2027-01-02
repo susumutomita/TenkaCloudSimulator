@@ -13,11 +13,24 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from formal_model_gate import validate_guesttcp_module_pins, require, BASE_MODELS, REQUIRED_MUTANTS, GateError, apply_mutant, load_registry, run_suite, validate_result, invariants, exact_head_inputs, combine_shards, parse_shard, profile_models, SECURITY_PROPERTIES
+from formal_model_gate import validate_guesttcp_module_pins, require, BASE_MODELS, REQUIRED_MUTANTS, REQUIRED_SOURCE_SCOPES, GateError, apply_mutant, load_registry, run_suite, validate_result, invariants, exact_head_inputs, combine_shards, parse_shard, profile_models, SECURITY_PROPERTIES
 
 from formal_seed_replay import SPECS, prepare_seed_replays, run_seed_replays
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def go_scope(model):
+    """The files of the Go side, for a test that states them itself.
+
+    The Rust port's files of the same model are held to the gate's own list here,
+    so a test that states only the Go side cannot pass over a Rust file.
+    """
+    rust = {path for path in model['source_scope'] if path.startswith('rust/')}
+    reviewed = {path for path in REQUIRED_SOURCE_SCOPES[model['id']] if path.startswith('rust/')}
+    if rust != reviewed:
+        raise AssertionError(f"{model['id']}: the Rust source scope changed: {sorted(rust ^ reviewed)}")
+    return [path for path in model['source_scope'] if not path.startswith('rust/')]
 
 
 NIC_PROPERTIES = ['TypeOK', 'TupleTombstones', 'ImmutableTuples', 'LiveAccounting', 'DrainRequiresJoins', 'SingleDelivery', 'RevocationRetainsDebt', 'NoClosedAdmission', 'BudgetMonotone', 'ChargedAttempts', 'TupleDirectionGuard', 'IncomingIsolation', 'ClosedQueuesEmpty', 'LateSuccessRejected', 'RewrapPreservesState', 'EffectNotCleanupProof']
@@ -68,7 +81,7 @@ class EC2LegacyNativeMainRepairRegistryTests(unittest.TestCase):
             'PlanAndRepeatAreReadOnly',
             'RetainedFrame',
         })
-        self.assertEqual(set(model['source_scope']), {
+        self.assertEqual(set(go_scope(model)), {
             'cmd/simulator/ec2_native_main_route_repair.go',
             'cmd/simulator/ec2_native_main_route_repair_other.go',
             'cmd/simulator/ec2_native_main_route_repair_posix.go',
@@ -113,7 +126,7 @@ class EC2NativeVPCMainRouteRegistryTests(unittest.TestCase):
             'EffectiveNeedsFreshInventories',
             'EffectiveOnlyUnassociated',
         })
-        self.assertEqual(set(model['source_scope']), {
+        self.assertEqual(set(go_scope(model)), {
             'internal/aws/ec2_native_default_route_store.go',
             'internal/aws/ec2_native_vpc_main_route.go',
             'internal/aws/ec2_network.go',
@@ -159,7 +172,7 @@ class EC2NativeSubnetPublicIPv4RegistryTests(unittest.TestCase):
             'CurrentConfirmedNotice',
             'NoReplay',
         })
-        self.assertEqual(set(model['source_scope']), {
+        self.assertEqual(set(go_scope(model)), {
             'internal/aws/ec2_internet_gateway_store.go',
             'internal/aws/ec2_network.go',
             'internal/aws/ec2_read.go',
@@ -210,7 +223,7 @@ class EC2NativeRouteAssociationReplacementRegistryTests(unittest.TestCase):
             'ConfirmedNotice',
             'RetiredRetryNeverApplies',
         })
-        self.assertEqual(set(model['source_scope']), {
+        self.assertEqual(set(go_scope(model)), {
             'internal/aws/ec2_read.go',
             'internal/aws/ec2_network.go',
             'internal/aws/ec2_internet_gateway_store.go',
@@ -270,7 +283,7 @@ class EC2RouteTableInventoryPagesRegistryTests(unittest.TestCase):
             'CompletePublication',
             'ExactWriteReadback',
         })
-        self.assertEqual(set(model['source_scope']), {
+        self.assertEqual(set(go_scope(model)), {
             'internal/aws/cloudformation.go',
             'internal/aws/ec2_read.go',
             'internal/aws/ec2_vpc.go',
@@ -325,7 +338,7 @@ class EC2NativeIPv4RouteSetRegistryTests(unittest.TestCase):
             'ConfirmWrongTable': 'CompleteReadback', 'ConfirmIncompleteReply': 'CompleteReadback',
             'ReuseEarlierScope': 'CompleteReadback', 'PublishWithoutReadback': 'CompleteReadback',
         })
-        self.assertEqual(set(model['source_scope']), {
+        self.assertEqual(set(go_scope(model)), {
             'internal/aws/ec2_native_default_route_query.go', 'internal/aws/ec2_native_default_route_store.go',
             'internal/aws/ec2_internet_gateway_store.go', 'internal/aws/ec2_vpc.go',
             'internal/aws/ec2_route_tables_native.go', 'internal/aws/ec2_route_tables_read.go',
@@ -344,7 +357,7 @@ class EC2NativeDefaultRouteRegistryTests(unittest.TestCase):
         self.assertEqual(set(model['properties']), {
             'TypeOK', 'OwnedGraph', 'GrantAndScope', 'AtomicEffect', 'ExactReadback', 'VerifiedNotice',
         })
-        self.assertEqual(set(model['source_scope']), {
+        self.assertEqual(set(go_scope(model)), {
             'internal/aws/ec2_read.go', 'internal/aws/ec2_vpc.go',
             'internal/aws/ec2_native_default_route_query.go', 'internal/aws/ec2_native_default_route_store.go',
             'internal/aws/ec2_internet_gateway_attachment_store.go', 'internal/aws/ec2_internet_gateway_store.go',
@@ -407,7 +420,7 @@ class CloudDNSRegistryControlTests(unittest.TestCase):
         for model in models:
             properties, scope, controls = expected[model['id']]
             self.assertEqual(set(model['properties']), properties)
-            self.assertEqual(set(model['source_scope']), scope)
+            self.assertEqual(set(go_scope(model)), scope)
             self.assertEqual({m['id']: m['expect_invariant'] for m in model['mutants']}, controls)
         pristine = {**original, 'models': models}
         out_of_scope = 'internal/server/cloud_storage.go'
@@ -423,7 +436,7 @@ class CloudDNSRegistryControlTests(unittest.TestCase):
                 config[model['id']] = (root / model['config']).read_text()
             checksum = root / original['tool']['checksum_file']
             checksum.write_text('0' * 64 + '  tla2tools.jar\n')
-            leaves = {path for _, scope, _ in expected.values() for path in scope}
+            leaves = {path for model in models for path in model['source_scope']}
             for relative in leaves | {out_of_scope}:
                 target = root / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -497,7 +510,7 @@ class SakuraServerRegistryControlTests(unittest.TestCase):
                       'AllocatorOnlyCreate', 'CommitExact', 'StoredIDsAndQuota'}
         saved = json.loads((ROOT / 'formal/models.json').read_text())
         model = next(m for m in saved['models'] if m['id'] == model_id)
-        self.assertEqual(set(model['source_scope']), scopes)
+        self.assertEqual(set(go_scope(model)), scopes)
         self.assertEqual(set(model['properties']), properties)
         self.assertEqual({m['id'] for m in model['mutants']}, controls)
         pristine = {**saved, 'models': [model]}
@@ -510,7 +523,7 @@ class SakuraServerRegistryControlTests(unittest.TestCase):
             checksum = root / saved['tool']['checksum_file']
             checksum.parent.mkdir(parents=True, exist_ok=True)
             checksum.write_text('0' * 64 + '  tla2tools.jar\n')
-            for relative in scopes:
+            for relative in model['source_scope']:
                 target = root / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text('package iaas\n')
@@ -528,7 +541,7 @@ class SakuraServerRegistryControlTests(unittest.TestCase):
                 with self.assertRaisesRegex(GateError, 'empty model registry'):
                     load_registry(root)
                 for field, names, message in (
-                    ('source_scope', scopes, 'required exact source scope changed'),
+                    ('source_scope', model['source_scope'], 'required exact source scope changed'),
                     ('properties', properties, 'required invariant was removed'),
                     ('mutants', controls, 'required mutation control was removed'),
                 ):
@@ -580,7 +593,7 @@ class SakuraServerReadEpochControls(unittest.TestCase):
 class SimpleDBSelectConsoleControls(unittest.TestCase):
     def test_console_owner_cursor_and_action_boundaries(self):
         model = next(m for m in load_registry(ROOT)['models'] if m['id'] == 'SimpleDBSelectConsoleEpoch')
-        self.assertEqual(set(model['source_scope']), {
+        self.assertEqual(set(go_scope(model)), {
             'internal/server/web/app.js', 'tools/console/src/main.jsx',
             'tools/console/src/simpledb-client.mjs', 'tools/console/src/simpledb.jsx',
         })
@@ -626,7 +639,7 @@ class SimpleDBSelectConsoleControls(unittest.TestCase):
 class EntraVerificationFixtureControls(unittest.TestCase):
     def test_isolated_local_fixture_scope_and_controls(self):
         model = next(m for m in load_registry(ROOT)['models'] if m['id'] == 'EntraVerificationFixture')
-        self.assertEqual(set(model['source_scope']), {
+        self.assertEqual(set(go_scope(model)), {
             'cmd/simulator/main.go', 'cmd/simulator/azure_entra_fixture.go',
             'internal/azure/entra/verification_fixture.go',
         })
@@ -651,7 +664,7 @@ class EC2InstanceStackConsoleControls(unittest.TestCase):
     def test_exact_capability_receipt_and_readback_controls(self):
         model = next(m for m in load_registry(ROOT)['models'] if m['id'] == 'EC2InstanceStackConsole')
         self.assertEqual(set(model['properties']), {'NoGuestLivenessClaim', 'QualifiedMutation', 'ReceiptBelongsToView', 'SingleMutation', 'TypeOK', 'VerifiedMeansMatch'})
-        self.assertEqual(set(model['source_scope']), {
+        self.assertEqual(set(go_scope(model)), {
             'internal/aws/ec2_cloudformation_runtime_unix.go',
             'internal/server/battle_runtime_unix.go',
             'internal/server/ec2_instance_stack_launch.go',
@@ -717,7 +730,7 @@ class CognitoPoolMetadataControls(unittest.TestCase):
     def test_pinned_pool_metadata_scope_and_oracles(self):
         name = 'CognitoUserPoolMetadata'
         model = next(m for m in load_registry(ROOT)['models'] if m['id'] == name)
-        self.assertEqual(set(model['source_scope']), {
+        self.assertEqual(set(go_scope(model)), {
             'internal/aws/cognito_user_pools.go',
             'internal/aws/cognitoidp/http.go',
             'internal/aws/cognitoidp/pagination.go',
@@ -782,7 +795,7 @@ class EC2RouteTableReadControls(unittest.TestCase):
         name = 'EC2RouteTableRead'
         registry = load_registry(ROOT)
         model = next(m for m in registry['models'] if m['id'] == name)
-        self.assertEqual(set(model['source_scope']), {
+        self.assertEqual(set(go_scope(model)), {
             'internal/aws/ec2_read.go', 'internal/aws/ec2_route_tables_read.go', 'internal/aws/ec2_vpc.go'})
         self.assertEqual(set(model['properties']), {
             'TypeOK', 'Admission', 'BoundSnapshot', 'SameVPC', 'TypedDefault', 'ExplicitOnly', 'CurrentDefault', 'FilterMatchesExplicit'})
@@ -1009,7 +1022,7 @@ class FormalGateTests(unittest.TestCase):
             'TypeOK', 'ExactReceipt', 'Frame', 'RefusalOrReadUnchanged',
             'ExactSetting', 'NoSpuriousRevision',
         })
-        self.assertEqual(set(dns['source_scope']), {
+        self.assertEqual(set(go_scope(dns)), {
             'internal/aws/ec2_native_vpc_main_repair.go',
             'internal/aws/ec2_native_vpc_main_route.go',
             'internal/aws/ec2_network.go',
@@ -1100,7 +1113,7 @@ class FormalGateTests(unittest.TestCase):
     def test_rds_owned_operator_composition_control_oracles(self):
         model = next(m for m in load_registry(self.root)['models']
                      if m['id'] == 'RDSOwnedOperatorComposition')
-        self.assertEqual(set(model['source_scope']), {
+        self.assertEqual(set(go_scope(model)), {
             'cmd/simulator/main.go', 'cmd/simulator/rds_owned_config.go',
             'internal/server/battle_runtime_unix.go', 'internal/server/rds_owned_operator.go',
             'internal/server/rds_owned_operator_linux_amd64.go',
@@ -1122,7 +1135,7 @@ class FormalGateTests(unittest.TestCase):
     def test_rds_guest_peer_preflight_control_oracles(self):
         model = next(m for m in load_registry(self.root)['models']
                      if m['id'] == 'RDSGuestPeerPreflight')
-        self.assertEqual(set(model['source_scope']), {
+        self.assertEqual(set(go_scope(model)), {
             'internal/aws/catalog/rds_guest_peer_linux_amd64.go',
             'internal/aws/catalog/rds_owned_runtime_linux_amd64.go',
             'internal/aws/catalog/rds_private_postgres_topology.go',
@@ -1173,7 +1186,7 @@ class FormalGateTests(unittest.TestCase):
         entry = next(m for m in json.loads(original)['models'] if m['id'] == 'SSMBatchDeletion')
         self.assertEqual(len(entry['properties']), 11)
         self.assertEqual(len(entry['mutants']), 23)
-        self.assertEqual(set(entry['source_scope']), {
+        self.assertEqual(set(go_scope(entry)), {
             'internal/aws/parameters.go', 'internal/aws/ssm.go'})
         config = self.root / entry['config']
         cfg = config.read_text()
@@ -1238,7 +1251,7 @@ class FormalGateTests(unittest.TestCase):
         entry = next(m for m in json.loads(original)['models'] if m['id'] == 'SQSBatchDeletion')
         self.assertEqual(len(entry['properties']), 19)
         self.assertEqual(len(entry['mutants']), 39)
-        self.assertEqual(set(entry['source_scope']), {
+        self.assertEqual(set(go_scope(entry)), {
             'internal/aws/sqs.go', 'internal/aws/sqs_batch_delete.go', 'internal/aws/sqs_store.go'})
         config = self.root / entry['config']
         cfg = config.read_text()
@@ -1373,7 +1386,7 @@ class FormalGateTests(unittest.TestCase):
         entry = next(m for m in json.loads(original)['models'] if m['id'] == 'AutoScalingPlanTargets')
         self.assertEqual(set(entry['properties']), {'TypeOK', 'BoundedWhileOwned', 'OnlyAuthorizedValid', 'NoOwnershipSteal', 'DeleteKeepsCapacity', 'RejectionFrame', 'OtherTeamUnchanged', 'PendingInvisible'})
         self.assertEqual({m['id'] for m in entry['mutants']}, {'OmitAuthorization', 'OmitValidation', 'SkipCapacityBound', 'ClampLowerOnly', 'StealOwnership', 'RevertOnDelete', 'WriteOtherTeam', 'ExposePendingState', 'ReuseTableGeneration', 'RejectWritesCapacity', 'RejectClaimsOwner'})
-        self.assertEqual(set(entry['source_scope']), {'internal/aws/autoscalingplans_store.go', 'internal/aws/autoscalingplans_http.go', 'internal/aws/autoscalingplans_dispatch.go', 'internal/aws/s3.go', 'internal/aws/ssm.go', 'internal/server/server.go'})
+        self.assertEqual(set(go_scope(entry)), {'internal/aws/autoscalingplans_store.go', 'internal/aws/autoscalingplans_http.go', 'internal/aws/autoscalingplans_dispatch.go', 'internal/aws/s3.go', 'internal/aws/ssm.go', 'internal/server/server.go'})
         config = self.root / entry['config']
         cfg = config.read_text()
         for field in ('properties', 'mutants', 'source_scope'):
@@ -1851,7 +1864,7 @@ class FormalGateTests(unittest.TestCase):
             entry = models[name]
             self.assertEqual(set(entry['properties']), set(properties.split()))
             self.assertEqual({control['id'] for control in entry['mutants']}, set(controls.split()))
-            self.assertEqual(set(entry['source_scope']), set(scopes.split()))
+            self.assertEqual(set(go_scope(entry)), set(scopes.split()))
             cfg = self.root / entry['config']
             cfg_original = cfg.read_bytes()
 
@@ -1993,7 +2006,7 @@ class FormalGateTests(unittest.TestCase):
         expected_scope = {'native/apple/main.swift', 'cmd/simulator/bedrock_flags.go', 'cmd/simulator/main.go', 'internal/aws/bedrock_runtime.go', 'internal/aws/bedrock_runtime_messages.go', 'internal/aws/claudeplatform_gateway.go', 'internal/aws/claudeplatform_inference.go', 'internal/aws/s3.go', 'internal/aws/ssm.go', 'internal/inference/apple.go', 'internal/inference/inference.go', 'internal/inference/ollama.go', 'internal/server/bedrock_runtime.go', 'internal/server/claude_platform.go', 'internal/server/sakura_provider.go', 'internal/server/server.go'}
         self.assertEqual(set(model['properties']), expected_properties)
         self.assertEqual({m['id'] for m in model['mutants']}, expected_controls)
-        self.assertEqual(set(model['source_scope']), expected_scope)
+        self.assertEqual(set(go_scope(model)), expected_scope)
         tla, cfg = self.root / model['model'], self.root / model['config']
         source, config = tla.read_bytes(), cfg.read_bytes()
         try:
@@ -2042,7 +2055,7 @@ class FormalGateTests(unittest.TestCase):
         expected_scope = {'internal/gcp/appengine/apps.go', 'internal/gcp/appengine/deploy.go', 'internal/gcp/appengine/engine.go', 'internal/gcp/appengine/firewall.go', 'internal/gcp/appengine/internal.go', 'internal/gcp/appengine/model.go', 'internal/gcp/appengine/model.json', 'internal/gcp/appengine/openapi.go', 'internal/gcp/appengine/serve.go', 'internal/gcp/appengine/services.go', 'internal/gcp/appengine/store.go', 'internal/gcp/appengine/wsgi.py', 'internal/gcp/storage/source.go', 'internal/server/cloud_storage.go', 'internal/server/server.go', 'tools/gcpmodels/appengine.py'}
         self.assertEqual(set(model['properties']), expected_properties)
         self.assertEqual({m['id'] for m in model['mutants']}, expected_controls)
-        self.assertEqual(set(model['source_scope']), expected_scope)
+        self.assertEqual(set(go_scope(model)), expected_scope)
         cfg = self.root / model['config']
         config = cfg.read_bytes()
         try:
@@ -2122,7 +2135,7 @@ class FormalGateTests(unittest.TestCase):
         expected_scope = {'internal/aws/route53_store.go', 'internal/aws/route53_http.go', 'internal/aws/route53_dispatch.go', 'internal/aws/s3.go', 'internal/aws/ssm.go', 'internal/server/server.go'}
         self.assertEqual(set(model['properties']), expected_properties)
         self.assertEqual({m['id'] for m in model['mutants']}, expected_controls)
-        self.assertEqual(set(model['source_scope']), expected_scope)
+        self.assertEqual(set(go_scope(model)), expected_scope)
         tla, cfg = self.root / model['model'], self.root / model['config']
         source, config = tla.read_bytes(), cfg.read_bytes()
         try:
@@ -2169,7 +2182,7 @@ class FormalGateTests(unittest.TestCase):
         expected_scope = {'internal/aws/elb_store.go', 'internal/aws/elb_dispatch.go', 'internal/aws/elb_firewall.go', 'internal/aws/elb_query.go', 'internal/aws/elb_target.go', 'internal/aws/elb_network.go', 'internal/aws/elb_instance.go', 'internal/aws/elb_tags.go', 'internal/aws/elb_cloudformation.go', 'internal/aws/apirouting/alb_headers.go', 'internal/aws/lambda_permissions.go', 'internal/aws/lambda_permissions_api.go', 'internal/aws/lambda_url.go', 'internal/aws/s3.go', 'internal/aws/ssm.go', 'internal/server/server.go'}
         self.assertEqual(set(model['properties']), expected_properties)
         self.assertEqual({m['id'] for m in model['mutants']}, expected_controls)
-        self.assertEqual(set(model['source_scope']), expected_scope)
+        self.assertEqual(set(go_scope(model)), expected_scope)
         tla, cfg = self.root / model['model'], self.root / model['config']
         source, config = tla.read_bytes(), cfg.read_bytes()
         try:
@@ -2215,7 +2228,7 @@ class FormalGateTests(unittest.TestCase):
         # Independent expectations, not copied from the gate's required maps.
         self.assertEqual(set(entry['properties']), {'TypeOK', 'AuthorizedRead', 'RegionBound', 'OwnedRead'})
         self.assertEqual({m['id'] for m in entry['mutants']}, {'MissingAllow', 'MissingDeny', 'MissingRegion', 'MissingOwner'})
-        self.assertEqual(set(entry['source_scope']), {'internal/aws/ec2_read.go', 'internal/aws/ssm.go', 'internal/server/server.go'})
+        self.assertEqual(set(go_scope(entry)), {'internal/aws/ec2_read.go', 'internal/aws/ssm.go', 'internal/server/server.go'})
         try:
             changed = json.loads(original)
             changed['models'] = [m for m in changed['models'] if m['id'] != 'EC2ReadDiscovery']
@@ -2251,7 +2264,7 @@ class FormalGateTests(unittest.TestCase):
                  'internal/aws/bridge/http/__init__.py', 'internal/aws/bridge/http/client.py', 'internal/aws/apirouting/response.go']
         self.assertEqual(set(entry['properties']), set(properties))
         self.assertEqual({m['id'] for m in entry['mutants']}, set(mutants))
-        self.assertEqual(set(entry['source_scope']), set(scope))
+        self.assertEqual(set(go_scope(entry)), set(scope))
         try:
             changed = json.loads(original)
             changed['models'] = [m for m in changed['models'] if m['id'] != 'LambdaExecutionRoleBridge']
@@ -2281,7 +2294,7 @@ class FormalGateTests(unittest.TestCase):
         scope = ['internal/aws/lambda_source.go']
         self.assertEqual(set(entry['properties']), set(properties))
         self.assertEqual({m['id'] for m in entry['mutants']}, set(mutants))
-        self.assertEqual(set(entry['source_scope']), set(scope))
+        self.assertEqual(set(go_scope(entry)), set(scope))
         try:
             changed = json.loads(original)
             changed['models'] = [m for m in changed['models'] if m['id'] != 'LambdaSourceEdit']
@@ -2335,7 +2348,7 @@ class FormalGateTests(unittest.TestCase):
         entry = next(model for model in load_registry(self.root)['models'] if model['id'] == name)
         self.assertEqual(tuple(entry['properties']), properties)
         self.assertEqual({m['id']: m['expect_invariant'] for m in entry['mutants']}, controls)
-        self.assertEqual(set(entry['source_scope']), scope)
+        self.assertEqual(set(go_scope(entry)), scope)
         try:
             write_variant(lambda changed, target: changed['models'].remove(target))
             with self.assertRaisesRegex(GateError, 'required existing model was removed'):
@@ -2395,7 +2408,7 @@ class FormalGateTests(unittest.TestCase):
         path = self.root / "formal/models.json"
         original = path.read_text()
         baseline = next(m for m in load_registry(self.root)["models"] if m["id"] == name)
-        self.assertEqual(set(baseline["source_scope"]), {
+        self.assertEqual(set(go_scope(baseline)), {
             'internal/aws/ec2_network.go',
             'internal/aws/ec2_network_acl.go',
             'internal/aws/ec2_network_acl_entry.go',
@@ -2509,7 +2522,7 @@ class FormalGateTests(unittest.TestCase):
         path = self.root / 'formal/models.json'
         original = path.read_text()
         model = next(m for m in load_registry(self.root)['models'] if m['id'] == name)
-        self.assertEqual(set(model['source_scope']), {
+        self.assertEqual(set(go_scope(model)), {
             'internal/aws/ec2_read.go',
             'internal/aws/ec2_vpc.go',
             'internal/aws/ec2_vpc_tag.go',
@@ -2633,7 +2646,7 @@ class FormalGateTests(unittest.TestCase):
         path = self.root / 'formal/models.json'
         original = path.read_text()
         model = next(m for m in load_registry(self.root)['models'] if m['id'] == name)
-        self.assertEqual(set(model['source_scope']), {
+        self.assertEqual(set(go_scope(model)), {
             'internal/aws/ec2_read.go',
             'internal/aws/ec2_subnet_native.go',
             'internal/aws/ec2_subnet_tag.go',
@@ -2757,7 +2770,7 @@ class FormalGateTests(unittest.TestCase):
         path = self.root / 'formal/models.json'
         original = path.read_text()
         model = next(m for m in load_registry(self.root)['models'] if m['id'] == name)
-        self.assertEqual(set(model['source_scope']), {
+        self.assertEqual(set(go_scope(model)), {
             'internal/aws/cloudformation.go',
             'internal/aws/ec2_network_acl.go',
             'internal/aws/ec2_network_acl_association_query.go',
@@ -2914,7 +2927,7 @@ class FormalGateTests(unittest.TestCase):
         path = self.root / 'formal/models.json'
         original = path.read_text()
         baseline = next(m for m in load_registry(self.root)['models'] if m['id'] == name)
-        self.assertEqual(set(baseline['source_scope']), {
+        self.assertEqual(set(go_scope(baseline)), {
             'cmd/simulator/local_identity_transport.go',
             'cmd/simulator/entra_saml.go',
             'cmd/simulator/local_sso.go', 'cmd/simulator/local_sso_relying_party.go',
@@ -3011,7 +3024,7 @@ class FormalGateTests(unittest.TestCase):
         self.assertEqual({m['id']: m['expect_invariant'] for m in item['mutants']},
                          {name: prop for prop, names in controls.items() for name in names})
         self.assertEqual(set(item['properties']), set(controls) | {'TypeOK'})
-        self.assertEqual(set(item['source_scope']), {
+        self.assertEqual(set(go_scope(item)), {
             'internal/aws/application_scaling_schedule.go', 'internal/aws/application_scaling_store.go',
             'internal/aws/application_scaling_worker.go',
         })
@@ -3040,7 +3053,7 @@ class FormalGateTests(unittest.TestCase):
         self.assertEqual({m['id']: m['expect_invariant'] for m in item['mutants']},
                          {name: prop for prop, names in groups.items() for name in names})
         self.assertEqual(set(item['properties']), set(groups) | {'TypeOK', 'OnlyWorkerAtDue'})
-        self.assertEqual(set(item['source_scope']), {
+        self.assertEqual(set(go_scope(item)), {
             'internal/aws/application_scaling_api.go',
             'internal/aws/application_scaling_list.go',
             'internal/aws/application_scaling_schedule.go',
@@ -4480,7 +4493,7 @@ class FormalGateTests(unittest.TestCase):
         original = path.read_text()
         scopes = {'tools/console/src/dynamodb.jsx', 'tools/console/src/main.jsx', 'internal/server/web/app.js'}
         entry = next(m for m in json.loads(original)['models'] if m['id'] == 'DynamoDBConsoleEpoch')
-        self.assertEqual(set(entry['source_scope']), scopes)
+        self.assertEqual(set(go_scope(entry)), scopes)
         for omitted in scopes:
             registry = json.loads(original)
             target = next(m for m in registry['models'] if m['id'] == 'DynamoDBConsoleEpoch')
@@ -5292,7 +5305,7 @@ class FormalGateTests(unittest.TestCase):
         load_registry(self.root)
         self.assertEqual(entry["properties"], NIC_PROPERTIES)
         self.assertEqual([m["id"] for m in entry["mutants"]], NIC_MUTANTS)
-        self.assertEqual(entry["source_scope"], ["internal/workload/guestnet/tcp_sessions.go"])
+        self.assertEqual(go_scope(entry), ["internal/workload/guestnet/tcp_sessions.go"])
         self.assertEqual(entry["bounds"], NIC_BOUNDS)
         cfg = (self.root / entry["config"]).read_text()
         self.assertEqual(cfg.splitlines()[0], "CONSTANT MaxDepth = 3")
@@ -5347,7 +5360,7 @@ class FormalGateTests(unittest.TestCase):
         load_registry(self.root)
         self.assertEqual(entry["properties"], PROBE_PROPERTIES)
         self.assertEqual([m["id"] for m in entry["mutants"]], PROBE_MUTANTS)
-        self.assertEqual(entry["source_scope"], PROBE_SCOPES)
+        self.assertEqual(go_scope(entry), PROBE_SCOPES)
         self.assertEqual(entry["bounds"], PROBE_BOUNDS)
         cfg = (self.root / entry["config"]).read_text()
         for line in ("CONSTANT HandleCap = 2", "CONSTANT WorkerCap = 1", "CONSTANT MaxDepth = 3"):
@@ -5485,7 +5498,7 @@ class FormalGateTests(unittest.TestCase):
         entry = next(m for m in registry['models'] if m['id'] == 'TCPRouteClassification')
         self.assertEqual(entry['properties'], ['TypeOK', 'ConstructorGuard', 'CopiedConfiguration', 'NoAmbiguousRoutes', 'FailClosed', 'NonzeroPorts', 'ExactDirectionalTuple', 'SoleIndex', 'CompleteSelection'])
         self.assertEqual([m['id'] for m in entry['mutants']], ['AcceptOverlappingConstructor', 'SkipSyntax', 'SkipDirection', 'ZeroPeerPort', 'ReverseDirection', 'Ignore_lip', 'Ignore_pip', 'Ignore_lm', 'Ignore_pm', 'Ignore_lp', 'IgnoreFixedPeerPort', 'LoseWildcard', 'AlwaysFirstIndex', 'DiscardCopiedRouteList'])
-        self.assertEqual(entry['source_scope'], ['internal/workload/guestnet/tcp_routes.go'])
+        self.assertEqual(go_scope(entry), ['internal/workload/guestnet/tcp_routes.go'])
         self.assertEqual(entry['bounds'], 'Exhaustive acyclic construction and one classification over 43 route lists (0..2 entries from six route profiles), 729 independent six-field packet tuples (0..2), three directions and two parser outcomes. No seeded starts.')
         config_path = self.root / entry['config']
         config = config_path.read_text()
@@ -5521,7 +5534,7 @@ class FormalGateTests(unittest.TestCase):
         entry = next(m for m in registry['models'] if m['id'] == 'FrameCodecLifecycle')
         self.assertEqual(entry['properties'], ['TypeOK', 'DecoderPoison', 'EncoderPoison', 'DecoderNoRetry', 'EncoderNoRetry', 'HeaderBeforeBody', 'DecoderSuccess', 'DecoderSerialization', 'EncoderSerialization', 'BoundedReads', 'OneWrite', 'LocalRejectNoIO', 'EncoderSuccess', 'UncertainSticky', 'NoBodyForInvalidHeader'])
         self.assertEqual([m['id'] for m in entry['mutants']], ['IgnoreInvalidLength', 'IgnorePartialHeader', 'IgnoreWriteError', 'IgnoreShortWrite', 'DecoderForgetsPoison', 'EncoderForgetsPoison', 'DecoderRetriesPoison', 'EncoderRetriesPoison', 'HeaderFailureEntersBody', 'PartialBodySuccess', 'ConcurrentDecoderStart', 'ConcurrentEncoderStart', 'DuplicateHeaderRead', 'DuplicateWrite', 'InvalidLocalWrites', 'InvalidLocalPoison', 'FalseWriteSuccess', 'ForgetPartialEffect'])
-        self.assertEqual(entry['source_scope'], ['internal/workload/guestnet/frame.go'])
+        self.assertEqual(go_scope(entry), ['internal/workload/guestnet/frame.go'])
         self.assertEqual(entry['bounds'], 'Exhaustive finite graph from one empty decoder and encoder, two calls per codec, Boolean full/valid/error outcomes and serialized header/body/write phases; no symmetry or seeded suffix.')
         config_path = self.root / entry['config']
         config = config_path.read_text()
@@ -5557,7 +5570,7 @@ class FormalGateTests(unittest.TestCase):
         entry = next(m for m in registry['models'] if m['id'] == 'PersistentTransportLifecycle')
         self.assertEqual(entry['properties'], ['TypeOK', 'NoInvalidAdmission', 'QueueSealed', 'QueueOwnership', 'SelectedDebt', 'ProbePumpDebt', 'ReadJoin', 'ChildJoin', 'CompletionJoin', 'CapacityRelease', 'NoLateSuccess', 'EffectRetained'])
         self.assertEqual([m['id'] for m in entry['mutants']], ['ExitWithSelectedDebt', 'LoseQueuedAcknowledgement', 'EnqueueAfterClosure', 'AdmitAfterRevocation', 'ForgetPendingSend', 'ForgetPendingRead', 'ForgetPendingDial', 'FinishBeforeWriter', 'FinishBeforeOwnedClose', 'ReleaseUncertainResources', 'PublishLateWriteSuccess', 'EraseUncertainWriteEffect', 'ExitWithoutQueueSeal', 'SelectAfterProbeClose', 'EnqueueAfterSendJoined'])
-        self.assertEqual(entry['source_scope'], ['internal/workload/guesttcp/transport_persistent.go', 'internal/workload/guesttcp/transport_persistent_test.go', 'internal/workload/guesttcp/transport.go'])
+        self.assertEqual(go_scope(entry), ['internal/workload/guesttcp/transport_persistent.go', 'internal/workload/guesttcp/transport_persistent_test.go', 'internal/workload/guesttcp/transport.go'])
         self.assertEqual(entry['bounds'], 'Exhaustive from one admitted transport/child; two one-shot producers, queue capacity one, one selected write, one read and Dial call; independent stream/service close outcomes. No seeds, symmetry or depth cutoff.')
         config_path = self.root / entry['config']
         config = config_path.read_text()
@@ -5593,7 +5606,7 @@ class FormalGateTests(unittest.TestCase):
         entry = next(m for m in registry['models'] if m['id'] == 'PacketAdmission')
         self.assertEqual(entry['properties'], ['HeaderSound', 'OptionSound', 'OptionComplete', 'Progress', 'BoundedCursor'])
         self.assertEqual([m['id'] for m in entry['mutants']], ['SkipFrameMax', 'SkipEtherType', 'SkipVersionIHL', 'SkipProtocol', 'SkipTTL', 'SkipTotalMax', 'SkipFragment', 'SkipIPChecksum', 'SkipTCPHeaderMin', 'SkipTCPHeaderMax', 'SkipReserved', 'SkipSourcePort', 'SkipDestinationPort', 'SkipTCPChecksum', 'IgnoreEOLTail', 'RejectNOP', 'AllowDuplicate', 'RejectMSS', 'ZeroMSS', 'MSSWithoutSYN', 'LargeScale', 'ScaleWithoutSYN', 'SACKPermWithoutSYN', 'SACKWithSYN', 'SACKWithoutACK', 'SACKInvalidBlockWidth', 'TimestampWrongLength', 'AllowUnknown', 'RejectAllOptions', 'AllowTruncatedTimestamp', 'MSSWrongLength', 'SACKTooShort', 'SACKPermWrongLength'])
-        self.assertEqual(entry['source_scope'], ['internal/workload/guestnet/packet.go'])
+        self.assertEqual(go_scope(entry), ['internal/workload/guestnet/packet.go'])
         self.assertEqual(entry['bounds'], '26 numeric header witnesses; all option byte sequences from zero/one/two finite chunks up to40bytes; four SYN/ACK combinations; actual bounded scanner to terminal state, no seeded starts.')
         config_path = self.root / entry['config']
         config = config_path.read_text()
@@ -5629,7 +5642,7 @@ class FormalGateTests(unittest.TestCase):
         entry = next(m for m in registry['models'] if m['id'] == 'EngineLifecycle')
         self.assertEqual(entry['properties'], ['TypeOK', 'WorkerBound', 'WorkerDebt', 'WorkerReservation', 'RejectedRollback', 'SingleDial', 'NoInvalidAdmission', 'EndpointJoin', 'ConnectionOwnership', 'RegistrationBeforeDone', 'CloseWaitsMutation', 'DeadlineBound', 'NoTimerAfterReset', 'DialJoin', 'CaptureRetained', 'ConnectionJoin', 'TimerJoin', 'ReleaseAfterDestroy', 'LateConnectionJoin'])
         self.assertEqual([m['id'] for m in entry['mutants']], ['ExceedWorkerBudget', 'LoseReservedSlot', 'LeakRejectedSlot', 'ReadmitDial', 'DialAfterCancellation', 'ForgetRegistration', 'CloseOverDeadlineMutation', 'ExtendAbsoluteLifetime', 'RetainDeadlineTimer', 'DestroyBeforeDialDone', 'DestroyBeforeConnectionClosed', 'CloseBeforeTimerReset', 'ReleaseWorkersEarly', 'ReleaseSlotEarly', 'ForgetLateConnectionClose', 'ForgetConnectionPointer', 'DoneBeforeEndpointReturn', 'MutationAfterAbsoluteExpiry', 'MutationAfterCancellation', 'RepeatCloseCapture'])
-        self.assertEqual(entry['source_scope'], ['internal/workload/guesttcp/engine.go', 'go.mod', 'go.sum'])
+        self.assertEqual(go_scope(entry), ['internal/workload/guesttcp/engine.go', 'go.mod', 'go.sum'])
         self.assertEqual(entry['bounds'], 'Complete finite graph: one constructor/engine, worker requests1or3 against budget2, one accepted Dial with second-attempt sensitivity, one deadline mutation, absolute clock0..2 and requested deadline0..3. No seeds, depth cutoff or symmetry.')
         config_path = self.root / entry['config']
         config = config_path.read_text()
@@ -5665,7 +5678,7 @@ class FormalGateTests(unittest.TestCase):
         entry = next(m for m in registry['models'] if m['id'] == 'ARPTrustedReply')
         self.assertEqual(entry['properties'], ['ConstructorExact', 'ImmutableBinding', 'AdmissionSound', 'AdmissionComplete', 'TrustedReply', 'ReplyFormat'])
         self.assertEqual([m['id'] for m in entry['mutants']], ['AcceptBadBinding', 'RetainCallerAlias', 'SkipMinimumLength', 'SkipMaximumLength', 'SkipEtherType', 'SkipPadding', 'SkipDestination', 'SkipEtherSource', 'SkipHardware', 'SkipProtocol', 'SkipHardwareLength', 'SkipProtocolLength', 'SkipOpcode', 'SkipSenderMAC', 'SkipSenderIP', 'SkipTargetIP', 'SkipTargetMAC', 'RejectBroadcast', 'RejectDirectedRefresh', 'WrongReplyDestination', 'WrongReplySource', 'WrongReplySenderMAC', 'WrongReplySenderIP', 'WrongReplyTargetMAC', 'WrongReplyTargetIP', 'WrongReplyLength', 'WrongReplyPadding', 'WrongReplyOpcode'])
-        self.assertEqual(entry['source_scope'], ['internal/workload/guestnet/arp.go'])
+        self.assertEqual(go_scope(entry), ['internal/workload/guestnet/arp.go'])
         self.assertEqual(entry['bounds'], 'Unseeded finite construction/caller-mutation/reply; seven symbolic binding profiles,23 request profiles(8allowed/15single-guard-invalid),all seven post-binding caller mutations.')
         config_path = self.root / entry['config']
         config = config_path.read_text()
@@ -5701,7 +5714,7 @@ class FormalGateTests(unittest.TestCase):
         entry = next(m for m in registry['models'] if m['id'] == 'PassiveServiceBoundary')
         self.assertEqual(entry['properties'], ['DeadlineExact', 'ExpiryExact', 'ConstructorExact', 'NoOwnershipTransfer', 'DelegationExact', 'ReceiveExact', 'AccountRejected', 'OutputExact', 'PreserveFailure', 'ErrorPrecedence'])
         self.assertEqual([m['id'] for m in entry['mutants']], ['IgnoreParentPresence', 'IgnoreParentCancellation', 'AcceptExpiredRequest', 'ClampBeforeWindowValidation', 'IgnoreElapsedParent', 'IgnoreEarlierParent', 'MissingService', 'SkipRouteValidation', 'SkipMixedBinding', 'AllowOverlappingRoute', 'RequireSameLocalIP', 'PrematureOwnership', 'WrongReceiveEngine', 'WrongServiceReceive', 'UnaccountedOutput', 'IgnoreOutputBudget', 'CrossRouteOutput', 'BypassPersistentQueue', 'EraseWrappedFailure', 'IgnoreServiceRevocation', 'IgnoreContextCause'])
-        self.assertEqual(entry['source_scope'], ['internal/workload/guesttcp/passive_lifetime.go', 'internal/workload/guesttcp/transport_passive.go', 'internal/workload/guesttcp/transport_service.go'])
+        self.assertEqual(go_scope(entry), ['internal/workload/guesttcp/passive_lifetime.go', 'internal/workload/guesttcp/transport_passive.go', 'internal/workload/guesttcp/transport_service.go'])
         self.assertEqual(entry['bounds'], 'Independent one-step finite scenarios: fixed now2/window3, requested0..7 and parent0..6; 13 symbolic route profiles; classified indices -1/0/1, two-unit budget, exact/ wrapped/distinct errors. Exhaustive from inputs, no seeds or symmetry.')
         config_path = self.root / entry['config']
         config = config_path.read_text()
@@ -5737,7 +5750,7 @@ class FormalGateTests(unittest.TestCase):
         entry = next(m for m in registry['models'] if m['id'] == 'HTTPObservationLifecycle')
         self.assertEqual(entry['properties'], ['TypeOK', 'RequestBound', 'DeadlineImmutable', 'RawAccounting', 'InfoAccounting', 'RawHeaderBound', 'InformationalBound', 'NoBodyConsumption', 'RetainedWorkerDebt', 'PublicationEvidence', 'NoPostTimeoutPublication', 'StatusPreserved', 'ReceivedAtObserved', 'TimeoutRequestsClose', 'CleanupRequested'])
         self.assertEqual([m['id'] for m in entry['mutants']], ['AcceptArbitraryPath', 'IgnoreRawByteLimit', 'IgnoreCumulativeFields', 'AcceptBareOrFoldedLines', 'AcceptUnsupportedVersion', 'AcceptSwitchingProtocols', 'AcceptOutOfRangeStatus', 'IgnoreInformationalLimit', 'ConsumeResponseBody', 'RenewOriginalDeadline', 'ReleaseOnCallerTimeout', 'PublishUncertainCleanup', 'AcceptJoinedCancellationError', 'AcceptOwnerFailure', 'IgnoreFinalDeadline', 'PromoteErrorStatus', 'LateWorkerPublishes', 'RetryShortWrite', 'ForgeHeaderTimestamp', 'TimeoutOmitsClose', 'FailureOmitsCleanup', 'ResetCumulativeFieldCount', 'ResetSharedByteBudget', 'ResetInformationalHistory', 'AcceptUnsupportedMinor'])
-        self.assertEqual(entry['source_scope'], ['internal/workload/guesttcp/http_observation.go'])
+        self.assertEqual(go_scope(entry), ['internal/workload/guesttcp/http_observation.go'])
         self.assertEqual(entry['bounds'], 'One observer, two permitted paths plus invalid path; fixed minimum deadline0or1or2 (zero represents expiry during admission), clock0..2; cumulative rawbytes3/rawfields2/informational1 scaled from8192/64/8; separate CRLF/folding/parser-error/version/status classes. Complete finite graph without depth cutoff, seeds or symmetry.')
         config_path = self.root / entry['config']
         config = config_path.read_text()
@@ -5898,7 +5911,7 @@ class FormalGateTests(unittest.TestCase):
         entry = next(m for m in json.loads(original)['models'] if m['id'] == 'CommandDispatchLifecycle')
         self.assertEqual(entry['properties'], ['TypeOK', 'Admission', 'OriginalDeadline', 'ReadOnly', 'UnknownNotSettled', 'DuplicatePreserved', 'ExactDomain', 'ReadAfterExpiry', 'AtMostOnce', 'ReadAdmission'])
         self.assertEqual([x['id'] for x in entry['mutants']], ['IgnoreShape', 'IgnoreBinding', 'IgnoreService', 'IgnoreDomain', 'RenewFromReceipt', 'FreshCheckBeforeDuplicate', 'ReadRequiresLiveClock', 'UnknownMeansSettled', 'IgnoreExpiry', 'IgnoreQualification', 'RepeatDuplicateExecution', 'ReadEntersStart', 'StartRefusalMeansSettled', 'ReadIgnoresShape', 'ReadIgnoresBinding', 'ReadIgnoresService'])
-        self.assertEqual(entry['source_scope'], ['internal/workload/guesttcp/http_probe_command.go'])
+        self.assertEqual(go_scope(entry), ['internal/workload/guesttcp/http_probe_command.go'])
         config_path = self.root / entry['config']
         config = config_path.read_text()
         for field in ('properties', 'mutants', 'source_scope'):
@@ -5961,7 +5974,7 @@ class FormalGateTests(unittest.TestCase):
         for name, pins in expected.items():
             entry = next(m for m in json.loads(original)['models'] if m['id'] == name)
             for field in ('properties', 'source_scope', 'bounds'):
-                self.assertEqual(entry[field], pins[field])
+                self.assertEqual(go_scope(entry) if field == 'source_scope' else entry[field], pins[field])
             self.assertEqual([x['id'] for x in entry['mutants']], pins['mutants'])
             config_path = self.root / entry['config']
             config = config_path.read_text()
@@ -6056,7 +6069,7 @@ class FormalGateTests(unittest.TestCase):
         for name, pins in expected.items():
             entry = next(m for m in json.loads(original)['models'] if m['id'] == name)
             for field in ('properties', 'source_scope', 'bounds'):
-                self.assertEqual(entry[field], pins[field])
+                self.assertEqual(go_scope(entry) if field == 'source_scope' else entry[field], pins[field])
             self.assertEqual([x['id'] for x in entry['mutants']], pins['mutants'])
             config_path = self.root / entry['config']
             config = config_path.read_text()
@@ -6259,7 +6272,8 @@ class FormalGateTests(unittest.TestCase):
                                                      'internal/workload/guestvm/platform_linux.go',
                                                      'internal/workload/guestvm/platform_other.go',
                                                      'cmd/simulator/battle_platform.go',
-                                                     'internal/server/sakura_provider.go']},
+                                                     'internal/server/sakura_provider.go',
+                                                     'internal/aws/catalog/models/ec2.json']},
          'IAMConditionEvaluation': {'bounds': '15 immutable finite input witnesses, '
                                               'parse/context/match/resolve phases, two context keys, '
                                               'literal/variable/glob representatives, matching explicit '
@@ -6288,7 +6302,8 @@ class FormalGateTests(unittest.TestCase):
                                                    'ExplicitDenyPrecedence',
                                                    'AllowedWitness'],
                                     'source_scope': ['internal/core/policy_conditions.go',
-                                                     'internal/core/policy.go']},
+                                                     'internal/core/policy.go',
+                                                     'internal/aws/catalog/models/ec2.json']},
          'InstanceMetadataTokens': {'bounds': 'One instance-owned token slot (abstracts capacity 4096), '
                                               'one request, one foreign token, a role that is absent, untrusted or '
                                               'trusted, time 0..2, lifetime2, '
@@ -6522,7 +6537,7 @@ class FormalGateTests(unittest.TestCase):
         for name, pins in expected.items():
             entry = next(m for m in json.loads(original)['models'] if m['id'] == name)
             for field in ('properties', 'source_scope', 'bounds'):
-                self.assertEqual(entry[field], pins[field])
+                self.assertEqual(go_scope(entry) if field == 'source_scope' else entry[field], pins[field])
             self.assertEqual([m['id'] for m in entry['mutants']], pins['mutants'])
             config_path = self.root / entry['config']
             config = config_path.read_text()
