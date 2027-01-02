@@ -5,9 +5,10 @@ use http::Request;
 use sha2::{Digest, Sha256};
 use std::fmt::Write;
 use tenka_sim_core::Host;
-use tenka_sim_rules::sdk::{self, Service};
+use tenka_sim_rules::sdk::{self, Service, routes::Routes};
 use time::{PrimitiveDateTime, macros::format_description};
 
+use super::query::valid_form;
 type Hmac256 = Hmac<Sha256>;
 type Input = Request<Vec<u8>>;
 
@@ -25,6 +26,7 @@ pub struct Authority(
     Hmac256,
     std::sync::Mutex<std::collections::BTreeMap<String, sessions::Credential>>,
     ports::Binding,
+    pub Routes,
     Passwords,
 );
 #[derive(Clone)]
@@ -32,8 +34,19 @@ pub struct Verified {
     service: Service,
     session: Option<Session>,
     s3_signed_millis: Option<i64>,
+    /// The Region of the signature, for a service that has a route.
+    routed: Option<String>,
 }
 impl Verified {
+    /// Whether the operator routed the service to this simulator.
+    pub fn routed(&self) -> bool {
+        self.routed.is_some()
+    }
+    /// The Region for which the operator signed a request to a routed service.
+    pub fn operator(&self, services: &[&str]) -> Option<&str> {
+        let region = self.routed.as_deref()?;
+        (self.session.is_none() && services.contains(&self.service.as_str())).then_some(region)
+    }
     pub fn role(&self) -> Option<&Session> {
         self.session.as_ref()
     }
@@ -49,7 +62,7 @@ fn field<'a>(r: &'a Input, name: &str) -> Option<&'a str> {
     }
 }
 
-fn canonical(r: &Input, names: &str) -> Option<String> {
+fn canonical(r: &Input, names: &str, length: bool) -> Option<String> {
     let signed = |s: &str| names.split(';').any(|n| n == s);
     if !signed("host") || !signed("x-amz-date") {
         return None;
@@ -61,6 +74,10 @@ fn canonical(r: &Input, names: &str) -> Option<String> {
     }
     let mut result = String::new();
     for name in names.split(';') {
+        if length && name == "content-length" {
+            writeln!(&mut result, "{name}:{}", r.body().len()).ok()?;
+            continue;
+        }
         if !r.headers().contains_key(name) || name == "content-length" {
             return None;
         }
@@ -86,6 +103,40 @@ fn canonical(r: &Input, names: &str) -> Option<String> {
     Some(result)
 }
 
+/// Admit what the operator signed for a routed service. The scope of the
+/// signature and the protocol of the request must name the same service.
+fn admit(r: &Input, sig: &sdk::Signature<'_>) -> Option<()> {
+    let service = sdk::routes::routed(sig.service.as_str())?;
+    let target = field(r, "x-amz-target")?;
+    let signed = |name: &str| sig.headers.split(';').any(|signed| signed == name);
+    let own = |name: &str| {
+        name.starts_with("x-simulator-")
+            || name.starts_with("x-amz-") && name != "x-amz-content-sha256" && !signed(name)
+            || matches!(name, "cookie" | "x-amz-security-token" | "trailer")
+    };
+    if r.method() != http::Method::POST
+        || r.uri().path() != "/"
+        || r.uri().query().is_some()
+        || r.headers().keys().any(|name| own(name.as_str()))
+        || !signed("content-type")
+        || !service.matches(field(r, "content-type")?, target)
+    {
+        return None;
+    }
+    let Some(version) = service.version() else {
+        return Some(());
+    };
+    if !valid_form(r.body()) {
+        return None;
+    }
+    let only = |name: &str| {
+        let mut values = form_urlencoded::parse(r.body()).filter(|(key, _)| key == name);
+        let value = values.next().map(|(_, value)| value);
+        value.filter(|_| values.next().is_none())
+    };
+    (sdk::routes::action(&only("Action")?) && only("Version")? == version).then_some(())
+}
+
 /// The path and the query in the signature of a request.
 fn target(r: &Input, service: Service) -> Option<(String, &'static str)> {
     let path = r.uri().path();
@@ -105,8 +156,21 @@ impl Authority {
                 .expect("arbitrary HMAC key size"),
             Default::default(),
             ports::Binding::new(token.as_bytes()),
+            Routes::default(),
             Default::default(),
         )
+    }
+    fn region(&self, sig: &sdk::Signature<'_>) -> Option<String> {
+        let enabled = self.3.enabled(sig.service.as_str());
+        enabled.then(|| sig.region.into())
+    }
+    /// The service of a signed request that has no owner, when the operator
+    /// routed others.
+    pub fn unserved<'a>(&self, r: &'a Input) -> Option<&'a str> {
+        let mut values = r.headers().get_all("authorization").iter();
+        let header = values.next()?.to_str().ok()?;
+        values.next().is_none().then_some(())?;
+        sdk::unserved(header, &self.3)
     }
     pub fn verify(&self, r: &Input, host: &dyn Host) -> Option<Verified> {
         if r.headers().get_all("authorization").iter().count() != 1 {
@@ -133,7 +197,13 @@ impl Authority {
         {
             return None;
         }
-        if !sig.service.matches(
+        let enabled = self.region(&sig);
+        // A route keeps the function paths of Lambda and their limits.
+        let routed =
+            enabled.is_some() && sig.key == sdk::OPERATOR && sig.service != Service::Lambda;
+        if routed {
+            admit(r, &sig)?;
+        } else if !sig.service.matches(
             r.method().as_str(),
             r.uri().path(),
             field(r, "content-type")?,
@@ -175,7 +245,7 @@ impl Authority {
         {
             return None;
         }
-        let block = canonical(r, sig.headers)?;
+        let block = canonical(r, sig.headers, routed)?;
         let payload = digest_text(r.body());
         let supplied = field(r, "x-amz-content-sha256")?;
         if !supplied.is_empty() && supplied != payload {
@@ -195,6 +265,7 @@ impl Authority {
             session,
             service: sig.service,
             s3_signed_millis: None,
+            routed: enabled,
         })
     }
 }

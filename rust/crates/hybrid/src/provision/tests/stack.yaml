@@ -1,0 +1,133 @@
+# A stack with one resource of each type that the module changes. The tests compare
+# what becomes of it with the text that the Go version writes.
+Description: A tenant — with its site
+Parameters:
+  Team: {Type: String, Default: web}
+Conditions:
+  Enforced: !Equals [!Ref Team, web]
+Resources:
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: 2012-10-17
+        Statement: [{Effect: Allow, Principal: {Service: [lambda.amazonaws.com, codebuild.amazonaws.com]}, Action: sts:AssumeRole}]
+      ManagedPolicyArns: [!Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"]
+  Web:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: nodejs22.x
+      Handler: index.handler
+      Role: !GetAtt Role.Arn
+      Code:
+        ZipFile: |
+          exports.handler = async () => "<ok & done>";
+      Environment: {Variables: {MODE: 0o17, RATE: 1.50, TEAM: !Ref Team}}
+  Python:
+    Type: AWS::Lambda::Function
+    Properties: {Runtime: python3.13, Handler: app.handler, Role: !GetAtt Role.Arn, Code: {S3Bucket: assets, S3Key: a.zip}}
+  Image:
+    Type: AWS::Lambda::Function
+    Properties:
+      PackageType: Image
+      Role: !GetAtt Role.Arn
+      Code: {ImageUri: !Sub "${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/app:1"}
+      ImageConfig: {Command: [app.handler]}
+  Url:
+    Type: AWS::Lambda::Url
+    Properties: {AuthType: AWS_IAM, TargetFunctionArn: !GetAtt Web.Arn}
+  Pool:
+    Type: AWS::Cognito::UserPool
+    Properties: {UserPoolName: tenant, MfaConfiguration: !If [Enforced, "ON", OPTIONAL], EnabledMfas: [SOFTWARE_TOKEN_MFA]}
+  Table:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{AttributeName: id, AttributeType: S}, {AttributeName: team, AttributeType: S}]
+      KeySchema: [{AttributeName: id, KeyType: HASH}]
+      GlobalSecondaryIndexes:
+        - {IndexName: teams, KeySchema: [{AttributeName: team, KeyType: HASH}], Projection: {ProjectionType: ALL}}
+  Target:
+    Type: AWS::ApplicationAutoScaling::ScalableTarget
+    Properties: {MinCapacity: 1, MaxCapacity: 4, ServiceNamespace: dynamodb, ScalableDimension: dynamodb:table:ReadCapacityUnits, ResourceId: !Sub "table/${Table}"}
+  Site:
+    Type: AWS::S3::Bucket
+  SitePolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Site
+      PolicyDocument:
+        Statement: [{Effect: Allow, Principal: {CanonicalUser: !GetAtt Identity.S3CanonicalUserId}, Action: s3:GetObject, Resource: !Sub "${Site.Arn}/*"}]
+  Identity:
+    Type: AWS::CloudFront::CloudFrontOriginAccessIdentity
+    Properties: {CloudFrontOriginAccessIdentityConfig: {Comment: site}}
+  Deploy:
+    Type: Custom::CDKBucketDeployment
+    Properties:
+      ServiceToken: !GetAtt Python.Arn
+      SourceBucketNames: [assets]
+      SourceObjectKeys: [site.zip]
+      DestinationBucketName: !Ref Site
+  Gate:
+    Type: AWS::WAFv2::WebACL
+    Properties:
+      Name: gate
+      Scope: REGIONAL
+      DefaultAction: {Allow: {}}
+      VisibilityConfig: {SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: gate}
+      Rules:
+        - Name: common
+          Priority: 1
+          OverrideAction: {None: {}}
+          VisibilityConfig: {SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: common}
+          Statement: {ManagedRuleGroupStatement: {VendorName: AWS, Name: AWSManagedRulesCommonRuleSet, Version: Version_1.0}}
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: aws-waf-logs-gate}
+  GateLogs:
+    Type: AWS::WAFv2::LoggingConfiguration
+    Properties: {ResourceArn: !GetAtt Gate.Arn, LogDestinationConfigs: [!GetAtt Logs.Arn]}
+  Api:
+    Type: AWS::ApiGateway::RestApi
+    Properties: {Name: api}
+  Apps:
+    Type: AWS::ApiGateway::Resource
+    Properties: {RestApiId: !Ref Api, ParentId: !GetAtt Api.RootResourceId, PathPart: apps}
+  Options:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref Api
+      ResourceId: !Ref Apps
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        RequestTemplates: {application/json: '{"statusCode": 204}'}
+        IntegrationResponses: [{StatusCode: "204", ResponseParameters: {method.response.header.Allow: "'GET'"}}]
+      MethodResponses: [{StatusCode: "204", ResponseParameters: {method.response.header.Allow: true}}]
+  Release:
+    Type: AWS::ApiGateway::Deployment
+    DependsOn: Options
+    Properties: {RestApiId: !Ref Api}
+  Live:
+    Type: AWS::ApiGateway::Stage
+    Properties: {RestApiId: !Ref Api, DeploymentId: !Ref Release, StageName: live}
+  Build:
+    Type: AWS::CodeBuild::Project
+    Properties:
+      ServiceRole: !GetAtt Role.Arn
+      Artifacts: {Type: NO_ARTIFACTS}
+      Environment: {Type: LINUX_CONTAINER, ComputeType: BUILD_GENERAL1_SMALL, Image: "aws/codebuild/standard:7.0"}
+      Source: {Type: NO_SOURCE, BuildSpec: "version: 0.2"}
+  Publish:
+    Type: AWS::StepFunctions::StateMachine
+    Properties:
+      RoleArn: !GetAtt Role.Arn
+      DefinitionString: !Sub >-
+        {"StartAt": "Build", "States": {"Build": {"Type": "Task", "End": true,
+        "Resource": "arn:aws:states:::codebuild:startBuild.sync", "Parameters": {"ProjectName": "${Build}"}}}}
+  Record:
+    Type: AWS::Route53::RecordSet
+    Properties: {HostedZoneId: Z1, Name: '*.example.com', Type: CNAME, TTL: 60, ResourceRecords: [example.net]}
+Outputs:
+  Address: {Value: !GetAtt Url.FunctionUrl}

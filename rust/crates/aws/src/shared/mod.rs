@@ -9,7 +9,9 @@ pub(crate) mod query;
 pub mod schema;
 pub mod sdk;
 pub(crate) mod unique;
+pub use unique::members;
 pub(crate) mod wire;
+pub mod worker;
 
 #[derive(Clone, Copy)]
 pub enum Principal<'a> {

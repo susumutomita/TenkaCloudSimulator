@@ -63,9 +63,15 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
         if name == "battle-runtime-config" && opts.get(name).is_some_and(|s| !s.is_empty()) {
             continue;
         }
+        // The validation above refused routes to another owner than this program.
+        #[cfg(unix)]
+        if name.starts_with("codebuild-") {
+            continue;
+        }
         if !matches!(
             name,
             "listen"
+                | "aws-route"
                 | "unsafe-no-auth"
                 | "allow-remote"
                 | "state"
@@ -84,6 +90,11 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
                 | "token-file"
                 | "ssm-key-file"
                 | "aws-sdk-dir"
+                | "build-engine"
+                | "build-host"
+                | "build-image"
+                | "build-network"
+                | "build-privileged"
                 | "show-token"
                 | "rosa-owner"
                 | "vmware-cloud-owner"

@@ -325,6 +325,8 @@ AWS End User Messaging Social は、Meta の埋め込みサインアップの代
 
 AWS CodePipeline は、パイプライン宣言とその過去バージョン、実行、ステージへの進入、アクション実行をチームごとの SQLite にリージョン別に保存する。StartPipelineExecution が実行するのは、Amazon S3 ソース、GitHub 接続のソース、AWS CodeBuild、Extract を false にした Amazon S3 デプロイ、手動承認だけで構成された SUPERSEDED または QUEUED モードの宣言に限り、それ以外は ValidationException で拒否して何も記録しない。S3 アクションはリクエストのトランザクション内で、パイプラインのロール（ローカル IAM に存在し codepipeline.amazonaws.com を信頼するもの）のポリシーを評価したうえで、ローカル S3 のオブジェクトをアーティファクトバケット経由でデプロイ先へコピーする。承認のタイムアウト（既定 7 日）はそのパイプラインへの次のリクエストがエンジンの時計と比較して確定する。GitHub 接続のソースはトランザクションの外で読み、ブランチとタグを 10 秒ごとに比べて、変わればパイプラインを開始する。onFailure の RETRY は失敗したステージを 1 回だけ自動で再試行する。状態の変化は同じトランザクションで記録し、コミット後に EventBridge のイベントと通知として送る。ステージ遷移の無効化、手動のリトライ、ロールバック、ジョブワーカー、Webhook の API、カスタムアクションは HTTP 501 のままである。詳細は docs/aws-codepipeline.md。
 
+AWS を有効にしたネイティブ Rust 版は、CodePipeline の同じ操作に対応し、状態の変化を同じトランザクションで記録する。EventBridge と通知ルールへはまだ送らない。
+
 Amazon Athena は、ワークグループとデータカタログの設定に加えて、クエリ実行（StartQueryExecution、GetQueryExecution、StopQueryExecution、GetQueryResults、ListQueryExecutions）をチームごとの SQLite にリージョン別に保存する。実行できるのはシミュレーター同梱の組み込みテーブル SimulatorLocal.demo.sales に対する SELECT の限定サブセットだけで、組み込み SQLite が評価する。管理されたクエリ結果を有効にしたワークグループだけが対象で、S3 の出力先、Glue、フェデレーションカタログ、KMS 暗号化、サブセット外の SQL は InvalidRequestException で拒否する。実行状態は保存した送信時刻・取消時刻とエンジンの時計から読み取りごとに算出し、バックグラウンド処理は持たない。結果は完了から 24 時間、履歴は 45 日で読めなくなる。詳細と未検証事項は docs/aws-athena.md に記載する。
 
 AWS Config は、リージョンごとに 1 つのカスタマー管理レコーダー、配信チャネル、設定項目、マネージドルール REQUIRED_TAGS とその評価結果をチームごとの SQLite に保存する。バックグラウンド処理は持たず、レコーダーの稼働中に記録状態を読み書きする AWS Config リクエストの書き込みトランザクション内で記録パスを実行し、カタログに保存された 8 種類のリソース（ACM 証明書、Athena ワークグループ、CloudTrail 証跡、CodeBuild プロジェクト、EventBridge イベントバス、RDS DB サブネットグループ、Redshift のパラメータグループとサブネットグループ）の作成・変更・削除を、そのリクエストのエンジン時刻を取得時刻とする設定項目として記録する。2 回のパスの間の変更は後のパス時点の状態にまとめられる。`configuration` は所有サービスが保存している JSON 文書であり、AWS Config のリソーススキーマではない。配信チャネルは開始の前提条件として保存するだけで、S3 や SNS への配信は行わない。ルールは REQUIRED_TAGS のみ作成でき、カスタム Lambda ルール、カスタムポリシールール、その他のマネージドルールは `InvalidParameterValueException` で拒否する。評価は各ライブリソースの最後に記録された設定項目のタグに対して行う。DAILY 記録、サービスリンクレコーダー、適合パック、修復、アグリゲーター、高度なクエリの実行は未対応で、未バインドの操作は HTTP 501 を返す。操作ごとの認可、エラー、制限は [docs/aws-config.md](../aws-config.md) に記載する。
@@ -529,6 +531,8 @@ AWS Emulator に委譲した [ZIP 形式の Lambda 関数](../aws-service-routin
 AWS Emulator の CloudFormation が作成したプロジェクトには、明示指定の `--aws-route codebuild=tenka --aws-route codebuild.projects=aws-emulator --aws-route iam=aws-emulator` を使う。プロジェクトと IAM は AWS Emulator が管理し、実行とビルド履歴は Tenka が管理する。組み込みコマンドはどちらのプロジェクトでも通常のバイナリで実行できる。ソースを保管する S3 は独立して選べる。新規実行時に署名付きでプロジェクトを取得し、ロールの信頼と権限を確認する。履歴は ARN と作成時刻で世代を区別する。取得失敗時には別のストアに切り替えない。
 
 [AWS CodeBuild](../aws-codebuild.md) は `NO_SOURCE` の限定コマンドを内蔵の時計で評価する。`--aws-route codebuild=tenka` を指定すると、ローカル IAM ロールの信頼関係と `s3:GetObject` の許可を検証した上で、設定した S3 から ZIP を取得できる。展開はメモリ内だけで行い、履歴には判定結果を保存する。Go バイナリはホストのコマンドやコンテナを起動しない。通常起動ではランタイムが必要なビルドは失敗する。
+
+AWS を有効にしたネイティブ Rust 版は、CodeBuild の同じ操作、組み込みコマンド、`--codebuild-worker-fd` のワーカーに対応する。コンテナでのビルドにはまだ対応しない。`--build-engine` には AWS Emulator のプロジェクトとロールが要り、この版にはまだ `--aws-emulator-dir` がない。
 
 ビルドごとに指定された環境変数の値は履歴に追加しない。例外として、運営者が起動時に `--codebuild-history-env` で指定した合成の識別子だけを、検証後に個々のビルドに記録できる。プロジェクトの設定には反映しない。
 

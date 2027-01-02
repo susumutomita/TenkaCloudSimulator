@@ -1,5 +1,7 @@
 pub const COMPONENT: &str = "hybrid";
 
+#[cfg(not(target_family = "wasm"))]
+pub mod provision;
 mod universe;
 use std::{
     collections::BTreeSet,

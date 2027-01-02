@@ -25,14 +25,14 @@ impl From<store::Error> for Error {
         Self::Store(e)
     }
 }
-impl From<Failure> for Error {
-    fn from(e: Failure) -> Self {
-        Self::Modeled(e)
-    }
-}
 impl From<rusqlite::Error> for Error {
     fn from(e: rusqlite::Error) -> Self {
         Self::Store(e.into())
+    }
+}
+impl From<Failure> for Error {
+    fn from(e: Failure) -> Self {
+        Self::Modeled(e)
     }
 }
 

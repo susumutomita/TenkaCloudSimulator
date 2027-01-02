@@ -597,6 +597,68 @@ pub trait Platform {
             "The simulator has no Secrets Manager to read the secret from.",
         ))
     }
+
+    /// The roles and the objects of pipeline actions.
+    fn pipelines(&self) -> Option<&dyn PipelineStore> {
+        None
+    }
+}
+
+/// The IAM and S3 stores behind the actions of AWS CodePipeline. Every function
+/// runs in the transaction of the execution, so a local object and the state
+/// that records it are stored together.
+pub trait PipelineStore {
+    /// What the identity policy of the role of this pipeline allows. None when
+    /// the role does not exist or does not trust codepipeline.amazonaws.com.
+    fn role(
+        &self,
+        tx: &Transaction<'_>,
+        pipeline: &str,
+        role: &str,
+    ) -> std::result::Result<Option<Allows>, Failure>;
+    /// Whether the bucket of this Region keeps the versions of its objects.
+    fn versioned(
+        &self,
+        tx: &Transaction<'_>,
+        region: &str,
+        bucket: &str,
+    ) -> std::result::Result<bool, ObjectFault>;
+    /// The current version of an object.
+    fn read(
+        &self,
+        tx: &Transaction<'_>,
+        region: &str,
+        bucket: &str,
+        key: &str,
+    ) -> std::result::Result<PipelineObject, ObjectFault>;
+    fn write(
+        &self,
+        tx: &Transaction<'_>,
+        region: &str,
+        bucket: &str,
+        key: &str,
+        data: &[u8],
+    ) -> std::result::Result<(), ObjectFault>;
+}
+
+/// One version of an object that a pipeline action read.
+pub struct PipelineObject {
+    pub data: Vec<u8>,
+    pub version: String,
+    pub etag: String,
+    pub modified: OffsetDateTime,
+}
+
+/// Why an object of a pipeline action cannot be read or written.
+pub enum ObjectFault {
+    /// The bucket does not exist in this Region.
+    NoBucket,
+    NoObject,
+    /// The key is not printable UTF-8 of at most 1024 bytes.
+    Key,
+    /// The store refuses more data.
+    Full,
+    Failed(Failure),
 }
 /// A process with the catalog alone.
 pub struct Alone;
@@ -736,6 +798,29 @@ pub fn resource<'a>(q: &Lookup<'a, '_, '_, '_>, kind: &str) -> Result<&'a Value>
         .iter()
         .find(|resource| resource["Kind"] == kind)
         .ok_or_else(|| crate::store::Error::Invalid("unbound resource").into())
+}
+
+/// Create the resource of the declaration, as an operation without a function
+/// of its own does. Members of `input` can differ from those of the request.
+pub fn create(
+    q: &mut Lookup<'_, '_, '_, '_>,
+    input: &Fields,
+    request: &Input,
+    out: &mut Projection<'_, '_>,
+) -> Result<Fields> {
+    let kind = q.call.spec["Resource"].as_str().unwrap_or_default();
+    let resource = resource(q, kind)?;
+    let mut q = Lookup {
+        rds: q.rds,
+        db: q.db,
+        call: q.call,
+        input,
+        env: &mut *q.env,
+        auth: &mut *q.auth,
+        owner: None,
+        ancestor: None,
+    };
+    crate::table::create(&mut q, resource, request, out)
 }
 
 /// The ARN that a resource of this kind and name has, or would have.

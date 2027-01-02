@@ -59,6 +59,39 @@ impl Binding {
     }
 }
 
+/// Name the service that no route gives an owner, in the error format that its
+/// client reads. This says nothing about the credentials.
+#[cfg(has_aws)]
+pub(super) fn unserved(r: &Input, service: &str) -> Reply {
+    const CODE: &str = "UnsupportedOperation";
+    let message = format!(
+        "TenkaCloud Simulator does not serve signed {service} requests from this caller. The delegation policy does not give the service to the AWS Emulator."
+    );
+    let media = r.headers().get(header::CONTENT_TYPE);
+    let media = media.and_then(|v| v.to_str().ok()).unwrap_or_default();
+    if matches!(service, "cloudfront" | "route53")
+        || media.starts_with("application/x-www-form-urlencoded")
+    {
+        return tenka_sim_aws::cloudformation::refuse(CODE, &message);
+    }
+    let media = match media {
+        media if media.starts_with("application/x-amz-json-") => media,
+        _ => "application/json",
+    };
+    Response::builder()
+        .status(400)
+        .header(header::CONTENT_TYPE, media)
+        .header("x-amzn-errortype", CODE)
+        .body(
+            format!(
+                "{}\n",
+                serde_json::json!({"__type": CODE, "message": message})
+            )
+            .into_bytes(),
+        )
+        .unwrap()
+}
+
 pub(crate) fn sdk_error(r: &Input) -> Reply {
     let h = r.headers();
     let target = h
