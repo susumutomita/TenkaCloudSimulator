@@ -14,7 +14,7 @@ use crate::{
     ports::Principal,
 };
 use anyhow::{Context, Result, anyhow};
-use serde_json::{json, value::RawValue};
+use serde_json::value::RawValue;
 use std::{sync::Arc, time::Duration};
 use time::OffsetDateTime;
 use tokio::{sync::watch, time::Instant};
@@ -97,7 +97,7 @@ impl Containers {
             running: true,
             ..Told::default()
         });
-        let reply = Reply::new(json!(told).to_string().into_bytes());
+        let reply = Reply::new(told.to_body());
         let (mut head, body) = reply.into_parts();
         let media = http::HeaderValue::from_static("application/json");
         head.headers.insert("content-type", media);

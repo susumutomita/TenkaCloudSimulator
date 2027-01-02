@@ -101,6 +101,25 @@ pub struct Told {
     pub error: Option<Fault>,
 }
 
+impl Told {
+    /// The answer of the function goes through as it wrote it. A JSON value between would
+    /// sort its members and round its large numbers.
+    pub fn to_body(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("texts and JSON are always written")
+    }
+}
+
+#[test]
+fn the_answer_of_a_function_stays_as_written() {
+    let written = r#"{"statusCode":200,"body":"x","at":12345678901234567890123,"half":1.50}"#;
+    let told = Told {
+        payload: Some(RawValue::from_string(written.into()).unwrap()),
+        ..Told::default()
+    };
+    let body = String::from_utf8(told.to_body()).unwrap();
+    assert_eq!(body, format!("{{\"payload\":{written}}}"));
+}
+
 /// The names of a function in its container.
 #[derive(Clone, Debug, Default)]
 pub struct About {
