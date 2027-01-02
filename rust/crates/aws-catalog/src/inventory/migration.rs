@@ -476,6 +476,3 @@ pub(super) fn configurations(q: &Lookup) -> Result<Fields> {
     }
     attach::reply(q, &json!({"configurations":docs}))
 }
-
-// Only stored synthetic registrations are removed. This does not contact a
-// collector or send a start/stop instruction to any agent.
