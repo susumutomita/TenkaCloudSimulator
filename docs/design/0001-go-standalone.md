@@ -15,7 +15,7 @@ EC2 の起動スクリプトをオフラインで取り出すには、`rust/` �
 Rust 版のネイティブ CLI は、設定済みの所有者（`--cloud-storage-owner`）とプロジェクト（`--gcp-project`、`--gcp-project-number`）に、Google Cloud と Azure の次の部分も提供します。それぞれ Cargo の feature で選びます。Google Cloud のサービスを外したビルドは、その要求に 501 を返します。
 
 - `gcp-storage`: `/_simulator/providers/gcp/storage/v1` でバケットとオブジェクトの11操作に対応します。アップロードは `media`、`multipart`、`resumable` で、1オブジェクト 1 MiB までです。バッチ要求、Google の認証情報、IAM には対応しません。
-- `gcp-pubsub`: トピック、サブスクリプション、スナップショットの18操作（publish、pull、acknowledge、seek を含む）に対応します。ラベルは拒否します。Go 版と違い、トピックとスナップショットの変更、サブスクリプションの切り離し、トピックごとのサブスクリプションとスナップショットの一覧には対応しません。
+- `gcp-pubsub`: トピック、サブスクリプション、スナップショットの21操作に対応します。スナップショットのラベルは作成時に保存し、`updateMask=labels` で置換・消去できます。トピック別の一覧は同じ名前で再作成したトピックを区別し、所属するサブスクリプションとスナップショットの名前を返します。トピックとサブスクリプションのラベル、トピックの変更、サブスクリプションの切り離しは未対応です。
 - `gcp-catalog`: [Google Cloud サービスカタログ](../gcp-catalog.md)の43 API、確認済みの790操作のすべてに対応します。AlloyDB、BigLake、Dataplex、Cloud Logging、Secure Web Proxy などです。応答、上限、権限は Go 版と同じです。API が持つ範囲で `etag`、`requestId`、`validateOnly`、`updateMask`、ページ、オペレーションを使えます。保存するのは設定だけで、データベース、ジョブ、ネットワークは動きません。
 - `gcp-trace`、`gcp-errorreporting`、`gcp-dns`、`gcp-profiler`: [Cloud Trace](../gcp-trace.md) v1、[Error Reporting](../gcp-error-reporting.md)（元のログを含む）、Cloud DNS v1、[Cloud Profiler](../gcp-profiler.md) のうち、Go 版が提供する操作のすべてに対応します。
 - `gcp-licensemanager`: `--enable-license-manager` で一度起動すると、[License Manager](../gcp-license-manager.md) の8操作に対応します。製品は `office-2021` と、`--license-manager-product` で指定したものです。

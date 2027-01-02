@@ -72,6 +72,7 @@ pub const METHODS: &[&str] = &[
     "projects.snapshots.delete",
     "projects.snapshots.get",
     "projects.snapshots.list",
+    "projects.snapshots.patch",
     "projects.subscriptions.acknowledge",
     "projects.subscriptions.create",
     "projects.subscriptions.delete",
@@ -86,10 +87,13 @@ pub const METHODS: &[&str] = &[
     "projects.topics.get",
     "projects.topics.list",
     "projects.topics.publish",
+    "projects.topics.snapshots.list",
+    "projects.topics.subscriptions.list",
 ];
 const CONTROL: usize = 64 << 10;
 fn api() -> Api<'static> {
     let methods = [
+        ("PATCH snapshots/*", "pubsub.snapshots.update", CONTROL),
         ("PUT snapshots/*", "pubsub.snapshots.create", CONTROL),
         ("GET snapshots/*", "pubsub.snapshots.get", 0),
         ("GET snapshots", "pubsub.snapshots.list", 0),
@@ -105,6 +109,8 @@ fn api() -> Api<'static> {
             512 << 10,
         ),
         ("PUT topics/*", "pubsub.topics.create", CONTROL),
+        ("GET topics/*/subscriptions", "pubsub.topics.get", 0),
+        ("GET topics/*/snapshots", "pubsub.topics.get", 0),
         ("GET topics/*", "pubsub.topics.get", 0),
         ("GET topics", "pubsub.topics.list", 0),
         ("DELETE topics/*", "pubsub.topics.delete", 0),
@@ -135,7 +141,9 @@ fn api() -> Api<'static> {
     ]
     .into_iter()
     .map(|(key, permission, body_limit)| {
-        let query: &[&str] = if permission.ends_with(".list") {
+        let query: &[&str] = if permission.ends_with(".list")
+            || matches!(key, "GET topics/*/subscriptions" | "GET topics/*/snapshots")
+        {
             &["pageSize", "pageToken"]
         } else {
             &[]
@@ -224,9 +232,12 @@ fn attempt(
         }
         Err(refusal @ Error(404, "NOT_FOUND", _)) => {
             let kind = match q.key() {
-                "GET topics/*" | "DELETE topics/*" => "topic",
+                "GET topics/*"
+                | "DELETE topics/*"
+                | "GET topics/*/subscriptions"
+                | "GET topics/*/snapshots" => "topic",
                 "GET subscriptions/*" | "DELETE subscriptions/*" => "subscription",
-                "GET snapshots/*" | "DELETE snapshots/*" => "snapshot",
+                "GET snapshots/*" | "DELETE snapshots/*" | "PATCH snapshots/*" => "snapshot",
                 _ => return failed(refusal),
             };
             rest::error(
@@ -435,7 +446,12 @@ fn describe(tx: &Transaction<'_>, collection: &str, id: &str) -> Result<Value> {
     doc["pushConfig"] = json!({});
     Ok(doc)
 }
-fn list(tx: &Transaction<'_>, q: &Checked<'_>, collection: &str) -> Result<Value> {
+fn list(
+    tx: &Transaction<'_>,
+    q: &Checked<'_>,
+    collection: &str,
+    parent: Option<i64>,
+) -> Result<Value> {
     const SIZE: Error = Error(
         400,
         "INVALID_ARGUMENT",
@@ -463,13 +479,25 @@ fn list(tx: &Transaction<'_>, q: &Checked<'_>, collection: &str) -> Result<Value
             .ok_or(TOKEN)?
             .into();
     }
+    // Use the topic sequence, not its reusable name. A detached
+    // subscription still exists, but no longer belongs to this list.
+    let condition = match (parent, collection) {
+        (None, _) => "",
+        (Some(_), "subscriptions") => " AND topic=?2 AND detached=0",
+        (Some(_), "snapshots") => " AND topic=?2",
+        _ => return Err(INTERNAL),
+    };
     let mut stmt = tx.prepare(&format!(
-        "SELECT id FROM gcp_pubsub_{collection} WHERE project=? ORDER BY id"
+        "SELECT id FROM gcp_pubsub_{collection} WHERE project=?1{condition} ORDER BY id"
     ))?;
+    let mut rows = match parent {
+        Some(seq) => stmt.query(params![PROJECT, seq])?,
+        None => stmt.query([PROJECT.get()])?,
+    };
     let mut items = Vec::new();
     let mut reply = json!({});
-    for id in stmt.query_map([PROJECT.get()], |r| r.get::<_, String>(0))? {
-        let id = id?;
+    while let Some(row) = rows.next()? {
+        let id: String = row.get(0)?;
         let name = resource(collection, &id);
         if name <= after {
             continue;
@@ -479,7 +507,11 @@ fn list(tx: &Transaction<'_>, q: &Checked<'_>, collection: &str) -> Result<Value
                 json!(URL_SAFE_NO_PAD.encode(format!("{collection}\n{after}")));
             break;
         }
-        items.push(describe(tx, collection, &id)?);
+        items.push(if parent.is_some() {
+            json!(name)
+        } else {
+            describe(tx, collection, &id)?
+        });
         after = name;
     }
     if !items.is_empty() {
@@ -507,9 +539,12 @@ fn serve(
         _ => "subscriptions",
     };
     let Some(id) = q.ids.first() else {
-        return list(tx, q, collection);
+        return list(tx, q, collection, None);
     };
     match q.key() {
+        "GET topics/*/subscriptions" => list(tx, q, "subscriptions", Some(topic(tx, id)?)),
+        "GET topics/*/snapshots" => list(tx, q, "snapshots", Some(topic(tx, id)?)),
+        "PATCH snapshots/*" => snapshots::patch(tx, q, id),
         "PATCH subscriptions/*" => policy::patch(tx, q, id, now),
         "PUT snapshots/*" => snapshots::create(tx, q, id, now),
         "GET snapshots/*" | "GET topics/*" | "GET subscriptions/*" => describe(tx, collection, id),
@@ -644,6 +679,137 @@ mod tests {
             unreachable!()
         }
         fn log(&self, _: &str) {}
+    }
+
+    #[test]
+    fn snapshot_labels_and_topic_membership_follow_local_state() {
+        let mut db = database();
+        let host = Fixture {
+            now: Cell::new(1_800_000_000_120),
+            counter: Cell::new(0),
+        };
+        let mut call = |method: &str, path: &str, body: Value, status: u16| {
+            let request = Request::builder()
+                .method(method)
+                .uri(format!("{PREFIX}projects/{PROJECT}/{path}"))
+                .header("content-type", "application/json")
+                .body(if body.is_null() {
+                    Vec::new()
+                } else {
+                    body.to_string().into_bytes()
+                })
+                .unwrap();
+            let response = handle(&mut db, &host, OWNER.get(), &request);
+            let value: Value = serde_json::from_slice(response.body()).unwrap();
+            assert_eq!(response.status(), status, "{method} {path}: {value}");
+            value
+        };
+        let snap = "snapshots/checkpoint";
+        let snapshots = "topics/orders/snapshots";
+        let subscriptions = "topics/orders/subscriptions";
+        let patch = |labels: Value| json!({"snapshot":{"labels":labels},"updateMask":"labels"});
+        // The native schema starts empty.
+        for path in [snapshots, subscriptions] {
+            assert_eq!(
+                call("GET", path, Value::Null, 404)["error"]["message"],
+                "Resource not found (resource=orders). There is no such topic in the project."
+            );
+        }
+        call("PATCH", snap, patch(json!({"stage":"new"})), 404);
+        let topic = resource("topics", "orders");
+        let sub = resource("subscriptions", "orders-a");
+        let name = resource("snapshots", "checkpoint");
+        // Create parents through the public metadata methods.
+        call("PUT", "topics/orders", json!({}), 200);
+        call("PUT", "topics/other", json!({}), 200);
+        for path in [snapshots, subscriptions] {
+            assert_eq!(call("GET", path, Value::Null, 200), json!({}));
+        }
+        for id in ["orders-b", "orders-a"] {
+            call(
+                "PUT",
+                &format!("subscriptions/{id}"),
+                json!({"topic":topic}),
+                200,
+            );
+        }
+        let page = call(
+            "GET",
+            &format!("{subscriptions}?pageSize=1"),
+            Value::Null,
+            200,
+        );
+        assert_eq!(page["subscriptions"], json!([sub]));
+        let token = page["nextPageToken"].as_str().unwrap();
+        assert_eq!(
+            call(
+                "GET",
+                &format!("{subscriptions}?pageToken={token}"),
+                Value::Null,
+                200
+            ),
+            json!({"subscriptions":[resource("subscriptions","orders-b")]})
+        );
+        call(
+            "GET",
+            &format!("{snapshots}?pageToken={token}"),
+            Value::Null,
+            400,
+        );
+        call(
+            "PUT",
+            snap,
+            json!({"subscription":sub,"labels":{"Invalid":"value"}}),
+            400,
+        );
+        let mut doc = call(
+            "PUT",
+            snap,
+            json!({"subscription":sub,"labels":{"stage":"new"}}),
+            200,
+        );
+        assert_eq!(doc["labels"], json!({"stage":"new"}));
+        assert_eq!(doc["topic"], topic);
+        assert_eq!(
+            call("GET", snapshots, Value::Null, 200),
+            json!({"snapshots":[name]})
+        );
+        assert_eq!(
+            call("GET", "topics/other/snapshots", Value::Null, 200),
+            json!({})
+        );
+        doc["labels"] = json!({"color":"blue"});
+        assert_eq!(call("PATCH", snap, patch(doc["labels"].clone()), 200), doc);
+        call(
+            "PATCH",
+            snap,
+            json!({"snapshot":{"topic":topic},"updateMask":"topic"}),
+            400,
+        );
+        call("PATCH", snap, patch(json!({"bad":"UPPER"})), 400);
+        assert_eq!(call("GET", snap, Value::Null, 200), doc);
+        assert_eq!(
+            call("GET", "snapshots", Value::Null, 200),
+            json!({"snapshots":[doc]})
+        );
+        doc.as_object_mut().unwrap().remove("labels");
+        assert_eq!(
+            call(
+                "PATCH",
+                snap,
+                json!({"snapshot":{},"updateMask":"labels"}),
+                200
+            ),
+            doc
+        );
+        assert_eq!(call("GET", snap, Value::Null, 200), doc);
+        call("DELETE", "topics/orders", Value::Null, 200);
+        call("PUT", "topics/orders", json!({}), 200);
+        for path in [snapshots, subscriptions] {
+            assert_eq!(call("GET", path, Value::Null, 200), json!({}));
+        }
+        call("DELETE", snap, Value::Null, 200);
+        call("GET", snap, Value::Null, 404);
     }
 
     #[test]

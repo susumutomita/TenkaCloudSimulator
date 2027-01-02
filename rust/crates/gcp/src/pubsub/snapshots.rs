@@ -1,7 +1,23 @@
 //! A snapshot holds its explicit backlog and every message issued later.
 //! Topic sequence numbers (not reusable names) identify the stream.
 use super::*;
+use crate::message::{self, Kind};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+
+const WHY: &str = "a snapshot of the simulator has a name, labels and a subscription.";
+const SNAPSHOT: message::Fields = &[
+    ("name", Kind::Text),
+    ("labels", Kind::Labels),
+    ("topic", Kind::Any),
+    ("expireTime", Kind::Any),
+];
+
+// Go stores absent and empty labels as JSON null, and omits them on reads.
+fn labels(doc: &serde_json::Map<String, Value>) -> String {
+    doc.get("labels")
+        .filter(|labels| labels.as_object().is_some_and(|m| !m.is_empty()))
+        .map_or_else(|| "null".to_owned(), Value::to_string)
+}
 
 struct Snapshot {
     seq: i64,
@@ -48,10 +64,18 @@ fn source<'a>(collection: &str, name: &'a str) -> Result<&'a str> {
         .ok_or(INVALID)
 }
 pub(super) fn create(tx: &Transaction<'_>, q: &Checked<'_>, id: &str, now: i64) -> Result<Value> {
-    let doc = object(q, &[("subscription", Shape::Text)])?;
+    let doc = message::decode(
+        q.body,
+        "CreateSnapshotRequest",
+        WHY,
+        &[("subscription", Kind::Text), ("labels", Kind::Labels)],
+    )
+    .map_err(|_| INVALID)?;
     let from = source(
         "subscriptions",
-        doc["subscription"].as_str().ok_or(INVALID)?,
+        doc.get("subscription")
+            .and_then(Value::as_str)
+            .ok_or(INVALID)?,
     )?;
     let (exists, count): (bool, i64) = tx.query_row(
         "SELECT coalesce(max(id=?),0),count(*) FROM gcp_pubsub_snapshots WHERE project=?",
@@ -86,14 +110,45 @@ pub(super) fn create(tx: &Transaction<'_>, q: &Checked<'_>, id: &str, now: i64) 
         ));
     }
     let seq:i64=tx.query_row("INSERT INTO gcp_pubsub_snapshots(project,id,topic,after,expires,labels)
-        VALUES(?,?,?,coalesce((SELECT message FROM gcp_pubsub_issued WHERE id=1),0),?,'null') RETURNING seq",
-        params![PROJECT,id,s.topic,expires],|r|r.get(0))?;
+        VALUES(?,?,?,coalesce((SELECT message FROM gcp_pubsub_issued WHERE id=1),0),?,?) RETURNING seq",
+        params![PROJECT,id,s.topic,expires,labels(&doc)],|r|r.get(0))?;
     tx.execute(
         &format!(
             "INSERT INTO gcp_pubsub_snapshot_messages(snapshot,message) SELECT ?,m.seq{BACKLOG}"
         ),
         params![seq, s.seq, s.topic, PROJECT],
     )?;
+    describe(tx, id)
+}
+
+pub(super) fn patch(tx: &Transaction<'_>, q: &Checked<'_>, id: &str) -> Result<Value> {
+    let doc = message::decode(
+        q.body,
+        "UpdateSnapshotRequest",
+        WHY,
+        &[
+            ("snapshot", Kind::Object(SNAPSHOT)),
+            ("updateMask", Kind::Text),
+        ],
+    )
+    .map_err(|_| INVALID)?;
+    let current = load(tx, id)?;
+    let empty = serde_json::Map::new();
+    let given = doc
+        .get("snapshot")
+        .and_then(Value::as_object)
+        .unwrap_or(&empty);
+    let mask = doc
+        .get("updateMask")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let stored = serde_json::Map::from_iter([("labels".to_owned(), current.labels)]);
+    let changed =
+        message::merge(mask, &["labels"], SNAPSHOT, &stored, given).map_err(|_| INVALID)?;
+    one(tx.execute(
+        "UPDATE gcp_pubsub_snapshots SET labels=? WHERE seq=?",
+        params![labels(&changed), current.seq],
+    )?)?;
     describe(tx, id)
 }
 
