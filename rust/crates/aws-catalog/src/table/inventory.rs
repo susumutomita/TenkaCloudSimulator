@@ -70,6 +70,9 @@ pub(super) fn metadata(service: &Service, spec: &Value) -> bool {
         ("fsx", Some("fsx.preflight")) => matches!(
             op,
             ("DescribeFileCaches", "list", "fileCache")
+                | ("UpdateSnapshot", "update", "snapshot")
+                | ("DeleteBackup", "delete", "backup")
+                | ("DeleteFileCache", "delete", "fileCache")
                 | ("DescribeSnapshots", "list", "snapshot")
                 | ("DescribeBackups", "list", "backup")
                 | ("DescribeDataRepositoryAssociations", "list", "association")

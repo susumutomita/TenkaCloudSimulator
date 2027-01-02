@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use tenka_sim_core::Host;
 use tenka_sim_rules::gcp::{
     pubsub::*,
-    rest::{Method, Project},
+    rest::{Method, Project, Refusal},
 };
 use tenka_sim_wire::google_azure_json::{Protocol, Shape};
 mod filter;
@@ -25,38 +25,48 @@ mod snapshots;
 mod waiting;
 pub use waiting::handle;
 
-#[derive(Debug, Clone, Copy)]
-/// HTTP code, Google's name of the reason, and the text for the reader.
-struct Error(u16, &'static str, &'static str);
-type Result<T> = std::result::Result<T, Error>;
-const INVALID: Error = Error(
+#[derive(Debug)]
+enum Failure {
+    Error(u16, &'static str, &'static str),
+    Validation(Refusal<'static>),
+}
+use Failure::Error;
+type Result<T> = std::result::Result<T, Failure>;
+
+impl From<Refusal<'static>> for Failure {
+    fn from(reason: Refusal<'static>) -> Self {
+        Self::Validation(reason)
+    }
+}
+
+const INVALID: Failure = Error(
     400,
     "INVALID_ARGUMENT",
     "The request is not valid, or uses a field that the simulator does not support.",
 );
-const SUBSCRIPTION_NAME: Error = Error(
+const SUBSCRIPTION_NAME: Failure = Error(
     400,
     "INVALID_ARGUMENT",
     "Subscription.name differs from the name in the path.",
 );
-const CONFLICT: Error = Error(
+const CONFLICT: Failure = Error(
     409,
     "ALREADY_EXISTS",
     "The resource already exists or is in use.",
 );
-const MISSING: Error = Error(404, "NOT_FOUND", "The requested resource was not found.");
-const FULL: Error = Error(
+const MISSING: Failure = Error(404, "NOT_FOUND", "The requested resource was not found.");
+const FULL: Failure = Error(
     429,
     "RESOURCE_EXHAUSTED",
     "The local limit of this exercise is reached.",
 );
-const INTERNAL: Error = Error(500, "INTERNAL", "The local operation did not complete.");
-const UNSERVED: Error = Error(
+const INTERNAL: Failure = Error(500, "INTERNAL", "The local operation did not complete.");
+const UNSERVED: Failure = Error(
     501,
     "UNIMPLEMENTED",
     "The simulator does not serve this method.",
 );
-impl From<rusqlite::Error> for Error {
+impl From<rusqlite::Error> for Failure {
     fn from(_: rusqlite::Error) -> Self {
         INTERNAL
     }
@@ -72,6 +82,7 @@ pub const METHODS: &[&str] = &[
     "projects.snapshots.delete",
     "projects.snapshots.get",
     "projects.snapshots.list",
+    "projects.snapshots.patch",
     "projects.subscriptions.acknowledge",
     "projects.subscriptions.create",
     "projects.subscriptions.delete",
@@ -86,10 +97,13 @@ pub const METHODS: &[&str] = &[
     "projects.topics.get",
     "projects.topics.list",
     "projects.topics.publish",
+    "projects.topics.snapshots.list",
+    "projects.topics.subscriptions.list",
 ];
 const CONTROL: usize = 64 << 10;
 fn api() -> Api<'static> {
     let methods = [
+        ("PATCH snapshots/*", "pubsub.snapshots.update", CONTROL),
         ("PUT snapshots/*", "pubsub.snapshots.create", CONTROL),
         ("GET snapshots/*", "pubsub.snapshots.get", 0),
         ("GET snapshots", "pubsub.snapshots.list", 0),
@@ -105,6 +119,8 @@ fn api() -> Api<'static> {
             512 << 10,
         ),
         ("PUT topics/*", "pubsub.topics.create", CONTROL),
+        ("GET topics/*/subscriptions", "pubsub.topics.get", 0),
+        ("GET topics/*/snapshots", "pubsub.topics.get", 0),
         ("GET topics/*", "pubsub.topics.get", 0),
         ("GET topics", "pubsub.topics.list", 0),
         ("DELETE topics/*", "pubsub.topics.delete", 0),
@@ -135,7 +151,9 @@ fn api() -> Api<'static> {
     ]
     .into_iter()
     .map(|(key, permission, body_limit)| {
-        let query: &[&str] = if permission.ends_with(".list") {
+        let query: &[&str] = if permission.ends_with(".list")
+            || matches!(key, "GET topics/*/subscriptions" | "GET topics/*/snapshots")
+        {
             &["pageSize", "pageToken"]
         } else {
             &[]
@@ -171,8 +189,11 @@ pub fn capabilities() -> Value {
     })
 }
 
-fn failed(Error(code, status, text): Error) -> Response<Vec<u8>> {
-    rest::error(code, status, text)
+fn failed(failure: Failure) -> Response<Vec<u8>> {
+    match failure {
+        Error(code, status, text) => rest::error(code, status, text),
+        Failure::Validation(reason) => rest::refused(&reason),
+    }
 }
 
 /// Answer once. A pull that may wait leaves the time to look again in `wait`.
@@ -222,16 +243,19 @@ fn attempt(
                 ),
             )
         }
-        Err(refusal @ Error(404, "NOT_FOUND", _)) => {
+        Err(refusal @ Error(code @ 404, status @ "NOT_FOUND", _)) => {
             let kind = match q.key() {
-                "GET topics/*" | "DELETE topics/*" => "topic",
+                "GET topics/*"
+                | "DELETE topics/*"
+                | "GET topics/*/subscriptions"
+                | "GET topics/*/snapshots" => "topic",
                 "GET subscriptions/*" | "DELETE subscriptions/*" => "subscription",
-                "GET snapshots/*" | "DELETE snapshots/*" => "snapshot",
+                "GET snapshots/*" | "DELETE snapshots/*" | "PATCH snapshots/*" => "snapshot",
                 _ => return failed(refusal),
             };
             rest::error(
-                refusal.0,
-                refusal.1,
+                code,
+                status,
                 &format!(
                     "Resource not found (resource={:.255}). There is no such {kind} in the project.",
                     q.ids[0]
@@ -435,13 +459,18 @@ fn describe(tx: &Transaction<'_>, collection: &str, id: &str) -> Result<Value> {
     doc["pushConfig"] = json!({});
     Ok(doc)
 }
-fn list(tx: &Transaction<'_>, q: &Checked<'_>, collection: &str) -> Result<Value> {
-    const SIZE: Error = Error(
+fn list(
+    tx: &Transaction<'_>,
+    q: &Checked<'_>,
+    collection: &str,
+    parent: Option<i64>,
+) -> Result<Value> {
+    const SIZE: Failure = Error(
         400,
         "INVALID_ARGUMENT",
         "pageSize must be a whole number that is not negative.",
     );
-    const TOKEN: Error = Error(
+    const TOKEN: Failure = Error(
         400,
         "INVALID_ARGUMENT",
         "The page token is not one of this list.",
@@ -463,13 +492,25 @@ fn list(tx: &Transaction<'_>, q: &Checked<'_>, collection: &str) -> Result<Value
             .ok_or(TOKEN)?
             .into();
     }
+    // Use the topic sequence, not its reusable name. A detached
+    // subscription still exists, but no longer belongs to this list.
+    let condition = match (parent, collection) {
+        (None, _) => "",
+        (Some(_), "subscriptions") => " AND topic=?2 AND detached=0",
+        (Some(_), "snapshots") => " AND topic=?2",
+        _ => return Err(INTERNAL),
+    };
     let mut stmt = tx.prepare(&format!(
-        "SELECT id FROM gcp_pubsub_{collection} WHERE project=? ORDER BY id"
+        "SELECT id FROM gcp_pubsub_{collection} WHERE project=?1{condition} ORDER BY id"
     ))?;
+    let mut rows = match parent {
+        Some(seq) => stmt.query(params![PROJECT, seq])?,
+        None => stmt.query([PROJECT.get()])?,
+    };
     let mut items = Vec::new();
     let mut reply = json!({});
-    for id in stmt.query_map([PROJECT.get()], |r| r.get::<_, String>(0))? {
-        let id = id?;
+    while let Some(row) = rows.next()? {
+        let id: String = row.get(0)?;
         let name = resource(collection, &id);
         if name <= after {
             continue;
@@ -479,7 +520,11 @@ fn list(tx: &Transaction<'_>, q: &Checked<'_>, collection: &str) -> Result<Value
                 json!(URL_SAFE_NO_PAD.encode(format!("{collection}\n{after}")));
             break;
         }
-        items.push(describe(tx, collection, &id)?);
+        items.push(if parent.is_some() {
+            json!(name)
+        } else {
+            describe(tx, collection, &id)?
+        });
         after = name;
     }
     if !items.is_empty() {
@@ -507,9 +552,12 @@ fn serve(
         _ => "subscriptions",
     };
     let Some(id) = q.ids.first() else {
-        return list(tx, q, collection);
+        return list(tx, q, collection, None);
     };
     match q.key() {
+        "GET topics/*/subscriptions" => list(tx, q, "subscriptions", Some(topic(tx, id)?)),
+        "GET topics/*/snapshots" => list(tx, q, "snapshots", Some(topic(tx, id)?)),
+        "PATCH snapshots/*" => snapshots::patch(tx, q, id),
         "PATCH subscriptions/*" => policy::patch(tx, q, id, now),
         "PUT snapshots/*" => snapshots::create(tx, q, id, now),
         "GET snapshots/*" | "GET topics/*" | "GET subscriptions/*" => describe(tx, collection, id),
@@ -644,6 +692,165 @@ mod tests {
             unreachable!()
         }
         fn log(&self, _: &str) {}
+    }
+
+    #[test]
+    fn snapshot_labels_and_topic_membership_follow_local_state() {
+        let mut db = database();
+        let host = Fixture {
+            now: Cell::new(1_800_000_000_120),
+            counter: Cell::new(0),
+        };
+        let mut call = |method: &str, path: &str, body: Value, status: u16| {
+            let request = Request::builder()
+                .method(method)
+                .uri(format!("{PREFIX}projects/{PROJECT}/{path}"))
+                .header("content-type", "application/json")
+                .body(if body.is_null() {
+                    Vec::new()
+                } else {
+                    body.to_string().into_bytes()
+                })
+                .unwrap();
+            let response = handle(&mut db, &host, OWNER.get(), &request);
+            let value: Value = serde_json::from_slice(response.body()).unwrap();
+            assert_eq!(response.status(), status, "{method} {path}: {value}");
+            value
+        };
+        let snap = "snapshots/checkpoint";
+        let snapshots = "topics/orders/snapshots";
+        let subscriptions = "topics/orders/subscriptions";
+        let patch = |labels: Value| json!({"snapshot":{"labels":labels},"updateMask":"labels"});
+        // The native schema starts empty.
+        for path in [snapshots, subscriptions] {
+            assert_eq!(
+                call("GET", path, Value::Null, 404)["error"]["message"],
+                "Resource not found (resource=orders). There is no such topic in the project."
+            );
+        }
+        call("PATCH", snap, patch(json!({"stage":"new"})), 404);
+        let topic = resource("topics", "orders");
+        let sub = resource("subscriptions", "orders-a");
+        let name = resource("snapshots", "checkpoint");
+        // Create parents through the public metadata methods.
+        call("PUT", "topics/orders", json!({}), 200);
+        call("PUT", "topics/other", json!({}), 200);
+        for path in [snapshots, subscriptions] {
+            assert_eq!(call("GET", path, Value::Null, 200), json!({}));
+        }
+        for id in ["orders-b", "orders-a"] {
+            call(
+                "PUT",
+                &format!("subscriptions/{id}"),
+                json!({"topic":topic}),
+                200,
+            );
+        }
+        let page = call(
+            "GET",
+            &format!("{subscriptions}?pageSize=1"),
+            Value::Null,
+            200,
+        );
+        assert_eq!(page["subscriptions"], json!([sub]));
+        let token = page["nextPageToken"].as_str().unwrap();
+        assert_eq!(
+            call(
+                "GET",
+                &format!("{subscriptions}?pageToken={token}"),
+                Value::Null,
+                200
+            ),
+            json!({"subscriptions":[resource("subscriptions","orders-b")]})
+        );
+        call(
+            "GET",
+            &format!("{snapshots}?pageToken={token}"),
+            Value::Null,
+            400,
+        );
+        let invalid = |message: &str| json!({"error":{"code":400,"status":"INVALID_ARGUMENT","message":message}});
+        let label_error = invalid(
+            "A label has at most 63 characters in its key and in its value. They hold lowercase letters, digits, underscores and dashes, and a key begins with a letter.",
+        );
+        assert_eq!(
+            call(
+                "PUT",
+                snap,
+                json!({"subscription":sub,"labels":{"Invalid":"value"}}),
+                400
+            ),
+            label_error
+        );
+        let too_many: serde_json::Map<String, Value> =
+            (0..65).map(|i| (format!("tag{i}"), json!("val"))).collect();
+        assert_eq!(
+            call(
+                "PUT",
+                snap,
+                json!({"subscription":sub,"labels":too_many}),
+                400
+            ),
+            invalid("A resource has at most 64 labels.")
+        );
+        let mut doc = call(
+            "PUT",
+            snap,
+            json!({"subscription":sub,"labels":{"stage":"new"}}),
+            200,
+        );
+        assert_eq!(doc["labels"], json!({"stage":"new"}));
+        assert_eq!(doc["topic"], topic);
+        assert_eq!(
+            call("GET", snapshots, Value::Null, 200),
+            json!({"snapshots":[name]})
+        );
+        assert_eq!(
+            call("GET", "topics/other/snapshots", Value::Null, 200),
+            json!({})
+        );
+        doc["labels"] = json!({"color":"blue"});
+        assert_eq!(call("PATCH", snap, patch(doc["labels"].clone()), 200), doc);
+        assert_eq!(
+            call(
+                "PATCH",
+                snap,
+                json!({"snapshot":{"topic":topic},"updateMask":"topic"}),
+                400
+            ),
+            invalid("updateMask: topic cannot be changed. The fields that can are labels.")
+        );
+        assert_eq!(
+            call("PATCH", snap, json!({"snapshot":{},"updateMask":""}), 400),
+            invalid("updateMask must name the fields to change, at most 32.")
+        );
+        assert_eq!(
+            call("PATCH", snap, patch(json!({"bad":"UPPER"})), 400),
+            label_error
+        );
+        assert_eq!(call("GET", snap, Value::Null, 200), doc);
+        assert_eq!(
+            call("GET", "snapshots", Value::Null, 200),
+            json!({"snapshots":[doc]})
+        );
+        doc.as_object_mut().unwrap().remove("labels");
+        assert_eq!(
+            call(
+                "PATCH",
+                snap,
+                json!({"snapshot":{},"updateMask":"labels"}),
+                200
+            ),
+            doc
+        );
+        assert_eq!(call("GET", snap, Value::Null, 200), doc);
+        call("DELETE", "topics/orders", Value::Null, 200);
+        call("PUT", "topics/orders", json!({}), 200);
+        for path in [snapshots, subscriptions] {
+            assert_eq!(call("GET", path, Value::Null, 200), json!({}));
+        }
+        call("DELETE", snap, Value::Null, 200);
+        call("GET", snap, Value::Null, 404);
     }
 
     #[test]

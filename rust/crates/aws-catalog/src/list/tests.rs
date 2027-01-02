@@ -538,6 +538,7 @@ fn inventory(db: &Connection, model: &str, target: &str, body: Value, status: u1
         assert!(matches!(
             target,
             "CertificateManager.AddTagsToCertificate"
+                | "CertificateManager.PutAccountConfiguration"
                 | "CertificateManager.RemoveTagsFromCertificate"
                 | "ACMPrivateCA.TagCertificateAuthority"
                 | "ACMPrivateCA.UntagCertificateAuthority"
@@ -1131,4 +1132,135 @@ fn metadata_validation_timeout_is_a_read_only_view() {
     pending["CreatedAt"] = json!("1969-12-31T12:00:00Z");
     // Incomplete DNS metadata must still refuse the read before timeout.
     get(&metadata_row(CERT, pending), 501);
+}
+
+#[test]
+fn acm_expiry_default_and_regional_replacement() {
+    use serde_json::json;
+    let conn = db();
+    let get = || {
+        inventory(
+            &conn,
+            "acm",
+            "CertificateManager.GetAccountConfiguration",
+            json!({}),
+            200,
+        )
+    };
+    let put = |body, status| {
+        inventory(
+            &conn,
+            "acm",
+            "CertificateManager.PutAccountConfiguration",
+            body,
+            status,
+        )
+    };
+    let rows = || read::list(&conn, "acm", "us-east-1", "accountConfiguration", "").unwrap();
+    assert_eq!(get(), json!({"ExpiryEvents":{"DaysBeforeExpiry":45}}));
+    assert!(rows().is_empty());
+    put(json!({"ExpiryEvents":{"DaysBeforeExpiry":10}}), 400);
+    assert!(rows().is_empty());
+    for days in [10, 1, 32] {
+        let events = json!({"DaysBeforeExpiry":days});
+        put(
+            json!({"IdempotencyToken":"same","ExpiryEvents":events}),
+            200,
+        );
+        assert_eq!(get(), json!({"ExpiryEvents":events}));
+        let stored = rows();
+        assert_eq!(stored.len(), 1);
+        assert_eq!(stored[0].id, "default");
+        assert_eq!(
+            stored[0].arn,
+            "arn:aws:acm:us-east-1:000000000000:account-configuration"
+        );
+        assert!(!stored[0].document.contains_key("IdempotencyToken"));
+    }
+    let before = rows();
+    put(
+        json!({"IdempotencyToken":"same","ExpiryEvents":{"DaysBeforeExpiry":0}}),
+        400,
+    );
+    assert_eq!(rows(), before);
+    put(json!({"IdempotencyToken":"same"}), 200);
+    assert_eq!(get(), json!({"ExpiryEvents":{"DaysBeforeExpiry":32}}));
+    put(json!({"IdempotencyToken":"same","ExpiryEvents":{}}), 200);
+    assert_eq!(get(), json!({"ExpiryEvents":{}}));
+}
+
+#[test]
+fn acm_expiry_updates_saved_settings_without_touching_certificate() {
+    use serde_json::json;
+    let mut conn = metadata_row(
+        CERT,
+        json!({"Status":"EXPIRED","DomainName":"demo.example"}),
+    );
+    let cert = read::find_arn(&conn, "acm", CERT).unwrap();
+    let tx = conn.transaction().unwrap();
+    for (seq, region, days) in [(2, "us-east-1", 12), (3, "us-west-2", 17)] {
+        insert_row(
+            &tx,
+            &Row {
+                service: "acm".into(),
+                kind: "accountConfiguration".into(),
+                id: "default".into(),
+                name: "default".into(),
+                region: region.into(),
+                seq,
+                arn: format!("arn:aws:acm:{region}:000000000000:account-configuration"),
+                document: fields(&json!({"ExpiryEvents":{"DaysBeforeExpiry":days}}).to_string()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    }
+    tx.commit().unwrap();
+    let other = || read::list(&conn, "acm", "us-west-2", "accountConfiguration", "").unwrap();
+    let before = other();
+    let get = || {
+        inventory(
+            &conn,
+            "acm",
+            "CertificateManager.GetAccountConfiguration",
+            json!({}),
+            200,
+        )
+    };
+    assert_eq!(get()["ExpiryEvents"]["DaysBeforeExpiry"], 12);
+    inventory(
+        &conn,
+        "acm",
+        "CertificateManager.PutAccountConfiguration",
+        json!({"IdempotencyToken":"update","ExpiryEvents":{"DaysBeforeExpiry":9}}),
+        200,
+    );
+    assert_eq!(get()["ExpiryEvents"]["DaysBeforeExpiry"], 9);
+    assert_eq!(other(), before);
+    assert_eq!(read::find_arn(&conn, "acm", CERT).unwrap(), cert);
+}
+
+#[test]
+fn acm_expiry_first_put_uses_generated_default_when_omitted() {
+    use serde_json::json;
+    let conn = db();
+    inventory(
+        &conn,
+        "acm",
+        "CertificateManager.PutAccountConfiguration",
+        json!({"IdempotencyToken":"initial"}),
+        200,
+    );
+    let stored = read::list(&conn, "acm", "us-east-1", "accountConfiguration", "").unwrap();
+    assert_eq!(stored.len(), 1);
+    assert_eq!(
+        inventory(
+            &conn,
+            "acm",
+            "CertificateManager.GetAccountConfiguration",
+            json!({}),
+            200
+        ),
+        json!({"ExpiryEvents":{"DaysBeforeExpiry":45}})
+    );
 }

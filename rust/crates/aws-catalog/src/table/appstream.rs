@@ -1,4 +1,4 @@
-//! Local stack, application and app block metadata checks.
+//! Local fleet, stack, application and app block metadata checks.
 use super::{Failure, Fault, Fields, Value};
 use crate::raw::Raw;
 use std::sync::LazyLock;
@@ -60,6 +60,14 @@ pub(super) fn tags(fields: &Fields) -> Result<(), Failure> {
 
 pub(crate) const HOOKS: &[crate::attach::Attachment] = &[
     (
+        "appstream.DeleteStack.checkDelete",
+        crate::attach::Hook::Stored(unassociated),
+    ),
+    (
+        "appstream.DeleteFleet.checkDelete",
+        crate::attach::Hook::Stored(unassociated),
+    ),
+    (
         "appstream.CreateApplication.check",
         crate::attach::Hook::Check(|fields| tags(fields)),
     ),
@@ -90,4 +98,53 @@ fn block(fields: &mut Fields) -> crate::attach::Checked {
         ));
     }
     Ok(())
+}
+
+// The association tables cascade on delete. Check them in the same write
+// transaction as removal, before a cascade could silently detach anything.
+fn unassociated(
+    _: &mut crate::lookup::Lookup<'_, '_, '_, '_>,
+    tx: &rusqlite::Transaction<'_>,
+    row: &mut crate::store::Row,
+) -> crate::references::Result<()> {
+    let exists = |sql: &str| {
+        tx.query_row(sql, [&row.arn], |r| r.get::<_, bool>(0))
+            .map_err(crate::store::Error::from)
+    };
+    if exists("SELECT EXISTS(SELECT 1 FROM aws_appstream_fleet_stacks WHERE fleet=?1 OR stack=?1)")?
+    {
+        return Err(crate::attach::fault(
+            "dependents",
+            "ResourceInUseException",
+            format!(
+                "The {} {} is associated; disassociate the fleet and stack first.",
+                row.kind, row.name
+            ),
+        )
+        .into());
+    }
+    // Only empty stacks and stopped fleets are local metadata operations.
+    if (row.kind == "stack"
+        && exists("SELECT EXISTS(SELECT 1 FROM aws_appstream_user_stacks WHERE stack=?)")?)
+        || (row.kind == "fleet" && !empty_fleet(&row.document))
+    {
+        return Err(Failure::from(Fault {
+            kind: "unimplemented".into(),
+            message: "Only unassigned stacks and empty stopped Elastic fleets can be removed."
+                .into(),
+        })
+        .into());
+    }
+    Ok(())
+}
+
+fn empty_fleet(document: &Fields) -> bool {
+    let Some(Raw::Object(capacity)) = document.get("ComputeCapacityStatus") else {
+        return false;
+    };
+    crate::attach::text(document, "State") == "STOPPED"
+        && crate::attach::text(document, "FleetType") == "ELASTIC"
+        && ["Desired", "Running", "InUse", "Available"]
+            .iter()
+            .all(|key| matches!(capacity.get(*key), Some(Raw::Number(n)) if n == "0"))
 }

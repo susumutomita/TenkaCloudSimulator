@@ -10034,6 +10034,7 @@ REQUIRED_MUTANTS['SavingsPlanPurchase'] = {
 }
 REQUIRED_SOURCE_SCOPES['SavingsPlanPurchase'] = {
     'internal/aws/catalog/savingsplans.go',
+    'rust/crates/aws-catalog/src/catalog_labels.rs',
     'internal/aws/catalog/savingsplans_catalog.go',
     'internal/aws/catalog/savingsplans_test.go',
     'internal/aws/catalog/savingsplans_utilization.go',
@@ -14381,6 +14382,9 @@ REQUIRED_MUTANTS['LocationGeofenceEvents'] = {
     'WritePeerRegionLog',
 }
 REQUIRED_SOURCE_SCOPES['LocationGeofenceEvents'] = {
+    'rust/crates/aws-catalog/src/inventory/geofence.rs',
+    'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
+    'rust/crates/aws-catalog/src/inventory.rs',
     'internal/aws/catalog/location_geofence.go',
     'internal/aws/catalog/location_geometry.go',
     'internal/aws/catalog/location_tracker.go',
@@ -14533,6 +14537,9 @@ REQUIRED_MUTANTS['AppConfigDeployments'] = {
     'DeleteInUseResource',
 }
 REQUIRED_SOURCE_SCOPES['AppConfigDeployments'] = {
+    'rust/crates/aws-catalog/src/inventory/environments.rs',
+    'rust/crates/aws-catalog/src/inventory.rs',
+    'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
     'internal/aws/catalog/appconfig.go',
     'internal/aws/catalog/appconfig_schema.go',
     'internal/aws/catalog/appconfig_test.go',
@@ -14796,8 +14803,10 @@ REQUIRED_SOURCE_SCOPES['LexDialogLifecycle'] = {
     'internal/aws/catalog/services_ml.go',
     'internal/server/web/app.js',
     'rust/crates/catalog-ml/src/lex/input.rs',
+    'rust/crates/catalog-ml/src/lex/locale.rs',
     'rust/crates/catalog-ml/src/lex/mod.rs',
     'rust/crates/catalog-ml/src/lex/rows.rs',
+    'rust/crates/simulator/tests/lex_locale.rs',
     'test/e2e/aws_catalog_fixtures.py',
     'test/e2e/catalog_fixtures/lexv2-models.json',
     'test/e2e/catalog_fixtures/lexv2-runtime.json',
@@ -14866,6 +14875,9 @@ REQUIRED_MUTANTS['DeviceFarmDevicePools'] = {
     'KeepCapOfDeletedPool',
 }
 REQUIRED_SOURCE_SCOPES['DeviceFarmDevicePools'] = {
+    'rust/crates/aws-catalog/src/inventory/pools.rs',
+    'rust/crates/aws-catalog/src/inventory.rs',
+    'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
     'rust/crates/catalog-network/src/devicefarm/mod.rs',
     'test/e2e/devicefarm_projects.py',
     'internal/aws/catalog/devicefarm_pool.go',
@@ -25854,8 +25866,12 @@ for _owners, _files in (
         (
             'rust/crates/aws-catalog/src/table/inventory/fsx.rs',
             'rust/crates/aws-catalog/src/table/inventory/questions.rs',
+            'rust/crates/aws-catalog/src/inventory/geofence.rs',
+            'rust/crates/aws-catalog/src/inventory/pools.rs',
+            'rust/crates/aws-catalog/src/inventory/environments.rs',
         ),
     ),
+    (('CatalogResourceLifecycle', 'StorageGatewayAppliance'), ('rust/crates/aws-catalog/src/table/tests/stored_inventory/changes.rs',)),
     (
         (
             'CatalogResourceLifecycle',
@@ -26218,6 +26234,7 @@ for _owners, _files in (
             'rust/crates/gcp/src/bigquery/mod.rs',
             'rust/crates/gcp/src/bigquery/datasets.rs',
             'rust/crates/gcp/src/bigquery/metadata.rs',
+            'rust/crates/gcp/src/bigquery/rows.rs',
             'rust/crates/gcp/src/bigquery/service.rs',
             'rust/crates/gcp/tests/bigquery_datasets.rs',
             'rust/crates/simulator/tests/gcp_bigquery.rs',

@@ -1627,7 +1627,9 @@ mod tests {
                 "tables.get",
                 "tables.list",
                 "tables.patch",
-                "tables.delete"
+                "tables.delete",
+                "tabledata.insertAll",
+                "tabledata.list"
             ])
         );
         let get = |path: &str, status: u16| {
@@ -1709,6 +1711,7 @@ mod tests {
             "datasets/a",
             "datasets/a/tables",
             "datasets/a/tables/example",
+            "datasets/a/tables/example/data",
         ] {
             let reply = get(&format!(
                 "/_simulator/providers/gcp/bigquery/v2/projects/tenkacloud-local/{path}"

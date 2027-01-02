@@ -234,3 +234,41 @@ pub(super) fn change(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fi
     mutation::commit(q.call.request, tx)?;
     Ok(result)
 }
+
+// The catalog owns domain identity and the SQLite delete trigger removes
+// index state. Only the pending-field flag needs to be calculated on read.
+pub(super) fn domains(q: &mut Lookup, input: &Input, out: &mut Projection) -> Result<Fields> {
+    let mut result = attach::generic(q, input, out)?;
+    let Some(Raw::Array(items)) = result.get_mut("DomainStatusList") else {
+        return Ok(result);
+    };
+    let mut query = q.db.prepare(
+        "SELECT EXISTS(SELECT 1 FROM aws_cloudsearch_indexed i
+                  WHERE i.region=r.region AND i.domain_seq=r.seq),
+         EXISTS(SELECT 1 FROM aws_cloudsearch_fields f
+                  WHERE f.region=r.region AND f.domain_seq=r.seq AND f.pending IS NOT f.deployed)
+    FROM aws_catalog_resources r
+   WHERE r.service='cloudsearch' AND r.region=? AND r.kind='domain' AND r.parent='' AND r.name=?",
+    )?;
+    for item in items {
+        let Raw::Object(fields) = item else {
+            return Err(attach::internal().into());
+        };
+        let (indexed, pending) = query
+            .query_row([q.call.region.as_str(), text(fields, "DomainName")], |r| {
+                Ok((r.get::<_, bool>(0)?, r.get::<_, bool>(1)?))
+            })
+            .optional()?
+            .unwrap_or_default();
+        if indexed {
+            // No indexed document endpoint is served by this metadata adapter.
+            return Err(Failure::from(crate::raw::Fault {
+                kind: "unimplemented".into(),
+                message: "Indexed CloudSearch domain endpoints are unavailable.".into(),
+            })
+            .into());
+        }
+        fields.insert("RequiresIndexDocuments".into(), Raw::Bool(pending));
+    }
+    Ok(result)
+}

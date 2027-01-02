@@ -79,8 +79,7 @@ fn requests<'a>(
         .unwrap();
     let excluded: &[&str] = if model == ER {
         &[
-            "CreateSchemaMapping",
-            "DeleteSchemaMapping",
+            "UpdateMatchingWorkflow",
             "StartMatchingJob",
             "GetMatchingWorkflow",
             "CreateMatchingWorkflow",
@@ -96,6 +95,15 @@ fn requests<'a>(
     for op in excluded {
         assert!(!supported(&service, op), "{op}");
     }
+    if model == ER {
+        for op in [
+            "CreateSchemaMapping",
+            "UpdateSchemaMapping",
+            "DeleteSchemaMapping",
+        ] {
+            assert!(supported(&service, op), "{op}");
+        }
+    }
     let index = Index::new(vec![service]).unwrap();
     move |path, body, resource, status| {
         let d = Dispatcher {
@@ -104,9 +112,17 @@ fn requests<'a>(
             default_principal: "user",
         };
         let req = if model == ER {
-            Request::get(path)
+            let (method, uri) = path.split_once(' ').unwrap_or(("GET", path));
+            Request::builder()
+                .method(method)
+                .uri(uri)
                 .header("x-simulator-service", ER)
-                .body(vec![])
+                .header("content-type", "application/json")
+                .body(if body.is_null() {
+                    vec![]
+                } else {
+                    serde_json::to_vec(&body).unwrap()
+                })
         } else {
             Request::post("/")
                 .header("x-amz-target", format!("OpenSearchServerless.{path}"))
@@ -184,6 +200,25 @@ fn schema_usage_tracks_regional_metadata() {
         list["schemaList"],
         json!([{"schemaName":"sample","schemaArn":arn,"hasWorkflows":true}])
     );
+    let change = json!({
+        "description":"changed",
+        "mappedInputFields":[
+            {"fieldName":"id","type":"UNIQUE_ID"},
+            {"fieldName":"part","type":"STRING","matchKey":"part"}
+        ]
+    });
+    assert_eq!(
+        get("PUT /schemas/sample", change, arn, 400)["message"],
+        "A schema mapping that a matching workflow uses cannot be updated."
+    );
+    assert_eq!(
+        get("DELETE /schemas/sample", Value::Null, arn, 400)["message"],
+        "The schema mapping is used by a matching workflow and cannot be deleted."
+    );
+    assert_eq!(
+        get("/schemas/sample", Value::Null, arn, 200)["description"],
+        "example"
+    );
     let summaries = get(
         "/matchingworkflows",
         Value::Null,
@@ -194,6 +229,44 @@ fn schema_usage_tracks_regional_metadata() {
         summaries["workflowSummaries"],
         json!([{"workflowName":"example","workflowArn":workflow("us-east-1")["workflowArn"],"resolutionType":"RULE_MATCHING"}])
     );
+}
+#[test]
+fn schema_changes_keep_field_names_unique_and_delete_idempotently() {
+    let db = db();
+    let call = requests(&db, ER);
+    let arn = "arn:aws:entityresolution:us-east-1:000000000000:schemamapping/parts";
+    let mut definition = json!({
+        "schemaName":"parts",
+        "description":"initial",
+        "mappedInputFields":[
+            {"fieldName":"id","type":"UNIQUE_ID"},
+            {"fieldName":"part","type":"STRING","matchKey":"part"}
+        ]
+    });
+    assert_eq!(
+        call("POST /schemas", definition.clone(), "*", 200)["schemaArn"],
+        arn
+    );
+    definition.as_object_mut().unwrap().remove("schemaName");
+    definition["description"] = "changed".into();
+    call("PUT /schemas/parts", definition.clone(), arn, 200);
+    definition["mappedInputFields"][1]["fieldName"] = "id".into();
+    definition["description"] = "rejected".into();
+    assert_eq!(
+        call("PUT /schemas/parts", definition, arn, 400)["message"],
+        "The field name \"id\" appears more than once in mappedInputFields."
+    );
+    assert_eq!(
+        call("/schemas/parts", Value::Null, arn, 200)["description"],
+        "changed"
+    );
+    for _ in 0..2 {
+        assert_eq!(
+            call("DELETE /schemas/parts", Value::Null, arn, 200)["message"],
+            "Deleted."
+        );
+    }
+    call("/schemas/parts", Value::Null, arn, 404);
 }
 #[test]
 fn collection_filters_precede_paging() {

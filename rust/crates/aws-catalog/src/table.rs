@@ -78,7 +78,9 @@ mod stepfunctions;
         feature = "service-transfer",
         feature = "service-ds",
         feature = "service-managedblockchain",
+        feature = "service-savingsplans",
         feature = "service-pcs",
+        feature = "service-appstream",
         feature = "service-signer",
         feature = "service-nova-act",
         feature = "service-connecthealth",
@@ -596,6 +598,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
         && matches!(
             (name, text(spec, "Kind")),
             ("CreateTapePool", "create")
+                | ("DeleteTapePool", "delete")
                 | ("ListTapePools", "list")
                 | ("AddTagsToResource", "tag")
                 | ("RemoveTagsFromResource", "untag")
@@ -753,7 +756,16 @@ pub fn supported(service: &Service, name: &str) -> bool {
         // The reference declares a message as a put of its sender's identity.
         || (action == "put" && (model, name) != ("sesv2", "SendEmail")))
         || matches!(model, "pcs" | "servicediscovery")
-        || (model == "acm" && (name != "ListCertificates" || validator(service, spec).is_none()))
+        || (model == "acm"
+            && match (name, action, resource) {
+                ("ListCertificates", "list", "certificate") => validator(service, spec).is_none(),
+                // Regional expiry preferences use ordinary singleton reads and puts.
+                ("GetAccountConfiguration", "read", "accountConfiguration")
+                | ("PutAccountConfiguration", "put", "accountConfiguration") => {
+                    kind != OperationKind::Table
+                }
+                _ => true,
+            })
         || (change::requires_workflow(model, action, resource, name)
             && !timestream::table_update(model, spec)
             && service.completion(name).is_none())

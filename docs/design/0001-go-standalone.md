@@ -15,7 +15,7 @@ EC2 の起動スクリプトをオフラインで取り出すには、`rust/` �
 Rust 版のネイティブ CLI は、設定済みの所有者（`--cloud-storage-owner`）とプロジェクト（`--gcp-project`、`--gcp-project-number`）に、Google Cloud と Azure の次の部分も提供します。それぞれ Cargo の feature で選びます。Google Cloud のサービスを外したビルドは、その要求に 501 を返します。
 
 - `gcp-storage`: `/_simulator/providers/gcp/storage/v1` でバケットとオブジェクトの11操作に対応します。アップロードは `media`、`multipart`、`resumable` で、1オブジェクト 1 MiB までです。バッチ要求、Google の認証情報、IAM には対応しません。
-- `gcp-pubsub`: トピック、サブスクリプション、スナップショットの18操作（publish、pull、acknowledge、seek を含む）に対応します。ラベルは拒否します。Go 版と違い、トピックとスナップショットの変更、サブスクリプションの切り離し、トピックごとのサブスクリプションとスナップショットの一覧には対応しません。
+- `gcp-pubsub`: トピック、サブスクリプション、スナップショットの21操作に対応します。スナップショットのラベルは作成時に保存し、`updateMask=labels` で置換・消去できます。トピック別の一覧は同じ名前で再作成したトピックを区別し、所属するサブスクリプションとスナップショットの名前を返します。トピックとサブスクリプションのラベル、トピックの変更、サブスクリプションの切り離しは未対応です。
 - `gcp-catalog`: [Google Cloud サービスカタログ](../gcp-catalog.md)の43 API、確認済みの790操作のすべてに対応します。AlloyDB、BigLake、Dataplex、Cloud Logging、Secure Web Proxy などです。応答、上限、権限は Go 版と同じです。API が持つ範囲で `etag`、`requestId`、`validateOnly`、`updateMask`、ページ、オペレーションを使えます。保存するのは設定だけで、データベース、ジョブ、ネットワークは動きません。
 - `gcp-trace`、`gcp-errorreporting`、`gcp-dns`、`gcp-profiler`: [Cloud Trace](../gcp-trace.md) v1、[Error Reporting](../gcp-error-reporting.md)（元のログを含む）、Cloud DNS v1、[Cloud Profiler](../gcp-profiler.md) のうち、Go 版が提供する操作のすべてに対応します。
 - `gcp-licensemanager`: `--enable-license-manager` で一度起動すると、[License Manager](../gcp-license-manager.md) の8操作に対応します。製品は `office-2021` と、`--license-manager-product` で指定したものです。
@@ -27,7 +27,7 @@ Rust 版のネイティブ CLI は、設定済みの所有者（`--cloud-storage
 - `gcp-secretmanager`: [Secret Manager と Parameter Manager](../gcp-secret-manager.md) の24操作と11操作に対応します。鍵の材料と秘密の値は、Go 版と同じように、状態ファイルに暗号化せずに置きます。
 - `gcp-privateca`: Go 版が提供する [Certificate Authority Service](../gcp-certificate-authority-service.md) の30操作のすべてに対応します。計算には Go の標準ライブラリの代わりに OpenSSL を使います。どちらの版で作った認証局も、もう一方で署名を続けられます。DER として正しくない署名要求を断る文だけは、Go 版と違います。
 - `gcp-batch` は構成済みの所有者に、保存済み [Batch](../gcp-batch.md) ジョブとタスクの一覧・詳細、操作履歴の照会を提供します。実行中のタスクがない場合、待機中のジョブは取消・削除、終了済みのジョブは削除できます。状態と操作履歴を同じトランザクションで保存します。ジョブ応答には保存したスクリプト本文を含め、環境変数など未対応の設定がある場合は該当ジョブまたは一覧ページ全体を 501 にします。作成とワーカーが必要な変更は 501 とし、スケジュールや実行は行いません。
-- `gcp-bigquery` は、構成済みプロジェクトの所有者向けに [BigQuery](../gcp-bigquery.md) のデータセットとテーブルのメタデータを SQLite に保存します。それぞれ `insert`、`get`、`list`、`patch`、`delete` に対応し、説明、ラベル、互換性のあるスキーマを更新できます。行操作、クエリ、ジョブ、行を含むテーブルの削除は未対応です。
+- `gcp-bigquery` は、構成済みプロジェクトの所有者向けに [BigQuery](../gcp-bigquery.md) のデータセットとテーブルのメタデータを SQLite に保存します。それぞれ `insert`、`get`、`list`、`patch`、`delete` に対応し、説明、ラベル、互換性のあるスキーマを更新できます。型付きのローカル行は `tabledata.insertAll` で追記し、`tabledata.list` でページ単位に読み取れます。行単位の更新・削除、クエリ、ジョブ、行を含むテーブルの削除は未対応です。
 - `gcp-bigtable`: [Bigtable](../gcp-bigtable.md) のうち、Go 版が提供する30操作のすべてに対応します。Admin API v2 はインスタンス、クラスタ、アプリプロファイル、テーブル、ガベージコレクションの規則を持つ列ファミリー、`dropRowRange`、オペレーションを扱います。Data API v2 はフィルタ付きの行の読み取り、行キーの標本、`checkAndMutateRow` と `readModifyWriteRow` を含む行の変更を扱います。
 - `gcp-dataflow`: [Dataflow](../gcp-dataflow.md) v1b3 のうち、Go 版が提供する15操作のすべてに対応します。従来型テンプレート Word_Count のジョブは、Cloud Storage のオブジェクトの単語を実際に数え、結果を Cloud Storage に書きます。プログラムの停止で途切れたジョブは、次の起動のあとにもう一度実行します。
 - `gcp-workflows`: [Workflows](../gcp-workflows.md) と Workflow Executions のうち、Go 版が提供する17操作のすべてに対応します。ワークフローは標準ライブラリ、再試行、並列ステップ、待機を含めて実際に動き、再起動のあとも続きから進みます。ワークフローからの HTTP 要求、コネクタ、コールバックには対応しません。Dataflow と Workflows は WebAssembly 版には入りません。
@@ -138,7 +138,7 @@ Rust 版はこのほか、`CreateJob`、`GetJob`、`ListJobs`、`UpdateJob` と�
 
 Deadline の静的なジョブ名は1〜128文字、ステップ名は1〜64文字で、Unicode スカラー値を数える。ASCII の英数字・空白・ピリオド・アンダースコア・ハイフン、漢字・ひらがな・カタカナの文字、長音符「ー」と記号 `・、。（）「」『』【】［］` を許可する。例としてジョブ「月次・集計」のステップ「集計（東京）」を保存できる。制御文字やその他の記号には対応しない。
 
-Rust 版の AppStream は `CreateStack`、`DescribeStacks`、`UpdateStack` でローカルのスタック情報を保存・参照・更新する。作成時と `TagResource` では入れ子の文字列とタグキーを保存前に検査する。Rust 版の `DeleteStack` は引き続き HTTP 501 を返す。ストリーミングは開始しない。
+Rust 版の AppStream は `CreateStack`、`DescribeStacks`、`UpdateStack` でローカルのスタック情報を保存・参照・更新する。作成時と `TagResource` では入れ子の文字列とタグキーを保存前に検査する。`DeleteStack` は未割当のスタック、`DeleteFleet` は保存済みの停止中かつ容量ゼロの Elastic フリートを削除する。削除と同じトランザクションで両者の関連付けを確認し、関連付けがあれば `ResourceInUseException` を返す。ユーザー割当のあるスタックや条件外のフリートの削除は HTTP 501 のままとする。ストリーミングは開始しない。
 
 Rust 版の Rekognition は `CreateProject` でプロジェクト情報を保存する。Go 版と同じく `AutoUpdate` を指定する場合は、無効化する場合も `Feature=CONTENT_MODERATION` が必要になる。作成時に学習や画像処理は行わない。
 
@@ -1293,6 +1293,15 @@ Rust 版の AWS カタログでは次のメタデータを SQLite で扱う。
 - Amazon Location は場所インデックス、経路計算設定、トラッカー、ジオフェンスコレクションを作成・更新する。DescribeGeofenceCollection は対象の保存行と件数を同じトランザクションで読む。トラッカーとコレクションで KMS や EventBridge の指定を含む書き込みは HTTP 501 を返す。追跡、場所検索、経路計算は行わない。
 - DataZone は既存ドメインのプロジェクトを作成・更新し、アセットタイプ、アセット、購読要求の参照が残る間は削除を拒否する。
 - MediaLive のチャネル詳細と一覧、Image Builder のレシピ・パイプライン・インフラストラクチャ設定の一覧、CodeGuru Reviewer のリポジトリ関連付け一覧は保存済みの行から返す。配信、ビルド、コードレビューを開始しない。
+- Location はローカルのコレクションに合成した円の定義を保存する。単体登録・一括登録・取得・一覧・一括削除に対応し、Polygon と MultiPolygon の登録には 501 を返す。Geobuf は入力エラーとする。端末の位置判定は行わない。
+- Device Farm はローカルプロジェクト内のデバイスプール定義の作成・取得・一覧・更新・削除に対応する。端末は割り当てない。
+- AppConfig は保存済みの時刻から環境の状態を算出して詳細と一覧に表示する。進行中の記録が参照する環境とデプロイ戦略の削除を拒否する。デプロイは開始しない。
+- DataZone は保存済みドメインの名前と説明だけを更新できる。
+- ACM の `GetAccountConfiguration` と `PutAccountConfiguration` はリージョンごとに証明書の期限通知設定を読み書きする。通知は送信しない。
+- Entity Resolution ではスキーママッピングを作成・更新・削除できる。Lex では保存済み DRAFT ボットのロケールを作成・参照・一覧・更新できる。照合ジョブやボットのビルドは実行しない。
+- FSx はスナップショットの名前変更とバックアップ・ファイルキャッシュのローカルレコード削除に対応する。Storage Gateway は空のカスタムテーププールを削除できる。
+- CloudSearch はドメイン定義を作成・参照・削除できる。Discovery はインポート済みレコードの削除、Scheduler は保存済みスケジュールの削除、Kinesis Data Analytics は保存済み Flink ランタイム設定の版管理に対応する。ジョブは起動しない。
+- Savings Plans は既存のローカルプランの状態を変えずにタグを追加・一覧・削除できる。
 
 上の Go 版の各サービスの説明と区別する。Rust 版は以下の 5 サービスでカタログの 32 操作を新たに登録し、ローカルの設定・記録を既存の検証、保存、読み出しの経路で扱う。サービス全体の互換性や実行系の対応を意味しない。
 

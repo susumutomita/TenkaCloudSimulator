@@ -21,6 +21,7 @@ const ASSOCIATION: Filters = &[
 ];
 
 pub(crate) const HOOKS: &[Attachment] = &[
+    ("fsx.UpdateSnapshot.record", Hook::Stored(rename)),
     (
         "fsx.DescribeSnapshots.check",
         Hook::Check(|f| check(f, SNAPSHOT)),
@@ -139,4 +140,28 @@ fn cache(doc: &mut Fields) {
         lustre.insert("MountName".into(), Raw::String(mount));
         doc.insert("DNSName".into(), Raw::String(dns));
     }
+}
+
+fn rename(
+    _: &mut super::Lookup,
+    tx: &rusqlite::Transaction,
+    row: &mut crate::store::Row,
+) -> super::Result<()> {
+    let name = attach::text(&row.document, "Name");
+    let volume = attach::text(&row.document, "VolumeId");
+    let snapshots = super::read::list_region(tx, &row.service, &row.region, "snapshot")?;
+    if matches!(name, "." | "..")
+        || snapshots.iter().any(|other| {
+            other.id != row.id
+                && attach::text(&other.document, "VolumeId") == volume
+                && attach::text(&other.document, "Name") == name
+        })
+    {
+        return Err(attach::refuse(
+            "BadRequest",
+            "Another snapshot of the volume has this name, or no directory can have it.",
+        )
+        .into());
+    }
+    Ok(())
 }

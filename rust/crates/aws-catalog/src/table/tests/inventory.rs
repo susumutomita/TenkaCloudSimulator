@@ -521,6 +521,8 @@ fn scheduler_group_lifecycle_without_scheduling() {
         request("GET", "/schedules?NamePrefix=sam", Value::Null, 200)["Schedules"][0]["Name"],
         "sample"
     );
+    request("DELETE", "/schedules/sample", Value::Null, 200);
+    request("GET", "/schedules/sample", Value::Null, 404);
     request("DELETE", group, Value::Null, 200);
     request("GET", group, Value::Null, 404);
 }
@@ -949,4 +951,115 @@ fn batch_consumable_resource_starts_fully_available_on_recreation() {
         );
         send("/v1/deleteconsumableresource", selector, 200);
     }
+}
+#[test]
+fn domain_lifecycle_from_empty_storage() {
+    let db = store::testing::db();
+    let mut send = inventory_bytes(
+        &db,
+        crate::load("cloudsearch").unwrap().with_service_checks(),
+    );
+    let mut call = |op: &str, args: &str, status| {
+        let req = Request::post("/")
+            .header("x-simulator-service", "cloudsearch")
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(format!("Action={op}&Version=2013-01-01&{args}").into_bytes())
+            .unwrap();
+        String::from_utf8(send(req, status)).unwrap()
+    };
+    let name = "DomainName=movies";
+    let only = "DomainNames.member.1=movies";
+    assert!(call("CreateDomain", name, 200).contains("<DomainId>000000000000/movies</DomainId>"));
+    call("CreateDomain", "DomainName=other", 200);
+    let found = call("DescribeDomains", only, 200);
+    assert!(found.contains("<RequiresIndexDocuments>false</RequiresIndexDocuments>"));
+    assert!(!found.contains("<DomainName>other</DomainName>"));
+    call(
+        "DefineIndexField",
+        "DomainName=movies&IndexField.IndexFieldName=title&IndexField.IndexFieldType=text",
+        200,
+    );
+    assert!(
+        call("DescribeDomains", only, 200)
+            .contains("<RequiresIndexDocuments>true</RequiresIndexDocuments>")
+    );
+    assert!(call("DeleteDomain", name, 200).contains("<Deleted>true</Deleted>"));
+    assert!(!call("DescribeDomains", "", 200).contains("<DomainName>movies</DomainName>"));
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM aws_cloudsearch_fields", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+}
+
+#[test]
+fn discovery_import_cleanup_preserves_collected_servers() {
+    let db = store::testing::db();
+    let mut send = inventory_dispatch(
+        &db,
+        crate::load("discovery").unwrap().with_service_checks(),
+        "AWSPoseidonService_V2015_11_01",
+    );
+    let id = "import-task-00000000000000000000000000000001";
+    let other = "import-task-00000000000000000000000000000002";
+    db.execute_batch("INSERT INTO aws_ads_imports VALUES('collected','us-east-1','collector','demo',NULL,'x','0',NULL,1,0),
+ ('import-task-00000000000000000000000000000001','us-east-1','example','demo',NULL,'x','0',NULL,1,1);
+ INSERT INTO aws_ads_configurations VALUES('server','us-east-1','SERVER','demo','before','import-task-00000000000000000000000000000001'),
+ ('app','us-east-1','APPLICATION','app',NULL,'import-task-00000000000000000000000000000001');
+ INSERT INTO aws_ads_collected VALUES('server','collector','[]','0');").unwrap();
+    let op = "BatchDeleteImportData";
+    send(op, json!({"importTaskIds":[id,id]}), 400);
+    let answer = send(op, json!({"importTaskIds":[id,other]}), 200);
+    assert_eq!(answer["errors"][0]["importTaskId"], other);
+    assert_eq!(db.query_row("SELECT count(*) FROM aws_ads_configurations WHERE import_id='collected' AND external IS NULL",[],|r|r.get::<_,i64>(0)).unwrap(),1);
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM aws_ads_imports WHERE deleted IS NOT NULL",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        1
+    );
+    send(op, json!({"importTaskIds":[id],"deleteHistory":true}), 200);
+    assert_eq!(
+        send(op, json!({"importTaskIds":[id]}), 200)["errors"][0]["errorCode"],
+        "NOT_FOUND"
+    );
+}
+
+#[test]
+fn runtime_change_preserves_legacy_version_and_rejects_stale_writes() {
+    let db = store::testing::db();
+    let mut send = inventory_dispatch(
+        &db,
+        crate::load("kinesisanalyticsv2")
+            .unwrap()
+            .with_service_checks(),
+        "KinesisAnalytics_20180523",
+    );
+    let arn = "arn:aws:kinesisanalytics:us-east-1:000000000000:application/demo";
+    db.execute("INSERT INTO aws_flink_applications VALUES(?,'us-east-1','demo',NULL,'FLINK-1_18',NULL,1,0,'{}',1)",[arn]).unwrap();
+    db.execute("INSERT INTO aws_flink_versions VALUES(?,1,'arn:aws:iam::000000000000:role/demo',0,NULL,NULL)",[arn]).unwrap();
+    let op = "UpdateApplication";
+    send(op, json!({"ApplicationName":"demo"}), 400);
+    send(
+        op,
+        json!({"ApplicationName":"demo","CurrentApplicationVersionId":1,"RuntimeEnvironmentUpdate":"SQL-1_0"}),
+        400,
+    );
+    let request = json!({"ApplicationName":"demo","CurrentApplicationVersionId":1,"RuntimeEnvironmentUpdate":"FLINK-1_20"});
+    let out = send(op, request.clone(), 200);
+    assert_eq!(out["ApplicationDetail"]["RuntimeEnvironment"], "FLINK-1_20");
+    assert_eq!(out["ApplicationDetail"]["ApplicationVersionId"], 2);
+    send(op, request, 400);
+    let versions = db
+        .prepare("SELECT runtime FROM aws_flink_versions ORDER BY version")
+        .unwrap()
+        .query_map([], |r| r.get::<_, String>(0))
+        .unwrap()
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .unwrap();
+    assert_eq!(versions, ["FLINK-1_18", "FLINK-1_20"]);
 }

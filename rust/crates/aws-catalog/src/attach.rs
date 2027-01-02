@@ -303,11 +303,36 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
                 Hook::Handle(crate::tagging::remove_certificate_tags),
             ),
         ]),
-        "location" => hooks.extend_from_slice(crate::table::inventory::LOCATION),
-        "datazone" => hooks.push((
-            "datazone.DeleteProject.checkInUse",
-            Hook::Stored(crate::checks::project_unused),
-        )),
+        "location" => {
+            hooks.extend_from_slice(crate::table::inventory::LOCATION);
+            hooks.extend_from_slice(crate::inventory::geofence::HOOKS);
+        }
+        "appconfig" => hooks.extend_from_slice(crate::inventory::environments::HOOKS),
+        "devicefarm" => hooks.extend_from_slice(crate::inventory::pools::HOOKS),
+        "datazone" => {
+            hooks.push((
+                "datazone.DeleteProject.checkInUse",
+                Hook::Stored(crate::checks::project_unused),
+            ));
+            hooks.push((
+                "datazone.UpdateDomain.check",
+                Hook::Check(|fields| {
+                    if fields.keys().any(|key| {
+                        !matches!(
+                            key.as_str(),
+                            "identifier" | "name" | "description" | "clientToken"
+                        )
+                    }) {
+                        return Err(fault(
+                            "unimplemented",
+                            "",
+                            "Only the domain name and description can be updated locally.",
+                        ));
+                    }
+                    Ok(())
+                }),
+            ));
+        }
         "codeguru-reviewer" => hooks.push((
             "codeguru-reviewer.ListRepositoryAssociations.keep",
             Hook::Keep(crate::checks::association_matches),
@@ -365,6 +390,7 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
                 }),
             ),
         ]),
+        "savingsplans" => hooks.extend_from_slice(crate::catalog_labels::PLANS),
         "managedblockchain" => hooks.extend_from_slice(crate::managedblockchain::HOOKS),
         // Only stored metadata. No reads of servers, live ports or workflow steps.
         "transfer" => hooks.extend([
@@ -463,6 +489,10 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "resource-explorer-2" => hooks.extend_from_slice(crate::resource_explorer::HOOKS),
         "storagegateway" => {
             hooks.extend_from_slice(crate::checks::storage::READS);
+            hooks.push((
+                "storagegateway.DeleteTapePool.checkDelete",
+                Hook::Stored(crate::checks::storage::unused_pool),
+            ));
             hooks.push((
                 "storagegateway.AddTagsToResource.check",
                 Hook::Check(crate::checks::storage::add_tags),
