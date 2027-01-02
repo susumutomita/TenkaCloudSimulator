@@ -1,8 +1,8 @@
 package catalog
 
 import (
+	"context"
 	"database/sql"
-	"errors"
 	"strings"
 )
 
@@ -52,12 +52,7 @@ func (e *Engine) completeHandshakes() error {
 			continue
 		}
 		connection.Document["ConnectionStatus"] = "AVAILABLE"
-		tx, err := e.store.db.Begin()
-		if err != nil {
-			return err
-		}
-		if err := errors.Join(updateRow(tx, connection), tx.Commit()); err != nil {
-			_ = tx.Rollback()
+		if err := e.inTransaction(context.Background(), func(tx *sql.Tx) error { return updateRow(tx, connection) }); err != nil {
 			return err
 		}
 	}

@@ -56,12 +56,15 @@ func sameGatewayResponse(a, b provision.MethodResponse) bool {
 	return a.StatusCode == b.StatusCode && maps.Equal(a.ResponseModels, b.ResponseModels) && maps.Equal(a.ResponseParameters, b.ResponseParameters)
 }
 
+func sameIntegrationResponse(a, b provision.IntegrationResponse) bool {
+	return a.StatusCode == b.StatusCode && a.SelectionPattern == b.SelectionPattern && a.ContentHandling == b.ContentHandling &&
+		maps.Equal(a.ResponseTemplates, b.ResponseTemplates) && maps.Equal(a.ResponseParameters, b.ResponseParameters)
+}
+
 func (s *gatewayState) sameIntegration(other *gatewayState) bool {
 	a, b := s.MethodIntegration, other.MethodIntegration
 	return a.Type == b.Type && a.PassthroughBehavior == b.PassthroughBehavior && maps.Equal(a.RequestTemplates, b.RequestTemplates) &&
-		maps.EqualFunc(a.IntegrationResponses, b.IntegrationResponses, func(x, y provision.IntegrationResponse) bool {
-			return x.StatusCode == y.StatusCode && x.SelectionPattern == y.SelectionPattern && maps.Equal(x.ResponseTemplates, y.ResponseTemplates) && maps.Equal(x.ResponseParameters, y.ResponseParameters)
-		})
+		maps.EqualFunc(a.IntegrationResponses, b.IntegrationResponses, sameIntegrationResponse)
 }
 
 func (s *gatewayState) matches(other *gatewayState) bool {
@@ -95,25 +98,8 @@ func gatewayWrites(before, after *gatewayState) []gatewayCall {
 	} else if before.APIKeyRequired != after.APIKeyRequired {
 		calls = append(calls, gatewayCall{"UpdateMethod", http.MethodPatch, "", map[string]any{"patchOperations": []any{map[string]string{"op": "replace", "path": "/apiKeyRequired", "value": strconv.FormatBool(after.APIKeyRequired)}}}})
 	}
-	for _, code := range slices.Sorted(maps.Keys(before.MethodResponses)) {
-		if !sameGatewayResponse(before.MethodResponses[code], after.MethodResponses[code]) {
-			calls = append(calls, gatewayCall{"DeleteMethodResponse", http.MethodDelete, "/responses/" + code, nil})
-		}
-	}
-	for _, code := range slices.Sorted(maps.Keys(after.MethodResponses)) {
-		r := after.MethodResponses[code]
-		if sameGatewayResponse(before.MethodResponses[code], r) {
-			continue
-		}
-		input := map[string]any{}
-		if len(r.ResponseModels) > 0 {
-			input["responseModels"] = r.ResponseModels
-		}
-		if len(r.ResponseParameters) > 0 {
-			input["responseParameters"] = r.ResponseParameters
-		}
-		calls = append(calls, gatewayCall{"PutMethodResponse", http.MethodPut, "/responses/" + code, input})
-	}
+	dropped, put := responseWrites(before.MethodResponses, after.MethodResponses)
+	calls = slices.Concat(calls, dropped, put)
 	if before.sameIntegration(after) {
 		return calls
 	}
@@ -123,11 +109,53 @@ func gatewayWrites(before, after *gatewayState) []gatewayCall {
 		input["requestTemplates"] = integration.RequestTemplates
 	}
 	calls = append(calls, gatewayCall{"PutIntegration", http.MethodPut, "/integration", input})
-	for _, code := range slices.Sorted(maps.Keys(integration.IntegrationResponses)) {
-		r := integration.IntegrationResponses[code]
+	_, put = integrationResponseWrites(nil, integration.IntegrationResponses)
+	return append(calls, put...)
+}
+
+// responseWrites takes the responses of a method from before to after. A response
+// that changes is deleted first, because nothing overwrites one.
+func responseWrites(before, after map[string]provision.MethodResponse) (dropped, put []gatewayCall) {
+	for _, code := range slices.Sorted(maps.Keys(before)) {
+		if !sameGatewayResponse(before[code], after[code]) {
+			dropped = append(dropped, gatewayCall{"DeleteMethodResponse", http.MethodDelete, "/responses/" + code, nil})
+		}
+	}
+	for _, code := range slices.Sorted(maps.Keys(after)) {
+		r := after[code]
+		if sameGatewayResponse(before[code], r) {
+			continue
+		}
+		input := map[string]any{}
+		if len(r.ResponseModels) > 0 {
+			input["responseModels"] = r.ResponseModels
+		}
+		if len(r.ResponseParameters) > 0 {
+			input["responseParameters"] = r.ResponseParameters
+		}
+		put = append(put, gatewayCall{"PutMethodResponse", http.MethodPut, "/responses/" + code, input})
+	}
+	return dropped, put
+}
+
+// integrationResponseWrites does the same for the responses of an integration.
+func integrationResponseWrites(before, after map[string]provision.IntegrationResponse) (dropped, put []gatewayCall) {
+	for _, code := range slices.Sorted(maps.Keys(before)) {
+		if !sameIntegrationResponse(before[code], after[code]) {
+			dropped = append(dropped, gatewayCall{"DeleteIntegrationResponse", http.MethodDelete, "/integration/responses/" + code, nil})
+		}
+	}
+	for _, code := range slices.Sorted(maps.Keys(after)) {
+		r := after[code]
+		if sameIntegrationResponse(before[code], r) {
+			continue
+		}
 		input := map[string]any{}
 		if r.SelectionPattern != "" {
 			input["selectionPattern"] = r.SelectionPattern
+		}
+		if r.ContentHandling != "" {
+			input["contentHandling"] = r.ContentHandling
 		}
 		if len(r.ResponseParameters) > 0 {
 			input["responseParameters"] = r.ResponseParameters
@@ -135,15 +163,17 @@ func gatewayWrites(before, after *gatewayState) []gatewayCall {
 		if len(r.ResponseTemplates) > 0 {
 			input["responseTemplates"] = r.ResponseTemplates
 		}
-		calls = append(calls, gatewayCall{"PutIntegrationResponse", http.MethodPut, "/integration/responses/" + code, input})
+		put = append(put, gatewayCall{"PutIntegrationResponse", http.MethodPut, "/integration/responses/" + code, input})
 	}
-	return calls
+	return dropped, put
 }
 
 type gatewayTarget struct {
 	emulator *localEmulator
 	region   string
 	method   provision.Method
+	// plan returns the writes that lead from one state to another.
+	plan func(before, after *gatewayState) []gatewayCall
 }
 
 func (g gatewayTarget) read(ctx context.Context) (*gatewayState, error) {
@@ -159,8 +189,7 @@ func (g gatewayTarget) read(ctx context.Context) (*gatewayState, error) {
 	}
 	var state gatewayState
 	bad := provision.NewFault("GetMethod", "HttpMethod", "the method or its responses do not match the supported configuration")
-	if json.Unmarshal(data, &state) != nil || state.HTTPMethod != g.method.HttpMethod || state.AuthorizationType != "NONE" ||
-		state.MethodIntegration.Type != "" && state.MethodIntegration.Type != "MOCK" || len(state.MethodResponses) > provision.MethodResponseLimit || len(state.MethodIntegration.IntegrationResponses) > provision.MethodResponseLimit {
+	if json.Unmarshal(data, &state) != nil || state.HTTPMethod != g.method.HttpMethod || len(state.MethodResponses) > provision.MethodResponseLimit || len(state.MethodIntegration.IntegrationResponses) > provision.MethodResponseLimit {
 		return nil, bad
 	}
 	for key, response := range state.MethodResponses {
@@ -195,7 +224,9 @@ func (g gatewayTarget) write(ctx context.Context, call gatewayCall) error {
 	return nil
 }
 
-func (c *provisionChannel) ownsGatewayPath(ctx context.Context, region, stack string, m provision.Method) error {
+// ownsGateway checks that a stack has the API of a method, and its path unless the
+// caller leaves that out.
+func (c *provisionChannel) ownsGateway(ctx context.Context, region, stack, wantedAPI, wantedPath string) error {
 	return c.poll(ctx, func(ctx context.Context) error {
 		ids, err := c.emulator.stackIDs(ctx, region, stack, func(resource stackResource) string {
 			switch resource.Type {
@@ -207,10 +238,10 @@ func (c *provisionChannel) ownsGatewayPath(ctx context.Context, region, stack st
 		if err != nil {
 			return errUnread
 		}
-		var api, path bool
+		api, path := false, wantedPath == ""
 		for _, id := range ids {
-			api = api || id == "AWS::ApiGateway::RestApi/"+m.RestApiId
-			path = path || id == provision.PathType+"/"+m.ResourceId
+			api = api || id == "AWS::ApiGateway::RestApi/"+wantedAPI
+			path = path || id == provision.PathType+"/"+wantedPath
 		}
 		if !api || !path {
 			return errForeign
@@ -257,7 +288,7 @@ func (g gatewayTarget) apply(ctx context.Context, before, after *gatewayState, c
 		if written == 0 || after == nil || live == nil {
 			return errMissing
 		}
-		recovery := gatewayWrites(live, before)
+		recovery := g.plan(live, before)
 		for _, step := range recovery {
 			if !slices.ContainsFunc(undo, func(w gatewayCall) bool { return w.verb == step.verb && w.suffix == step.suffix }) {
 				return errForeign
@@ -302,15 +333,18 @@ func (c *provisionChannel) gatewayMethod(ctx context.Context, region string, req
 	if err := c.allow(ctx, region, request, "apigateway:GET", "HttpMethod", arn, nil); err != nil {
 		return "", nil, err
 	}
-	target := gatewayTarget{c.emulator, region, m}
+	target := gatewayTarget{c.emulator, region, m, gatewayWrites}
 	live, err := target.read(ctx)
 	if err != nil {
 		return "", nil, err
 	}
+	if live != nil && (live.AuthorizationType != "NONE" || live.MethodIntegration.Type != "" && live.MethodIntegration.Type != "MOCK") {
+		return "", nil, provision.NewFault("GetMethod", "HttpMethod", "the method does not match the supported configuration")
+	}
 	if deleting && live == nil {
 		return arn, nil, nil
 	}
-	if err := c.ownsGatewayPath(ctx, region, request.StackId, m); err != nil {
+	if err := c.ownsGateway(ctx, region, request.StackId, m.RestApiId, m.ResourceId); err != nil {
 		return "", nil, about("GetMethod", "ResourceId", err)
 	}
 	if err := c.unused(ctx, region, request, arn, provision.NewFault("PutMethod", "HttpMethod", "another method resource has this address")); err != nil {
@@ -350,25 +384,56 @@ func (c *provisionChannel) gatewayMethod(ctx context.Context, region string, req
 	default:
 		return "", nil, provision.NewFault("PutMethod", "RequestType", "unsupported operation")
 	}
-	calls := gatewayWrites(live, wanted)
-	var undo []gatewayCall
-	if !deleting {
-		undo = gatewayWrites(wanted, live)
-	}
-	var grants []stackAction
-	for _, steps := range [][]gatewayCall{calls, undo} {
-		for _, call := range steps {
-			grants = append(grants, gatewayAction(arn, call))
-		}
-	}
-	if len(grants) == 0 {
-		return arn, nil, nil
-	}
-	if err := c.allowAll(ctx, region, request, "HttpMethod", grants...); err != nil {
-		return "", nil, err
-	}
-	if err := target.apply(ctx, live, wanted, calls, undo); err != nil {
+	if err := c.changeGateways(ctx, region, request, target.change(live, wanted)); err != nil {
 		return "", nil, err
 	}
 	return arn, nil, nil
+}
+
+// gatewayChange brings a method from the state that it has to the wanted one, or back.
+type gatewayChange struct {
+	target       gatewayTarget
+	live, wanted *gatewayState
+	calls, undo  []gatewayCall
+}
+
+func (g gatewayTarget) change(live, wanted *gatewayState) gatewayChange {
+	change := gatewayChange{target: g, live: live, wanted: wanted, calls: g.plan(live, wanted)}
+	if wanted != nil {
+		change.undo = g.plan(wanted, live)
+	}
+	return change
+}
+
+// changeGateways makes the changes if the stack may do every step and its opposite.
+func (c *provisionChannel) changeGateways(ctx context.Context, region string, request customRequest, changes ...gatewayChange) error {
+	if err := c.authorizeGatewayChanges(ctx, region, request, changes); err != nil {
+		return err
+	}
+	return applyGatewayChanges(ctx, changes)
+}
+
+func (c *provisionChannel) authorizeGatewayChanges(ctx context.Context, region string, request customRequest, changes []gatewayChange) error {
+	var grants []stackAction
+	for _, change := range changes {
+		for _, call := range slices.Concat(change.calls, change.undo) {
+			grants = append(grants, gatewayAction(gatewayARN(region, change.target.method), call))
+		}
+	}
+	if len(grants) == 0 {
+		return nil
+	}
+	return c.allowAll(ctx, region, request, "HttpMethod", grants...)
+}
+
+func applyGatewayChanges(ctx context.Context, changes []gatewayChange) error {
+	for _, change := range changes {
+		if len(change.calls) == 0 {
+			continue
+		}
+		if err := change.target.apply(ctx, change.live, change.wanted, change.calls, change.undo); err != nil {
+			return err
+		}
+	}
+	return nil
 }

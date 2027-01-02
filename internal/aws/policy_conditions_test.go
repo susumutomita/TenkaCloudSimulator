@@ -82,7 +82,7 @@ func settledFor(t *testing.T, region, version, present, next string, statements 
 		t.Fatal(err)
 	}
 	caller := callerContext(region, rolePrincipal{arn: reportsRole, forwarded: true}, emulatorRole{Tags: &list[roleTag]{}})
-	document, err := settledStatements(read, stackViews(caller, subjects(present), subjects(next)), region, "000000000000", judgeConditions)
+	document, err := settledStatements(read, stackViews(caller, subjects(present), subjects(next)), "", region, "000000000000", judgeConditions)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -660,8 +660,31 @@ func TestAConditionThatCannotBeEvaluatedStopsTheChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	broken := errors.New("no answer")
-	_, err = settledStatements(statements, stackViews(map[string]contextEntry{}, nil, subjects), "us-east-1", "000000000000", func(map[string]contextEntry, []json.RawMessage) ([]bool, error) { return nil, broken })
+	_, err = settledStatements(statements, stackViews(map[string]contextEntry{}, nil, subjects), "", "us-east-1", "000000000000", func(map[string]contextEntry, []json.RawMessage) ([]bool, error) { return nil, broken })
 	if !errors.Is(err, broken) {
 		t.Error(err)
+	}
+}
+
+func TestStackCallKeepsDeniesAndResourceScope(t *testing.T) {
+	const scope = `"arn:aws:cloudformation:us-east-1:000000000000:stack/books/*"`
+	const action = "cloudformation:CreateStack"
+	const conditional = `{"Effect":"Allow","Action":"cloudformation:*","Resource":` + scope + `,"Condition":{"StringEquals":{"aws:RequestedRegion":"us-east-1"}}}`
+	deny := strings.Replace(strings.Replace(conditional, "Allow", "Deny", 1), scope, `"*"`, 1)
+	for _, test := range []struct {
+		deny string
+		want grant
+	}{
+		{deny, grant{false, "Resource", `"*"`, action}},
+		{strings.Replace(deny, "us-east-1", "eu-west-1", 1), grant{true, "Resource", scope, action}},
+	} {
+		statements, err := roleStatements(`{"Statement":[` + conditional + "," + test.deny + `]}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		grants := map[grant]bool{}
+		if err := settleStackCall("CreateStack", "us-east-1", statements, judgeConditions, grants); err != nil || len(grants) != 1 || !grants[test.want] {
+			t.Errorf("stack decision %v, %v", grants, err)
+		}
 	}
 }

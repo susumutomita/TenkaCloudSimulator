@@ -102,29 +102,33 @@ func ecrDigest(b []byte) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-// ecrRow authorizes the action on the repository and reads it.
-func (q *request) ecrRow(tx querier, action, name string) (row, error) {
-	arn := ecrARN(q.e.cfg.Account, q.region, name)
-	r, err := find(tx, ecrModel, q.region, "repository", "", name)
+// ecrAllow authorizes the action on the repository, whether or not it exists. It
+// comes before the transaction: the store has one connection, and the policy of
+// a participant is read with it.
+func (q *request) ecrAllow(action, name string) error {
+	r, err := find(q.e.store.db, ecrModel, q.region, "repository", "", name)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return r, err
+		return err
 	}
-	if denied := q.authorizeTagged("ecr:"+action, arn, r.Tags); denied != nil {
-		return r, denied
-	}
-	if err != nil {
-		return r, &fault{kind: "notfound", code: "RepositoryNotFoundException", message: fmt.Sprintf("The repository with name '%s' does not exist in the registry with id '%s'", name, q.e.cfg.Account)}
-	}
-	return r, nil
+	return q.authorizeTagged("ecr:"+action, ecrARN(q.e.cfg.Account, q.region, name), r.Tags)
 }
 
-// ecrRepository is ecrRow for an operation with the usual two members.
-func (q *request) ecrRepository(tx querier) (row, error) {
+func (q *request) ecrRow(tx querier, name string) (row, error) {
+	r, err := find(tx, ecrModel, q.region, "repository", "", name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return r, &fault{kind: "notfound", code: "RepositoryNotFoundException", message: fmt.Sprintf("The repository with name '%s' does not exist in the registry with id '%s'", name, q.e.cfg.Account)}
+	}
+	return r, err
+}
+
+// ecrRepository is ecrAllow for an operation with the usual two members. It
+// returns the name of the repository.
+func (q *request) ecrRepository() (string, error) {
 	name := dataText(q.input["repositoryName"])
 	if id, given := q.input["registryId"]; given && id != q.e.cfg.Account {
-		return row{}, &fault{kind: "notfound", code: "RepositoryNotFoundException", message: fmt.Sprintf("The repository with name '%s' does not exist in the registry with id '%s'", name, id)}
+		return name, &fault{kind: "notfound", code: "RepositoryNotFoundException", message: fmt.Sprintf("The repository with name '%s' does not exist in the registry with id '%s'", name, id)}
 	}
-	return q.ecrRow(tx, q.op.Name, name)
+	return name, q.ecrAllow(q.op.Name, name)
 }
 
 type ecrImage struct {
@@ -284,8 +288,12 @@ func (q *request) ecrWanted(tagged bool) bool {
 }
 
 func ecrListImages(q *request) (out map[string]any, err error) {
+	name, err := q.ecrRepository()
+	if err != nil {
+		return nil, err
+	}
 	err = q.readTogether(func(tx *sql.Tx) error {
-		repository, err := q.ecrRepository(tx)
+		repository, err := q.ecrRow(tx, name)
 		if err != nil {
 			return err
 		}
@@ -316,8 +324,12 @@ func ecrDescribeImages(q *request) (out map[string]any, err error) {
 	if chosen && (q.input["maxResults"] != nil || q.input["nextToken"] != nil) {
 		return nil, invalid("maxResults and nextToken cannot be used with imageIds.")
 	}
+	name, err := q.ecrRepository()
+	if err != nil {
+		return nil, err
+	}
 	err = q.readTogether(func(tx *sql.Tx) error {
-		repository, err := q.ecrRepository(tx)
+		repository, err := q.ecrRow(tx, name)
 		if err != nil {
 			return err
 		}
@@ -432,8 +444,12 @@ func ecrResolve(tx querier, repository string, id any) (image ecrImage, failure 
 
 func ecrBatchGetImage(q *request) (map[string]any, error) {
 	images, failures := []any{}, []any{}
-	err := q.readTogether(func(tx *sql.Tx) error {
-		repository, err := q.ecrRepository(tx)
+	name, err := q.ecrRepository()
+	if err != nil {
+		return nil, err
+	}
+	err = q.readTogether(func(tx *sql.Tx) error {
+		repository, err := q.ecrRow(tx, name)
 		if err != nil {
 			return err
 		}
@@ -464,12 +480,16 @@ func ecrBatchGetImage(q *request) (map[string]any, error) {
 
 func ecrBatchDeleteImage(q *request) (map[string]any, error) {
 	deleted, failures := []any{}, []any{}
+	name, err := q.ecrRepository()
+	if err != nil {
+		return nil, err
+	}
 	tx, err := q.beginMutation()
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	repository, err := q.ecrRepository(tx)
+	repository, err := q.ecrRow(tx, name)
 	if err != nil {
 		return nil, err
 	}
