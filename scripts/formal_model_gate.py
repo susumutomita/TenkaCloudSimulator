@@ -14789,6 +14789,9 @@ REQUIRED_SOURCE_SCOPES['LexDialogLifecycle'] = {
     'internal/aws/catalog/services.go',
     'internal/aws/catalog/services_ml.go',
     'internal/server/web/app.js',
+    'rust/crates/catalog-ml/src/lex/input.rs',
+    'rust/crates/catalog-ml/src/lex/mod.rs',
+    'rust/crates/catalog-ml/src/lex/rows.rs',
     'test/e2e/aws_catalog_fixtures.py',
     'test/e2e/catalog_fixtures/lexv2-models.json',
     'test/e2e/catalog_fixtures/lexv2-runtime.json',
@@ -16745,6 +16748,8 @@ REQUIRED_SOURCE_SCOPES['SupplyChainLake'] = {
     'internal/aws/catalog/supplychain_test.go',
     'internal/aws/supplychain_s3.go',
     'internal/aws/supplychain_s3_test.go',
+    'rust/crates/catalog-business/src/supplychain/mod.rs',
+    'rust/crates/catalog-business/src/supplychain/schema.rs',
     'test/e2e/catalog_fixtures/supplychain.json',
     'test/e2e/supplychain_workflow.py',
 }
