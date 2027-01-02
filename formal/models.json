@@ -9329,6 +9329,8 @@
         "internal/server/azure_keyvault.go",
         "rust/crates/aws-catalog/src/lib.rs",
         "rust/crates/catalog-business/src/lib.rs",
+        "rust/crates/catalog-business/src/wickr.rs",
+        "rust/crates/simulator/tests/wickr_metadata.rs",
         "rust/crates/catalog-business/src/qbusiness/attributes.rs",
         "rust/crates/catalog-business/src/qbusiness/chat.rs",
         "rust/crates/catalog-business/src/qbusiness/documents.rs",
@@ -74583,6 +74585,7 @@
       "limits": "The finite model checks that a signup token links at most once and only in its own Region, that a fixture number is linked once per Region, that the WABA quota and the pending-signup limit hold, and that a refused finalization or disassociation changes nothing. The quota of 25 and the pending limit of 25 are scaled down to two. It abstracts the HTTP wire, SQLite, tags, event destinations, pagination and the IAM evaluation itself, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code.",
       "source_scope": [
         "internal/aws/catalog/socialmessaging.go",
+        "rust/crates/catalog-integration/src/social.rs",
         "rust/crates/catalog-integration/src/social_tags.rs",
         "rust/crates/catalog-integration/tests/social_tags.rs",
         "internal/server/social_sink.go",
@@ -75288,6 +75291,8 @@
       "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting, the term tokens and document URLs of GetTermForReport and GetReport, and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation.",
       "source_scope": [
         "internal/aws/catalog/artifact_documents.go",
+        "rust/crates/catalog-management/src/artifact.rs",
+        "rust/crates/catalog-management/tests/artifact.rs",
         "internal/aws/catalog/artifact_documents_test.go",
         "internal/aws/catalog/artifact_downloads.go",
         "internal/aws/catalog/artifact_downloads_test.go",

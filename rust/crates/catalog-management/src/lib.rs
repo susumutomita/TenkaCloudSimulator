@@ -3,6 +3,7 @@ pub use tenka_sim_aws_catalog::sector::MANAGEMENT as SECTOR;
 
 mod appconfig;
 mod archive;
+mod artifact;
 pub mod budgets;
 pub mod ce;
 pub mod config;
@@ -24,6 +25,7 @@ use tenka_sim_aws_catalog::{attach::Attachment, control::Sink};
 pub fn hooks(model: &str) -> &'static [Attachment] {
     match model {
         "appconfig" => appconfig::HOOKS,
+        "artifact" => artifact::HOOKS,
         "budgets" => budgets::serve::HOOKS,
         "ce" => ce::serve::HOOKS,
         "config" => config::serve::HOOKS,

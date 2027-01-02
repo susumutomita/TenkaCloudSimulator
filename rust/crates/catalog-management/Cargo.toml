@@ -29,4 +29,4 @@ yaml-rust2 = { version = "=0.13.2", default-features = false }
 anyhow.workspace = true
 http = "1"
 tempfile.workspace = true
-tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", default-features = false, features = ["service-ce", "service-continuum", "service-ssm-incidents"] }
+tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", default-features = false, features = ["service-artifact", "service-ce", "service-continuum", "service-ssm-incidents"] }

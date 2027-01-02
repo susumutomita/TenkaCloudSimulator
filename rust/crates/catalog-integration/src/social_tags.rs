@@ -14,6 +14,18 @@ use tenka_sim_aws_catalog::{
 };
 
 pub(super) const HOOKS: &[Attachment] = &[
+    (
+        "socialmessaging.GetLinkedWhatsAppBusinessAccount",
+        Hook::Handle(super::social::read),
+    ),
+    (
+        "socialmessaging.GetLinkedWhatsAppBusinessAccountPhoneNumber",
+        Hook::Handle(super::social::read),
+    ),
+    (
+        "socialmessaging.ListLinkedWhatsAppBusinessAccounts",
+        Hook::Handle(super::social::read),
+    ),
     ("socialmessaging.TagResource", Hook::Handle(tags)),
     ("socialmessaging.UntagResource", Hook::Handle(tags)),
     ("socialmessaging.ListTagsForResource", Hook::Handle(tags)),
