@@ -1037,6 +1037,12 @@ not accepted: see [contributing](docs/CONTRIBUTING.md).
 
 The Rust program runs the 145 AWS catalog services listed in `services.catalog` of `GET /_simulator/v1/capabilities`, among them RDS, ElastiCache, MemoryDB, Service Quotas, B2BI and Translate. Sign in first. The list gives the number of operations of each service. The reference at `GET /_simulator/v1/catalog/aws` also covers services that are not ported yet.
 
+The Rust AWS catalog stores local metadata for these operations.
+
+- Amazon Location accepts create and update requests for place indexes, route calculators, trackers and geofence collections. DescribeGeofenceCollection counts rows belonging to that collection. Tracker and collection writes that specify KMS or EventBridge options return HTTP 501. These records do not start tracking, search for places or calculate routes.
+- DataZone supports creating and updating project records in an existing domain. Deletion checks for asset types, assets and subscription requests that still reference the project.
+- MediaLive reads saved channels by ID or as a list. Image Builder lists saved recipes, pipelines and infrastructure configurations. CodeGuru Reviewer lists saved repository associations. These reads do not start channels, builds or code reviews.
+
 The Rust AWS catalog has a narrower saved-metadata subset of the following five services than the Go workflows described above. The addition covers 32 catalog operation registrations, not full service parity:
 
 - **Macie:** allow-list settings, finding-filter settings and their associated catalog records. Ordinary allow-list storage, retrieval, listing and deletion were compared using synthetic data. Creating a custom data identifier is still unavailable; the related read/list/delete sequence is not yet shown equivalent. Finding-filter operations and classification-job reads were not compared in this batch. Classification execution, scanning S3 objects and processing findings are not part of this subset.

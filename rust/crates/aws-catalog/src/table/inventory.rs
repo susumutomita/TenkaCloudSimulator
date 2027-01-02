@@ -172,3 +172,72 @@ pub(crate) fn xray_target(input: &mut Fields) -> attach::Checked {
     }
     Ok(())
 }
+
+pub(crate) const LOCATION: &[Attachment] = &[
+    (
+        "location.CreateTracker.check",
+        Hook::Check(location_settings),
+    ),
+    (
+        "location.UpdateTracker.check",
+        Hook::Check(location_settings),
+    ),
+    (
+        "location.CreateGeofenceCollection.check",
+        Hook::Check(location_settings),
+    ),
+    (
+        "location.UpdateGeofenceCollection.check",
+        Hook::Check(location_settings),
+    ),
+    (
+        "location.DescribeGeofenceCollection.handle",
+        Hook::Handle(collection),
+    ),
+];
+
+fn location_settings(input: &mut Fields) -> attach::Checked {
+    // Only local name, description and filtering settings. No integrations.
+    if [
+        "EventBridgeEnabled",
+        "KmsKeyId",
+        "KmsKeyEnableGeospatialQueries",
+    ]
+    .iter()
+    .any(|key| input.contains_key(*key))
+    {
+        return Err(crate::raw::Fault {
+            kind: "unimplemented".into(),
+            message: "Only local metadata is supported for this resource.".into(),
+        }
+        .into());
+    }
+    crate::checks::location_pricing(input)
+        .map_err(|fault| attach::refuse("ValidationException", fault.message))
+}
+
+fn collection(q: &mut Lookup, _: &Input, out: &mut Projection) -> Result<Fields> {
+    attach::only(q, &[])?;
+    let res = attach::resource(q, "geofenceCollection")?;
+    let tx = q.db.unchecked_transaction()?;
+    let (mut row, _) = match q.lookup(res) {
+        Err(crate::references::Error::Modeled(e)) if e.fault.kind == "notfound" => {
+            return Err(attach::fault(
+                "notfound",
+                "ResourceNotFoundException",
+                format!("Geofence collection {} does not exist.", q.identifier(res)),
+            )
+            .into());
+        }
+        result => result?,
+    };
+    let count: i64 = tx.query_row(
+        "SELECT count(*) FROM aws_location_geofences WHERE collection=?",
+        [&row.arn],
+        |r| r.get(0),
+    )?;
+    tx.commit()?;
+    row.document
+        .insert("GeofenceCount".into(), Raw::Number(count.to_string()));
+    Ok(out.output(&row)?)
+}

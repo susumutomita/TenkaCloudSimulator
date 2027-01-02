@@ -235,6 +235,15 @@ impl Service {
 pub(crate) fn own(model: &str) -> Vec<Attachment> {
     let mut hooks = crate::checks::attached(model);
     match model {
+        "location" => hooks.extend_from_slice(crate::table::inventory::LOCATION),
+        "datazone" => hooks.push((
+            "datazone.DeleteProject.checkInUse",
+            Hook::Stored(crate::checks::project_unused),
+        )),
+        "codeguru-reviewer" => hooks.push((
+            "codeguru-reviewer.ListRepositoryAssociations.keep",
+            Hook::Keep(crate::checks::association_matches),
+        )),
         "appstream" => hooks.extend_from_slice(crate::table::appstream::HOOKS),
         "tnb" => hooks.extend_from_slice(crate::table::TNB_HOOKS),
         "bedrock" => hooks.extend_from_slice(crate::bedrock::HOOKS),
