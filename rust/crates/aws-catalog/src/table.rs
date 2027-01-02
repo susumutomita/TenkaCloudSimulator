@@ -802,6 +802,17 @@ pub fn supported(service: &Service, name: &str) -> bool {
                     | ("sagemaker", "ListEndpoints", "list", "endpoint")
             )
             && complete_but(service, res, "CheckCreate");
+        // Deleting a stored model or configuration follows reverse references
+        // to endpoints. It never constructs an endpoint or runs its create check.
+        let endpoint_reference = model == "sagemaker"
+            && action == "delete"
+            && matches!(
+                (name, resource),
+                ("DeleteModel", "model") | ("DeleteEndpointConfig", "endpointConfig")
+            )
+            && kind == "endpoint"
+            && res["CheckCreate"] == "sagemaker.Resources.endpoint.checkCreate"
+            && complete_but(service, res, "CheckCreate");
         // These callbacks only construct new rows. The list still checks
         // every parent, reference and all remaining resource callbacks.
         let summary = action == "list"
@@ -837,6 +848,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
                 && complete_but(service, res, "InitDocument"));
         if !(ready(service, res)
             || saved_status
+            || endpoint_reference
             || stored_list
             || (media && mediaconvert::queue_resource(service, res))
             // A summary of existing connections never generates an identifier.

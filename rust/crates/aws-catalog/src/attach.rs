@@ -506,6 +506,7 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
                 .iter()
                 .map(|&(site, check)| (site, Hook::Check(check))),
         ),
+        "sagemaker-a2i-runtime" => hooks.extend_from_slice(crate::inventory::LOOPS),
         "sagemaker" => hooks.extend_from_slice(crate::checks::sagemaker_config::HOOKS),
         "redshift-serverless" => hooks.extend_from_slice(crate::redshift::serverless::HOOKS),
         _ => {}
