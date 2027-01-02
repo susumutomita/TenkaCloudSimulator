@@ -248,3 +248,167 @@ fn unsupported_limit_and_late_failure_leave_state_unchanged() {
     assert_eq!(row.generation, 1);
     assert!(row.tags.is_empty());
 }
+
+fn metadata_labels(service: &str, kind: &str, resource: &str, excluded: &str) {
+    use crate::{
+        dispatch::Dispatcher,
+        route::Index,
+        table::{Tables, supported},
+    };
+    use serde_json::json;
+    let db = db();
+    let svc = crate::load(service).unwrap().with_service_checks();
+    assert!(!supported(&svc, excluded));
+    let prefix = svc.model().metadata.target_prefix.clone();
+    let signing = svc.model().signing_name().to_owned();
+    let arn = format!("arn:aws:{signing}:us-east-1:000000000000:{resource}");
+    let tx = db.unchecked_transaction().unwrap();
+    let row = Row {
+        service: service.into(),
+        kind: kind.into(),
+        id: "sample".into(),
+        arn: arn.clone(),
+        region: "us-east-1".into(),
+        seq: 1,
+        document: attach::document(&json!({"name":"sample"})).unwrap(),
+        ..Row::default()
+    };
+    write::insert_row(&tx, &row).unwrap();
+    tx.commit().unwrap();
+    let index = Index::new(vec![svc]).unwrap();
+    let send = |op: &str, target: &str, deny: bool, status: u16| {
+        let mut body = Value::Null;
+        let req = if let Some(prefix) = &prefix {
+            body = json!({"resourceArn":target});
+            match op {
+                "TagResource" => body["tags"] = json!([{"key":"team","value":"test"}]),
+                "UntagResource" => body["tagKeys"] = json!(["team"]),
+                _ => {}
+            }
+            http::Request::post("/")
+                .header("x-amz-target", format!("{prefix}.{op}"))
+                .header("content-type", "application/x-amz-json-1.0")
+        } else {
+            let mut path = format!("/tags/{}", target.replace('/', "%2F"));
+            let method = match op {
+                "TagResource" => {
+                    body = if service == "mwaa" {
+                        json!({"Tags":{"team":"test"}})
+                    } else {
+                        json!({"tags":{"team":"test"}})
+                    };
+                    "POST"
+                }
+                "UntagResource" => {
+                    path.push_str("?tagKeys=team");
+                    "DELETE"
+                }
+                _ => "GET",
+            };
+            http::Request::builder()
+                .method(method)
+                .uri(path)
+                .header("x-simulator-service", &signing)
+                .header("content-type", "application/json")
+        }
+        .body(if body.is_null() {
+            vec![]
+        } else {
+            serde_json::to_vec(&body).unwrap()
+        })
+        .unwrap();
+        let mut seen = Vec::new();
+        let rep = Dispatcher {
+            index: &index,
+            regions: &["us-east-1".into()],
+            default_principal: "caller",
+        }
+        .serve(
+            &req,
+            "id",
+            &mut Tables {
+                db: &db,
+                account: "000000000000",
+                now: time::OffsetDateTime::UNIX_EPOCH,
+                entropy: &mut NoEntropy,
+                policy: &mut Access {
+                    seen: &mut seen,
+                    deny,
+                },
+                rds: Default::default(),
+                quota: None,
+                objects: None,
+                audit: &mut |_, _| {},
+            },
+        );
+        assert_eq!(
+            rep.status(),
+            status,
+            "{service} {op} {}",
+            String::from_utf8_lossy(rep.body())
+        );
+        if service == "opensearchserverless" && !target.contains(":collection/") {
+            assert!(seen.is_empty());
+        } else {
+            assert_eq!(seen, [target]);
+        }
+        if rep.body().is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(rep.body()).unwrap()
+        }
+    };
+    for op in ["TagResource", "UntagResource", "ListTagsForResource"] {
+        send(op, &arn, true, 403);
+    }
+    send("TagResource", &arn, false, 200);
+    let listed = send("ListTagsForResource", &arn, false, 200);
+    match service {
+        "opensearchserverless" => {
+            assert_eq!(listed, json!({"tags":[{"key":"team","value":"test"}]}))
+        }
+        "mwaa" => assert_eq!(listed, json!({"Tags":{"team":"test"}})),
+        _ => assert_eq!(listed, json!({"tags":{"team":"test"}})),
+    }
+    send("UntagResource", &arn, false, 200);
+    let stored = read::find_arn(&db, service, &arn).unwrap();
+    assert!(stored.tags.is_empty());
+    assert_eq!(stored.document, row.document);
+    if service == "opensearchserverless" {
+        for op in ["TagResource", "UntagResource", "ListTagsForResource"] {
+            send(op, &arn.replace(":collection/", ":other/"), false, 400);
+        }
+    }
+}
+
+#[test]
+fn lex_model_labels() {
+    metadata_labels("lexv2-models", "bot", "bot/ABCDEFGHIJ", "DescribeBot");
+}
+#[test]
+fn schema_labels() {
+    metadata_labels(
+        "entityresolution",
+        "schemaMapping",
+        "schemamapping/sample",
+        "StartMatchingJob",
+    );
+}
+#[test]
+fn airflow_labels() {
+    metadata_labels(
+        "mwaa",
+        "environment",
+        "environment/sample",
+        "CreateEnvironment",
+    );
+}
+#[test]
+fn collection_labels() {
+    metadata_labels(
+        "opensearchserverless",
+        "collection",
+        "collection/abcdefghij1234567890",
+        "CreateCollection",
+    );
+}

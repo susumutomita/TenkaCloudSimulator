@@ -13,6 +13,7 @@ pub use pages::Session;
 #[derive(Debug, PartialEq)]
 pub enum ReportError {
     Service(Fault),
+    InvalidPeriod(&'static str),
     RequestChanged,
 }
 impl From<Fault> for ReportError {
@@ -181,6 +182,35 @@ fn date(v: &Value) -> Result<i64> {
         .assume_utc()
         .unix_timestamp())
 }
+// Check the exclusive end before the reporting window, as in Go's cePeriod.
+fn period(
+    input: &Value,
+    today: i64,
+    forecast: bool,
+) -> std::result::Result<(i64, i64), ReportError> {
+    use ReportError::InvalidPeriod;
+    let start =
+        date(&input["Start"]).map_err(|_| InvalidPeriod("TimePeriod.Start must be a UTC date."))?;
+    let end = date(&input["End"])
+        .ok()
+        .filter(|end| *end > start)
+        .ok_or(InvalidPeriod(
+            "TimePeriod.End must be an exclusive later UTC date.",
+        ))?;
+    if forecast {
+        if start != today || end > today + 7 * DAY {
+            return Err(InvalidPeriod(
+                "Local forecasts accept UNBLENDED_COST, DAILY and one to seven days starting today.",
+            ));
+        }
+    } else if start < today - 30 * DAY || end > today + DAY {
+        return Err(InvalidPeriod(
+            "Cost Explorer reads the last 31 UTC days including today.",
+        ));
+    }
+    Ok((start, end))
+}
+
 fn interval(at: i64) -> Result<Value> {
     let start = OffsetDateTime::from_unix_timestamp(at)
         .map_err(|_| Fault::Invalid)?
@@ -356,6 +386,7 @@ pub fn report(
     .query(tx, op, input)
     .map_err(|err| match err {
         ReportError::Service(fault) => fault,
+        ReportError::InvalidPeriod(_) => Fault::Invalid,
         ReportError::RequestChanged => Fault::InvalidToken,
     })
 }
@@ -383,19 +414,12 @@ impl Reports<'_> {
             return Err(Fault::Missing.into());
         }
 
-        let start = date(&input["TimePeriod"]["Start"])?;
-        let end = date(&input["TimePeriod"]["End"])?;
         let today = midnight(now)?;
         let forecast = op == "GetCostForecast";
-        if end <= start
-            || if forecast {
-                start != today
-                    || end > today + 7 * DAY
-                    || input["Metric"] != "UNBLENDED_COST"
-                    || input.get("PredictionIntervalLevel").is_some()
-            } else {
-                start < today - 30 * DAY || end > today + DAY
-            }
+        let (start, end) = period(&input["TimePeriod"], today, forecast)?;
+        if forecast
+            && (input["Metric"] != "UNBLENDED_COST"
+                || input.get("PredictionIntervalLevel").is_some())
         {
             return Err(Fault::Invalid.into());
         }

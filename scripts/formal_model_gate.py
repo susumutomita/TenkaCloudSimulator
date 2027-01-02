@@ -8877,6 +8877,7 @@ REQUIRED_MUTANTS['PrivateCALifecycle'] = {
 }
 REQUIRED_SOURCE_SCOPES['PrivateCALifecycle'] = {
     'internal/aws/catalog/acmpca_pki.go',
+    'rust/crates/aws-catalog/src/list/certificates.rs',
     'internal/aws/catalog/acmpca_pki_test.go',
     'internal/aws/catalog/services_security.go',
     'internal/aws/catalog/semantics.go',
@@ -8967,6 +8968,7 @@ REQUIRED_MUTANTS['PCSClusterLifecycle'] = {
 }
 REQUIRED_SOURCE_SCOPES['PCSClusterLifecycle'] = {
     'internal/aws/catalog/pcs_lifecycle.go',
+    'rust/crates/aws-catalog/src/pcs.rs',
     'internal/aws/catalog/pcs_slurm.go',
     'internal/aws/catalog/pcs_jobs.go',
     'internal/aws/catalog/pcs_jobs_test.go',
@@ -9373,6 +9375,7 @@ REQUIRED_MUTANTS['ACMCertificates'] = {
 }
 REQUIRED_SOURCE_SCOPES['ACMCertificates'] = {
     'internal/aws/catalog/acm_certificates.go',
+    'rust/crates/aws-catalog/src/list/certificates.rs',
     'internal/aws/catalog/acm_certificates_test.go',
     'internal/aws/catalog/acm_validation.go',
     'internal/aws/catalog/services_security.go',
@@ -9833,6 +9836,9 @@ REQUIRED_MUTANTS['CloudSearchIndex'] = {
     'KeepDocumentsOnRecreate',
 }
 REQUIRED_SOURCE_SCOPES['CloudSearchIndex'] = {
+    'rust/crates/aws-catalog/src/inventory.rs',
+    'rust/crates/aws-catalog/src/inventory/fields.rs',
+    'rust/crates/aws-catalog/src/table/tests/inventory.rs',
     'internal/aws/catalog/cloudsearch.go',
     'internal/aws/catalog/cloudsearch_domain.go',
     'internal/aws/catalog/cloudsearch_test.go',
@@ -9886,6 +9892,8 @@ REQUIRED_MUTANTS['EntityResolutionMatching'] = {
 }
 REQUIRED_SOURCE_SCOPES['EntityResolutionMatching'] = {
     'internal/aws/catalog/entityresolution.go',
+    'rust/crates/catalog-data/src/inventory.rs',
+    'rust/crates/catalog-data/tests/inventory.rs',
     'internal/aws/catalog/entityresolution_test.go',
     'internal/aws/catalog/services_analytics.go',
     'internal/aws/catalog/semantics.go',
@@ -10121,6 +10129,7 @@ REQUIRED_MUTANTS['ManagedFlinkApplications'] = {
     'UpgradeKeepsOldRuntime',
 }
 REQUIRED_SOURCE_SCOPES['ManagedFlinkApplications'] = {
+    'rust/crates/aws-catalog/src/kinesisanalyticsv2.rs',
     'formal/ManagedFlinkApplications.tla',
     'formal/ManagedFlinkApplications.cfg',
     'internal/aws/catalog/flink.go',
@@ -10213,6 +10222,7 @@ REQUIRED_MUTANTS['ManagedBlockchainFabric'] = {
 }
 REQUIRED_SOURCE_SCOPES['ManagedBlockchainFabric'] = {
     'internal/aws/catalog/managedblockchain.go',
+    'rust/crates/aws-catalog/src/managedblockchain.rs',
     'internal/aws/catalog/managedblockchain_node.go',
     'internal/aws/catalog/managedblockchain_test.go',
     'internal/aws/catalog/models/managedblockchain.json',
@@ -10414,6 +10424,8 @@ REQUIRED_MUTANTS['DataPipelineCopyRun'] = {
     'ActivateWithoutPassRole',
 }
 REQUIRED_SOURCE_SCOPES['DataPipelineCopyRun'] = {
+    'rust/crates/aws-catalog/src/inventory.rs',
+    'rust/crates/aws-catalog/src/table/tests/inventory.rs',
     'internal/aws/catalog/datapipeline.go',
     'internal/aws/catalog/datapipeline_definition.go',
     'internal/aws/catalog/datapipeline_test.go',
@@ -10876,6 +10888,9 @@ REQUIRED_MUTANTS['LaunchWizardDeployments'] = {
     'DeleteAcrossRegions',
 }
 REQUIRED_SOURCE_SCOPES['LaunchWizardDeployments'] = {
+    'rust/crates/aws-catalog/src/inventory.rs',
+    'rust/crates/aws-catalog/src/inventory/launch.rs',
+    'rust/crates/aws-catalog/src/table/tests/inventory.rs',
     'internal/aws/catalog/launchwizard.go',
     'internal/aws/catalog/launchwizard_catalog.go',
     'internal/aws/catalog/launchwizard_test.go',
@@ -10911,6 +10926,7 @@ REQUIRED_MUTANTS['ControlTowerEnabledControls'] = {
 REQUIRED_SOURCE_SCOPES['ControlTowerEnabledControls'] = {
     'internal/aws/catalog/controltower.go',
     'internal/aws/catalog/controltower_baselines.go',
+    'rust/crates/aws-catalog/src/controltower.rs',
     'internal/aws/catalog/controltower_baselines_test.go',
     'internal/aws/catalog/controltower_catalog.go',
     'internal/aws/catalog/controltower_landingzone.go',
@@ -11183,6 +11199,8 @@ REQUIRED_MUTANTS['EVSEnvironments'] = {
 }
 REQUIRED_SOURCE_SCOPES['EVSEnvironments'] = {
     'internal/aws/catalog/evs.go',
+    'rust/crates/catalog-compute/src/evs.rs',
+    'rust/crates/catalog-compute/tests/evs.rs',
     'internal/aws/catalog/evs_test.go',
     'internal/aws/catalog/models/evs.json',
     'internal/aws/catalog/selection.json',
@@ -11273,6 +11291,8 @@ REQUIRED_SOURCE_SCOPES['SocialMessagingLink'] = {
     'internal/server/social_sink.go',
     'internal/aws/catalog/socialmessaging_sink.go',
     'internal/aws/catalog/socialmessaging.go',
+    'rust/crates/catalog-integration/src/social_tags.rs',
+    'rust/crates/catalog-integration/tests/social_tags.rs',
     'internal/aws/catalog/socialmessaging_test.go',
     'internal/aws/catalog/models/socialmessaging.json',
     'internal/aws/catalog/selection.json',
@@ -12216,6 +12236,8 @@ REQUIRED_MUTANTS['SecurityHubFindings'] = {
 }
 REQUIRED_SOURCE_SCOPES['SecurityHubFindings'] = {
     'internal/aws/catalog/securityhub_state.go',
+    'rust/crates/catalog-security/src/standards.rs',
+    'rust/crates/catalog-security/tests/standards.rs',
     'internal/aws/catalog/securityhub_findings.go',
     'internal/aws/catalog/securityhub_filters.go',
     'internal/aws/catalog/securityhub_standards.go',
@@ -12583,6 +12605,9 @@ REQUIRED_MUTANTS['DevOpsGuruInsights'] = {
     'ReportUnknownReadOutcome',
 }
 REQUIRED_SOURCE_SCOPES['DevOpsGuruInsights'] = {
+    'rust/crates/aws-catalog/src/inventory.rs',
+    'rust/crates/aws-catalog/src/inventory/collection.rs',
+    'rust/crates/aws-catalog/src/table/tests/inventory.rs',
     'cmd/simulator/devopsguru_flag_test.go',
     'cmd/simulator/main.go',
     'internal/aws/catalog/devopsguru.go',
@@ -13867,6 +13892,8 @@ REQUIRED_SOURCE_SCOPES['SecurityLakeSubscribers'] = {
     'internal/aws/catalog/securitylake_records.go',
     'internal/aws/catalog/securitylake_sources.go',
     'internal/aws/catalog/securitylake_subscribers.go',
+    'rust/crates/catalog-security/src/lake_tags.rs',
+    'rust/crates/catalog-security/tests/lake_tags.rs',
     'internal/aws/catalog/securitylake_test.go',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/services_security2.go',
@@ -13968,6 +13995,8 @@ REQUIRED_SOURCE_SCOPES['OpenSearchDocumentStore'] = {
     'internal/aws/catalog/opensearch_config.go',
     'internal/aws/catalog/opensearch_domain.go',
     'internal/aws/catalog/opensearch_serverless.go',
+    'rust/crates/catalog-data/src/inventory.rs',
+    'rust/crates/catalog-data/tests/inventory.rs',
     'internal/aws/catalog/opensearch_serverless_test.go',
     'internal/aws/catalog/opensearch_test.go',
     'internal/aws/catalog/selection.json',
@@ -14290,6 +14319,9 @@ REQUIRED_MUTANTS['NeptuneGraphLifecycle'] = {
     'RestoreEmptyGraph',
 }
 REQUIRED_SOURCE_SCOPES['NeptuneGraphLifecycle'] = {
+    'rust/crates/aws-catalog/src/inventory.rs',
+    'rust/crates/aws-catalog/src/inventory/graph.rs',
+    'rust/crates/aws-catalog/src/table/tests/inventory.rs',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/models/neptune-graph.json',
     'internal/aws/catalog/neptunegraph.go',
@@ -16819,6 +16851,8 @@ REQUIRED_MUTANTS['NetworkSecurityManager'] = {
 }
 REQUIRED_SOURCE_SCOPES['NetworkSecurityManager'] = {
     'internal/aws/catalog/nsm.go',
+    'rust/crates/catalog-network/src/nsm.rs',
+    'rust/crates/catalog-network/tests/nsm.rs',
     'internal/aws/catalog/nsm_enforce.go',
     'internal/aws/catalog/services_nsm.go',
     'internal/aws/catalog/nsm_test.go',
@@ -25791,6 +25825,49 @@ for _owners, _files in (
 for _owners, _files in (
     (
         (
+            'StorageGatewayAppliance',
+            'EFSMountTargets',
+        ),
+        (
+            'rust/crates/aws-catalog/src/checks/storage.rs',
+            'rust/crates/aws-catalog/src/table/tests/storage.rs',
+        ),
+    ),
+    (
+        (
+            'CatalogResourceLifecycle',
+            'ARCSafetyRules',
+        ),
+        (
+            'rust/crates/aws-catalog/src/table/inventory/recovery.rs',
+            'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
+        ),
+    ),
+    (
+        (
+            'WorkspacesInstancesLifecycle',
+        ),
+        (
+            'rust/crates/aws-catalog/src/table/inventory/workspaces.rs',
+            'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
+        ),
+    ),
+    (
+        (
+            'CatalogResourceLifecycle',
+            'AppSyncResolverPath',
+            'GlobalAcceleratorListeners',
+            'EKSClusterLifecycle',
+            'ComputeOptimizerEnrollment',
+            'XRayTraceStore',
+        ),
+        (
+            'rust/crates/aws-catalog/src/table/inventory.rs',
+            'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
+        ),
+    ),
+    (
+        (
             'AWSServiceRouting',
         ),
         (
@@ -26116,6 +26193,9 @@ for _owners, _files in (
         (
             'rust/crates/azure/src/dataplane.rs',
             'rust/crates/gcp/src/bigquery/mod.rs',
+            'rust/crates/gcp/src/bigquery/datasets.rs',
+            'rust/crates/gcp/src/bigquery/service.rs',
+            'rust/crates/gcp/tests/bigquery_datasets.rs',
             'rust/crates/gcp/src/cloudfunctions/mod.rs',
             'rust/crates/gcp/src/cloudscheduler/mod.rs',
             'rust/crates/gcp/src/cloudtasks/mod.rs',

@@ -28,7 +28,7 @@ python3 test/e2e/aws_catalog_fixtures.py kms
 python3 scripts/go_rust_compare.py --report /tmp/compare/*.jsonl
 ```
 
-最後の行の `remaining` は、Rust 版が提供する AWS カタログの操作のうち、Go 版と同じだとまだ示せていない操作の数です。`behind` は、Rust 版に無い操作より後で出た差です。無い操作を移すと消えることがあります。
+最後の行の `remaining` は、Rust 版が提供する AWS カタログの操作のうち、Go 版と同じだとまだ示せていない操作の数です。Rust 版に無い操作を Go 版が実行したときは、Go 版のデータベースを Rust 版へ写してから続けるので、作成が無いサービスでも、読み取りや更新を同じデータの上で比べられます。保存されない状態（動いているコンテナなど）は写りません。`behind` は、写さなかった記録で、無い操作より後に出た差です。
 
 ## macOS での SDK 用 HTTPS ビルド
 

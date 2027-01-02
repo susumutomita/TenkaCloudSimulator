@@ -1585,6 +1585,83 @@ mod tests {
         assert_eq!(get("/_simulator/providers/gcp/other").status(), 404);
     }
 
+    #[cfg(feature = "gcp-bigquery")]
+    #[test]
+    fn bigquery_reads_project_datasets_through_http() {
+        let host = NativeHost::default();
+        let db = schema::memory(&Default::default(), &host).unwrap();
+        for (project, id) in [
+            ("tenkacloud-local", "z"),
+            ("tenkacloud-local", "_hidden"),
+            ("other", "b"),
+            ("tenkacloud-local", "a"),
+        ] {
+            db.execute(
+                "INSERT INTO gcp_bigquery_datasets(project,id,location,body,created,modified)
+                 VALUES(?,?,'EU',?,1234,1234)",
+                [
+                    project,
+                    id,
+                    r#"{"friendlyName":"Sample","description":"Synthetic data"}"#,
+                ],
+            )
+            .unwrap();
+        }
+        let sim = Simulator::development(host, "127.0.0.1:9000".parse().unwrap(), db).unwrap();
+        let caps = sim.handle(
+            Request::get("/_simulator/v1/capabilities")
+                .header(header::HOST, "127.0.0.1:9000")
+                .body(Vec::new())
+                .unwrap(),
+        );
+        let advertised: serde_json::Value = serde_json::from_slice(caps.body()).unwrap();
+        assert_eq!(
+            advertised["gcpBigQuery"]["methods"],
+            serde_json::json!(["datasets.get", "datasets.list"])
+        );
+        let get = |path: &str, status: u16| {
+            let response = sim.handle(
+                Request::get(format!(
+                    "/_simulator/providers/gcp/bigquery/v2/projects/{path}"
+                ))
+                .header(header::HOST, "127.0.0.1:9000")
+                .body(Vec::new())
+                .unwrap(),
+            );
+            assert_eq!(response.status(), status, "{path}");
+            serde_json::from_slice::<serde_json::Value>(response.body()).unwrap()
+        };
+        assert_eq!(
+            get("tenkacloud-local/datasets?maxResults=0", 200),
+            serde_json::json!({"kind":"bigquery#datasetList"})
+        );
+        let first = get("tenkacloud-local/datasets?maxResults=1", 200);
+        assert_eq!(first["datasets"][0]["id"], "tenkacloud-local:a");
+        assert!(first["datasets"][0].get("description").is_none());
+        let token = first["nextPageToken"].as_str().unwrap();
+        assert_eq!(token, "ZGF0YXNldHMKYQ");
+        let last = get(&format!("tenkacloud-local/datasets?pageToken={token}"), 200);
+        assert_eq!(last["datasets"].as_array().unwrap().len(), 1);
+        assert_eq!(last["datasets"][0]["id"], "tenkacloud-local:z");
+        assert!(last.get("nextPageToken").is_none());
+        let all = get("tenkacloud-local/datasets?all=true", 200);
+        assert_eq!(all["datasets"].as_array().unwrap().len(), 3);
+        let detail = get("tenkacloud-local/datasets/a", 200);
+        assert_eq!(detail["friendlyName"], "Sample");
+        assert_eq!(detail["description"], "Synthetic data");
+        assert_eq!(detail["location"], "EU");
+        assert_eq!(
+            get("tenkacloud-local/datasets/b", 404)["error"]["message"],
+            "Not found: Dataset tenkacloud-local:b"
+        );
+        assert_eq!(
+            get("other/datasets", 403)["error"]["errors"][0]["reason"],
+            "accessDenied"
+        );
+        get("tenkacloud-local/datasets?maxResults=bad", 400);
+        get("tenkacloud-local/datasets/a/tables", 501);
+    }
+
     #[test]
     fn unbundled_google_service_is_distinct_from_an_unknown_path() {
         let host = NativeHost::default();
@@ -1608,6 +1685,13 @@ mod tests {
                 .unwrap()
                 .contains("bigquery")
         );
+        #[cfg(not(feature = "gcp-bigquery"))]
+        for path in ["datasets", "datasets/a"] {
+            let reply = get(&format!(
+                "/_simulator/providers/gcp/bigquery/v2/projects/tenkacloud-local/{path}"
+            ));
+            assert_eq!(reply.status(), 501);
+        }
         // Batches are never served. The rest is missing only without Cloud Storage.
         let mut missing = vec!["/batch/storage/v1"];
         if cfg!(not(feature = "gcp-storage")) {

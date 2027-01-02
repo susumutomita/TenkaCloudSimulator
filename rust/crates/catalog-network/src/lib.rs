@@ -5,6 +5,7 @@ mod iot;
 mod iotfleetwise;
 mod iottwinmaker;
 mod location;
+mod nsm;
 
 /// What the operator can supply to these services.
 pub const CONTROLS: &[tenka_sim_aws_catalog::control::Control] = &[
@@ -32,6 +33,7 @@ pub fn hooks(model: &str) -> &'static [tenka_sim_aws_catalog::attach::Attachment
         "iotfleetwise" => iotfleetwise::HOOKS,
         "iottwinmaker" => iottwinmaker::HOOKS,
         "location" => location::HOOKS,
+        "network-security-manager" => nsm::HOOKS,
         _ => &[],
     }
 }

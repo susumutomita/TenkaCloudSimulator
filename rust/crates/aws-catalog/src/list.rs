@@ -20,6 +20,7 @@ use crate::{
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
+pub(crate) mod certificates;
 #[cfg(all(test, feature = "all-services"))]
 mod tests;
 
@@ -120,6 +121,9 @@ fn authorize(q: &mut Lookup<'_, '_, '_, '_>, res: &Value, parent: Option<&Row>) 
 
 fn keep(call: &Context<'_>, fields: &Fields, row: &Row) -> bool {
     let model = call.service.definition().model.as_str();
+    if model == "acm" && !certificates::listed(fields, &row.document) {
+        return false;
+    }
     if (model, call.name) == ("kafka", "ListClusters")
         && let Some(Raw::String(prefix)) = fields.get("ClusterNameFilter")
         && !row.name.starts_with(prefix.as_str())
@@ -158,7 +162,7 @@ fn keep(call: &Context<'_>, fields: &Fields, row: &Row) -> bool {
 pub(crate) fn needs_override(service: &str, kind: &str) -> bool {
     matches!(
         (service, kind),
-        ("firehose" | "acm", _) | ("ecs", "taskDefinition") | ("medical-imaging", "datastore")
+        ("firehose", _) | ("ecs", "taskDefinition") | ("medical-imaging", "datastore")
     )
 }
 
@@ -219,6 +223,13 @@ pub fn run(
             return Err(unsupported(call));
         }
     }
+    if matches!(service, "acm" | "acm-pca") {
+        for row in &mut rows {
+            if !certificates::refresh(q.db, &mut row.document, q.env.now, service == "acm-pca")? {
+                return Err(unsupported(call));
+            }
+        }
+    }
     let schema_filter =
         crate::table::schemas::handles(call.service, spec) && !spec["Keep"].is_null();
     let kept = match call.service.attached(spec, "Keep") {
@@ -276,7 +287,15 @@ pub fn run(
     let page = keys
         .select(call.name, &call.region, input, selected, limit, descending)
         .map_err(Failure::from)?;
-    let mut out = projection.list_output_refs(res, &page.rows, &keys.output_token, &page.next)?;
+    let mut out = if matches!(service, "acm" | "acm-pca") {
+        Projection {
+            call,
+            hooks: &mut certificates::Inventory,
+        }
+        .list_output_refs(res, &page.rows, &keys.output_token, &page.next)?
+    } else {
+        projection.list_output_refs(res, &page.rows, &keys.output_token, &page.next)?
+    };
     let more = text(spec, "HasMore");
     if !more.is_empty() {
         out.insert(more.into(), Raw::Bool(!page.next.is_empty()));

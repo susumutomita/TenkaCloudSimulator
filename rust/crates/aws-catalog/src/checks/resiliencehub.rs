@@ -1,6 +1,7 @@
-//! Stored recovery objectives only. No assessment or application changes.
+//! Stored policy and application metadata. No assessment or application execution.
 use super::{Fields, Validator, Value, text};
 use crate::{
+    attach::{Attachment, Hook},
     raw::{Fault, Raw},
     value::Failure,
 };
@@ -12,13 +13,55 @@ static ARN: LazyLock<Regex> = LazyLock::new(|| {
         .expect("Resilience Hub Arn shape")
 });
 
-fn validate(input: &Fields) -> Result<(), Failure> {
-    // policyArn is the only Arn member in these four modeled requests.
-    if let Some(Raw::String(arn)) = input.get("policyArn")
-        && !ARN.is_match(arn)
-    {
-        return Err(Fault::invalid("policyArn must be an Amazon Resource Name.").into());
+pub(crate) const HOOKS: &[Attachment] = &[
+    (
+        "resiliencehub.Resources.app.projectResponse",
+        Hook::Document(|doc| {
+            doc.entry("assessmentSchedule".to_string())
+                .or_insert_with(|| Raw::String("Disabled".into()));
+        }),
+    ),
+    (
+        "resiliencehub.DescribeApp.check",
+        Hook::Check(|fields| arns(fields)),
+    ),
+    (
+        "resiliencehub.ListApps.check",
+        Hook::Check(|fields| arns(fields)),
+    ),
+    (
+        "resiliencehub.DeleteResiliencyPolicy.check",
+        Hook::Check(|fields| arns(fields)),
+    ),
+    (
+        "resiliencehub.TagResource.check",
+        Hook::Check(|fields| arns(fields)),
+    ),
+    (
+        "resiliencehub.UntagResource.check",
+        Hook::Check(|fields| arns(fields)),
+    ),
+    (
+        "resiliencehub.ListTagsForResource.check",
+        Hook::Check(|fields| arns(fields)),
+    ),
+];
+
+fn arns(input: &Fields) -> Result<(), Failure> {
+    for member in ["appArn", "awsApplicationArn", "policyArn", "resourceArn"] {
+        if let Some(Raw::String(arn)) = input.get(member)
+            && !ARN.is_match(arn)
+        {
+            return Err(
+                Fault::invalid(format!("{member} must be an Amazon Resource Name.")).into(),
+            );
+        }
     }
+    Ok(())
+}
+
+fn validate(input: &Fields) -> Result<(), Failure> {
+    arns(input)?;
     // Updates may omit the policy. The shape decoder requires it on creation.
     if let Some(Raw::Object(policy)) = input.get("policy")
         && ["Software", "Hardware", "AZ"]
