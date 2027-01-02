@@ -58,13 +58,7 @@ fn array<'a>(doc: &'a Fields, key: &str) -> &'a [Raw] {
 }
 
 fn create(doc: &mut Fields) -> attach::Checked {
-    if let Some(Raw::Object(tags)) = doc.get("tags")
-        && tags
-            .keys()
-            .any(|k| k.get(..4).is_some_and(|v| v.eq_ignore_ascii_case("aws:")))
-    {
-        return Err(Fault::invalid("Tag keys starting with aws: are reserved.").into());
-    }
+    super::elemental_tags(doc)?;
     check(doc)
 }
 

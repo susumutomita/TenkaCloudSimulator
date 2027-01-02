@@ -125,12 +125,7 @@ fn elemental_inventory_derives_display_status_without_changing_rows() {
     let stored = store::read::find_arn(&db, model, &arn).unwrap();
     assert_eq!(crate::attach::text(&stored.document, "status"), "CREATING");
     let service = crate::load(model).unwrap().with_service_checks();
-    for name in [
-        "GetFeed",
-        "ListScheduleActions",
-        "GetFunction",
-        "CreateDictionary",
-    ] {
+    for name in ["GetFeed", "ListScheduleActions", "GetFunction"] {
         assert!(!supported(&service, name));
     }
 }
@@ -721,16 +716,18 @@ fn fsx_lists_use_stored_filters_and_project_cache_fields() {
     ));
 }
 
-#[test]
-fn question_set_drafts_and_immutable_versions() {
-    let db = store::testing::db();
-    let mut dispatch = fixture("elementalinference", &db);
-    let mut call = |method: &str, path: &str, body: Value, status| {
+fn rest<'a>(
+    db: &'a Connection,
+    model: &str,
+    signing: &'static str,
+) -> impl FnMut(&str, &str, Value, u16) -> Value + 'a {
+    let mut dispatch = fixture(model, &db);
+    move |method: &str, path: &str, body: Value, status| {
         dispatch(
             Request::builder()
                 .method(method)
                 .uri(path)
-                .header("x-simulator-service", "elemental-inference")
+                .header("x-simulator-service", signing)
                 .header("content-type", "application/json")
                 .body(if body.is_null() {
                     vec![]
@@ -740,7 +737,13 @@ fn question_set_drafts_and_immutable_versions() {
                 .unwrap(),
             status,
         )
-    };
+    }
+}
+
+#[test]
+fn question_set_drafts_and_immutable_versions() {
+    let db = store::testing::db();
+    let mut call = rest(&db, "elementalinference", "elemental-inference");
     let draft = json!({"name":"demo","yesNo":[{"name":"goal","question":"Is there a goal?"}]});
     call("POST", "/v1/question-set", json!({"name":"empty"}), 400);
     let duplicate = json!({"name":"demo","chooseOne":[{"name":"letter","question":"Which letter?","options":[{"name":"first","text":"İ"},{"name":"second","text":"i"}]}]});
@@ -1527,4 +1530,151 @@ fn local_domain_description_and_name_preserve_status() {
     assert_eq!(saved["name"], "demo");
     assert_eq!(saved["status"], "AVAILABLE");
     assert_eq!(saved["description"], "local");
+}
+
+#[test]
+fn elemental_dictionary_entries() {
+    let db = store::testing::db();
+    let model = "elementalinference";
+    let mut call = rest(&db, model, "elemental-inference");
+    let root = "/v1/dictionary";
+    let create = |entries: &str| json!({"name":"terms","language":"eng","entries":entries,"tags":{"team":"a"}});
+    let mut reserved = create("[]");
+    reserved["tags"] = json!({"AWS:bad":"x"});
+    call("POST", root, reserved, 400);
+    for bad in [
+        "{}",
+        "null",
+        "[1]",
+        r#"[{"content":" "}]"#,
+        r#"[{"content":"a","sounds_like":[1]}]"#,
+        r#"[{"content":"a","sounds_like":[" "]}]"#,
+        r#"[{"content":"a","sounds_like":["д"]}]"#,
+    ] {
+        call("POST", root, create(bad), 400);
+    }
+    let mut long = json!([{"content":"<𠀀".repeat(20450),"sounds_like":["café"]}]).to_string();
+    long.push_str(&" ".repeat(40960 - long.chars().count()));
+    call("POST", root, create(&format!("{long} ")), 400);
+    let created = call("POST", root, create(&long), 202);
+    assert_eq!(created["status"], "CREATING");
+    assert_eq!(created["references"], json!([]));
+    let id = created["id"].as_str().unwrap();
+    let path = format!("{root}/{id}");
+    let export = format!("{path}/entries/export");
+    let parts = || {
+        store::read::list(&db, model, "us-east-1", "dictionaryEntries", id)
+            .unwrap()
+            .len()
+    };
+    assert_eq!(parts(), 4);
+    let saved = call("GET", &path, Value::Null, 200);
+    assert_eq!(saved["status"], "AVAILABLE");
+    assert_eq!(saved["tags"]["team"], "a");
+    assert!(saved.get("entries").is_none());
+    call("PATCH", &path, json!({"name":"updated"}), 200);
+    call("PATCH", &path, json!({"language":"ara"}), 400);
+    assert_eq!(call("GET", &path, Value::Null, 200)["language"], "eng");
+    assert_eq!(
+        call("GET", &export, Value::Null, 200)["entries"].as_str(),
+        Some(long.as_str())
+    );
+    let replacement = r#"[{"content":"b","sounds_like":["ب"]}]"#;
+    call(
+        "PATCH",
+        &path,
+        json!({"language":"ara","entries":replacement}),
+        200,
+    );
+    assert_eq!(parts(), 1);
+    assert_eq!(
+        call("GET", &export, Value::Null, 200)["entries"],
+        replacement
+    );
+    call("PATCH", &path, json!({"entries":""}), 200);
+    assert_eq!(parts(), 0);
+    assert_eq!(call("GET", &export, Value::Null, 200)["entries"], "");
+    call("PATCH", &path, json!({"entries":"[]"}), 200);
+    assert_eq!(
+        call("GET", "/v1/dictionaries", Value::Null, 200)["dictionaries"][0]["name"],
+        "updated"
+    );
+    assert_eq!(
+        call("DELETE", &path, Value::Null, 202)["status"],
+        "DELETING"
+    );
+    assert_eq!(parts(), 0);
+    call("GET", &export, Value::Null, 404);
+    for _ in 0..10 {
+        call("POST", root, create("[]"), 202);
+    }
+    call("POST", root, create("[]"), 402);
+    assert_eq!(
+        store::read::list_region(&db, model, "us-east-1", "dictionaryEntries")
+            .unwrap()
+            .len(),
+        10
+    );
+}
+
+#[test]
+fn elemental_dictionary_references() {
+    let db = store::testing::db();
+    let model = "elementalinference";
+    seed(
+        &db,
+        model,
+        "dictionary",
+        "abc",
+        1,
+        json!({"name":"words","id":"abc","language":"eng","references":["feed"],"status":"CREATING"}),
+    );
+    let mut call = rest(&db, model, "elemental-inference");
+    let path = "/v1/dictionary/abc";
+    call("PATCH", path, json!({"language":"fra"}), 400);
+    call("DELETE", path, Value::Null, 409);
+    assert_eq!(call("GET", path, Value::Null, 200)["status"], "REFERENCED");
+}
+
+#[test]
+fn mediaconvert_saved_definitions() {
+    let db = store::testing::db();
+    let mut call = rest(&db, "mediaconvert", "mediaconvert");
+    for kind in ["preset", "jobTemplate"] {
+        let plural = format!("{kind}s");
+        let root = format!("/2017-08-29/{plural}");
+        let path = format!("{root}/demo");
+        call(
+            "POST",
+            &root,
+            json!({"name":"demo","settings":{},"tags":{"team":"x"}}),
+            400,
+        );
+        let created = call(
+            "POST",
+            &root,
+            json!({"name":"demo","category":"old","settings":{}}),
+            201,
+        );
+        assert_eq!(created[kind]["type"], "CUSTOM");
+        call(
+            "PUT",
+            &path,
+            json!({"category":"new","description":"saved"}),
+            200,
+        );
+        let saved = call("GET", &path, Value::Null, 200);
+        assert_eq!(saved[kind]["description"], "saved");
+        assert_eq!(saved[kind]["settings"], json!({}));
+        assert_eq!(
+            call("GET", &format!("{root}?category=new"), Value::Null, 200)[&plural][0]["name"],
+            "demo"
+        );
+        assert_eq!(
+            call("GET", &format!("{root}?category=old"), Value::Null, 200)[&plural],
+            json!([])
+        );
+        call("DELETE", &path, Value::Null, 202);
+        call("GET", &path, Value::Null, 404);
+    }
 }
