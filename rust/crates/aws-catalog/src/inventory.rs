@@ -17,14 +17,43 @@ pub(crate) use a2i::LOOPS;
 mod collection;
 pub(crate) mod environments;
 mod fields;
+pub(crate) mod games;
 pub(crate) mod geofence;
 mod graph;
 mod launch;
+pub(crate) mod license;
+pub(crate) mod meetings;
 mod migration;
+pub(crate) mod versions;
 pub(crate) use migration::MIGRATION;
 pub(crate) mod pools;
+pub(crate) mod settings;
 
 pub(crate) const GRAPHS: &[Attachment] = &[
+    (
+        "neptune-graph.CreateGraph.handle",
+        Hook::Handle(graph::change),
+    ),
+    (
+        "neptune-graph.UpdateGraph.handle",
+        Hook::Handle(graph::change),
+    ),
+    (
+        "neptune-graph.DeleteGraph.handle",
+        Hook::Handle(graph::change),
+    ),
+    (
+        "neptune-graph.CreateGraphSnapshot.handle",
+        Hook::Handle(graph::change),
+    ),
+    (
+        "neptune-graph.DeleteGraphSnapshot.handle",
+        Hook::Handle(graph::change),
+    ),
+    (
+        "neptune-graph.GetGraphSummary.handle",
+        Hook::Handle(graph::summary),
+    ),
     (
         "neptune-graph.TagResource.handle",
         Hook::Handle(graph::tags),
@@ -79,6 +108,14 @@ pub(crate) const DEPLOYMENTS: &[Attachment] = &[
     ),
 ];
 pub(crate) const PIPELINES: &[Attachment] = &[
+    (
+        "datapipeline.DescribePipelines.handle",
+        Hook::Handle(pending_pipeline),
+    ),
+    (
+        "datapipeline.DeletePipeline.handle",
+        Hook::Handle(pending_pipeline),
+    ),
     ("datapipeline.ListPipelines.handle", Hook::Handle(pipelines)),
     (
         "datapipeline.CreatePipeline.handle",
@@ -140,7 +177,7 @@ fn limit(input: &Input, default: usize) -> usize {
     }
 }
 
-// ListPipelines reads identifiers only. Describing a pipeline can start a due run.
+// ListPipelines reads identifiers only. Pipelines with runs cannot be described here.
 fn pipelines(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
     q.auth.authorize("*")?;
     let call = q.call;
@@ -224,6 +261,18 @@ pub(crate) fn firewalls(q: &mut Lookup, input: &Input, _: &mut Projection) -> Re
 
 pub(crate) const DISCOVERY: &[Attachment] = &[
     (
+        "discovery.ListConfigurations.handle",
+        Hook::Handle(discovery),
+    ),
+    (
+        "discovery.DescribeImportTasks.handle",
+        Hook::Handle(discovery),
+    ),
+    (
+        "discovery.DescribeConfigurations.handle",
+        Hook::Handle(discovery),
+    ),
+    (
         "discovery.BatchDeleteImportData.handle",
         Hook::Handle(discovery),
     ),
@@ -240,7 +289,7 @@ pub(crate) const DISCOVERY: &[Attachment] = &[
         Hook::Handle(discovery),
     ),
 ];
-fn discovery(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
+fn discovery(q: &mut Lookup, input: &Input, _: &mut Projection) -> Result<Fields> {
     q.auth.authorize("*")?;
     if q.call.region != "us-east-1" {
         return Err(attach::fault(
@@ -249,6 +298,12 @@ fn discovery(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
             "The local Migration Hub inventory is served in us-east-1.",
         )
         .into());
+    }
+    if matches!(q.call.name, "ListConfigurations" | "DescribeImportTasks") {
+        return migration::inventory_page(q, input);
+    }
+    if q.call.name == "DescribeConfigurations" {
+        return migration::configurations(q);
     }
     if q.call.name == "BatchDeleteImportData" {
         return migration::delete_imports(q);
@@ -505,4 +560,107 @@ fn pipeline_record(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fiel
     let objects: Vec<Value> =
         serde_json::from_str(raw.as_deref().unwrap_or("[]")).map_err(|_| attach::internal())?;
     attach::reply(q, &json!({"pipelineObjects":objects}))
+}
+
+// A pipeline with a run may need to settle it before description or deletion.
+// Only unactivated records with no run history are owned by this path.
+fn pending_pipeline(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
+    use rusqlite::OptionalExtension;
+    let delete = q.call.name == "DeletePipeline";
+    let ids = if delete {
+        vec![text(q.input, "pipelineId")]
+    } else {
+        let Some(Raw::Array(raw)) = q.input.get("pipelineIds") else {
+            return Err(attach::internal().into());
+        };
+        if raw.is_empty() {
+            q.auth.authorize("*")?;
+            return Err(attach::fault(
+                "validation",
+                "InvalidRequestException",
+                "Name at least one pipeline identifier.",
+            )
+            .into());
+        }
+        if raw.len() > 25 {
+            return Err(attach::fault(
+                "validation",
+                "InvalidRequestException",
+                "At most 25 pipeline identifiers can be described at once.",
+            )
+            .into());
+        }
+        raw.iter()
+            .map(|v| match v {
+                Raw::String(id) => Ok(id.as_str()),
+                _ => Err(attach::internal()),
+            })
+            .collect::<std::result::Result<Vec<_>, _>>()?
+    };
+    let region = &q.call.region;
+    for id in &ids {
+        q.auth.authorize(&format!(
+            "arn:aws:datapipeline:{region}:{}:pipeline/{id}",
+            q.env.account
+        ))?;
+    }
+    let tx = crate::mutation::begin(q.call.request, q.db)?;
+    let mut descriptions = Vec::new();
+    for id in ids {
+        let (seq, name, unique, description, pending) = tx
+            .query_row(
+                "SELECT seq,name,unique_id,description,
+                activated=0 AND deactivated=0 AND active IS NULL
+                AND NOT EXISTS(SELECT 1 FROM aws_dp_runs WHERE pipeline=p.seq)
+             FROM aws_dp_pipelines p WHERE region=? AND id=?",
+                [region.as_str(), id],
+                |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, Option<String>>(3)?,
+                        row.get::<_, bool>(4)?,
+                    ))
+                },
+            )
+            .optional()?
+            .ok_or_else(|| {
+                attach::fault(
+                    "notfound",
+                    "PipelineNotFoundException",
+                    format!("Pipeline {id} does not exist."),
+                )
+            })?;
+        if !pending {
+            return Err(attach::fault(
+                "unimplemented",
+                "",
+                "Only pending pipelines without runs are supported.",
+            )
+            .into());
+        }
+        if delete {
+            store::write::exactly_one(
+                tx.execute("DELETE FROM aws_dp_pipelines WHERE seq=?", [seq]),
+            )?;
+        } else {
+            let mut doc = json!({"pipelineId":id,"name":name,"fields":[
+                {"key":"@pipelineState","stringValue":"PENDING"},
+                {"key":"@accountId","stringValue":q.env.account},
+                {"key":"uniqueId","stringValue":unique}
+            ]});
+            if let Some(description) = description.filter(|v| !v.is_empty()) {
+                doc["description"] = json!(description);
+            }
+            descriptions.push(doc);
+        }
+    }
+    let out = if delete {
+        Fields::new()
+    } else {
+        attach::reply(q, &json!({"pipelineDescriptionList":descriptions}))?
+    };
+    crate::mutation::commit(q.call.request, tx)?;
+    Ok(out)
 }

@@ -1895,6 +1895,11 @@ REQUIRED_MUTANTS['ApplicationScalingWorker'] = {
 REQUIRED_SOURCE_SCOPES['ApplicationScalingWorker'] = {
     'internal/aws/application_scaling_api.go',
     'internal/aws/application_scaling_list.go',
+    'rust/crates/aws-catalog/src/attach.rs',
+    'rust/crates/aws-catalog/src/table.rs',
+    'rust/crates/aws-catalog/src/table/app_scaling.rs',
+    'rust/crates/aws-catalog/src/table/tests.rs',
+    'rust/crates/aws-catalog/src/table/tests/app_scaling.rs',
     'internal/aws/application_scaling_schedule.go',
     'internal/aws/application_scaling_store.go',
     'internal/aws/application_scaling_worker.go',
@@ -7066,6 +7071,9 @@ REQUIRED_MUTANTS['CloudMapHTTPRegistry'] = {
 }
 REQUIRED_SOURCE_SCOPES['CloudMapHTTPRegistry'] = {
     'internal/aws/catalog/cloudmap.go',
+    'rust/crates/aws-catalog/src/attach.rs',
+    'rust/crates/aws-catalog/src/table/cloudmap.rs',
+    'rust/crates/aws-catalog/src/table/tests/cloudmap.rs',
     'internal/aws/catalog/cloudmap_instances.go',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/models/servicediscovery.json',
@@ -9945,6 +9953,10 @@ REQUIRED_MUTANTS['AppFabricResources'] = {
     'UnderflowDestinationCount',
 }
 REQUIRED_SOURCE_SCOPES['AppFabricResources'] = {
+    'rust/crates/aws-catalog/src/inventory/settings.rs',
+    'rust/crates/aws-catalog/src/inventory.rs',
+    'rust/crates/aws-catalog/src/attach.rs',
+    'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
     'internal/aws/catalog/appfabric.go',
     'internal/aws/catalog/appfabric_ingestion.go',
     'internal/aws/catalog/appfabric_ingestion_test.go',
@@ -10612,6 +10624,8 @@ REQUIRED_MUTANTS['MediaTailorSessions'] = {
     'TickEndsSessions',
 }
 REQUIRED_SOURCE_SCOPES['MediaTailorSessions'] = {
+    'rust/crates/aws-catalog/src/remove.rs',
+    'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
     'rust/crates/aws-catalog/src/checks/mediatailor.rs',
     'rust/crates/aws-catalog/src/mediapackagev2.rs',
     'internal/aws/catalog/mediatailor_playback.go',
@@ -10756,6 +10770,7 @@ REQUIRED_MUTANTS['AWSLicenseManagerAssociations'] = {
 REQUIRED_SOURCE_SCOPES['AWSLicenseManagerAssociations'] = {
     'internal/aws/catalog/openapi.go',
     'internal/aws/catalog/licensemanager.go',
+    'rust/crates/aws-catalog/src/inventory/license.rs',
     'internal/aws/catalog/licensemanager_test.go',
     'internal/aws/catalog/services_ops.go',
     'internal/aws/catalog/semantics.go',
@@ -11259,6 +11274,7 @@ REQUIRED_MUTANTS['ChimeSDKSessions'] = {
 }
 REQUIRED_SOURCE_SCOPES['ChimeSDKSessions'] = {
     'internal/aws/catalog/chime_meetings.go',
+    'rust/crates/aws-catalog/src/inventory/meetings.rs',
     'internal/aws/catalog/chime_messaging.go',
     'internal/aws/catalog/chime_meetings_test.go',
     'internal/aws/catalog/chime_messaging_test.go',
@@ -11335,6 +11351,8 @@ REQUIRED_MUTANTS['ComputeOptimizerEnrollment'] = {
     'ActivateWithoutTimestamp',
 }
 REQUIRED_SOURCE_SCOPES['ComputeOptimizerEnrollment'] = {
+    'rust/crates/aws-catalog/src/attach.rs',
+    'rust/crates/aws-catalog/src/table/tests/definitions.rs',
     'internal/aws/catalog/computeoptimizer.go',
     'internal/aws/catalog/computeoptimizer_file.go',
     'internal/aws/catalog/computeoptimizer_test.go',
@@ -11567,6 +11585,7 @@ REQUIRED_MUTANTS['ResilienceHubAppVersions'] = {
 }
 REQUIRED_SOURCE_SCOPES['ResilienceHubAppVersions'] = {
     'internal/aws/catalog/resiliencehub_versions.go',
+    'rust/crates/aws-catalog/src/inventory/versions.rs',
     'internal/aws/catalog/resiliencehub_versions_test.go',
     'internal/aws/catalog/services_ops.go',
     'internal/aws/catalog/services_ops_test.go',
@@ -14800,6 +14819,9 @@ REQUIRED_MUTANTS['LexDialogLifecycle'] = {
 REQUIRED_SOURCE_SCOPES['LexDialogLifecycle'] = {
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/lex_models.go',
+    'rust/crates/aws-catalog/src/attach.rs',
+    'rust/crates/aws-catalog/src/table/inventory/lex_versions.rs',
+    'rust/crates/aws-catalog/src/table/tests/lex_versions.rs',
     'internal/aws/catalog/lex_runtime.go',
     'internal/aws/catalog/lex_test.go',
     'internal/aws/catalog/models/lexv2-models.json',
@@ -15091,6 +15113,10 @@ REQUIRED_MUTANTS['GameLiftAnywhereHosting'] = {
     'CreateFleetInEveryRegion',
 }
 REQUIRED_SOURCE_SCOPES['GameLiftAnywhereHosting'] = {
+    'rust/crates/aws-catalog/src/inventory/games.rs',
+    'rust/crates/aws-catalog/src/inventory.rs',
+    'rust/crates/aws-catalog/src/attach.rs',
+    'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
     'internal/aws/catalog/gamelift_hosting.go',
     'internal/aws/catalog/gamelift_fleets.go',
     'internal/aws/catalog/gamelift_sessions.go',
@@ -15199,6 +15225,9 @@ REQUIRED_MUTANTS['WorkSpacesLifecycle'] = {
 REQUIRED_SOURCE_SCOPES['WorkSpacesLifecycle'] = {
     'internal/aws/catalog/workspaces_native.go',
     'internal/aws/catalog/workspaces_directory.go',
+    'rust/crates/aws-catalog/src/attach.rs',
+    'rust/crates/aws-catalog/src/table/inventory/bundles.rs',
+    'rust/crates/aws-catalog/src/table/tests/definitions.rs',
     'internal/aws/catalog/workspaces_bundle.go',
     'internal/aws/catalog/workspaces_lifecycle.go',
     'internal/aws/catalog/workspaces_native_test.go',
@@ -15833,6 +15862,10 @@ REQUIRED_MUTANTS['GameLiftStreamsAssociations'] = {
     'WritePeerRegion',
 }
 REQUIRED_SOURCE_SCOPES['GameLiftStreamsAssociations'] = {
+    'rust/crates/aws-catalog/src/inventory/games.rs',
+    'rust/crates/aws-catalog/src/inventory.rs',
+    'rust/crates/aws-catalog/src/attach.rs',
+    'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
     'internal/aws/catalog/gameliftstreams.go',
     'internal/aws/catalog/gameliftstreams_test.go',
     'internal/aws/catalog/services_edge.go',
@@ -19375,6 +19408,10 @@ if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
 
 if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
     REQUIRED_SOURCE_SCOPES['CatalogResourceLifecycle'].add('rust/crates/aws-catalog/src/kinesisvideo.rs')
+    REQUIRED_SOURCE_SCOPES['CatalogResourceLifecycle'].update({
+        'rust/crates/catalog-business/src/wickr.rs',
+        'rust/crates/simulator/tests/wickr_metadata.rs',
+    })
     REQUIRED_SOURCE_SCOPES['CatalogResourceLifecycle'].update({
         'rust/crates/aws-catalog/src/deadline.rs',
         'rust/crates/aws-catalog/src/deadline/jobs.rs',
@@ -25874,10 +25911,14 @@ for _owners, _files in (
         ),
         (
             'rust/crates/aws-catalog/src/table/inventory/fsx.rs',
+            'rust/crates/aws-catalog/src/table/inventory/dictionary.rs',
             'rust/crates/aws-catalog/src/table/inventory/questions.rs',
             'rust/crates/aws-catalog/src/inventory/geofence.rs',
             'rust/crates/aws-catalog/src/inventory/pools.rs',
             'rust/crates/aws-catalog/src/inventory/environments.rs',
+            'rust/crates/aws-catalog/src/inventory/settings.rs',
+            'rust/crates/aws-catalog/src/inventory/games.rs',
+            'rust/crates/aws-catalog/src/inventory.rs',
         ),
     ),
     (('CatalogResourceLifecycle', 'StorageGatewayAppliance'), ('rust/crates/aws-catalog/src/table/tests/stored_inventory/changes.rs',)),

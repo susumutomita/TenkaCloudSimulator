@@ -283,6 +283,7 @@ const DIRECTORY: &[Attachment] = &[
 pub(crate) fn own(model: &str) -> Vec<Attachment> {
     let mut hooks = crate::checks::attached(model);
     match model {
+        "application-autoscaling" => hooks.extend_from_slice(crate::table::app_scaling::HOOKS),
         "acm" => hooks.extend([
             (
                 "acm.DescribeCertificate",
@@ -308,7 +309,11 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
             hooks.extend_from_slice(crate::inventory::geofence::HOOKS);
         }
         "appconfig" => hooks.extend_from_slice(crate::inventory::environments::HOOKS),
+        "gamelift" => hooks.extend_from_slice(crate::inventory::games::SERVERS),
+        "gameliftstreams" => hooks.extend_from_slice(crate::inventory::games::STREAMS),
         "devicefarm" => hooks.extend_from_slice(crate::inventory::pools::HOOKS),
+        "chime-sdk-meetings" => hooks.extend_from_slice(crate::inventory::meetings::HOOKS),
+        "license-manager" => hooks.extend_from_slice(crate::inventory::license::HOOKS),
         "datazone" => {
             hooks.push((
                 "datazone.DeleteProject.checkInUse",
@@ -348,10 +353,12 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "route53-recovery-cluster" => {
             hooks.extend_from_slice(crate::table::inventory::recovery::HOOKS)
         }
-        "compute-optimizer" => hooks.push((
-            "compute-optimizer.GetEnrollmentStatus.handle",
-            Hook::Handle(crate::table::inventory::enrollment),
-        )),
+        "workspaces" => hooks.extend_from_slice(crate::table::inventory::bundles::HOOKS),
+        "compute-optimizer" => hooks.extend([
+            ("compute-optimizer.GetEnrollmentStatus.handle", Hook::Handle(crate::table::inventory::enrollment)),
+            ("compute-optimizer.UpdateEnrollmentStatus.check", Hook::Check(crate::table::inventory::check_enrollment)),
+            ("compute-optimizer.UpdateEnrollmentStatus.handle", Hook::Handle(crate::table::inventory::update_enrollment)),
+        ]),
         "workspaces-instances" => {
             hooks.extend_from_slice(crate::table::inventory::workspaces::HOOKS)
         }
@@ -360,6 +367,7 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
             Hook::Check(crate::table::inventory::xray_target),
         )),
         "connect" => hooks.extend_from_slice(crate::connect::HOOKS),
+        "servicediscovery" => hooks.extend_from_slice(crate::table::cloudmap::HOOKS),
         "controltower" => hooks.extend_from_slice(crate::controltower::HOOKS),
         "ds" => hooks.extend_from_slice(DIRECTORY),
         "pcs" => hooks.extend_from_slice(crate::pcs::HOOKS),
@@ -368,28 +376,35 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
             ("signer.ListSigningProfiles", Hook::Handle(generic)),
             ("signer.ListTagsForResource", Hook::Handle(generic)),
         ]),
+        "workspaces-web" => hooks.extend([
+            ("workspaces-web.TagResource.check", Hook::Check(crate::table::portal_tags)),
+            ("workspaces-web.DeletePortal", Hook::Handle(|q, input, out| {
+                crate::table::portal_lookup(q.input)?;
+                generic(q, input, out)
+            })),
+        ]),
+        "lexv2-models" => hooks.extend_from_slice(crate::table::inventory::lex_versions::HOOKS),
         "nova-act" => hooks.extend([
+            ("nova-act.CreateWorkflowDefinition", Hook::Handle(|q, input, out| {
+                if q.input.contains_key("exportConfig") {
+                    return Err(fault("validation", "ValidationException", "exportConfig: no workflow data exists that the simulator could export to Amazon S3.").into());
+                }
+                generic(q, input, out).map_err(|error| {
+                    let mut failure = refusal(error);
+                    if failure.fault.kind == "conflict" && failure.fields.is_empty() {
+                        failure.fields.insert("resourceType".into(), Raw::String("workflowDefinition".into()));
+                        failure.fields.insert("resourceId".into(), Raw::String(text(q.input, "name").into()));
+                    }
+                    failure.into()
+                })
+            })),
+            ("nova-act.DeleteWorkflowDefinition", Hook::Handle(generic)),
             ("nova-act.GetWorkflowDefinition", Hook::Handle(generic)),
             ("nova-act.ListWorkflowDefinitions", Hook::Handle(generic)),
         ]),
-        "connecthealth" => hooks.extend([
-            ("connecthealth.ListDomains", Hook::Handle(generic)),
-            (
-                "connecthealth.ListTagsForResource",
-                Hook::Handle(|q, input, out| {
-                    if text(q.input, "resourceArn")
-                        .split_once(":domain/")
-                        .is_some_and(|(_, below)| below.contains('/'))
-                    {
-                        return Err(Failure::from(Fault::invalid(
-                            "resourceArn: only a domain has tags.",
-                        ))
-                        .into());
-                    }
-                    generic(q, input, out)
-                }),
-            ),
-        ]),
+        "connecthealth" => hooks.extend_from_slice(crate::inventory::settings::HEALTH),
+        "appfabric" => hooks.extend_from_slice(crate::inventory::settings::BUNDLES),
+        "groundstation" => hooks.extend_from_slice(crate::inventory::settings::STATION),
         "savingsplans" => hooks.extend_from_slice(crate::catalog_labels::PLANS),
         "managedblockchain" => hooks.extend_from_slice(crate::managedblockchain::HOOKS),
         // Only stored metadata. No reads of servers, live ports or workflow steps.
@@ -481,7 +496,10 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "mediaconnect" => hooks.extend_from_slice(crate::table::mediaconnect::HOOKS),
         "mediatailor" => hooks.extend_from_slice(crate::table::mediatailor::HOOKS),
         "personalize" => hooks.extend_from_slice(crate::personalize::HOOKS),
-        "resiliencehub" => hooks.extend_from_slice(crate::table::resiliencehub::HOOKS),
+        "resiliencehub" => {
+            hooks.extend_from_slice(crate::table::resiliencehub::HOOKS);
+            hooks.extend_from_slice(crate::inventory::versions::HOOKS);
+        }
         "vpc-lattice" => hooks.push((
             "vpc-lattice.TagResource.check",
             Hook::Check(|fields| crate::table::lattice::validate_text(fields)),

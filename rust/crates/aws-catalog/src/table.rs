@@ -30,12 +30,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use time::OffsetDateTime;
 mod account;
 mod amplify;
+pub(crate) mod app_scaling;
 mod appmesh;
 pub(crate) mod appstream;
 pub(crate) mod athena;
 #[path = "checks/b2bi.rs"]
 mod b2bi;
 mod change;
+pub(crate) mod cloudmap;
 pub(crate) use change::{create, stored, unchanged};
 #[path = "checks/events.rs"]
 pub(crate) mod events;
@@ -74,6 +76,11 @@ mod stepfunctions;
     any(
         feature = "all-services",
         feature = "service-textract",
+        feature = "service-workspaces",
+        feature = "service-compute-optimizer",
+        feature = "service-lexv2-models",
+        feature = "service-servicediscovery",
+        feature = "service-application-autoscaling",
         feature = "service-controltower",
         feature = "service-transfer",
         feature = "service-ds",
@@ -83,6 +90,7 @@ mod stepfunctions;
         feature = "service-appstream",
         feature = "service-signer",
         feature = "service-nova-act",
+        feature = "service-workspaces-web",
         feature = "service-connecthealth",
         feature = "service-sesv2",
         feature = "service-schemas",
@@ -483,8 +491,7 @@ fn package_tags(fields: &Fields) -> std::result::Result<(), Failure> {
     Ok(())
 }
 
-// Portal metadata only. Deletion with associated settings requires its own transaction.
-fn portal_create(fields: &Fields) -> std::result::Result<(), Failure> {
+fn portal_reserved_tags(fields: &Fields) -> std::result::Result<(), Failure> {
     use crate::raw::Raw;
     if let Some(Raw::Array(tags)) = fields.get("tags") {
         for tag in tags {
@@ -499,6 +506,24 @@ fn portal_create(fields: &Fields) -> std::result::Result<(), Failure> {
             }
         }
     }
+    Ok(())
+}
+
+pub(crate) fn portal_tags(fields: &mut Fields) -> std::result::Result<(), Failure> {
+    if !matches!(fields.get("resourceArn"), Some(crate::raw::Raw::String(arn)) if portal_arn(arn)) {
+        return Err(crate::attach::fault(
+            "unimplemented",
+            "",
+            "Only portal labels are supported.",
+        ));
+    }
+    portal_reserved_tags(fields)?;
+    fields.remove("clientToken");
+    Ok(())
+}
+
+fn portal_create(fields: &Fields) -> std::result::Result<(), Failure> {
+    portal_reserved_tags(fields)?;
     for member in ["customerManagedKey", "additionalEncryptionContext"] {
         if fields.contains_key(member) {
             return Err(Fault::invalid(format!("{member} is not supported: the simulator does not encrypt WorkSpaces Secure Browser data with customer managed keys.")).into());
@@ -516,12 +541,16 @@ fn portal_metadata(fields: &Fields) -> std::result::Result<(), Failure> {
     }
     Ok(())
 }
-fn portal_lookup(fields: &Fields) -> std::result::Result<(), Failure> {
+fn portal_arn(arn: &str) -> bool {
     static ARN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(r"\Aarn:aws:workspaces-web:[a-z0-9-]+:[0-9]{12}:portal/[0-9a-fA-F-]+\z")
             .unwrap()
     });
-    if !matches!(fields.get("portalArn"),Some(crate::raw::Raw::String(arn)) if ARN.is_match(arn)) {
+    ARN.is_match(arn)
+}
+
+pub(crate) fn portal_lookup(fields: &Fields) -> std::result::Result<(), Failure> {
+    if !matches!(fields.get("portalArn"),Some(crate::raw::Raw::String(arn)) if portal_arn(arn)) {
         return Err(Failure {
             fields: Fields::new(),
             fault: Fault::invalid("portalArn must be a whole portal ARN."),

@@ -10,6 +10,14 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 pub fn capabilities(index: &Index) -> Value {
+    // Only a complete registration shares the full SDK descriptor inventory.
+    // Partial indexes continue to list just their executable services.
+    let full_inventory = cfg!(feature = "all-services")
+        && index
+            .services()
+            .iter()
+            .map(|s| s.definition().model.as_str())
+            .eq(crate::names());
     let mut versions = BTreeSet::new();
     let mut summaries = Vec::new();
     let mut enabled = serde_json::Map::new();
@@ -21,9 +29,12 @@ pub fn capabilities(index: &Index) -> Value {
             unavailable.insert(spec.model.clone(), json!(pending));
         }
         if ready.is_empty() {
-            continue;
+            if !full_inventory {
+                continue;
+            }
+        } else {
+            enabled.insert(spec.model.clone(), json!(ready));
         }
-        enabled.insert(spec.model.clone(), json!(ready));
         let model = service.model();
         versions.insert(model.source.version.as_str());
         summaries.push(json!({
@@ -90,6 +101,16 @@ mod tests {
         );
     }
 
+    #[cfg(all(feature = "service-codeconnections", not(feature = "all-services")))]
+    #[test]
+    fn single_feature_without_integration_hooks_advertises_no_services() {
+        let index = Index::new(vec![crate::load("codeconnections").unwrap()]).unwrap();
+        let doc = capabilities(&index);
+        assert_eq!(doc["services"], json!([]));
+        assert_eq!(doc["enabledOperations"], json!({}));
+        assert!(doc["unavailableOperations"]["codeconnections"].is_array());
+    }
+
     #[cfg(feature = "all-services")]
     #[test]
     fn effective_services_in_model_order_share_the_same_version() {
@@ -130,5 +151,44 @@ mod tests {
             value["model"],
             "documentation-free subsets of the pinned official botocore 1.41.6 service models (Apache-2.0)"
         );
+    }
+
+    #[cfg(feature = "all-services")]
+    #[test]
+    fn full_inventory_includes_reference_models_without_enabling_their_operations() {
+        let services = crate::names()
+            .map(|name| crate::load(name).unwrap())
+            .collect();
+        let index = Index::new(services).unwrap();
+        let doc = capabilities(&index);
+        let summaries = doc["services"].as_array().unwrap();
+        assert!(
+            summaries
+                .iter()
+                .map(|s| s["model"].as_str().unwrap())
+                .eq(crate::names())
+        );
+        // Bare CodeConnections lacks its integration hooks.
+        let reference = summaries
+            .iter()
+            .find(|s| s["model"] == "codeconnections")
+            .unwrap();
+        assert_eq!(reference["operations"], 0);
+        assert!(doc["enabledOperations"].get("codeconnections").is_none());
+        for (summary, service) in summaries.iter().zip(index.services()) {
+            let name = service.definition().model.as_str();
+            let (ready, pending) = super::super::advertised(service);
+            assert_eq!(summary["operations"], ready.len(), "{name}");
+            assert_eq!(
+                doc["enabledOperations"].get(name),
+                (!ready.is_empty()).then(|| json!(ready)).as_ref(),
+                "{name}"
+            );
+            assert_eq!(
+                doc["unavailableOperations"].get(name),
+                (!pending.is_empty()).then(|| json!(pending)).as_ref(),
+                "{name}"
+            );
+        }
     }
 }

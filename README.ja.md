@@ -160,6 +160,15 @@ exampleは静的な説明です。**Test Request → Send**で、ローカルの
 
 Rust 版では `/_simulator/v1/capabilities` の `services.catalog.enabledOperations` と `services.catalog.unavailableOperations` に、実行対象と未対応の操作をサービス別に示します。未対応の処理が必要な要求には HTTP 501 を返します。SDK の資料には未対応の操作も掲載しています。
 
+Rust 版の Nova Act は名前と説明を持つ定義を作成、取得、一覧表示できます。実行レコードがある定義の削除には HTTP 501 を返します。エクスポート、ワークフロー実行、セッション、アクトには対応していません。WorkSpaces Web の `TagResource` はポータルのラベルだけを保存します。設定が関連付けられたポータルの削除には HTTP 501 を返します。ポータルは未完成のままで、ブラウザーセッションは提供しません。
+
+Rust 版の WorkSpaces はイメージ参照とカスタムバンドルの登録、一覧、未使用時の削除に対応します。イメージはシミュレーターの時計で 2 秒後に利用可能になります。実データのコピーやデスクトップの作成は行いません。WorkSpace が参照するバンドルの削除は HTTP 501 です。Compute Optimizer はリージョンごとの Active と Inactive を保存し、同じ状態への更新では時刻を維持します。メンバー登録とインスタンス推奨には対応していません。
+
+Rust 版の Lex V2 Models は、保存済みボットの番号付きバージョンを一覧表示し、未使用のバージョンを削除できます。エイリアスが参照するバージョンの削除は HTTP 412、参照確認を省く指定は HTTP 501 です。既存のレコードを対象とし、ボットのビルドや実行は行いません。
+
+Rust 版の AWS Cloud Map では、ローカルの HTTP 名前空間を作成、取得、一覧表示、説明更新、削除できます。名前空間の操作記録と再試行用の記録は 24 時間保持します。タグは作成後に別途設定してください。GetService は保存済みの HTTP サービスを ID または ARN で取得します。サービスの書き込みと一覧、DNS、インスタンス操作は未対応です。
+Rust 版の Application Auto Scaling は、同一リージョンに保存済みの DynamoDB の対象、追跡ポリシー、予定の定義を読み取ります。1 ページ（最大 50 件）を超える結果や継続トークン付きのリクエストには HTTP 501 を返します。ロールの作成、予定の実行、容量変更は行いません。
+
 Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件と、`/_simulator/providers/gcp/sqladmin/v1` で Cloud SQL Admin v1 の9操作を扱います。`--code-connection name=https://example.invalid` は複数指定でき、指定した名前の GitHub 接続をローカルで利用可能にします。外部接続は行わず、トークンファイルの指定には対応しません。
 
 移植中の Rust 版では、ネイティブビルドで `console` と対象のプロバイダーを有効にすると、認証後に参照専用の JSON を取得できます。`GET /_simulator/v1/catalog/aws` には `aws`、`GET /_simulator/v1/catalog/gcp` には `gcp`、`GET /_simulator/v1/catalog/azure` には `azure` が必要です。カタログは Go 版の API を説明しており、掲載された操作の中には Rust 版で未実装のものがあります。実行可能な範囲は対象ビルドの `GET /_simulator/v1/capabilities` と [移植の検証結果](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) で確認してください。
@@ -187,7 +196,7 @@ Rust 版の CloudWatch Logs では、AWS JSON 1.1 で `X-Amz-Target` の先頭�
 
 ## Rust 版で今できること
 
-Rust 版では、AWS カタログの 145 サービスを実行できます。RDS、ElastiCache、MemoryDB、Service Quotas、B2BI、Translate もその中にあります。認証後に `GET /_simulator/v1/capabilities` の `services.catalog` で、サービスごとの操作数を確認できます。`GET /_simulator/v1/catalog/aws` の資料には、まだ移植していないサービスも載っています。
+Rust 版で AWS カタログ全体を有効にすると、認証後に取得できる `GET /_simulator/v1/capabilities` の `services.catalog` と `GET /_simulator/v1/catalog/aws` に同じモデルが並びます。操作数が 0 のサービスは資料の参照専用です。利用できる操作は `enabledOperations` で確認できます。
 
 Rust 版 CLI はローカル KMS の対称鍵、エイリアス、権限付与、暗号化コンテキスト、削除予約にも対応します。鍵のデータは状態データベースに保存されるため、演習用のダミーデータだけを使ってください。
 

@@ -1052,10 +1052,17 @@ not accepted: see [contributing](docs/CONTRIBUTING.md).
 
 ## What the Rust program can do so far
 
-The Rust program runs the 145 AWS catalog services listed in `services.catalog` of `GET /_simulator/v1/capabilities`, among them RDS, ElastiCache, MemoryDB, Service Quotas, B2BI and Translate. Sign in first. The list gives the number of operations of each service. The reference at `GET /_simulator/v1/catalog/aws` also covers services that are not ported yet.
+With the full AWS catalog, sign in and read `services.catalog` in `GET /_simulator/v1/capabilities`. Its service list covers the same models as `GET /_simulator/v1/catalog/aws`. A service with zero operations is listed for reference only. Check `enabledOperations` for the operations you can call.
 
 The Rust AWS catalog stores local metadata for these operations.
 
+- Nova Act stores workflow definitions by name and description. You can create, read, list and delete an unused definition. Exports, workflow runs, sessions and acts are unsupported.
+- WorkSpaces Web stores portal display names and labels. `TagResource` accepts portal ARNs only. `DeletePortal` returns HTTP 501 if the portal has associated settings. Portals stay incomplete and provide no browser sessions.
+- WorkSpaces records image references and custom bundle definitions. `ImportWorkspaceImage` saves an identifier and metadata only. The record becomes available after two seconds on the simulator clock. You can list and delete unused images and bundles. Deleting a bundle linked to a WorkSpace returns HTTP 501. No image bytes are copied and no desktop is provisioned.
+- Compute Optimizer saves an Active or Inactive flag per Region. Repeating the current status preserves its timestamp. Member enrollment and instance recommendations are unsupported.
+- Lex V2 Models lists numbered versions of a saved bot and deletes unused versions. A version referenced by an alias returns HTTP 412 on deletion. Skipping the reference check returns HTTP 501. These operations require existing records and do not build or run bots.
+- AWS Cloud Map supports creating, reading, listing, updating descriptions and deleting local HTTP namespaces. Namespace operation records and retry receipts last 24 hours. Apply tags separately after creation. GetService reads a saved HTTP service by ID or ARN. Service writes and listing, DNS and instance operations remain unsupported.
+- Application Auto Scaling reads saved DynamoDB targets, tracking policies and scheduled action definitions in the current Region. Results must fit one page (at most 50 matches). Requests with a continuation token or more matches than the page size return HTTP 501. These reads do not create roles, run schedules or change capacity.
 - Amazon Location accepts create and update requests for place indexes, route calculators, trackers and geofence collections. DescribeGeofenceCollection counts rows belonging to that collection. Tracker and collection writes that specify KMS or EventBridge options return HTTP 501. These records do not start tracking, search for places or calculate routes.
 - DataZone supports creating and updating project records in an existing domain. Deletion checks for asset types, assets and subscription requests that still reference the project.
 - MediaLive reads saved channels by ID or as a list. Image Builder lists saved recipes, pipelines and infrastructure configurations. CodeGuru Reviewer lists saved repository associations. These reads do not start channels, builds or code reviews.
@@ -1063,6 +1070,12 @@ The Rust AWS catalog stores local metadata for these operations.
 - Device Farm supports creating, reading, listing, editing and deleting device pool definitions within a local project. No devices are allocated.
 - AppConfig derives environment state from saved timestamps for detail and list responses. An active record blocks deletion of the associated environment or deployment strategy. These operations never start deployments.
 - AppConfig also creates local configuration profiles with `LocationUri=hosted` and an omitted type or `AWS.Freeform`. You can rename the profile, edit its description and delete it. A deployment in progress in the same application blocks deletion with 409. Deletion of profiles with stored versions returns 501 to preserve those versions. External sources, validators and key or role settings remain unsupported for these writes.
+- Ground Station supports tags on saved local tracking configurations and mission profiles.
+- AppFabric can create one app bundle per Region without a customer-managed key. Deletion fails if the bundle has dependent records. No applications are connected and no audit records are read or delivered.
+- Connect Health supports reading and tagging saved synthetic domains and reading or listing their stored subscription metadata.
+- GameLift stores terminal aliases, queues without destinations and JSON matchmaking rule sets. The rules are saved without evaluation. No fleet, placement, notification or game session starts.
+- GameLift Streams accepts description edits for saved applications without log configuration. It reads saved stream groups by ID or as a paginated list. The status changes to EXPIRED at the stored expiration time without modifying the record. Tags are supported for both applications and groups. Device Farm supports project tags. MediaTailor accepts tags for stored resources and rejects reserved `aws:` keys regardless of case.
+- MediaTailor can store a single prefetch schedule with retrieval and consumption times under a saved playback configuration. No fetch runs. A child schedule blocks deletion of its parent with HTTP 409. A playback session reference keeps deletion unsupported (HTTP 501).
 - DataZone supports editing the name and description of a stored domain. Other domain configuration changes remain unsupported.
 - ACM stores regional certificate expiry notification preferences through `GetAccountConfiguration` and `PutAccountConfiguration`. These calls send no notifications.
 - Entity Resolution supports creating, revising and deleting schema mappings. Lex supports creating, describing, listing and editing locales for a stored DRAFT bot. Neither operation group runs a matching job or builds a bot.

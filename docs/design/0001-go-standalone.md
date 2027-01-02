@@ -48,7 +48,17 @@ Rust 版のネイティブ CLI は、Cargo の feature `vmware-cloud` と `--vmw
 
 Rust 版のネイティブ CLI で `gcp-cloudscheduler` を有効にすると、設定済みプロジェクトの所有者が Cloud Scheduler v1 の地域一覧（`projects.locations.list`）と個別取得（`projects.locations.get`）を利用できます。`GET /_simulator/providers/gcp/cloudscheduler/v1/projects/{project}/locations` で一覧を取得し、末尾に `/{locationId}` を付けると1地域を取得できます。対象は `asia-northeast1`、`europe-west1`、`us-central1`、`us-east1`、`us-west1` です。一覧は ID 順で、`pageSize`（上限500件）と `pageToken` に対応します。ジョブの管理・実行とコンソールからの利用は未対応です。
 
-Rust 版では `/_simulator/v1/capabilities` の `services.catalog.enabledOperations` と `services.catalog.unavailableOperations` に、実行対象と未対応の操作をサービス別に示します。未対応の処理が必要な要求には HTTP 501 を返します。SDK の資料には未対応の操作も掲載しています。
+Rust 版では `/_simulator/v1/capabilities` の `services.catalog.enabledOperations` と `services.catalog.unavailableOperations` に、実行対象と未対応の操作をサービス別に示します。未対応の処理が必要な要求には HTTP 501 を返します。SDK の資料には未対応の操作も掲載しています。全モデルを登録した AWS カタログでは、資料と同じモデル一覧を `services.catalog.services` に返します。対応操作のないモデルは `operations` を 0 とし、`enabledOperations` には追加しません。一部のモデルだけを登録した構成では、従来どおり対応操作があるモデルだけを一覧に載せます。
+
+Rust 版の Nova Act は名前と説明を持つ定義を作成、取得、一覧表示できます。実行レコードがある定義の削除には HTTP 501 を返します。エクスポート、ワークフロー実行、セッション、アクトには対応していません。WorkSpaces Web の `TagResource` はポータルのラベルだけを保存します。設定が関連付けられたポータルの削除には HTTP 501 を返します。ポータルは未完成のままで、ブラウザーセッションは提供しません。
+
+Rust 版の WorkSpaces はイメージ参照とカスタムバンドルの登録、一覧、未使用時の削除に対応します。イメージはシミュレーターの時計で 2 秒後に利用可能になります。実データのコピーやデスクトップの作成は行いません。WorkSpace が参照するバンドルの削除は HTTP 501 です。Compute Optimizer はリージョンごとの Active と Inactive を保存し、同じ状態への更新では時刻を維持します。メンバー登録とインスタンス推奨には対応していません。
+
+Rust 版の Lex V2 Models は、保存済みボットの番号付きバージョンを一覧表示し、未使用のバージョンを削除できます。エイリアスが参照するバージョンの削除は HTTP 412、参照確認を省く指定は HTTP 501 です。既存のレコードを対象とし、ボットのビルドや実行は行いません。
+
+Rust 版の AWS Cloud Map では、ローカルの HTTP 名前空間を作成、取得、一覧表示、説明更新、削除できます。名前空間の操作記録と再試行用の記録は 24 時間保持します。タグは作成後に別途設定してください。GetService は保存済みの HTTP サービスを ID または ARN で取得します。サービスの書き込みと一覧、DNS、インスタンス操作は未対応です。
+
+Rust 版の Application Auto Scaling は、同一リージョンに保存済みの DynamoDB の対象、追跡ポリシー、予定の定義を読み取ります。1 ページ（最大 50 件）を超える結果や継続トークン付きのリクエストには HTTP 501 を返します。ロールの作成、予定の実行、容量変更は行いません。
 
 AWS を有効にしたネイティブ Rust 版は、次のサービスで Go 版と同じ操作をすべて扱います。リンク先の説明は両方に当てはまります。
 
@@ -1301,6 +1311,12 @@ Rust 版の AWS カタログでは次のメタデータを SQLite で扱う。
 - Device Farm はローカルプロジェクト内のデバイスプール定義の作成・取得・一覧・更新・削除に対応する。端末は割り当てない。
 - AppConfig は保存済みの時刻から環境の状態を算出して詳細と一覧に表示する。進行中の記録が参照する環境とデプロイ戦略の削除を拒否する。デプロイは開始しない。
 - AppConfig は `LocationUri=hosted` で型が未指定または `AWS.Freeform` の設定プロファイルを作成し、名前・説明の更新と削除に対応する。同じアプリケーションで使用中なら削除に 409 を返す。保存済みバージョンが残る場合は 501 を返して保持する。外部参照・バリデーター・鍵・ロールの設定には対応しない。
+- Ground Station は保存済みの追跡設定とミッションプロファイルのタグを扱う。
+- AppFabric はカスタマー管理キーを指定しないアプリバンドルをリージョンに 1 件作成できる。子レコードが存在する場合は削除を拒否する。アプリ接続や監査記録の取得・配信は行わない。
+- Connect Health は合成ドメインの取得とタグ編集、保存済み購読設定の取得と一覧に対応する。
+- GameLift は TERMINAL の別名、宛先のないキュー、JSON 形式のマッチメイキングルールを保存する。ルール評価、フリート作成、配置、通知、ゲームセッション開始は行わない。
+- GameLift Streams はログ設定のない保存済みアプリの説明更新とアプリ・グループのタグ操作に対応する。保存済みストリームグループの詳細と一覧では、有効期限に達したグループを EXPIRED と表示し、保存内容は変更しない。Device Farm はプロジェクトのタグ操作に対応する。MediaTailor は保存済みリソースへのタグ追加に対応し、予約された `aws:` 接頭辞を大文字・小文字にかかわらず拒否する。
+- MediaTailor は保存済み再生設定に取得・消費の時間帯を単発の予定として保存する。取得は実行しない。予定が残る親の削除は HTTP 409 で拒否する。再生セッションから参照される設定の削除は未対応のため HTTP 501 を返す。
 - DataZone は保存済みドメインの名前と説明だけを更新できる。
 - ACM の `GetAccountConfiguration` と `PutAccountConfiguration` はリージョンごとに証明書の期限通知設定を読み書きする。通知は送信しない。
 - Entity Resolution ではスキーママッピングを作成・更新・削除できる。Lex では保存済み DRAFT ボットのロケールを作成・参照・一覧・更新できる。照合ジョブやボットのビルドは実行しない。

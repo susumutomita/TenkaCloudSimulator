@@ -54,6 +54,15 @@ fn remove_dependents(
 ) -> Result<()> {
     if !kinds.is_empty() {
         let n = write::count_children(tx, &row.service, &row.region, &row.id, kinds)?;
+        // Never cascade from a saved definition into a workflow run.
+        if n > 0 && row.service == "nova-act" && row.kind == "workflowDefinition" {
+            return Err(crate::attach::fault(
+                "unimplemented",
+                "",
+                "Only definitions without workflow runs can be deleted.",
+            )
+            .into());
+        }
         if n > 0 && res["Cascade"] != true {
             return Err(Failure::from(Fault {
                 kind: "dependents".into(),
@@ -118,6 +127,9 @@ pub fn run(
         crate::table::stored(q, &tx, spec, "CheckDelete", &mut current)?;
         crate::table::stored(q, &tx, spec, "CheckInUse", &mut current)?;
     }
+    if row.service == "resiliencehub" && row.kind == "app" {
+        crate::inventory::versions::check_delete(&tx, &row.arn)?;
+    }
     if call.service.definition().model == "events" && crate::table::events::delete_rule(spec) {
         crate::table::events::check_delete(&tx, &row.arn)?;
     }
@@ -161,6 +173,22 @@ pub fn run(
         )
     {
         crate::inventory::environments::require_idle(&tx, q, &row)?;
+    }
+    if row.service == "mediatailor" && row.kind == "playbackConfiguration" {
+        crate::table::mediatailor::standalone(&tx, &row)?;
+    }
+    // Associated settings require a separate release workflow. The generation
+    // check on delete_row also protects this snapshot from concurrent edits.
+    if row.service == "workspaces-web"
+        && row.kind == "portal"
+        && row.document.keys().any(|key| key.ends_with("SettingsArn"))
+    {
+        return Err(crate::attach::fault(
+            "unimplemented",
+            "",
+            "Only portals without associated settings can be deleted.",
+        )
+        .into());
     }
     remove_dependents(&tx, &row, res, &kinds)?;
     if call.name == "DeleteLink" && crate::table::rtb::handles(call.service, spec) {

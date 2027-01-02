@@ -1,3 +1,13 @@
+#[cfg(any(feature = "all-services", feature = "service-servicediscovery"))]
+mod cloudmap;
+#[cfg(any(
+    feature = "all-services",
+    feature = "service-workspaces",
+    feature = "service-compute-optimizer"
+))]
+mod definitions;
+#[cfg(any(feature = "all-services", feature = "service-lexv2-models"))]
+mod lex_versions;
 use super::*;
 use crate::{dispatch::Dispatcher, route::Index};
 use http::Request;
@@ -200,6 +210,8 @@ fn timestream_settings_through_dispatch() {
 #[cfg(any(
     feature = "all-services",
     feature = "service-schemas",
+    feature = "service-controltower",
+    feature = "service-managedblockchain",
     feature = "service-savingsplans",
     feature = "service-sesv2"
 ))]
@@ -208,7 +220,10 @@ fn rest<'a>(
     db: &'a rusqlite::Connection,
 ) -> impl FnMut(&str, &str, Value, u16) -> Value + 'a {
     let model = crate::load(service).unwrap();
-    let model = if service == "savingsplans" {
+    let model = if matches!(
+        service,
+        "savingsplans" | "controltower" | "managedblockchain"
+    ) {
         model.with_service_checks()
     } else {
         model
@@ -1294,12 +1309,23 @@ fn application_inventory_pages_by_stored_sequence_in_one_region() {
     send(op, json!({"Limit":51}), 400);
 }
 
-#[cfg(feature = "all-services")]
+#[cfg(any(
+    feature = "all-services",
+    feature = "service-nova-act",
+    feature = "service-workspaces-web",
+    feature = "service-servicediscovery"
+))]
 fn metadata_requests(service: &'static str) -> impl FnMut(&str, &str, Value, u16) -> Value {
     with_metadata(service, store::testing::db())
 }
 
-#[cfg(feature = "all-services")]
+#[cfg(any(
+    feature = "all-services",
+    feature = "service-nova-act",
+    feature = "service-workspaces-web",
+    feature = "service-servicediscovery",
+    feature = "service-application-autoscaling"
+))]
 fn with_metadata(
     service: &'static str,
     db: Connection,
@@ -2976,3 +3002,187 @@ fn appstream_updates_stored_fleet_descriptions() {
     );
     send("DeleteFleet", json!({"Name":"studio"}), 200);
 }
+
+#[cfg(any(feature = "all-services", feature = "service-managedblockchain"))]
+#[test]
+fn fabric_labels_leave_network_metadata_unchanged() {
+    let db = store::testing::db();
+    db.execute("INSERT INTO aws_mb_networks(region,id,seq,name,framework_version,edition,voting,tags,created_ms) VALUES('us-east-1','n-demo',1,'sample','2.2','STARTER','{}','{}',1234)",[]).unwrap();
+    let mut send = rest("managedblockchain", &db);
+    let path = "/tags/arn%3Aaws%3Amanagedblockchain%3Aus-east-1%3A%3Anetworks%2Fn-demo";
+    send("POST", path, json!({"Tags":{"team":"blue"}}), 200);
+    assert_eq!(send("GET", path, Value::Null, 200)["Tags"]["team"], "blue");
+    send("DELETE", &format!("{path}?tagKeys=team"), Value::Null, 200);
+    assert_eq!(send("GET", path, Value::Null, 200)["Tags"], json!({}));
+    let full = (0..50)
+        .map(|i| (format!("label{i}"), "v"))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    send("POST", path, json!({"Tags":full}), 200);
+    send(
+        "POST",
+        path,
+        json!({"Tags":{"extra":"v","label0":"changed"}}),
+        400,
+    );
+    assert_eq!(send("GET", path, Value::Null, 200)["Tags"], json!(full));
+    assert_eq!(
+        db.query_row("SELECT name FROM aws_mb_networks", [], |r| r
+            .get::<_, String>(0))
+            .unwrap(),
+        "sample"
+    );
+}
+
+#[cfg(any(feature = "all-services", feature = "service-controltower"))]
+#[test]
+fn control_labels_do_not_change_governance() {
+    let db = store::testing::db();
+    let arn = "arn:aws:controltower:us-east-1:000000000000:enabledcontrol/AAAAAAAAAAAAAAAA";
+    db.execute("INSERT INTO aws_ct_enabled_controls VALUES(?,'us-east-1',1,'sample','local','[]','[]','unchanged')",[arn]).unwrap();
+    let mut send = rest("controltower", &db);
+    let path = "/tags/arn%3Aaws%3Acontroltower%3Aus-east-1%3A000000000000%3Aenabledcontrol%2FAAAAAAAAAAAAAAAA";
+    send("POST", path, json!({"tags":{"team":"red"}}), 204);
+    assert_eq!(send("GET", path, Value::Null, 200)["tags"]["team"], "red");
+    send("DELETE", &format!("{path}?tagKeys=team"), Value::Null, 204);
+    assert_eq!(send("GET", path, Value::Null, 200)["tags"], json!({}));
+    for i in 0..200 {
+        db.execute(
+            "INSERT INTO aws_ct_tags(arn,key,value) VALUES(?,?,'v')",
+            rusqlite::params![arn, format!("label{i}")],
+        )
+        .unwrap();
+    }
+    send(
+        "POST",
+        path,
+        json!({"tags":{"extra":"v","label0":"changed"}}),
+        400,
+    );
+    let saved = send("GET", path, Value::Null, 200);
+    assert_eq!(saved["tags"]["label0"], "v");
+    assert_eq!(saved["tags"].as_object().unwrap().len(), 200);
+    assert_eq!(
+        db.query_row(
+            "SELECT last_operation FROM aws_ct_enabled_controls",
+            [],
+            |r| r.get::<_, String>(0)
+        )
+        .unwrap(),
+        "unchanged"
+    );
+}
+
+#[cfg(any(feature = "all-services", feature = "service-nova-act"))]
+#[test]
+fn saved_definition_lifecycle() {
+    let mut send = metadata_requests("nova-act");
+    let path = "/workflow-definitions";
+    let item = "/workflow-definitions/demo";
+    assert_eq!(
+        send(
+            "PUT",
+            path,
+            json!({"name":"demo","description":"local"}),
+            201
+        ),
+        json!({"status":"ACTIVE"})
+    );
+    let detail = send("GET", item, Value::Null, 200);
+    assert_eq!(detail["description"], "local");
+    assert_eq!(
+        detail["arn"],
+        "arn:aws:nova-act:us-east-1:000000000000:workflow-definition/demo"
+    );
+    let conflict = send("PUT", path, json!({"name":"demo"}), 409);
+    assert_eq!(conflict["resourceId"], "demo", "{conflict}");
+    assert_eq!(conflict["resourceType"], "workflowDefinition");
+    assert_eq!(
+        send("POST", path, json!({"sortOrder":"Ascending"}), 200)["workflowDefinitionSummaries"][0]
+            ["workflowDefinitionName"],
+        "demo"
+    );
+    assert_eq!(
+        send("DELETE", item, Value::Null, 202),
+        json!({"status":"DELETING"})
+    );
+    send("GET", item, Value::Null, 404);
+}
+
+#[cfg(any(feature = "all-services", feature = "service-workspaces-web"))]
+#[test]
+fn saved_portal_lifecycle() {
+    let mut send = metadata_requests("workspaces-web");
+    let reply = send("POST", "/portals", json!({"displayName":"Example"}), 200);
+    let arn = reply["portalArn"].as_str().unwrap();
+    let path = format!("/portals/{arn}");
+    let tags = format!("/tags/{arn}");
+    send("PUT", &path, json!({"displayName":"Sample"}), 200);
+    assert_eq!(
+        send("GET", &path, Value::Null, 200)["portal"]["displayName"],
+        "Sample"
+    );
+    let labels = json!({"tags":[{"Key":"label","Value":"Sample"}]});
+    send(
+        "POST",
+        &tags,
+        json!({"tags":labels["tags"],"clientToken":"12345678-1234-1234-1234-123456789abc"}),
+        200,
+    );
+    send(
+        "POST",
+        &tags,
+        json!({"tags":[{"Key":"AwS:test","Value":"Test"}]}),
+        400,
+    );
+    assert_eq!(send("GET", &tags, Value::Null, 200), labels);
+    send("DELETE", &path, Value::Null, 200);
+    send("GET", &path, Value::Null, 404);
+    send("DELETE", &path, Value::Null, 200);
+}
+
+#[cfg(feature = "all-services")]
+#[test]
+fn saved_metadata_preserves_linked_records() {
+    let definition = "arn:aws:nova-act:us-east-1:000000000000:workflow-definition/demo";
+    let db = stored_inventory(
+        "nova-act",
+        &[
+            (
+                "workflowDefinition",
+                "demo",
+                "",
+                json!({"arn":definition,"name":"demo","status":"ACTIVE"}),
+            ),
+            (
+                "workflowRun",
+                "child",
+                "demo",
+                json!({"arn":format!("{definition}/workflow-run/child")}),
+            ),
+        ],
+    );
+    let mut send = with_metadata("nova-act", db);
+    let item = "/workflow-definitions/demo";
+    send("DELETE", item, Value::Null, 501);
+    assert_eq!(send("GET", item, Value::Null, 200)["status"], "ACTIVE");
+    let portal =
+        "arn:aws:workspaces-web:us-east-1:000000000000:portal/12345678-1234-1234-1234-123456789abc";
+    let db = stored_inventory(
+        "workspaces-web",
+        &[(
+            "portal",
+            "12345678-1234-1234-1234-123456789abc",
+            "",
+            json!({"arn":portal,"portalArn":portal,"displayName":"Sample","userSettingsArn":"arn:aws:workspaces-web:us-east-1:000000000000:userSettings/12345678-1234-1234-1234-123456789abc"}),
+        )],
+    );
+    let mut send = with_metadata("workspaces-web", db);
+    let item = format!("/portals/{portal}");
+    send("DELETE", &item, Value::Null, 501);
+    assert_eq!(
+        send("GET", &item, Value::Null, 200)["portal"]["displayName"],
+        "Sample"
+    );
+}
+#[cfg(any(feature = "all-services", feature = "service-application-autoscaling"))]
+mod app_scaling;
