@@ -84,6 +84,7 @@ fn eventarc_catalog() {
         }
     }
     let err = read(&format!("{base}/us/providers/unknown"), 404);
+    assert_eq!(err["error"]["status"], "NOT_FOUND");
     assert_eq!(
         err["error"]["message"],
         r#"The simulator has no provider "unknown". The catalog lists storage.googleapis.com."#

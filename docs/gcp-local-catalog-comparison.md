@@ -1,17 +1,41 @@
 # Local GCP comparison fixtures
 
-The base is develop at `402d545a`. Count each method once per service. The
-candidate adds 25 methods across five services when their features are enabled.
-The first three rows cover 19 methods. Review and compare the last six catalog
-reads separately. These counts describe registrations, not Go comparison results.
+## Results for the recorded fixtures
 
-| Rust feature | New methods | Count |
+The comparison owner tested Rust commit
+`6e418226e3510e0ef8e57a5ade10f85ba037e78e` against Go. Normal responses
+matched for all 25 new methods relative to develop `402d545a`. Across all
+84 responses, 82 matched and two error messages differed. All recorded
+responses matched for the **23 methods** below. This grouping applies to
+the recorded fixtures only. The two remaining methods retain their routes,
+success cases and refusal checks and are listed separately below.
+
+| Rust feature | Methods with all recorded responses matching | Count |
 | --- | --- | ---: |
-| gcp-cloudtasks | projects.locations.{list,get}, projects.locations.queues.{create,list,get,patch,delete} | 7 |
+| gcp-cloudtasks | projects.locations.{list,get}, projects.locations.queues.{create,list,get,delete} | 6 |
 | gcp-datastudio | assets.search, assets.delete, assets.undelete | 3 |
 | gcp-telcoautomation | ListBlueprints, CreateBlueprint, GetBlueprint, UpdateBlueprint, DeleteBlueprint, ProposeBlueprint, RejectBlueprint, ApproveBlueprint, ListBlueprintRevisions | 9 |
 | gcp-cloudfunctions | projects.locations.list, projects.locations.runtimes.list | 2 |
-| gcp-eventarc | projects.locations.{list,get}, projects.locations.providers.{list,get} | 4 |
+| gcp-eventarc | projects.locations.{list,get}, projects.locations.providers.list | 3 |
+
+## Two methods with matching normal responses and different error text
+
+* Cloud Tasks `projects.locations.queues.patch` with `updateMask=state`
+  returns HTTP 400 on both sides. Go lists `appEngineRoutingOverride`,
+  `rateLimits` and `retryConfig` in the error. Rust lists only `rateLimits`
+  and `retryConfig` because routing overrides are unavailable. See
+  `internal/gcp/cloudtasks/queues.go` (changeable) and
+  `internal/gcp/internal/rest/values.go` (Merge).
+* Eventarc `projects.locations.providers.get` for an unknown provider
+  returns HTTP 404 on both sides. Go says “It delivers the events of
+  storage.googleapis.com.” Rust says “The catalog lists storage.googleapis.com.”
+  The local catalog has no delivery worker. See `internal/gcp/eventarc/http.go`
+  (getProvider).
+
+Keep both negative cases in the full comparison and report differences
+verbatim. For the 23-method group, exclude **all** responses for the two
+methods above from the group count, including matching responses. Run the
+full sequence below so any state created by queue PATCH is preserved.
 
 The two Telco public blueprint reads already existed. Cloud SQL labels and
 maintenance windows, Storage bucket validation and Scheduler calendar rules
@@ -55,11 +79,6 @@ Follow each simulator's own page tokens. Record any differences in raw responses
 
 Static source inspection of `internal/gcp/cloudtasks/queues.go` agrees with
 the Rust missing and duplicate queue messages and the retry and rate limits.
-For an unknown Eventarc provider, `internal/gcp/eventarc/http.go` says
-“It delivers the events of storage.googleapis.com.” Rust returns 404 with
-“The catalog lists storage.googleapis.com.” Record the wording difference.
-This catalog does not deliver events.
-
 The two queue guards are Rust-only preservation tests. One database contains
 a retained name and another contains only an inert task row. PATCH and DELETE
 must return 501 without changing either queue. Never send the task fixture to

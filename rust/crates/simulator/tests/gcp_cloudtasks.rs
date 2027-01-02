@@ -83,11 +83,12 @@ fn queue_definitions_survive_a_start() {
         json!({"rateLimits":{"maxDispatchesPerSecond":501}}),
         "INVALID_ARGUMENT",
     );
-    state.refused(
-        "PATCH",
-        "/jobs?updateMask=state",
-        json!({}),
-        "INVALID_ARGUMENT",
+    let (status, refused) = state.call("PATCH", "/jobs?updateMask=state", json!({}));
+    assert_eq!(status, 400);
+    assert_eq!(refused["error"]["status"], "INVALID_ARGUMENT");
+    assert_eq!(
+        refused["error"]["message"],
+        "updateMask: state cannot be changed. The fields that can are rateLimits, retryConfig."
     );
     assert_eq!(state.ok("GET", "/jobs", Value::Null), made);
     assert_eq!(state.ok("PATCH", "/jobs", made.clone()), made);
