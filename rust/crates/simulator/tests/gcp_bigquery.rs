@@ -85,6 +85,29 @@ fn bigquery_metadata_lifecycle_across_restarts() {
     let a = call("POST", "/sample/tables", table("a"), "", 200);
     assert_eq!(a["schema"]["fields"][0]["type"], "INTEGER");
     assert_eq!(a["location"], "EU");
+    // A bad table reference precedes lookup, but column decoding follows it.
+    let invalid_schema = json!({"schema":{"fields":"invalid"}});
+    let missing = "/sample/tables/missing";
+    let before = call("GET", "/sample/tables", Value::Null, "", 200);
+    let expected = call("GET", missing, Value::Null, "", 404);
+    assert_eq!(
+        expected["error"]["message"],
+        "Not found: Table tenkacloud-local:sample.missing"
+    );
+    assert_eq!(
+        call("PATCH", missing, invalid_schema.clone(), "", 404),
+        expected
+    );
+    call(
+        "PATCH",
+        missing,
+        json!({"tableReference":{"tableId":"a"},"schema":{"fields":"invalid"}}),
+        "",
+        400,
+    );
+    call("PATCH", "/sample/tables/a", invalid_schema, "", 400);
+    assert_eq!(call("GET", "/sample/tables", Value::Null, "", 200), before);
+    assert_eq!(call("GET", "/sample/tables/a", Value::Null, "", 200), a);
     let first = call("GET", "/sample/tables?maxResults=1", Value::Null, "", 200);
     assert_eq!(first["totalItems"], 2);
     assert_eq!(first["tables"][0]["tableReference"]["tableId"], "a");
