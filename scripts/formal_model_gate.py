@@ -11471,6 +11471,8 @@ REQUIRED_SOURCE_SCOPES['ArtifactDocumentCatalog'] = {
     'internal/aws/catalog/artifact_downloads.go',
     'internal/aws/catalog/artifact_downloads_test.go',
     'internal/aws/catalog/artifact_documents.go',
+    'rust/crates/catalog-management/src/artifact.rs',
+    'rust/crates/catalog-management/tests/artifact.rs',
     'internal/aws/catalog/artifact_documents_test.go',
     'internal/aws/catalog/services_ops2.go',
     'internal/aws/catalog/services_ops2_test.go',
