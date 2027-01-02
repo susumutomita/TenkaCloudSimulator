@@ -26260,6 +26260,8 @@ for _owners, _files in (
             'rust/crates/rules/src/gcp/bigtable.rs',
             'rust/crates/rules/src/gcp/cloudfunctions.rs',
             'rust/crates/rules/src/gcp/cloudscheduler/mod.rs',
+            'rust/crates/rules/src/gcp/cloudscheduler/cron.rs',
+            'rust/crates/rules/src/gcp/cloudscheduler/zone.rs',
             'rust/crates/rules/src/gcp/cloudtasks/mod.rs',
             'rust/crates/rules/src/gcp/dataflow.rs',
             'rust/crates/rules/src/gcp/eventarc.rs',
