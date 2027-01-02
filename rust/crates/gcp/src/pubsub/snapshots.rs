@@ -69,8 +69,7 @@ pub(super) fn create(tx: &Transaction<'_>, q: &Checked<'_>, id: &str, now: i64) 
         "CreateSnapshotRequest",
         WHY,
         &[("subscription", Kind::Text), ("labels", Kind::Labels)],
-    )
-    .map_err(|_| INVALID)?;
+    )?;
     let from = source(
         "subscriptions",
         doc.get("subscription")
@@ -130,8 +129,7 @@ pub(super) fn patch(tx: &Transaction<'_>, q: &Checked<'_>, id: &str) -> Result<V
             ("snapshot", Kind::Object(SNAPSHOT)),
             ("updateMask", Kind::Text),
         ],
-    )
-    .map_err(|_| INVALID)?;
+    )?;
     let current = load(tx, id)?;
     let empty = serde_json::Map::new();
     let given = doc
@@ -143,8 +141,7 @@ pub(super) fn patch(tx: &Transaction<'_>, q: &Checked<'_>, id: &str) -> Result<V
         .and_then(Value::as_str)
         .unwrap_or_default();
     let stored = serde_json::Map::from_iter([("labels".to_owned(), current.labels)]);
-    let changed =
-        message::merge(mask, &["labels"], SNAPSHOT, &stored, given).map_err(|_| INVALID)?;
+    let changed = message::merge(mask, &["labels"], SNAPSHOT, &stored, given)?;
     one(tx.execute(
         "UPDATE gcp_pubsub_snapshots SET labels=? WHERE seq=?",
         params![labels(&changed), current.seq],
