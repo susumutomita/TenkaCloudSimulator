@@ -8563,6 +8563,7 @@
         "rust/crates/aws-catalog/src/table/inventory/questions.rs",
         "rust/crates/aws-catalog/src/table/inventory/recovery.rs",
         "rust/crates/aws-catalog/src/table/tests/stored_inventory.rs",
+        "rust/crates/aws-catalog/src/table/tests/stored_inventory/changes.rs",
         "rust/crates/aws-catalog/src/checks/batch_metadata.rs",
         "rust/crates/aws-catalog/src/checks/mediatailor.rs",
         "rust/crates/aws-catalog/src/checks/iotsitewise.rs",

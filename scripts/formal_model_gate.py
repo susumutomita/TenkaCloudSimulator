@@ -25858,6 +25858,7 @@ for _owners, _files in (
             'rust/crates/aws-catalog/src/table/inventory/questions.rs',
         ),
     ),
+    (('CatalogResourceLifecycle', 'StorageGatewayAppliance'), ('rust/crates/aws-catalog/src/table/tests/stored_inventory/changes.rs',)),
     (
         (
             'CatalogResourceLifecycle',
