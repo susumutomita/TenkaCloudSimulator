@@ -2469,6 +2469,21 @@ fn stored_flink_metadata_and_history() {
     )
     .unwrap();
     let app = json!({"ApplicationName":"demo"});
+    db.execute(
+        "UPDATE aws_flink_versions SET code='{}' WHERE version=2",
+        [],
+    )
+    .unwrap();
+    send(
+        "DeleteApplication",
+        json!({"ApplicationName":"demo","CreateTimestamp":1}),
+        500,
+    );
+    db.execute(
+        "UPDATE aws_flink_versions SET code=NULL WHERE version=2",
+        [],
+    )
+    .unwrap();
     assert_eq!(
         send("DescribeApplication", app.clone(), 200)["ApplicationDetail"]["ApplicationVersionId"],
         2

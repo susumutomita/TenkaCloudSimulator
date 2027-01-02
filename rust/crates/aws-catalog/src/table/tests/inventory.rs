@@ -384,6 +384,36 @@ fn firewall_catalog_labels_and_lists() {
     )
     .unwrap();
     tx.commit().unwrap();
+    for (kind, op, key) in [
+        ("firewallPolicy", "ListFirewallPolicies", "FirewallPolicies"),
+        (
+            "tlsInspectionConfiguration",
+            "ListTLSInspectionConfigurations",
+            "TLSInspectionConfigurations",
+        ),
+        ("ruleGroup", "ListRuleGroups", "RuleGroups"),
+    ] {
+        let tx = db.unchecked_transaction().unwrap();
+        let arn = format!("arn:aws:network-firewall:us-east-1:000000000000:{kind}/demo");
+        write::insert_row(
+            &tx,
+            &Row {
+                service: "network-firewall".into(),
+                region: "us-east-1".into(),
+                kind: kind.into(),
+                id: "demo".into(),
+                name: "demo".into(),
+                arn: arn.clone(),
+                seq: write::next_seq(&tx).unwrap() + 100,
+                generation: 1,
+                document: crate::attach::document(&json!({"Name":"demo","Arn":arn})).unwrap(),
+                ..Row::default()
+            },
+        )
+        .unwrap();
+        tx.commit().unwrap();
+        assert_eq!(send(op, json!({}), 200)[key][0]["Name"], "demo");
+    }
     let req = json!({"ResourceArn":arn});
     send(
         "TagResource",
@@ -460,6 +490,37 @@ fn scheduler_group_lifecycle_without_scheduling() {
         json!([])
     );
     request("GET", "/schedules/absent", Value::Null, 404);
+    let tx = db.unchecked_transaction().unwrap();
+    let arn = "arn:aws:scheduler:us-east-1:000000000000:schedule/default/sample";
+    write::insert_row(
+        &tx,
+        &Row {
+            service: "scheduler".into(),
+            region: "us-east-1".into(),
+            kind: "schedule".into(),
+            id: "sample".into(),
+            name: "sample".into(),
+            parent: "default".into(),
+            arn: arn.into(),
+            seq: write::next_seq(&tx).unwrap(),
+            generation: 1,
+            document: crate::attach::document(
+                &json!({"Name":"sample","Arn":arn,"GroupName":"default","State":"DISABLED"}),
+            )
+            .unwrap(),
+            ..Row::default()
+        },
+    )
+    .unwrap();
+    tx.commit().unwrap();
+    assert_eq!(
+        request("GET", "/schedules/sample", Value::Null, 200)["State"],
+        "DISABLED"
+    );
+    assert_eq!(
+        request("GET", "/schedules?NamePrefix=sam", Value::Null, 200)["Schedules"][0]["Name"],
+        "sample"
+    );
     request("DELETE", group, Value::Null, 200);
     request("GET", group, Value::Null, 404);
 }
@@ -493,6 +554,16 @@ fn launch_wizard_saved_deployment() {
         }
     };
     let body = json!({"deploymentId":"item-1"});
+    db.execute("UPDATE aws_lw_deployments SET status='INVALID'", [])
+        .unwrap();
+    req("POST", "/deleteDeployment", body.clone(), 500);
+    db.execute("UPDATE aws_lw_deployments SET status='FAILED'", [])
+        .unwrap();
+    db.execute("UPDATE aws_lw_events SET status='INVALID'", [])
+        .unwrap();
+    req("POST", "/listDeploymentEvents", body.clone(), 500);
+    db.execute("UPDATE aws_lw_events SET status='FAILED'", [])
+        .unwrap();
     let tags = "/tags/arn%3Aaws%3Alaunchwizard%3Aus-east-1%3A000000000000%3Adeployment%2Fitem-1";
     req("POST", tags, json!({"tags":{"team":"blue"}}), 200);
     assert_eq!(req("GET", tags, Value::Null, 200)["tags"]["team"], "blue");

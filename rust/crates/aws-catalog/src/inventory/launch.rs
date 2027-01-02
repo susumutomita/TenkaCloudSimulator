@@ -176,6 +176,12 @@ pub(super) fn deployment(q: &mut Lookup, input: &Input, _: &mut Projection) -> R
                 "The deployment does not exist.",
             )
         })?;
+    if !q.call.service.model().shapes["DeploymentStatus"]
+        .choices
+        .contains(&status)
+    {
+        return Err(store::Error::Invalid("invalid stored Launch Wizard deployment status").into());
+    }
     let mut tags: BTreeMap<String, String> =
         serde_json::from_str(&labels).map_err(|_| attach::internal())?;
     let specs: BTreeMap<String, String> =
@@ -228,20 +234,31 @@ fn events(
     };
     let mut stmt = tx.prepare(
         "SELECT seq,name,description,status,reason,at_ms FROM aws_lw_events
- WHERE deployment=? AND seq>? ORDER BY seq LIMIT ?",
+ WHERE deployment=? ORDER BY seq",
     )?;
-    let mut rows = stmt.query(rusqlite::params![seq, after, max as i64 + 1])?;
+    let mut rows = stmt.query([seq])?;
     let mut out = json!({});
     let mut items = vec![];
     while let Some(row) = rows.next()? {
+        let status: String = row.get(3)?;
+        if !call.service.model().shapes["EventStatus"]
+            .choices
+            .contains(&status)
+        {
+            return Err(store::Error::Invalid("invalid stored Launch Wizard event status").into());
+        }
+        let current: i64 = row.get(0)?;
+        if current <= after {
+            continue;
+        }
         if items.len() == max {
             out["nextToken"] = json!(page::page_token(call.name, &call.region, id, after));
-            break;
+            continue;
         }
-        after = row.get(0)?;
+        after = current;
         let mut event = json!({
         "name":row.get::<_,String>(1)?,"description":row.get::<_,String>(2)?,
-        "status":row.get::<_,String>(3)?,"timestamp":timestamp(row.get(5)?)?
+        "status":status,"timestamp":timestamp(row.get(5)?)?
         });
         let reason: String = row.get(4)?;
         if !reason.is_empty() {
