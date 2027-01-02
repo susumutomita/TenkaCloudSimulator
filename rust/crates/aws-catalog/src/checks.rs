@@ -3,6 +3,7 @@
 use crate::{dispatch::Fields, raw::Fault, value::Failure};
 use std::{collections::BTreeSet, sync::OnceLock};
 mod batch_metadata;
+mod ecs;
 pub(crate) mod personalize;
 pub(crate) mod sagemaker_config;
 mod sagemaker_metadata;
@@ -212,6 +213,9 @@ static ATTACHED: &[Check] = &[
 ];
 
 pub(crate) fn attached(model: &str) -> Vec<crate::attach::Attachment> {
+    if model == "ecs" {
+        return ecs::HOOKS.to_vec();
+    }
     if model == "cloudtrail" {
         use crate::attach::Hook;
         return vec![
