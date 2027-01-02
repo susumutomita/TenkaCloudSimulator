@@ -1052,7 +1052,7 @@ not accepted: see [contributing](docs/CONTRIBUTING.md).
 
 ## What the Rust program can do so far
 
-The Rust program runs the 145 AWS catalog services listed in `services.catalog` of `GET /_simulator/v1/capabilities`, among them RDS, ElastiCache, MemoryDB, Service Quotas, B2BI and Translate. Sign in first. The list gives the number of operations of each service. The reference at `GET /_simulator/v1/catalog/aws` also covers services that are not ported yet.
+With the full AWS catalog, sign in and read `services.catalog` in `GET /_simulator/v1/capabilities`. Its service list covers the same models as `GET /_simulator/v1/catalog/aws`. A service with zero operations is listed for reference only. Check `enabledOperations` for the operations you can call.
 
 The Rust AWS catalog stores local metadata for these operations.
 

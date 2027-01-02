@@ -23,6 +23,9 @@ pub(super) fn metadata(service: &Service, spec: &Value) -> bool {
         ("elementalinference", Some("elementalinference.preflight")) => matches!(
             op,
             ("GetDictionary", "read", "dictionary")
+                | ("CreateDictionary", "create", "dictionary")
+                | ("UpdateDictionary", "update", "dictionary")
+                | ("DeleteDictionary", "delete", "dictionary")
                 | ("ListDictionaries", "list", "dictionary")
                 | ("ListQuestionSets", "list", "questionSet")
                 | ("CreateQuestionSet", "create", "questionSet")
@@ -84,7 +87,50 @@ pub(super) fn metadata(service: &Service, spec: &Value) -> bool {
     }
 }
 
+fn elemental_tags(doc: &mut Fields) -> attach::Checked {
+    if let Some(Raw::Object(tags)) = doc.get("tags")
+        && tags
+            .keys()
+            .any(|k| k.get(..4).is_some_and(|v| v.eq_ignore_ascii_case("aws:")))
+    {
+        return Err(crate::raw::Fault::invalid("Tag keys starting with aws: are reserved.").into());
+    }
+    Ok(())
+}
+
 pub(crate) const ELEMENTAL: &[Attachment] = &[
+    (
+        "elementalinference.CreateDictionary.check",
+        Hook::Check(elemental_tags),
+    ),
+    (
+        "elementalinference.Resources.dictionary.initDocument",
+        Hook::Document(dictionary::init),
+    ),
+    (
+        "elementalinference.CreateDictionary.record",
+        Hook::Stored(dictionary::keep),
+    ),
+    (
+        "elementalinference.UpdateDictionary.checkUpdate",
+        Hook::Update(dictionary::same_language),
+    ),
+    (
+        "elementalinference.UpdateDictionary.record",
+        Hook::Stored(dictionary::keep),
+    ),
+    (
+        "elementalinference.DeleteDictionary.checkDelete",
+        Hook::Stored(dictionary::released),
+    ),
+    (
+        "elementalinference.DeleteDictionary.record",
+        Hook::Stored(dictionary::drop_entries),
+    ),
+    (
+        "elementalinference.ExportDictionaryEntries.handle",
+        Hook::Handle(dictionary::export),
+    ),
     (
         "elementalinference.Resources.dictionary.at",
         Hook::At(status),
@@ -272,10 +318,12 @@ pub(super) fn appsync_tags(input: &Fields) -> attach::Checked {
 }
 
 pub(crate) mod datasync;
+mod dictionary;
 pub(crate) mod fsx;
 pub(crate) mod jobs;
 pub(crate) mod notifications;
 pub(crate) mod questions;
+
 pub(crate) const LOCATION: &[Attachment] = &[
     (
         "location.CreateTracker.check",

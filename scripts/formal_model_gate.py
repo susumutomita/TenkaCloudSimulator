@@ -25892,6 +25892,7 @@ for _owners, _files in (
         ),
         (
             'rust/crates/aws-catalog/src/table/inventory/fsx.rs',
+            'rust/crates/aws-catalog/src/table/inventory/dictionary.rs',
             'rust/crates/aws-catalog/src/table/inventory/questions.rs',
             'rust/crates/aws-catalog/src/inventory/geofence.rs',
             'rust/crates/aws-catalog/src/inventory/pools.rs',

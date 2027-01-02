@@ -187,7 +187,7 @@ Rust 版の CloudWatch Logs では、AWS JSON 1.1 で `X-Amz-Target` の先頭�
 
 ## Rust 版で今できること
 
-Rust 版では、AWS カタログの 145 サービスを実行できます。RDS、ElastiCache、MemoryDB、Service Quotas、B2BI、Translate もその中にあります。認証後に `GET /_simulator/v1/capabilities` の `services.catalog` で、サービスごとの操作数を確認できます。`GET /_simulator/v1/catalog/aws` の資料には、まだ移植していないサービスも載っています。
+Rust 版で AWS カタログ全体を有効にすると、認証後に取得できる `GET /_simulator/v1/capabilities` の `services.catalog` と `GET /_simulator/v1/catalog/aws` に同じモデルが並びます。操作数が 0 のサービスは資料の参照専用です。利用できる操作は `enabledOperations` で確認できます。
 
 Rust 版 CLI はローカル KMS の対称鍵、エイリアス、権限付与、暗号化コンテキスト、削除予約にも対応します。鍵のデータは状態データベースに保存されるため、演習用のダミーデータだけを使ってください。
 
