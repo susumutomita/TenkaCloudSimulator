@@ -76,6 +76,15 @@ fn plain(s: &str) -> Result<&str> {
     }
     Ok(s)
 }
+fn check_text(input: &Value, members: &[&str], invalid: fn(&str) -> Error) -> Result<()> {
+    for member in members {
+        if let Some(value) = input[*member].as_str() {
+            plain(value)
+                .map_err(|_| invalid(&format!("{member} contains a control character.")))?;
+        }
+    }
+    Ok(())
+}
 fn encode(v: &impl serde::Serialize) -> Result<String> {
     Ok(serde_json::to_string(v)?
         .replace('&', "\\u0026")
@@ -169,13 +178,33 @@ impl Request<'_> {
         tx: &Transaction<'_>,
         op: &str,
         input: &Value,
-        invalid: fn(&'static str) -> Error,
+        invalid: fn(&str) -> Error,
     ) -> Result<Value> {
-        if !input.is_object()
-            || input.get("AcceptLanguage").is_some_and(|s| s != "en")
-            || input.get("SourceConnection").is_some()
-            || input.get("SourcePortfolioId").is_some()
-        {
+        if !input.is_object() || input.get("AcceptLanguage").is_some_and(|s| s != "en") {
+            return Err(INVALID);
+        }
+        // Product text and type take precedence over source and artifact errors.
+        if op == "CreateProduct" {
+            check_text(
+                input,
+                &[
+                    "Name",
+                    "Owner",
+                    "Description",
+                    "Distributor",
+                    "SupportDescription",
+                    "SupportEmail",
+                    "SupportUrl",
+                ],
+                invalid,
+            )?;
+            if input["ProductType"] != TYPE {
+                return Err(invalid(
+                    "Only products of ProductType CLOUD_FORMATION_TEMPLATE are supported.",
+                ));
+            }
+        }
+        if input.get("SourceConnection").is_some() || input.get("SourcePortfolioId").is_some() {
             return Err(INVALID);
         }
         match op {
@@ -186,8 +215,7 @@ impl Request<'_> {
             "DescribeProvisionedProduct" | "ScanProvisionedProducts" | "DescribeRecord" => {
                 self.history(tx, op, input)
             }
-            "CreateProduct" => self.create(tx, op, input, invalid),
-            "CreateProvisioningArtifact" => self.create(tx, op, input, |_| INVALID),
+            "CreateProduct" | "CreateProvisioningArtifact" => self.create(tx, op, input, invalid),
             "SearchProductsAsAdmin" => self.search(tx, op, input),
             "DescribeProductAsAdmin" | "UpdateProduct" | "DeleteProduct" => {
                 self.product(tx, op, input)

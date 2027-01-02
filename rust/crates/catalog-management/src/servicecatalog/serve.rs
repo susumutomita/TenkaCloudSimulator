@@ -185,7 +185,10 @@ fn invalid_reason(operation: &str, fields: &Fields) -> &'static str {
         "One or more parameters have a value that AWS Service Catalog does not accept together.";
     if matches!(
         operation,
-        "DeletePortfolio" | "DescribeProvisionedProduct" | "CreateProduct"
+        "DeletePortfolio"
+            | "DescribeProvisionedProduct"
+            | "CreateProduct"
+            | "CreateProvisioningArtifact"
     ) && fields.contains_key("AcceptLanguage")
         && text(fields, "AcceptLanguage") != "en"
     {

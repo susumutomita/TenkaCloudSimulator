@@ -602,7 +602,55 @@ fn catalog_metadata_errors_through_dispatch() {
     };
     let missing = "ResourceNotFoundException";
     let invalid = "InvalidParametersException";
+    let artifact = |parameters: Value| {
+        json!({
+            "ProductId":"prod-demo","IdempotencyToken":"local","Parameters":parameters
+        })
+    };
+    let changes = db.total_changes();
     for (op, body, code, message) in [
+        (
+            "CreateProvisioningArtifact",
+            artifact(json!({"Type":"MARKETPLACE_AMI","Info":{"Other":"demo"}})),
+            invalid,
+            "Only provisioning artifacts of Type CLOUD_FORMATION_TEMPLATE are supported.",
+        ),
+        (
+            "CreateProvisioningArtifact",
+            artifact(json!({"Info":{"ImportFromPhysicalId":"local"}})),
+            invalid,
+            "ImportFromPhysicalId is not supported; use LoadTemplateFromURL with a local S3 object.",
+        ),
+        (
+            "CreateProvisioningArtifact",
+            artifact(json!({"Info":{"Other":"demo"}})),
+            invalid,
+            "Info must hold exactly one key, LoadTemplateFromURL.",
+        ),
+        (
+            "CreateProduct",
+            json!({"Name":"Demo","Owner":"Team","ProductType":"CLOUD_FORMATION_TEMPLATE","IdempotencyToken":"local","ProvisioningArtifactParameters":{"Name":"two words","Info":{"Other":"demo"}}}),
+            invalid,
+            "Provisioning artifact names contain no spaces.",
+        ),
+        (
+            "CreateProduct",
+            json!({"Name":"Demo","Owner":"Team","ProductType":"MARKETPLACE","IdempotencyToken":"local","SourceConnection":{"ConnectionParameters":{}}}),
+            invalid,
+            "Only products of ProductType CLOUD_FORMATION_TEMPLATE are supported.",
+        ),
+        (
+            "CreateProduct",
+            json!({"Name":"Demo","Owner":"Team","ProductType":"MARKETPLACE","IdempotencyToken":"local","Description":"bad\u{7f}text"}),
+            invalid,
+            "Description contains a control character.",
+        ),
+        (
+            "CreateProvisioningArtifact",
+            artifact(json!({"Name":"bad\u{7f}text","Type":"MARKETPLACE_AMI"})),
+            invalid,
+            "Name contains a control character.",
+        ),
         (
             "DeletePortfolio",
             json!({"Id":"port-absent","AcceptLanguage":"ja"}),
@@ -688,5 +736,6 @@ fn catalog_metadata_errors_through_dispatch() {
         assert_eq!(rep.status(), 400, "{op}: {err}");
         assert_eq!(err["__type"], code, "{op}: {err}");
         assert_eq!(err["message"], message, "{op}: {err}");
+        assert_eq!(db.total_changes(), changes, "{op} wrote to storage");
     }
 }
