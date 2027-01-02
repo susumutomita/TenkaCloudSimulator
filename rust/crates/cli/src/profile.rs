@@ -16,20 +16,22 @@ use tenka_simulator::NativeHost;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_openssl::SslStream;
 
-pub(crate) struct Profile {
+pub(crate) struct Profile<Guest> {
     pub(crate) acceptor: TlsAcceptor,
+    /// It goes before `files`, which remove the directory.
+    guest: Guest,
     files: Files,
 }
 
-impl Profile {
-    /// `prepare` runs in the new directory before its own files appear. Whoever it
-    /// starts removes its files there before this profile is closed.
+impl<Guest> Profile<Guest> {
+    /// `prepare` runs in the new directory before its own files appear. Its result
+    /// removes what it put there when it is dropped, also when the start fails.
     pub(crate) fn create(
         path: &Path,
         addr: SocketAddr,
         token: &str,
         identity: &Identity,
-        prepare: impl FnOnce(&Path) -> Result<()>,
+        prepare: impl FnOnce(&Path) -> Result<Guest>,
     ) -> Result<Self> {
         ensure!(
             addr.ip() == Ipv4Addr::LOCALHOST,
@@ -40,7 +42,7 @@ impl Profile {
             "SDK profile requires a URL-safe operator token"
         );
         let mut files = Files::create(path)?;
-        prepare(path)?;
+        let guest = prepare(path)?;
         let endpoint = format!("https://{addr}");
         files.write("ca.pem", &identity.authority)?;
         files.write(
@@ -56,12 +58,17 @@ impl Profile {
         files.write("endpoint", &format!("{endpoint}\n"))?;
         Ok(Self {
             acceptor: identity.simulator.clone(),
+            guest,
             files,
         })
     }
 
-    pub(crate) fn close(mut self) -> io::Result<()> {
-        self.files.cleanup()
+    pub(crate) fn close(self) -> io::Result<()> {
+        let Self {
+            guest, mut files, ..
+        } = self;
+        drop(guest);
+        files.cleanup()
     }
 }
 
@@ -231,8 +238,22 @@ mod tests {
         profile.close()?;
         assert!(!dir.try_exists()?);
 
-        // A failed startup (for instance a closed stdout) drops the guard.
-        drop(create(&token)?);
+        // A failed startup (for instance a closed stdout) drops the guard. The files of
+        // a guest go first.
+        struct Guest(PathBuf);
+        impl Drop for Guest {
+            fn drop(&mut self) {
+                fs::remove_file(&self.0).unwrap();
+            }
+        }
+        let host = |_: &Path| {
+            let file = dir.join("guest");
+            fs::write(&file, "")?;
+            Ok(Guest(file))
+        };
+        drop(Profile::create(&dir, addr, &token, &identity, host)?);
+        assert!(!dir.try_exists()?);
+        Profile::create(&dir, addr, &token, &identity, host)?.close()?;
         assert!(!dir.try_exists()?);
         let mut files = Files::create(&dir)?;
         files.write("ca.pem", "temporary")?;

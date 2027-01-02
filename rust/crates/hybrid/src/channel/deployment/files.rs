@@ -145,8 +145,7 @@ impl Deployment<'_> {
         self.batches(ctx, bucket, &keys, &actions, |i| {
             let (name, data) = files[i];
             let headers = self.headers(name)?;
-            let (headers, _, status) =
-                self.s3(ctx, Method::PUT, bucket, &keys[i], headers, data.clone());
+            let (headers, status) = self.store(ctx, bucket, &keys[i], headers, data);
             if status != 200 {
                 bail!(unanswered("s3:PutObject", BUCKET, status));
             }

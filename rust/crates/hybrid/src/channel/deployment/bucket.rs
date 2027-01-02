@@ -5,6 +5,7 @@ use crate::{
     emulator::{Call, read},
     failure::unanswered,
     form::Form,
+    forward::objects::{BODY, in_parts},
     provision::{
         deployment::{BucketDeployment, Object},
         new_fault,
@@ -115,6 +116,33 @@ impl Deployment<'_> {
         let answer = reply.and_then(|reply| read(Ok(reply)).ok());
         let (data, status) = answer.unwrap_or_default();
         (headers.unwrap_or_default(), data, status)
+    }
+
+    /// Stores an object, in parts if the emulator takes no request of its size. The
+    /// result is that of `s3` without the content.
+    pub fn store(
+        &self,
+        ctx: &Ctx,
+        bucket: &str,
+        key: &str,
+        headers: HeaderMap,
+        data: &[u8],
+    ) -> (HeaderMap, u16) {
+        if data.len() <= BODY {
+            let put = Method::PUT;
+            let (headers, _, status) = self.s3(ctx, put, bucket, key, headers, data.to_vec());
+            return (headers, status);
+        }
+        let path = format!("/{bucket}/{key}");
+        let send = |method, query, headers, part| {
+            let mut call = self.object(method, &path).query(query).body(part);
+            call.headers = headers;
+            self.emulator.call_as(ctx, self.emulator.operator(), call)
+        };
+        let reply = in_parts(&send, headers, data).ok();
+        reply
+            .map(|reply| (reply.headers().clone(), reply.status().as_u16()))
+            .unwrap_or_default()
     }
 
     fn bucket(&self, ctx: &Ctx, bucket: &str, query: &Form) -> (Vec<u8>, u16) {
