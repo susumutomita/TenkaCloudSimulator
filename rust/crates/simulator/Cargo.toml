@@ -53,6 +53,7 @@ aws = [
     "tenka-sim-web?/aws",
 ]
 gcp-appengine = ["gcp-storage", "python"]
+gcp-batch = ["dep:tenka-sim-gcp"]
 gcp-bigtable = ["dep:tenka-sim-gcp"]
 gcp-catalog = ["dep:tenka-sim-gcp"]
 gcp-cloudscheduler = ["dep:tenka-sim-gcp"]
@@ -78,6 +79,7 @@ gcp-universalledger = ["dep:tenka-sim-gcp"]
 gcp-workflows = ["dep:tenka-sim-gcp"]
 gcp = [
     "gcp-appengine",
+    "gcp-batch",
     "gcp-bigtable",
     "gcp-catalog",
     "gcp-cloudscheduler",
