@@ -56,7 +56,9 @@ pub(super) fn metadata(
     .iter()
     .any(|key| q.input.contains_key(*key))
     {
-        return Err(attach::fault("unsupported", "", "Only locale metadata is supported.").into());
+        return Err(
+            attach::fault("unimplemented", "", "Only locale metadata is supported.").into(),
+        );
     }
     attach::generic(q, input, out)
 }

@@ -14791,6 +14791,7 @@ REQUIRED_SOURCE_SCOPES['LexDialogLifecycle'] = {
     'rust/crates/catalog-ml/src/lex/locale.rs',
     'rust/crates/catalog-ml/src/lex/mod.rs',
     'rust/crates/catalog-ml/src/lex/rows.rs',
+    'rust/crates/simulator/tests/lex_locale.rs',
     'test/e2e/aws_catalog_fixtures.py',
     'test/e2e/catalog_fixtures/lexv2-models.json',
     'test/e2e/catalog_fixtures/lexv2-runtime.json',
