@@ -96,6 +96,7 @@ mod security_ir;
 mod spec;
 mod stack;
 pub mod store;
+mod swf;
 pub mod table;
 pub mod tagging;
 pub mod tags;

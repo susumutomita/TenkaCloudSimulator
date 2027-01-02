@@ -13,8 +13,14 @@ use crate::{
 
 // These reads have no additional Control Tower preflight actions.
 // The generic catalog still handles the normal request checks and projection.
-// Leave enabled baselines and all writes unregistered.
+// Only the separate labels can change, never a control or baseline.
 pub(crate) const HOOKS: &[Attachment] = &[
+    ("controltower.TagResource.handle", Hook::Handle(labels)),
+    ("controltower.UntagResource.handle", Hook::Handle(labels)),
+    (
+        "controltower.ListTagsForResource.handle",
+        Hook::Handle(labels),
+    ),
     ("controltower.GetLandingZone", Hook::Handle(generic)),
     (
         "controltower.Resources.landingZone.projectResponse",
@@ -277,4 +283,72 @@ fn cursor(q: &Lookup<'_, '_, '_, '_>, scope: &str) -> Result<Option<i64>> {
             })?,
         ),
     })
+}
+
+// Enabled controls use a dedicated label table. Ordinary catalog labels
+// on stored landing zones and baselines retain the shared row checks.
+fn labels(
+    q: &mut Lookup<'_, '_, '_, '_>,
+    input: &Input,
+    out: &mut Projection<'_, '_>,
+) -> Result<Fields> {
+    let arn = text(q.input, "resourceArn");
+    if !arn.contains(":enabledcontrol/") {
+        return generic(q, input, out);
+    }
+    q.auth.authorize(arn)?;
+    let tx = crate::mutation::begin(q.call.request, q.db)?;
+    let exists: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM aws_ct_enabled_controls WHERE arn=? AND region=?)",
+        rusqlite::params![arn, q.call.region],
+        |r| r.get(0),
+    )?;
+    if !exists {
+        return Err(fault(
+            "notfound",
+            "ResourceNotFoundException",
+            format!("The enabled control {arn} does not exist."),
+        )
+        .into());
+    }
+    match q.call.name {
+        "TagResource" => {
+            for (key, value) in crate::attach::requested_tags(q, "tags") {
+                tx.execute("INSERT INTO aws_ct_tags(arn,key,value) VALUES(?,?,?) ON CONFLICT(arn,key) DO UPDATE SET value=excluded.value",rusqlite::params![arn,key,value])?;
+            }
+            let count: i64 =
+                tx.query_row("SELECT count(*) FROM aws_ct_tags WHERE arn=?", [arn], |r| {
+                    r.get(0)
+                })?;
+            if count > 200 {
+                return Err(fault(
+                    "validation",
+                    "ValidationException",
+                    "An enabled control holds at most 200 tags.",
+                )
+                .into());
+            }
+        }
+        "UntagResource" => {
+            let Some(Raw::Array(keys)) = q.input.get("tagKeys") else {
+                return Err(internal().into());
+            };
+            for key in keys {
+                let Raw::String(key) = key else {
+                    return Err(internal().into());
+                };
+                tx.execute("DELETE FROM aws_ct_tags WHERE arn=? AND key=?", [arn, key])?;
+            }
+        }
+        "ListTagsForResource" => {
+            let tags: std::collections::BTreeMap<String, String> = tx
+                .prepare("SELECT key,value FROM aws_ct_tags WHERE arn=?")?
+                .query_map([arn], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            return reply(q, &serde_json::json!({"tags":tags}));
+        }
+        _ => return Err(internal().into()),
+    }
+    crate::mutation::commit(q.call.request, tx)?;
+    Ok(Fields::new())
 }

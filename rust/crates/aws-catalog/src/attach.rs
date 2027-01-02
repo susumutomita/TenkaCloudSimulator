@@ -391,6 +391,7 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
             ),
         ]),
         "savingsplans" => hooks.extend_from_slice(crate::catalog_labels::PLANS),
+        "swf" => hooks.extend_from_slice(crate::swf::HOOKS),
         "managedblockchain" => hooks.extend_from_slice(crate::managedblockchain::HOOKS),
         // Only stored metadata. No reads of servers, live ports or workflow steps.
         "transfer" => hooks.extend([

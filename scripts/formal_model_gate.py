@@ -10269,6 +10269,10 @@ REQUIRED_MUTANTS['SimpleWorkflowExecution'] = {
 }
 REQUIRED_SOURCE_SCOPES['SimpleWorkflowExecution'] = {
     'internal/aws/catalog/swf.go',
+    'rust/crates/aws-catalog/src/swf.rs',
+    'rust/crates/aws-catalog/src/swf/types.rs',
+    'rust/crates/aws-catalog/src/authorize/compound.rs',
+    'rust/crates/aws-catalog/src/authorize/tests.rs',
     'internal/aws/catalog/swf_decide.go',
     'internal/aws/catalog/swf_exec.go',
     'internal/aws/catalog/swf_links.go',
