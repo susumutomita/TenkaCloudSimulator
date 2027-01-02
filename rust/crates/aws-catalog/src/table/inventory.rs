@@ -23,6 +23,9 @@ pub(super) fn metadata(service: &Service, spec: &Value) -> bool {
         ("elementalinference", Some("elementalinference.preflight")) => matches!(
             op,
             ("GetDictionary", "read", "dictionary")
+                | ("CreateDictionary", "create", "dictionary")
+                | ("UpdateDictionary", "update", "dictionary")
+                | ("DeleteDictionary", "delete", "dictionary")
                 | ("ListDictionaries", "list", "dictionary")
                 | ("ListQuestionSets", "list", "questionSet")
                 | ("CreateQuestionSet", "create", "questionSet")
@@ -70,6 +73,9 @@ pub(super) fn metadata(service: &Service, spec: &Value) -> bool {
         ("fsx", Some("fsx.preflight")) => matches!(
             op,
             ("DescribeFileCaches", "list", "fileCache")
+                | ("UpdateSnapshot", "update", "snapshot")
+                | ("DeleteBackup", "delete", "backup")
+                | ("DeleteFileCache", "delete", "fileCache")
                 | ("DescribeSnapshots", "list", "snapshot")
                 | ("DescribeBackups", "list", "backup")
                 | ("DescribeDataRepositoryAssociations", "list", "association")
@@ -269,6 +275,7 @@ pub(super) fn appsync_tags(input: &Fields) -> attach::Checked {
 }
 
 pub(crate) mod datasync;
+pub(crate) mod dictionary;
 pub(crate) mod fsx;
 pub(crate) mod jobs;
 pub(crate) mod notifications;

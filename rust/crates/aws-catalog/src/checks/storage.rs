@@ -423,3 +423,22 @@ fn efs_tags(q: &mut Lookup, input: &Input, _: &mut Projection) -> Result<Fields>
     crate::mutation::commit(q.call.request, tx)?;
     Ok(Fields::new())
 }
+
+pub(crate) fn unused_pool(
+    _: &mut Lookup,
+    tx: &rusqlite::Transaction,
+    pool: &mut store::Row,
+) -> Result<()> {
+    let tapes = read::list_region(tx, &pool.service, &pool.region, "tape")?;
+    if tapes
+        .iter()
+        .any(|tape| attach::text(&tape.document, "PoolId") == pool.id)
+    {
+        return Err(attach::refuse(
+            "InvalidGatewayRequestException",
+            "A custom tape pool can only be deleted when no tape is in the pool.",
+        )
+        .into());
+    }
+    Ok(())
+}

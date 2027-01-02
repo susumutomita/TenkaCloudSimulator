@@ -336,6 +336,7 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "elementalinference" => {
             hooks.extend_from_slice(crate::table::inventory::ELEMENTAL);
             hooks.extend_from_slice(crate::table::inventory::questions::HOOKS);
+            hooks.extend_from_slice(crate::table::inventory::dictionary::HOOKS);
         }
         "eks" => {
             for key in [
@@ -364,6 +365,10 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "resource-explorer-2" => hooks.extend_from_slice(crate::resource_explorer::HOOKS),
         "storagegateway" => {
             hooks.extend_from_slice(crate::checks::storage::READS);
+            hooks.push((
+                "storagegateway.DeleteTapePool.checkDelete",
+                Hook::Stored(crate::checks::storage::unused_pool),
+            ));
             hooks.push((
                 "storagegateway.AddTagsToResource.check",
                 Hook::Check(crate::checks::storage::add_tags),

@@ -6,6 +6,10 @@ fn seed(db: &Connection, model: &str, kind: &str, id: &str, seq: i64, document: 
             "aws-global",
             format!("arn:aws:globalaccelerator::000000000000:accelerator/{id}"),
         ),
+        "storagegateway" => (
+            "us-east-1",
+            format!("arn:aws:storagegateway:us-east-1:000000000000:{kind}/{id}"),
+        ),
         "fsx" => (
             "us-east-1",
             format!("arn:aws:fsx:us-east-1:000000000000:{kind}/{id}"),
@@ -943,3 +947,4 @@ fn datasync_location_summaries_and_ordered_tags() {
     let s = crate::load("datasync").unwrap().with_service_checks();
     assert!(!supported(&s, "ListTasks"));
 }
+mod changes;
