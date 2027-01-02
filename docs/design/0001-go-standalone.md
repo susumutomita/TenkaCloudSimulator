@@ -71,7 +71,7 @@ AWS を有効にしたネイティブ Rust 版では、AWS App Mesh の設定を
 
 AWS を有効にしたネイティブ Rust 版は、MediaPackage v2 のチャネルグループ、チャネル、タグを管理します。`CreateChannel` の既定入力は HLS です。作成時と `UpdateChannel` による更新時に設定を検査し、変更後に `MQCSInputSwitching` または `PublishMQCS` が有効になる場合は CMAF 入力を要求します。設定だけを保存し、取り込み URL やオリジンエンドポイントの発行、映像の配信は行いません。
 
-Rust 版のネイティブ CLI で `gcp-telcoautomation` を有効にし、起動ごとに `--enable-telco-automation` を指定すると、設定済みプロジェクトの所有者がコンソールセッション外で公開ブループリントを読み取れます。対象地域は `us-central1` と `europe-west1` です。`GET /_simulator/providers/gcp/telcoautomation/v1/projects/{project}/locations/{location}/publicBlueprints` で一覧を取得し（`ListPublicBlueprints`）、末尾に `/local-example` を付けて個別に取得します（`GetPublicBlueprint`）。Rust 版はこの2操作のみ対応し、編集・承認・リビジョン操作には対応していません。
+Rust 版のネイティブ CLI で `gcp-telcoautomation` を有効にし、起動ごとに `--enable-telco-automation` を指定すると、設定済みプロジェクトの所有者がコンソールセッション外で公開ブループリントを読み取れます。対象地域は `us-central1` と `europe-west1` です。`GET /_simulator/providers/gcp/telcoautomation/v1/projects/{project}/locations/{location}/publicBlueprints` で一覧を取得し（`ListPublicBlueprints`）、末尾に `/local-example` を付けて個別に取得します（`GetPublicBlueprint`）。同じ地域の `orchestrationClusters/lab/blueprints` で下書きの作成・一覧・取得・編集・削除、提案・差し戻し・承認、リビジョン一覧を利用できます。承認時に SQLite に版を保存します。クラスターの作成やファイルのデプロイは行いません。
 
 Rust の AWS カタログでは IVS RealTime の設定16操作を扱う。CreateEncoderConfiguration、CreateStorageConfiguration、CreateStage、TagResource は予約済みタグと制御文字を検査し、CreateStage は参加者トークンの要求を拒否する。共通処理は各設定の取得・一覧・削除と UpdateStage、UntagResource、ListTagsForResource を担う。リージョンごとに各種類を最大20件保存する。S3 へのアクセス、トークン発行、メディア用エンドポイントの提供、配信、録画は行わない。取り込み設定、公開鍵、参加者とその複製、セッション、合成処理は未対応。
 

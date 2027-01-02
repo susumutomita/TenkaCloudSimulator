@@ -1,5 +1,7 @@
 //! Cloud Scheduler job decisions. The adapter supplies the next cron instant
 //! and a checked target. All persisted timestamps are Unix milliseconds.
+pub mod cron;
+pub mod zone;
 use core::time::Duration;
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -327,4 +329,150 @@ pub fn application_region(location: &str, region: Option<&str>) -> Result<(), St
         "A job with an App Engine target needs an App Engine application of the project in the region of the job, {location}. The region of the application is {:?}.",
         region.unwrap_or_default()
     ))
+}
+
+#[cfg(test)]
+mod calendar_tests {
+    use super::{cron, zone};
+    use cron::Cron;
+    use cron::{Schedule, Wrong};
+    use zone::{Zone, days};
+
+    fn at(text: &str) -> i64 {
+        let n = |range: core::ops::Range<usize>| text[range].parse::<i64>().unwrap();
+        let day = days(n(0..4), n(5..7), n(8..10));
+        (day * 86_400 + n(11..13) * 3600 + n(14..16) * 60) * 1000
+    }
+
+    /// A zone whose clocks follow one rule in all years.
+    fn zone(rule: &str) -> Zone {
+        let mut file = alloc::vec::Vec::new();
+        for _ in 0..2 {
+            file.extend(b"TZif2");
+            file.extend([0; 15 + 24]);
+        }
+        file[44 + 39] = 1;
+        file.extend([0; 6]);
+        file.extend(alloc::format!("\n{rule}\n").bytes());
+        Zone::read(&file).unwrap()
+    }
+
+    #[test]
+    fn a_schedule_follows_the_clocks_of_its_zone() {
+        let tokyo = "JST-9";
+        let york = "EST5EDT,M3.2.0,M11.1.0";
+        let sao_paulo = "<-03>3<-02>,M11.1.0/0,M2.3.0/0";
+        let chatham = "<+1245>-12:45<+1345>,M9.5.0/2:45,M4.1.0/3:45";
+        let lord_howe = "<+1030>-10:30<+11>-11,M10.1.0/2,M4.1.0/2";
+        for (schedule, rule, after, want) in [
+            (
+                "*/20 * * * *",
+                "UTC0",
+                "2026-01-02T03:20",
+                "2026-01-02T03:40",
+            ),
+            (
+                "0 0-12/2 * * *",
+                "UTC0",
+                "2026-01-02T12:00",
+                "2026-01-03T00:00",
+            ),
+            (
+                "30 9 * * MON-FRI",
+                tokyo,
+                "2026-01-02T00:30",
+                "2026-01-05T00:30",
+            ),
+            // One of two restricted days is enough.
+            (
+                "0 0 1 * SAT",
+                "UTC0",
+                "2026-01-31T00:00",
+                "2026-02-01T00:00",
+            ),
+            (
+                "0 0 */10 * 1",
+                "UTC0",
+                "2026-01-02T00:00",
+                "2026-01-05T00:00",
+            ),
+            ("0 0 * * 7", "UTC0", "2026-01-01T00:00", "2026-01-04T00:00"),
+            (
+                "0 0 1 JAN,APR,JUL,OCT *",
+                "UTC0",
+                "2026-01-02T00:00",
+                "2026-04-01T00:00",
+            ),
+            ("0 0 29 2 *", "UTC0", "2096-02-29T00:00", "2104-02-29T00:00"),
+            // No 2:30 on the 8th, 1:30 comes twice, no midnight on the 4th.
+            ("30 2 * * *", york, "2026-03-07T12:00", "2026-03-09T06:30"),
+            ("30 1 * * *", york, "2026-11-01T05:30", "2026-11-01T06:30"),
+            // A transition within a skipped hour can revisit a matching minute.
+            (
+                "45 2 * * *",
+                chatham,
+                "2026-04-04T13:00",
+                "2026-04-04T14:00",
+            ),
+            (
+                "45 2 * * *",
+                chatham,
+                "2026-04-04T14:00",
+                "2026-04-05T14:00",
+            ),
+            // Lord Howe repeats half an hour; the two 01:45 occurrences are distinct.
+            (
+                "45 1 * * *",
+                lord_howe,
+                "2026-04-04T14:45",
+                "2026-04-04T15:15",
+            ),
+            (
+                "0 12 4 11 *",
+                sao_paulo,
+                "2018-11-01T00:00",
+                "2018-11-04T14:00",
+            ),
+            ("0 0 30 2 *", "UTC0", "2026-01-01T00:00", ""),
+        ] {
+            let cron = Cron {
+                schedule: Schedule::read(schedule).unwrap(),
+                zone: zone(rule),
+            };
+            let want = Some(want).filter(|w| !w.is_empty()).map(at);
+            assert_eq!(cron.next(at(after)).ok(), want, "{schedule} in {rule}");
+        }
+    }
+
+    #[test]
+    fn other_schedules_are_refused() {
+        for text in ["", "* * * *", "* * * * * *", "every 5 minutes", "@daily"] {
+            assert_eq!(Schedule::read(text).unwrap_err(), Wrong::Fields, "{text}");
+        }
+        assert_eq!(Schedule::read(&"1,".repeat(300)).unwrap_err(), Wrong::Long);
+        for text in [
+            "60 * * * *",
+            "* 24 * * *",
+            "* * 0 * *",
+            "* * * 13 *",
+            "* * * * 8",
+            "5-5 * * * *",
+            "9-3 * * * *",
+            "5/10 * * * *",
+            "*/0 * * * *",
+            "*/60 * * * *",
+            ", * * * *",
+            "- * * * *",
+            "+5 * * * *",
+            "* * L * *",
+            "* * * jan *",
+            "* * * * SAT-SUN",
+            "005 * * * *",
+            "1-5/ * * * *",
+            "*-5 * * * *",
+        ] {
+            let wrong = Schedule::read(text).unwrap_err();
+            assert!(matches!(wrong, Wrong::Value(..)), "{text}");
+        }
+    }
 }
