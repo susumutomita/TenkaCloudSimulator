@@ -11335,6 +11335,8 @@ REQUIRED_MUTANTS['ComputeOptimizerEnrollment'] = {
     'ActivateWithoutTimestamp',
 }
 REQUIRED_SOURCE_SCOPES['ComputeOptimizerEnrollment'] = {
+    'rust/crates/aws-catalog/src/attach.rs',
+    'rust/crates/aws-catalog/src/table/tests/definitions.rs',
     'internal/aws/catalog/computeoptimizer.go',
     'internal/aws/catalog/computeoptimizer_file.go',
     'internal/aws/catalog/computeoptimizer_test.go',
@@ -15199,6 +15201,9 @@ REQUIRED_MUTANTS['WorkSpacesLifecycle'] = {
 REQUIRED_SOURCE_SCOPES['WorkSpacesLifecycle'] = {
     'internal/aws/catalog/workspaces_native.go',
     'internal/aws/catalog/workspaces_directory.go',
+    'rust/crates/aws-catalog/src/attach.rs',
+    'rust/crates/aws-catalog/src/table/inventory/bundles.rs',
+    'rust/crates/aws-catalog/src/table/tests/definitions.rs',
     'internal/aws/catalog/workspaces_bundle.go',
     'internal/aws/catalog/workspaces_lifecycle.go',
     'internal/aws/catalog/workspaces_native_test.go',

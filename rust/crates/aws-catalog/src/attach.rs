@@ -348,10 +348,12 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "route53-recovery-cluster" => {
             hooks.extend_from_slice(crate::table::inventory::recovery::HOOKS)
         }
-        "compute-optimizer" => hooks.push((
-            "compute-optimizer.GetEnrollmentStatus.handle",
-            Hook::Handle(crate::table::inventory::enrollment),
-        )),
+        "workspaces" => hooks.extend_from_slice(crate::table::inventory::bundles::HOOKS),
+        "compute-optimizer" => hooks.extend([
+            ("compute-optimizer.GetEnrollmentStatus.handle", Hook::Handle(crate::table::inventory::enrollment)),
+            ("compute-optimizer.UpdateEnrollmentStatus.check", Hook::Check(crate::table::inventory::check_enrollment)),
+            ("compute-optimizer.UpdateEnrollmentStatus.handle", Hook::Handle(crate::table::inventory::update_enrollment)),
+        ]),
         "workspaces-instances" => {
             hooks.extend_from_slice(crate::table::inventory::workspaces::HOOKS)
         }

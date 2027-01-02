@@ -1,3 +1,9 @@
+#[cfg(any(
+    feature = "all-services",
+    feature = "service-workspaces",
+    feature = "service-compute-optimizer"
+))]
+mod definitions;
 use super::*;
 use crate::{dispatch::Dispatcher, route::Index};
 use http::Request;

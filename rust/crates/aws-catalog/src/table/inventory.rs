@@ -194,25 +194,72 @@ pub(crate) fn clusters(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<
     Ok(out)
 }
 
+pub(crate) mod bundles;
 pub(crate) mod recovery;
 pub(crate) mod workspaces;
 
-pub(crate) fn enrollment(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
+pub(crate) fn check_enrollment(fields: &mut Fields) -> attach::Checked {
+    let status = attach::text(fields, "status");
+    let invalid = |msg| attach::fault("validation", "InvalidParameterValueException", msg);
+    if !matches!(status, "Active" | "Inactive") {
+        return Err(invalid(
+            "status must be Active or Inactive; Pending and Failed cannot be used to update the enrollment status.",
+        ));
+    }
+    if matches!(fields.get("includeMemberAccounts"), Some(Raw::Bool(true))) {
+        return Err(invalid(if status == "Inactive" {
+            "includeMemberAccounts cannot be specified when opting out."
+        } else {
+            "The simulator enrolls no organization member accounts; includeMemberAccounts must be false."
+        }));
+    }
+    Ok(())
+}
+
+fn current_enrollment(db: &rusqlite::Connection, region: &str) -> Result<Option<(String, i64)>> {
     use rusqlite::OptionalExtension;
-    attach::only(q, &[])?;
-    q.auth.authorize("*")?;
-    let row =
-        q.db.query_row(
+    let row = db
+        .query_row(
             "SELECT status, updated_ms FROM aws_co_enrollment WHERE region=?",
-            [&q.call.region],
+            [region],
             |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)),
         )
         .optional()?;
+    if row
+        .as_ref()
+        .is_some_and(|(status, _)| !matches!(status.as_str(), "Active" | "Inactive"))
+    {
+        return Err(attach::internal().into());
+    }
+    Ok(row)
+}
+
+// A regional flag only. No member accounts, role creation or recommendations.
+pub(crate) fn update_enrollment(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
+    attach::only(q, &["status", "includeMemberAccounts"])?;
+    q.auth.authorize("*")?;
+    let status = attach::text(q.input, "status");
+    let tx = crate::mutation::begin(q.call.request, q.db)?;
+    let current = current_enrollment(&tx, &q.call.region)?;
+    if current.as_ref().map_or("Inactive", |(s, _)| s.as_str()) != status {
+        let now = q.env.now.unix_timestamp_nanos().div_euclid(1_000_000) as i64;
+        crate::store::write::exactly_one(tx.execute(
+            "INSERT INTO aws_co_enrollment(region,status,updated_ms) VALUES(?,?,?)
+             ON CONFLICT(region) DO UPDATE SET status=excluded.status,updated_ms=excluded.updated_ms",
+            rusqlite::params![q.call.region,status,now],
+        ))?;
+    }
+    let reply = attach::reply(q, &serde_json::json!({"status":status}))?;
+    crate::mutation::commit(q.call.request, tx)?;
+    Ok(reply)
+}
+
+pub(crate) fn enrollment(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
+    attach::only(q, &[])?;
+    q.auth.authorize("*")?;
+    let row = current_enrollment(q.db, &q.call.region)?;
     let mut value = serde_json::json!({"status":"Inactive","memberAccountsEnrolled":false});
     if let Some((status, ms)) = row {
-        if !matches!(status.as_str(), "Active" | "Inactive") {
-            return Err(crate::authorize::internal().into());
-        }
         let at = OffsetDateTime::from_unix_timestamp_nanos(i128::from(ms) * 1_000_000)
             .map_err(|_| crate::authorize::internal())?;
         value["status"] = status.into();

@@ -74,6 +74,8 @@ mod stepfunctions;
     any(
         feature = "all-services",
         feature = "service-textract",
+        feature = "service-workspaces",
+        feature = "service-compute-optimizer",
         feature = "service-controltower",
         feature = "service-transfer",
         feature = "service-ds",
