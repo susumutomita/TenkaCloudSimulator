@@ -63079,6 +63079,7 @@
       "limits": "The finite model checks which states may sign, how an authority becomes ACTIVE, refusal without change, the permanence of a revocation mark and removal of the key with the authority. It abstracts X.509 encoding, signatures, chain verification, validity periods, expiry, idempotency tokens, the certificate budget, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise.",
       "source_scope": [
         "internal/aws/catalog/acmpca_pki.go",
+        "rust/crates/aws-catalog/src/list/certificates.rs",
         "internal/aws/catalog/acmpca_pki_test.go",
         "internal/aws/catalog/services_security.go",
         "internal/aws/catalog/semantics.go",
@@ -65446,6 +65447,7 @@
       "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request holds nothing until it is validated and is issued by the local test CA only after DNS validation against existing records, never after an email request, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate, or a public one whose request opted in, is exported and only encrypted, removal of the key with the certificate, refusal without change, that only an exported private certificate is renewed (by an ACTIVE authority) or revoked, that a revoked certificate is never renewed and its key never exported again. The 72-hour validation timeout of a public request is evaluated on read and tested natively, not modeled. The records of all domains are one value: partial validation, the choice of the hosted zone and the exact record are tested natively. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise.",
       "source_scope": [
         "internal/aws/catalog/acm_certificates.go",
+        "rust/crates/aws-catalog/src/list/certificates.rs",
         "internal/aws/catalog/acm_certificates_test.go",
         "internal/aws/catalog/acm_validation.go",
         "internal/aws/catalog/services_security.go",
