@@ -14381,6 +14381,9 @@ REQUIRED_MUTANTS['LocationGeofenceEvents'] = {
     'WritePeerRegionLog',
 }
 REQUIRED_SOURCE_SCOPES['LocationGeofenceEvents'] = {
+    'rust/crates/aws-catalog/src/inventory/geofence.rs',
+    'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
+    'rust/crates/aws-catalog/src/inventory.rs',
     'internal/aws/catalog/location_geofence.go',
     'internal/aws/catalog/location_geometry.go',
     'internal/aws/catalog/location_tracker.go',
@@ -14533,6 +14536,9 @@ REQUIRED_MUTANTS['AppConfigDeployments'] = {
     'DeleteInUseResource',
 }
 REQUIRED_SOURCE_SCOPES['AppConfigDeployments'] = {
+    'rust/crates/aws-catalog/src/inventory/environments.rs',
+    'rust/crates/aws-catalog/src/inventory.rs',
+    'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
     'internal/aws/catalog/appconfig.go',
     'internal/aws/catalog/appconfig_schema.go',
     'internal/aws/catalog/appconfig_test.go',
@@ -14868,6 +14874,9 @@ REQUIRED_MUTANTS['DeviceFarmDevicePools'] = {
     'KeepCapOfDeletedPool',
 }
 REQUIRED_SOURCE_SCOPES['DeviceFarmDevicePools'] = {
+    'rust/crates/aws-catalog/src/inventory/pools.rs',
+    'rust/crates/aws-catalog/src/inventory.rs',
+    'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
     'rust/crates/catalog-network/src/devicefarm/mod.rs',
     'test/e2e/devicefarm_projects.py',
     'internal/aws/catalog/devicefarm_pool.go',
@@ -25856,6 +25865,9 @@ for _owners, _files in (
         (
             'rust/crates/aws-catalog/src/table/inventory/fsx.rs',
             'rust/crates/aws-catalog/src/table/inventory/questions.rs',
+            'rust/crates/aws-catalog/src/inventory/geofence.rs',
+            'rust/crates/aws-catalog/src/inventory/pools.rs',
+            'rust/crates/aws-catalog/src/inventory/environments.rs',
         ),
     ),
     (('CatalogResourceLifecycle', 'StorageGatewayAppliance'), ('rust/crates/aws-catalog/src/table/tests/stored_inventory/changes.rs',)),

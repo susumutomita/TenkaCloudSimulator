@@ -1047,6 +1047,10 @@ The Rust AWS catalog stores local metadata for these operations.
 - Amazon Location accepts create and update requests for place indexes, route calculators, trackers and geofence collections. DescribeGeofenceCollection counts rows belonging to that collection. Tracker and collection writes that specify KMS or EventBridge options return HTTP 501. These records do not start tracking, search for places or calculate routes.
 - DataZone supports creating and updating project records in an existing domain. Deletion checks for asset types, assets and subscription requests that still reference the project.
 - MediaLive reads saved channels by ID or as a list. Image Builder lists saved recipes, pipelines and infrastructure configurations. CodeGuru Reviewer lists saved repository associations. These reads do not start channels, builds or code reviews.
+- Location stores synthetic circle definitions in a local collection. Put, batch put, get, list and batch delete operate on those records only. Polygon and MultiPolygon writes return 501. Geobuf is rejected as invalid input. No device positions are evaluated.
+- Device Farm supports creating, reading, listing, editing and deleting device pool definitions within a local project. No devices are allocated.
+- AppConfig derives environment state from saved timestamps for detail and list responses. An active record blocks deletion of the associated environment or deployment strategy. These operations never start deployments.
+- DataZone supports editing the name and description of a stored domain. Other domain configuration changes remain unsupported.
 
 The Rust AWS catalog has a narrower saved-metadata subset of the following five services than the Go workflows described above. The addition covers 32 catalog operation registrations, not full service parity:
 

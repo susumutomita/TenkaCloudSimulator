@@ -151,6 +151,11 @@ pub fn run(
             q.env.now,
         )?;
     }
+    if row.service == "appconfig"
+        && matches!(row.kind.as_str(), "environment" | "deploymentStrategy")
+    {
+        crate::inventory::environments::require_idle(&tx, q, &row)?;
+    }
     remove_dependents(&tx, &row, res, &kinds)?;
     if call.name == "DeleteLink" && crate::table::rtb::handles(call.service, spec) {
         crate::table::rtb::unlink(&tx, &row)?;
