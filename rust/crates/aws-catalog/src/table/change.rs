@@ -11,6 +11,9 @@ fn intent<'a>(call: &'a Context<'_>, row: &'a Row, input: &'a Input) -> Result<O
     Ok(Intent::new(row, call.name, input, key, None)?)
 }
 fn refs(db: &Connection, account: &str, call: &Context<'_>, res: &Value, row: &Row) -> Result<()> {
+    if row.service == "groundstation" && row.kind == "missionProfile" {
+        crate::inventory::settings::local_profile(row, account)?;
+    }
     references::check_refs_in(
         db,
         call.service,

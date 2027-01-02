@@ -8558,6 +8558,8 @@
       ],
       "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade) and by the Google Cloud and Azure services with their own store, for which a scope is the database of one team: authorization-before-commit, typed refusal frames, quota, optional name uniqueness of creates and renames, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/inventory/settings.rs",
+        "rust/crates/aws-catalog/src/inventory.rs",
         "rust/crates/aws-catalog/src/inventory/pools.rs",
         "rust/crates/aws-catalog/src/inventory/environments.rs",
         "rust/crates/aws-catalog/src/inventory/geofence.rs",
@@ -68706,6 +68708,10 @@
       ],
       "limits": "The finite model checks that children never outlive their bundle or ingestion, that deletion and tenant changes follow the dependency on ingestions, that the destination quota holds, that authorizations and ingestions of a tenant the operator did not declare stay PendingConnect and disabled, that an enabled ingestion has an authorization of its declared tenant, and that a credential is not kept (the Persist decision). It abstracts the delivery to Amazon S3 and the status of a destination, the HTTP wire, IAM, Regions, idempotency tokens, pagination, SQLite and the console, which are exercised by native tests and SDK clients, and it is bounded model checking, not a proof of the implementation.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/inventory/settings.rs",
+        "rust/crates/aws-catalog/src/inventory.rs",
+        "rust/crates/aws-catalog/src/attach.rs",
+        "rust/crates/aws-catalog/src/table/tests/stored_inventory.rs",
         "internal/aws/catalog/appfabric.go",
         "internal/aws/catalog/appfabric_ingestion.go",
         "internal/aws/catalog/appfabric_ingestion_test.go",

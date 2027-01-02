@@ -1528,3 +1528,192 @@ fn local_domain_description_and_name_preserve_status() {
     assert_eq!(saved["status"], "AVAILABLE");
     assert_eq!(saved["description"], "local");
 }
+
+#[test]
+fn ground_station_preserves_types_and_references() {
+    let db = store::testing::db();
+    let mut call = metadata_http(&db, "groundstation", "groundstation");
+    let config =
+        |pref: &str| json!({"name":"fixture","configData":{"trackingConfig":{"autotrack":pref}}});
+    let created = call("POST", "/config", config("PREFERRED"), 200);
+    let id = created["configId"].as_str().unwrap();
+    let arn = created["configArn"].as_str().unwrap();
+    assert_eq!(created["configType"], "tracking");
+    assert!(arn.ends_with(&format!(":config/tracking/{id}")));
+    let path = format!("/config/tracking/{id}");
+    let tags = format!("/tags/{}", arn.replace('/', "%2F"));
+    call("POST", &tags, json!({"tags":{"team":"local"}}), 200);
+    assert_eq!(
+        call("GET", &tags, Value::Null, 200)["tags"]["team"],
+        "local"
+    );
+    call("DELETE", &format!("{tags}?tagKeys=team"), Value::Null, 200);
+    assert!(
+        call("GET", &tags, Value::Null, 200)["tags"]
+            .get("team")
+            .is_none()
+    );
+    call(
+        "PUT",
+        &format!("/config/antenna-downlink/{id}"),
+        config("REQUIRED"),
+        431,
+    );
+    assert_eq!(
+        call("GET", &path, Value::Null, 200)["configData"]["trackingConfig"]["autotrack"],
+        "PREFERRED"
+    );
+    call("PUT", &path, config("REQUIRED"), 200);
+    assert_eq!(
+        call("GET", &path, Value::Null, 200)["configData"]["trackingConfig"]["autotrack"],
+        "REQUIRED"
+    );
+    let body = json!({"name":"sample","minimumViableContactDurationSeconds":180,"trackingConfigArn":arn,"dataflowEdges":[]});
+    let profile = call("POST", "/missionprofile", body, 200);
+    let profile = format!(
+        "/missionprofile/{}",
+        profile["missionProfileId"].as_str().unwrap()
+    );
+    call(
+        "PUT",
+        &profile,
+        json!({"name":"local","minimumViableContactDurationSeconds":240}),
+        200,
+    );
+    // An absent ARN is already rejected by the generic lookup. Store the peer
+    // so the test reaches the region check even though the ARN resolves.
+    let foreign = arn.replace("us-east-1", "us-west-2");
+    assert_eq!(db.execute(
+        "INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation)
+         SELECT service,'us-west-2',kind,parent,id,name,?1,json_set(document,'$.configArn',?1),tags,99,generation
+         FROM aws_catalog_resources WHERE arn=?2",
+        [&foreign,arn],
+    ).unwrap(),1);
+    call(
+        "PUT",
+        &profile,
+        json!({"name":"rejected","trackingConfigArn":foreign}),
+        501,
+    );
+    call(
+        "PUT",
+        &profile,
+        json!({"dataflowEdges":[[arn,foreign]]}),
+        501,
+    );
+    let absent = arn.replace(id, "0f1e2d3c-aaaa-4bbb-8ccc-111122223333");
+    call("PUT", &profile, json!({"trackingConfigArn":absent}), 434);
+    let saved = call("GET", &profile, Value::Null, 200);
+    assert_eq!(saved["name"], "local");
+    assert_eq!(saved["trackingConfigArn"], arn);
+    call("DELETE", &path, Value::Null, 431);
+    call("DELETE", &profile, Value::Null, 200);
+    call("DELETE", &path, Value::Null, 200);
+    call("GET", &path, Value::Null, 434);
+}
+
+#[test]
+fn appfabric_bundle_has_a_regional_limit_and_rejects_dependents() {
+    let db = store::testing::db();
+    let mut call = metadata_http(&db, "appfabric", "appfabric");
+    let created = call(
+        "POST",
+        "/appbundles",
+        json!({"tags":[{"key":"team","value":"local"}]}),
+        201,
+    );
+    let arn = created["appBundle"]["arn"].as_str().unwrap();
+    let path = format!("/appbundles/{}", arn.replace('/', "%2F"));
+    call("POST", "/appbundles", json!({}), 402);
+    assert_eq!(
+        call("GET", &path, Value::Null, 200)["appBundle"]["arn"],
+        arn
+    );
+    call("DELETE", &path, Value::Null, 204);
+    assert_eq!(
+        call("GET", "/appbundles", Value::Null, 200)["appBundleSummaryList"],
+        json!([])
+    );
+    let id = arn.rsplit('/').next().unwrap();
+    let child = "0f1e2d3c-aaaa-4bbb-8ccc-111122223333";
+    let seeded = super::stored_inventory(
+        "appfabric",
+        &[
+            ("appBundle", id, "", json!({"arn":arn})),
+            (
+                "ingestion",
+                child,
+                id,
+                json!({"arn":format!("{arn}/ingestion/{child}"),"state":"disabled"}),
+            ),
+        ],
+    );
+    let mut saved = metadata_http(&seeded, "appfabric", "appfabric");
+    saved("DELETE", &path, Value::Null, 409);
+    assert_eq!(
+        saved("GET", &path, Value::Null, 200)["appBundle"]["arn"],
+        arn
+    );
+}
+
+#[test]
+fn connect_health_settings_use_the_saved_parent() {
+    let id = "dom-12345678901234567";
+    let arn = format!("arn:aws:health-agent:us-east-1:000000000000:domain/{id}");
+    let db = super::stored_inventory(
+        "connecthealth",
+        &[(
+            "domain",
+            id,
+            "",
+            json!({"name":"local","status":"ACTIVE","domainId":id,"arn":arn,"createdAt":"1970-01-01T00:00:00Z"}),
+        )],
+    );
+    let mut call = metadata_http(&db, "connecthealth", "health-agent");
+    assert_eq!(
+        call("GET", &format!("/domain/{id}"), Value::Null, 200)["name"],
+        "local"
+    );
+    let tags = format!("/tags/{}", arn.replace('/', "%2F"));
+    call("POST", &tags, json!({"tags":{"extra":"x"}}), 204);
+    assert_eq!(call("GET", &tags, Value::Null, 200)["tags"]["extra"], "x");
+    call("DELETE", &format!("{tags}?tagKeys=extra"), Value::Null, 204);
+    assert_eq!(
+        call("GET", &tags, Value::Null, 200)["tags"],
+        json!({"team":"blue"})
+    );
+    let list = format!("/domains/{id}/subscriptions");
+    call(
+        "POST",
+        "/domains/dom-00000000000000000/subscriptions",
+        json!({}),
+        404,
+    );
+    let sub = call("POST", &list, json!({}), 201);
+    assert_eq!(sub["status"], "ACTIVE");
+    let child_tags = format!("/tags/{}", sub["arn"].as_str().unwrap().replace('/', "%2F"));
+    call("POST", &child_tags, json!({"tags":{"extra":"no"}}), 400);
+    call(
+        "DELETE",
+        &format!("{child_tags}?tagKeys=team"),
+        Value::Null,
+        400,
+    );
+    let detail = format!("{list}/{}", sub["subscriptionId"].as_str().unwrap());
+    for (op, state) in [
+        ("deactivate", "INACTIVE"),
+        ("deactivate", "INACTIVE"),
+        ("activate", "ACTIVE"),
+    ] {
+        let reply = call("POST", &format!("{detail}/{op}"), json!({}), 200);
+        assert_eq!(reply["subscription"]["status"], state);
+        assert_eq!(
+            call("GET", &detail, Value::Null, 200)["subscription"]["status"],
+            state
+        );
+        assert_eq!(
+            call("GET", &list, Value::Null, 200)["subscriptions"][0]["status"],
+            state
+        );
+    }
+}

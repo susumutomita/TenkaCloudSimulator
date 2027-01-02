@@ -21,6 +21,7 @@ mod launch;
 mod migration;
 pub(crate) use migration::MIGRATION;
 pub(crate) mod pools;
+pub(crate) mod settings;
 
 pub(crate) const GRAPHS: &[Attachment] = &[
     (

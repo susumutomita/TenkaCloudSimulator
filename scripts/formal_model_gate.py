@@ -9942,6 +9942,10 @@ REQUIRED_MUTANTS['AppFabricResources'] = {
     'UnderflowDestinationCount',
 }
 REQUIRED_SOURCE_SCOPES['AppFabricResources'] = {
+    'rust/crates/aws-catalog/src/inventory/settings.rs',
+    'rust/crates/aws-catalog/src/inventory.rs',
+    'rust/crates/aws-catalog/src/attach.rs',
+    'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
     'internal/aws/catalog/appfabric.go',
     'internal/aws/catalog/appfabric_ingestion.go',
     'internal/aws/catalog/appfabric_ingestion_test.go',
@@ -25869,6 +25873,8 @@ for _owners, _files in (
             'rust/crates/aws-catalog/src/inventory/geofence.rs',
             'rust/crates/aws-catalog/src/inventory/pools.rs',
             'rust/crates/aws-catalog/src/inventory/environments.rs',
+            'rust/crates/aws-catalog/src/inventory/settings.rs',
+            'rust/crates/aws-catalog/src/inventory.rs',
         ),
     ),
     (('CatalogResourceLifecycle', 'StorageGatewayAppliance'), ('rust/crates/aws-catalog/src/table/tests/stored_inventory/changes.rs',)),
