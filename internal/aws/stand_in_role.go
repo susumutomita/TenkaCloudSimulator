@@ -226,7 +226,7 @@ func (s *standIns) forForm(ctx context.Context, region string, caller roleGrant,
 	if policies == nil {
 		return nil, err
 	}
-	settled, err := settledStatements(policies.statements, stackViews(callerContext(region, policies.principal, policies.role), present, next), region, policies.account(), s.emulator.judge(ctx, region))
+	settled, err := settledStatements(policies.statements, stackViews(callerContext(region, policies.principal, policies.role), present, next), form.Get("Action"), region, policies.account(), s.emulator.judge(ctx, region))
 	if err != nil || settled == "" {
 		return nil, err
 	}

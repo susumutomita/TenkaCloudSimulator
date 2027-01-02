@@ -178,7 +178,7 @@ def run():
                 branches = content['schema']['oneOf']
                 schemas = {entry['title']: entry for entry in branches}
                 project_iam_key_metadata(copy.deepcopy(spec))
-                assert len(schemas) == len(branches) == 28 + len(KEY_METADATA_ACTIONS)
+                assert len(schemas) == len(branches) == 30 + len(KEY_METADATA_ACTIONS)
                 assert OPERATIONS <= set(schemas)
                 examples = {name: entry['value'] for name, entry in content['examples'].items()}
                 for name in OPERATIONS | {'CreateRole', 'DeleteRole'}:
@@ -290,7 +290,7 @@ def run():
                 assert http_counts['calls'] == http_counts['responses']
                 assert all(c['calls'] > 0 and c['calls'] == c['sends'] == c['responses'] for c in sdk_counts)
                 REPORTS.mkdir(parents=True, exist_ok=True)
-                report = {'servedSpecEqualsSource': True, 'servedIAMBranches': 28,
+                report = {'servedSpecEqualsSource': True, 'servedIAMBranches': len(branches),
                           'unchangedStaticExamplesExecuted': executed, 'staticExamplesAreNotLiveState': True,
                           'lowercaseFormBooleans': True, 'singleFormDecodePreservesValues': True,
                           'GetVersionDocumentEncodedExactlyOnce': True, 'GetOnlyVersionDocument': True,

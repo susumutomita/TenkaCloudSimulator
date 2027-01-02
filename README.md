@@ -179,10 +179,17 @@ AWS Emulator. Beside the official one, one application platform was deployed and
 its own end-to-end check with commit `6f759342` on 2027-01-02. Other uses beside the
 official one are not verified.
 
-For CloudFormation stacks with REST API mock integrations, a policy can assign
+A CloudFormation stack in the AWS Emulator can
+[change the responses of its REST API methods](docs/aws-service-routing.md#change-the-responses-of-a-method-that-exists),
+which the emulator alone refuses. Once Tenka manages the responses, it can also
+update request templates without replacing the integration. The stack role or
+caller needs API Gateway read access to the API's stages and deployments so the
+helper can check stage assignments and identify unused snapshots.
+
+For CloudFormation stacks with REST API mock integrations, a policy can also assign
 [API Gateway methods](docs/aws-service-routing.md#update-api-gateway-methods)
-to Tenka. This lets a stack update a path, change response codes and replace
-request templates through the local emulator's API Gateway operations.
+to Tenka. This lets a stack update a path and replace request templates through
+the local emulator's API Gateway operations.
 
 Every operation of a delegated service reaches the AWS Emulator, which owns
 its parameters, results and errors. S3 objects can have any size. See
@@ -238,6 +245,9 @@ For each such request it creates a role in the AWS Emulator and deletes it later
 The default policy turns this on. If you name the owners yourself, it stays off
 until you add `--aws-route iam.policy-conditions=tenka`, or the line for it to
 your policy file.
+
+For stack changes this includes checking `aws:RequestedRegion` on the
+stack operation separately from the resources it changes.
 
 You can also delegate Application Auto Scaling and CodePipeline to inspect
 resources created by the same backend's CloudFormation service.

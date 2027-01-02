@@ -128,7 +128,8 @@ class Pairs:
         """Two things that Go tells apart need different values in Rust, too."""
         if a != b and self.rust.get(a.lower()) == b.lower():
             return True
-        if a in self.given:
+        # Base64 with padding or other signs has several words: the client made it up if it said them all.
+        if a in self.given or all(word in self.given for word in WORD.findall(a) or [a]):
             return a == b
         if self.rust.get(a, b) != b or unique and self.go.get(b, a) != a:
             return False
@@ -196,7 +197,21 @@ class Pairs:
             return min(len(a), len(b)) >= 40 and not re.search(r'[\s:/]', a + b) and self.pair(a, b)
         return all(p == q or made_up(p, q) and self.pair(p, q) for p, q in zip(x, y))
 
+    def binary(self, a, b, at):
+        """Bytes that are no text: only made-up words in them may differ."""
+        x, y = a.decode('latin-1'), b.decode('latin-1')
+        # The same bytes around the words also mean the same number of words.
+        if WORD.split(x) == WORD.split(y) and all(
+                p == q or made_up(p, q) and self.pair(p, q) for p, q in zip(WORD.findall(x), WORD.findall(y))):
+            return None
+        first = next((i for i, (p, q) in enumerate(zip(a, b)) if p != q), min(len(a), len(b)))
+        return f'{at}: {len(a)} bytes | {len(b)} bytes, different from byte {first}: {a[first:first + 20]!r} | {b[first:first + 20]!r}'
+
     def differ(self, a, b, at=''):
+        if isinstance(a, bytes) and isinstance(b, bytes):
+            return None if a == b else self.binary(a, b, at)
+        if isinstance(a, bytes) or isinstance(b, bytes):
+            return f'{at}: {str(a)[:200]} | {str(b)[:200]}'
         if isinstance(a, bool) or isinstance(b, bool) or a is None or b is None:
             return None if a is b else f'{at}: {json.dumps(a)[:200]} | {json.dumps(b)[:200]}'
         if isinstance(a, (int, float)) and isinstance(b, (int, float)):
@@ -293,7 +308,10 @@ def leaves(value, at=()):
 
 
 def parsed(data):
-    text = data.decode('utf-8', 'replace')
+    try:
+        text = data.decode()
+    except ValueError:
+        return data
     if text[:1] in ('{', '['):
         try:
             return json.loads(text)
