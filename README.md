@@ -1056,6 +1056,8 @@ The Rust program runs the 145 AWS catalog services listed in `services.catalog` 
 
 The Rust AWS catalog stores local metadata for these operations.
 
+- Fraud Detector stores detectors and model definitions for an existing event type. Draft versions reference existing local rule versions. The simulator does not evaluate rules, activate models or run predictions through these operations.
+- Backup reads local vaults without recovery points, plans and saved versions. Only local vaults and plans support these tag operations. Vault reads requiring recovery point accounting and lists requiring a signed continuation token return HTTP 501.
 - Amazon Location accepts create and update requests for place indexes, route calculators, trackers and geofence collections. DescribeGeofenceCollection counts rows belonging to that collection. Tracker and collection writes that specify KMS or EventBridge options return HTTP 501. These records do not start tracking, search for places or calculate routes.
 - DataZone supports creating and updating project records in an existing domain. Deletion checks for asset types, assets and subscription requests that still reference the project.
 - MediaLive reads saved channels by ID or as a list. Image Builder lists saved recipes, pipelines and infrastructure configurations. CodeGuru Reviewer lists saved repository associations. These reads do not start channels, builds or code reviews.

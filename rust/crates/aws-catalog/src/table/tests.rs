@@ -1299,7 +1299,17 @@ fn metadata_requests(service: &'static str) -> impl FnMut(&str, &str, Value, u16
     with_metadata(service, store::testing::db())
 }
 
-#[cfg(feature = "all-services")]
+#[cfg(any(
+    feature = "all-services",
+    feature = "service-frauddetector",
+    feature = "service-backup"
+))]
+mod saved_defs;
+#[cfg(any(
+    feature = "all-services",
+    feature = "service-frauddetector",
+    feature = "service-backup"
+))]
 fn with_metadata(
     service: &'static str,
     db: Connection,

@@ -10854,6 +10854,8 @@ REQUIRED_MUTANTS['BackupRecoveryPoints'] = {
 REQUIRED_SOURCE_SCOPES['BackupRecoveryPoints'] = {
     'internal/aws/catalog/backup_store.go',
     'internal/aws/catalog/backup_plans.go',
+    'rust/crates/aws-catalog/src/table/backup_defs.rs',
+    'rust/crates/aws-catalog/src/table/tests/saved_defs.rs',
     'internal/aws/catalog/backup_jobs.go',
     'internal/aws/catalog/backup_points.go',
     'internal/aws/catalog/backup_test.go',
@@ -12088,6 +12090,8 @@ REQUIRED_MUTANTS['FraudDetectorVersions'] = {
 }
 REQUIRED_SOURCE_SCOPES['FraudDetectorVersions'] = {
     'internal/aws/catalog/fraud_detector.go',
+    'rust/crates/aws-catalog/src/table/detector_defs.rs',
+    'rust/crates/aws-catalog/src/table/tests/saved_defs.rs',
     'rust/crates/aws-catalog/src/frauddetector.rs',
     'rust/crates/aws-catalog/src/frauddetector/event.rs',
     'internal/aws/catalog/fraud_expression.go',

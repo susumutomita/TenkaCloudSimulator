@@ -35,7 +35,9 @@ pub(crate) mod appstream;
 pub(crate) mod athena;
 #[path = "checks/b2bi.rs"]
 mod b2bi;
+pub(crate) mod backup_defs;
 mod change;
+pub(crate) mod detector_defs;
 pub(crate) use change::{create, stored, unchanged};
 #[path = "checks/events.rs"]
 pub(crate) mod events;
@@ -73,6 +75,8 @@ mod stepfunctions;
     test,
     any(
         feature = "all-services",
+        feature = "service-backup",
+        feature = "service-frauddetector",
         feature = "service-textract",
         feature = "service-controltower",
         feature = "service-transfer",

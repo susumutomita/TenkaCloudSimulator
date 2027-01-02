@@ -50,6 +50,8 @@ Rust 版のネイティブ CLI で `gcp-cloudscheduler` を有効にすると、
 
 Rust 版では `/_simulator/v1/capabilities` の `services.catalog.enabledOperations` と `services.catalog.unavailableOperations` に、実行対象と未対応の操作をサービス別に示します。未対応の処理が必要な要求には HTTP 501 を返します。SDK の資料には未対応の操作も掲載しています。
 
+Rust 版の Fraud Detector は既存のイベント型に検出器とモデルの定義を保存します。下書きは保存済みのルール版を参照し、式の評価、モデルの有効化、予測は行いません。Backup は復旧ポイントのない保管庫、プラン、保存済みの版を読み取り、ローカルの保管庫とプランのタグを扱います。復旧ポイントの集計や署名付き継続トークンが必要な場合は HTTP 501 を返します。
+
 AWS を有効にしたネイティブ Rust 版は、次のサービスで Go 版と同じ操作をすべて扱います。リンク先の説明は両方に当てはまります。
 
 - [AWS IoT Core](../aws-iot-core.md)：`iot` と `iot-data`。`/mqtt` の WebSocket で MQTT 3.1.1 に接続でき、トピックルールとそのアクション、`iot-jobs-data` を含む [Device Management](../aws-iot-device-management.md)、[Device Defender](../aws-iot-device-defender.md) も使えます。ルールから AWS IoT Wireless の機器へはまだ送れません。
