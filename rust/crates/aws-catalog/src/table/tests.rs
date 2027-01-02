@@ -2548,6 +2548,16 @@ fn nova_definition_inventory_is_separate_from_runs() {
 #[cfg(any(feature = "all-services", feature = "service-connecthealth"))]
 #[test]
 fn health_domain_without_external_setup() {
+    let model = crate::load("connecthealth").unwrap().with_service_checks();
+    for op in [
+        "CreateSubscription",
+        "GetSubscription",
+        "ListSubscriptions",
+        "ActivateSubscription",
+        "DeactivateSubscription",
+    ] {
+        assert!(!supported(&model, op), "{op}");
+    }
     let db = store::testing::db();
     let mut send = rest("connecthealth", &db);
     let created = send(
@@ -2564,6 +2574,21 @@ fn health_domain_without_external_setup() {
         "AWS_OWNED_KEY"
     );
     assert_eq!(saved["tags"]["team"], "blue");
+    let arn = saved["arn"].as_str().unwrap();
+    db.execute(
+        "INSERT INTO aws_health_appointment_practice VALUES(?, '1', 'none', 'none', '[]')",
+        [arn],
+    )
+    .unwrap();
+    send("DELETE", &path, Value::Null, 501);
+    assert_eq!(
+        db.execute(
+            "DELETE FROM aws_health_appointment_practice WHERE domain=?",
+            [arn]
+        )
+        .unwrap(),
+        1
+    );
     assert_eq!(
         send("DELETE", &path, Value::Null, 200)["status"],
         "DELETING"

@@ -342,7 +342,35 @@ const HEALTH_DOMAINS: &[Attachment] = &[
         }),
     ),
     ("connecthealth.GetDomain", Hook::Handle(generic)),
-    ("connecthealth.DeleteDomain", Hook::Handle(generic)),
+    (
+        "connecthealth.DeleteDomain",
+        Hook::Handle(|q, input, out| {
+            let id = text(q.input, "domainId");
+            let linked: bool = q.db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM aws_catalog_resources WHERE service='connecthealth'
+             AND region=?1 AND kind='subscription' AND parent=?2)
+             OR EXISTS(SELECT 1 FROM aws_health_appointment_practice WHERE domain=?3)",
+                rusqlite::params![
+                    q.call.region,
+                    id,
+                    format!(
+                        "arn:aws:health-agent:{}:{}:domain/{id}",
+                        q.call.region, q.env.account
+                    )
+                ],
+                |row| row.get(0),
+            )?;
+            if linked {
+                return Err(fault(
+                    "unimplemented",
+                    "",
+                    "Only standalone domains can be deleted.",
+                )
+                .into());
+            }
+            generic(q, input, out)
+        }),
+    ),
     ("connecthealth.TagResource", Hook::Handle(domain_tags)),
     ("connecthealth.UntagResource", Hook::Handle(domain_tags)),
     ("connecthealth.ListDomains", Hook::Handle(generic)),

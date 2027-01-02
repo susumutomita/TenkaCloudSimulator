@@ -82,6 +82,9 @@ mod stepfunctions;
         feature = "service-signer",
         feature = "service-nova-act",
         feature = "service-connecthealth",
+        feature = "service-auditmanager",
+        feature = "service-marketplace-catalog",
+        feature = "service-savingsplans",
         feature = "service-sesv2",
         feature = "service-schemas",
         feature = "service-mediapackage-vod",
@@ -668,6 +671,11 @@ pub fn supported(service: &Service, name: &str) -> bool {
     let action = text(spec, "Kind");
     let model = d.model.as_str();
     let resource = text(spec, "Resource");
+    // Domain creation hooks also satisfy the generic parent check for
+    // subscriptions. Keep these outside the standalone domain implementation.
+    if model == "connecthealth" && resource == "subscription" {
+        return false;
+    }
     if model == "kinesisvideo"
         && matches!(
             name,
