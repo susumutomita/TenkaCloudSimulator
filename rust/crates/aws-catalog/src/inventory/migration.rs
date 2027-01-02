@@ -386,7 +386,8 @@ pub(super) fn delete_imports(q: &Lookup) -> Result<Fields> {
         if tx.execute(
             "DELETE FROM aws_ads_configurations WHERE region=? AND import_id=?",
             scope,
-        )? as i64 != count
+        )? as i64
+            != count
         {
             return Err(attach::internal().into());
         }

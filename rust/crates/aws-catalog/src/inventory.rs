@@ -21,6 +21,34 @@ pub(crate) use migration::MIGRATION;
 
 pub(crate) const GRAPHS: &[Attachment] = &[
     (
+        "neptune-graph.GetGraphSummary.handle",
+        Hook::Handle(graph::summary),
+    ),
+    (
+        "neptune-graph.CreateGraph.handle",
+        Hook::Handle(graph::change),
+    ),
+    (
+        "neptune-graph.UpdateGraph.handle",
+        Hook::Handle(graph::change),
+    ),
+    (
+        "neptune-graph.DeleteGraph.handle",
+        Hook::Handle(graph::change),
+    ),
+    (
+        "neptune-graph.CreateGraphSnapshot.handle",
+        Hook::Handle(graph::change),
+    ),
+    (
+        "neptune-graph.RestoreGraphFromSnapshot.handle",
+        Hook::Handle(graph::change),
+    ),
+    (
+        "neptune-graph.DeleteGraphSnapshot.handle",
+        Hook::Handle(graph::change),
+    ),
+    (
         "neptune-graph.TagResource.handle",
         Hook::Handle(graph::tags),
     ),

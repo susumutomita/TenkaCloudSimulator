@@ -769,3 +769,101 @@ fn discovery_import_cleanup_preserves_collected_servers() {
         "NOT_FOUND"
     );
 }
+
+#[test]
+fn graph_configuration_snapshot_and_restore() {
+    let db = store::testing::db();
+    let service = crate::load("neptune-graph").unwrap().with_service_checks();
+    for op in ["ExecuteQuery", "StartGraph", "StopGraph", "ResetGraph"] {
+        assert!(!supported(&service, op));
+    }
+    let mut send = inventory_bytes(&db, service);
+    let mut request = |method: &str, path: &str, body: Value, status| {
+        let req = Request::builder()
+            .method(method)
+            .uri(path)
+            .header("x-simulator-service", "neptune-graph")
+            .header("content-type", "application/json")
+            .body(if body.is_null() {
+                vec![]
+            } else {
+                body.to_string().into_bytes()
+            })
+            .unwrap();
+        serde_json::from_slice::<Value>(&send(req, status)).unwrap()
+    };
+    let create = json!({"graphName":"sample","provisionedMemory":32,"vectorSearchConfiguration":{"dimension":16},"tags":{"team":"sample"}});
+    let g = request("POST", "/graphs", create.clone(), 201);
+    assert_eq!(g["status"], "CREATING");
+    assert_eq!(g["deletionProtection"], true);
+    let path = format!("/graphs/{}", g["id"].as_str().unwrap());
+    request("POST", "/graphs", create, 409);
+    request("PATCH", &path, json!({"provisionedMemory":64}), 409);
+    db.execute("UPDATE aws_ng_graphs SET changed_ms=-2000", [])
+        .unwrap();
+    let delete = format!("{path}?skipSnapshot=true");
+    request("DELETE", &delete, Value::Null, 400);
+    assert_eq!(
+        request("PATCH", &path, json!({"provisionedMemory":64}), 200)["status"],
+        "UPDATING"
+    );
+    db.execute("UPDATE aws_ng_graphs SET changed_ms=-2000", [])
+        .unwrap();
+    let snap = request(
+        "POST",
+        "/snapshots",
+        json!({"graphIdentifier":g["id"],"snapshotName":"snapshot"}),
+        201,
+    );
+    let snapshot = format!("/snapshots/{}", snap["id"].as_str().unwrap());
+    request("DELETE", &snapshot, Value::Null, 409);
+    db.execute_batch(
+        "UPDATE aws_ng_snapshots SET changed_ms=-2000; UPDATE aws_ng_graphs SET changed_ms=-2000;",
+    )
+    .unwrap();
+    let restored = request(
+        "POST",
+        &format!("{snapshot}/restore"),
+        json!({"graphName":"copy"}),
+        201,
+    );
+    assert_eq!(restored["sourceSnapshotId"], snap["id"]);
+    assert_eq!(restored["provisionedMemory"], 64);
+    assert_eq!(restored["vectorSearchConfiguration"]["dimension"], 16);
+    assert_eq!(
+        request("DELETE", &snapshot, Value::Null, 200)["status"],
+        "DELETING"
+    );
+    request("PATCH", &path, json!({"deletionProtection":false}), 200);
+    assert_eq!(
+        request("DELETE", &delete, Value::Null, 200)["status"],
+        "DELETING"
+    );
+    request("GET", &path, Value::Null, 404);
+}
+
+#[test]
+fn graph_statistics_on_saved_properties() {
+    let db = store::testing::db();
+    let data = json!({"nodes":[{"id":"a","labels":["Person"],"props":{"name":"one","team":"a"}},{"id":"b","props":{"name":"two"}}],
+ "edges":[{"id":"edge","start":"a","end":"b","type":"KNOWS"}]});
+    db.execute("INSERT INTO aws_ng_graphs(region,id,seq,name,status,changed_ms,memory,public,replicas,protection,tags,created_ms,data)
+ VALUES('us-east-1','g-0000000001',1,'sample','AVAILABLE',0,32,0,1,1,'{}',0,?)",[data.to_string()]).unwrap();
+    let mut send = inventory_http(
+        &db,
+        crate::load("neptune-graph").unwrap().with_service_checks(),
+    );
+    let req = Request::get("/summary?mode=DETAILED")
+        .header("graphIdentifier", "g-0000000001")
+        .header("x-simulator-service", "neptune-graph")
+        .body(vec![])
+        .unwrap();
+    let result = send(req, 200);
+    let summary = &result["graphSummary"];
+    assert_eq!(summary["numNodes"], 2);
+    assert_eq!(summary["nodeProperties"], json!([{"name":2},{"team":1}]));
+    assert_eq!(
+        summary["nodeStructures"][0]["distinctOutgoingEdgeLabels"],
+        json!(["KNOWS"])
+    );
+}
