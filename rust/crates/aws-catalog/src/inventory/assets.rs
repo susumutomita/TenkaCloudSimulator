@@ -192,8 +192,8 @@ fn asset_type(q: &Lookup, tx: &Transaction, d: &store::Row, now: i64) -> Result<
         let p = parent(q, tx, Some(d), text(q.input, "owningProjectIdentifier"))?;
         let (exists, count): (bool, i64) = tx.query_row(
             "SELECT count(*) FILTER(WHERE name=?),count(*)
- FROM aws_datazone_asset_types
- WHERE domain=?",
+              FROM aws_datazone_asset_types
+              WHERE domain=?",
             params![name, domain],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
@@ -209,7 +209,7 @@ fn asset_type(q: &Lookup, tx: &Transaction, d: &store::Row, now: i64) -> Result<
         }
         write::exactly_one(tx.execute(
 "INSERT INTO aws_datazone_asset_types(domain,name,project,description,created_ms,created_by,seq)
- VALUES(?,?,?,?,?,?,?)",
+  VALUES(?,?,?,?,?,?,?)",
 params![domain,name,p.arn,text(q.input,"description"),now,q.call.principal,write::next_seq(tx)?]))?;
         name
     } else {
@@ -220,8 +220,8 @@ params![domain,name,p.arn,text(q.input,"description"),now,q.call.principal,write
     let (owner, desc, ms, by): (String, String, i64, String) = tx
         .query_row(
             "SELECT project,description,created_ms,created_by
- FROM aws_datazone_asset_types
- WHERE domain=? AND name=?",
+              FROM aws_datazone_asset_types
+              WHERE domain=? AND name=?",
             params![domain, name],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
@@ -254,13 +254,13 @@ params![domain,name,p.arn,text(q.input,"description"),now,q.call.principal,write
         return Err(missing(format!("Asset type {name} has no revision {v}.")).into());
     }
     let mut view = json!({
-    "domainId":d.id,
-    "name": name,
-    "revision": "1",
-    "formsOutput": {},
-    "owningProjectId": p.id,
-    "createdAt": timestamp(ms)?,
-    "createdBy": by
+        "domainId":d.id,
+        "name": name,
+        "revision": "1",
+        "formsOutput": {},
+        "owningProjectId": p.id,
+        "createdAt": timestamp(ms)?,
+        "createdBy": by
     });
     if !desc.is_empty() {
         view["description"] = json!(desc)
@@ -298,7 +298,7 @@ fn create(q: &mut Lookup, tx: &Transaction, d: &store::Row) -> Result<String> {
     let id = attach::issue(q, "alnum:14")?;
     write::exactly_one(tx.execute(
         "INSERT INTO aws_datazone_assets(id,domain,project,type_name,latest,seq)
- VALUES(?,?,?,?,1,?)",
+          VALUES(?,?,?,?,1,?)",
         params![id, d.arn, p.arn, ty, write::next_seq(tx)?],
     ))?;
     Ok(id)
@@ -351,8 +351,8 @@ fn asset(
             };
             let mut stmt = tx.prepare(
                 "SELECT revision,created_ms,created_by
- FROM aws_datazone_asset_revisions
- WHERE asset=? ORDER BY revision LIMIT ?",
+                  FROM aws_datazone_asset_revisions
+                  WHERE asset=? ORDER BY revision LIMIT ?",
             )?;
             let mut rows = stmt.query(params![id, limit + 1])?;
             let mut items = vec![];
@@ -361,11 +361,11 @@ fn asset(
                     return Err(unsupported().into());
                 }
                 items.push(json!({
-                "id":id,
-                "domainId": d.id,
-                "revision": r.get::<_,i64>(0)?.to_string(),
-                "createdAt": timestamp(r.get(1)?)?,
-                "createdBy": r.get::<_,String>(2)?
+                    "id":id,
+                    "domainId": d.id,
+                    "revision": r.get::<_,i64>(0)?.to_string(),
+                    "createdAt": timestamp(r.get(1)?)?,
+                    "createdBy": r.get::<_,String>(2)?
                 }))
             }
             return Ok(json!({"items":items}));
@@ -380,13 +380,13 @@ fn asset(
                 revision += 1;
                 write::exactly_one(tx.execute(
                     "UPDATE aws_datazone_assets SET latest=?
- WHERE id=? AND domain=? AND project=? AND latest=?",
+                      WHERE id=? AND domain=? AND project=? AND latest=?",
                     params![revision, id, d.arn, owner, latest],
                 ))?;
             }
             write::exactly_one(tx.execute(
 "INSERT INTO aws_datazone_asset_revisions(asset,revision,name,description,created_ms,created_by)
- VALUES(?,?,?,?,?,?)",
+  VALUES(?,?,?,?,?,?)",
 params![id,revision,text(q.input,"name"),text(q.input,"description"),now,q.call.principal]))?;
         }
         "GetAsset" => {
@@ -403,9 +403,9 @@ params![id,revision,text(q.input,"name"),text(q.input,"description"),now,q.call.
     let (name, desc, ms, by, first, creator): (String, String, i64, String, i64, String) = tx
         .query_row(
             "SELECT r.name,r.description,r.created_ms,r.created_by,f.created_ms,f.created_by
- FROM aws_datazone_asset_revisions r
- JOIN aws_datazone_asset_revisions f ON f.asset=r.asset AND f.revision=1
- WHERE r.asset=? AND r.revision=?",
+              FROM aws_datazone_asset_revisions r
+              JOIN aws_datazone_asset_revisions f ON f.asset=r.asset AND f.revision=1
+              WHERE r.asset=? AND r.revision=?",
             params![id, revision],
             |r| {
                 Ok((
@@ -419,18 +419,18 @@ params![id,revision,text(q.input,"name"),text(q.input,"description"),now,q.call.
             },
         )?;
     let mut view = json!({
-    "id":id,
-    "domainId": d.id,
-    "name": name,
-    "owningProjectId": p.id,
-    "typeIdentifier": ty,
-    "typeRevision": "1",
-    "revision": revision.to_string(),
-    "formsOutput": [],
-    "createdAt": timestamp(ms)?,
-    "createdBy": by,
-    "firstRevisionCreatedAt": timestamp(first)?,
-    "firstRevisionCreatedBy": creator
+        "id":id,
+        "domainId": d.id,
+        "name": name,
+        "owningProjectId": p.id,
+        "typeIdentifier": ty,
+        "typeRevision": "1",
+        "revision": revision.to_string(),
+        "formsOutput": [],
+        "createdAt": timestamp(ms)?,
+        "createdBy": by,
+        "firstRevisionCreatedAt": timestamp(first)?,
+        "firstRevisionCreatedBy": creator
     });
     if !desc.is_empty() {
         view["description"] = json!(desc)

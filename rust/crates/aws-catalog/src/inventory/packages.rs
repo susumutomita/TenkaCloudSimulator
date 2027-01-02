@@ -112,10 +112,7 @@ fn read(q: &mut Lookup, input: &Input, _: &mut Projection) -> Result<Fields> {
             if row.region == *region
                 && row.kind == "repository"
                 && row.parent == domain
-                && row.name == repository =>
-        {
-            ()
-        }
+                && row.name == repository => {}
         Ok(_) | Err(store::Error::Database(rusqlite::Error::QueryReturnedNoRows)) => {
             return Err(missing("repository").into());
         }
@@ -124,8 +121,8 @@ fn read(q: &mut Lookup, input: &Input, _: &mut Projection) -> Result<Fields> {
     if op == "ListPackages" {
         let mut stmt = tx.prepare(
             "SELECT format,namespace,name FROM aws_codeartifact_packages
- WHERE repository=?1 AND region=?2 AND domain=?3 AND (?4='' OR format=?4)
- AND substr(namespace,1,length(?5))=?5 AND substr(name,1,length(?6))=?6 ORDER BY id LIMIT ?7",
+              WHERE repository=?1 AND region=?2 AND domain=?3 AND (?4='' OR format=?4)
+              AND substr(namespace,1,length(?5))=?5 AND substr(name,1,length(?6))=?6 ORDER BY id LIMIT ?7",
         )?;
         let mut rows = stmt.query(params![
             repo,
@@ -142,9 +139,9 @@ fn read(q: &mut Lookup, input: &Input, _: &mut Projection) -> Result<Fields> {
                 return Err(complete_page().into());
             }
             items.push(json!({
-            "format":r.get::<_,String>(0)?,
-            "namespace": r.get::<_,String>(1)?,
-            "package": r.get::<_,String>(2)?
+                "format":r.get::<_,String>(0)?,
+                "namespace": r.get::<_,String>(1)?,
+                "package": r.get::<_,String>(2)?
             }))
         }
         return attach::reply(q, &json!({"packages":items}));
@@ -152,8 +149,8 @@ fn read(q: &mut Lookup, input: &Input, _: &mut Projection) -> Result<Fields> {
     let pkg: i64 = tx
         .query_row(
             "SELECT id
- FROM aws_codeartifact_packages
- WHERE repository=? AND region=? AND domain=? AND format=? AND namespace=? AND name=?",
+              FROM aws_codeartifact_packages
+              WHERE repository=? AND region=? AND domain=? AND format=? AND namespace=? AND name=?",
             params![repo, region, domain, format, namespace, name],
             |r| r.get(0),
         )
@@ -170,8 +167,8 @@ fn read(q: &mut Lookup, input: &Input, _: &mut Projection) -> Result<Fields> {
     if op == "ListPackageVersions" {
         let mut stmt = tx.prepare(
             "SELECT version,revision,status
- FROM aws_codeartifact_versions
- WHERE package=?1 AND (?2='' OR status=?2) AND ?3 IN ('','INTERNAL') ORDER BY id DESC LIMIT ?4",
+              FROM aws_codeartifact_versions
+              WHERE package=?1 AND (?2='' OR status=?2) AND ?3 IN ('','INTERNAL') ORDER BY id DESC LIMIT ?4",
         )?;
         let mut rows = stmt.query(params![
             pkg,
@@ -185,10 +182,10 @@ fn read(q: &mut Lookup, input: &Input, _: &mut Projection) -> Result<Fields> {
                 return Err(complete_page().into());
             }
             versions.push(json!({
-            "version":r.get::<_,String>(0)?,
-            "revision": r.get::<_,String>(1)?,
-            "status": r.get::<_,String>(2)?,
-            "origin": origin
+                "version":r.get::<_,String>(0)?,
+                "revision": r.get::<_,String>(1)?,
+                "status": r.get::<_,String>(2)?,
+                "origin": origin
             }))
         }
         out["versions"] = Value::Array(versions);
@@ -198,8 +195,8 @@ fn read(q: &mut Lookup, input: &Input, _: &mut Projection) -> Result<Fields> {
     let (id, revision, status, ms): (i64, String, String, i64) = tx
         .query_row(
             "SELECT id,revision,status,published_ms
- FROM aws_codeartifact_versions
- WHERE package=? AND version=?",
+              FROM aws_codeartifact_versions
+              WHERE package=? AND version=?",
             params![pkg, version],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
@@ -209,21 +206,21 @@ fn read(q: &mut Lookup, input: &Input, _: &mut Projection) -> Result<Fields> {
         return attach::reply(
             q,
             &json!({
-            "packageVersion":{"format":format,
-            "namespace": namespace,
-            "packageName": name,
-            "version": version,
-            "publishedTime": timestamp(ms)?,
-            "revision": revision,
-            "status": status,
-            "origin": origin}
+                "packageVersion":{"format":format,
+                "namespace": namespace,
+                "packageName": name,
+                "version": version,
+                "publishedTime": timestamp(ms)?,
+                "revision": revision,
+                "status": status,
+                "origin": origin}
             }),
         );
     }
     let mut stmt = tx.prepare(
         "SELECT name,size,md5,sha1,sha256,sha512
- FROM aws_codeartifact_assets
- WHERE version=? AND region=? ORDER BY id LIMIT ?",
+          FROM aws_codeartifact_assets
+          WHERE version=? AND region=? ORDER BY id LIMIT ?",
     )?;
     let mut rows = stmt.query(params![id, region, limit + 1])?;
     let mut assets = vec![];
@@ -232,12 +229,12 @@ fn read(q: &mut Lookup, input: &Input, _: &mut Projection) -> Result<Fields> {
             return Err(complete_page().into());
         }
         assets.push(json!({
-        "name":r.get::<_,String>(0)?,
-        "size": r.get::<_,i64>(1)?,
-        "hashes": {"MD5":r.get::<_,String>(2)?,
-        "SHA-1": r.get::<_,String>(3)?,
-        "SHA-256": r.get::<_,String>(4)?,
-        "SHA-512": r.get::<_,String>(5)?}
+            "name":r.get::<_,String>(0)?,
+            "size": r.get::<_,i64>(1)?,
+            "hashes": {"MD5":r.get::<_,String>(2)?,
+            "SHA-1": r.get::<_,String>(3)?,
+            "SHA-256": r.get::<_,String>(4)?,
+            "SHA-512": r.get::<_,String>(5)?}
         }))
     }
     out["version"] = json!(version);
