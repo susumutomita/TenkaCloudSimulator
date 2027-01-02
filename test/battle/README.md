@@ -173,6 +173,40 @@ of the copy prepares it:
    `build_bundle.py` downloads the plugin and pins its version and SHA-256. A bundle from before
    that has no plugin until you build it again.
 
+### The disk for other machines
+
+The emulator of a bundle fits one machine, but the disk in it is the same
+everywhere. `--disk-out` writes that disk alone, so that TenkaCloud can download it
+and add the QEMU that it finds there. Nobody has to build a bundle then.
+
+```sh
+python3 test/battle/image/build_bundle.py --out /abs/new-bundle --disk-out /abs/new-disk \
+  --disk-url https://PLACE/battle-disk.qcow2.gz
+```
+
+| File | What it is |
+| --- | --- |
+| `battle-disk.qcow2.gz` | The disk, as one gzip member. A bundle takes it as it is, without compressing it again |
+| `battle-disk.json` | The address of `--disk-url`, and size and SHA-256 of the packed and of the unpacked disk. TenkaCloud is built with this file |
+| `battle-disk.packages.txt` | Where the disk comes from and what was changed, and each package with its licence and source package |
+
+Any HTTPS server that answers range requests can hold the first file: the place is
+only the one address in `battle-disk.json`. To publish a disk:
+
+1. Build it from a clean checkout of `main` with the command above, on Linux.
+2. Play Hello World Battle on the bundle that the same build wrote, with
+   [`rehearsal.py`](#run).
+3. Compare `battle-disk.packages.txt` with the one published before, and review what is
+   new ([licences](../../scripts/guest-image/SESSION-IMAGE.md)).
+4. Put the three files in the place of `--disk-url`. Never change a file that is
+   published: an executable names the disk by its digest. A new disk gets a new address,
+   and the old one stays as long as an older TenkaCloud should work.
+5. Commit `battle-disk.json` to TenkaCloud. Its next release offers the disk.
+
+A disk needs to be published again when `builder-user-data.sh` changes, or when the
+Simulator needs something new in it. `--disk-out` refuses `--exercise`: such an image
+also holds a private key and what the script of the exercise downloaded.
+
 ### An exercise that needs the Internet at start
 
 A UserData that clones a repository, downloads a tool or builds container images

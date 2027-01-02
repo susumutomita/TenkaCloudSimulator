@@ -173,6 +173,11 @@ REPO
   fi
   DNF="dnf --disablerepo=* --enablerepo=tenkacloud-builder --setopt=install_weak_deps=False"
 
+  # Every installation would index all manual pages again, for minutes under TCG, and
+  # the power-off below would leave that work to the first start of every machine.
+  sed -i 's/^SERVICE=.*/SERVICE="no"/' /etc/sysconfig/man-db
+  grep -qx 'SERVICE="no"' /etc/sysconfig/man-db
+
   # Control-plane prerequisite: the private QGA channel (analogous to a preinstalled agent).
   $DNF install -y qemu-guest-agent
   systemctl cat qemu-guest-agent || true
@@ -255,6 +260,18 @@ REPO
   cat /etc/hostname || true
   rm -f /etc/hostname
   cloud-init clean --logs
+  # The same disk starts many machines, on the computers of other people too: each
+  # makes its own keys and its own id at its first start.
+  rm -f /etc/ssh/ssh_host_* /var/lib/systemd/random-seed
+  : > /etc/machine-id
+  local package='PACKAGE %{NAME}\t%{VERSION}-%{RELEASE}\t%{LICENSE}\t%{SOURCERPM}\n'
+  (rpm -qa --qf "$package"; rpm -qp --qf "$package" $OFFLINE/*.rpm) | sort -u > /root/packages.txt
+  cat /root/packages.txt
+  echo "PACKAGES $(wc -l < /root/packages.txt)"
+  rm -f /root/packages.txt
+  # Give the space of the deleted files back, or they stay in the disk that is downloaded.
+  sync
+  fstrim -v /
   finish BUILDER-DONE
 }
 main
