@@ -40,7 +40,7 @@ func TestEC2ReadOwnedStateAndIsolation(t *testing.T) {
 	if e = tx.Commit(); e != nil {
 		t.Fatal(e)
 	}
-	call := func(action, region, principal string, extra url.Values, want int) string {
+	callIn := func(ctx context.Context, action, region, principal string, extra url.Values, want int) string {
 		t.Helper()
 		v := url.Values{"Action": {action}, "Version": {"2016-11-15"}}
 		for k, x := range extra {
@@ -52,11 +52,15 @@ func TestEC2ReadOwnedStateAndIsolation(t *testing.T) {
 		r.Header.Set("X-Simulator-Region", region)
 		r.Header.Set("X-Simulator-Principal", principal)
 		w := httptest.NewRecorder()
-		g.ServeHTTP(w, r)
+		g.ServeHTTP(w, r.WithContext(ctx))
 		if w.Code != want {
 			t.Fatalf("%s got %d: %s", action, w.Code, w.Body.String())
 		}
 		return w.Body.String()
+	}
+	call := func(action, region, principal string, extra url.Values, want int) string {
+		t.Helper()
+		return callIn(t.Context(), action, region, principal, extra, want)
 	}
 	if _, err := stacks.ec2Read(context.Background(), "us-east-1", "DescribeInstances"); err != nil {
 		t.Fatal(err)
@@ -87,6 +91,14 @@ func TestEC2ReadOwnedStateAndIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	call("DescribeInstances", "us-east-1", "reader", nil, 200)
+	scoped := context.WithValue(t.Context(), consoleInstanceBoundaryKey{}, consoleInstanceBoundary{region: record.Region, instance: "i-one"})
+	policy.Statement = append(policy.Statement, core.Statement{
+		Effect: "Allow", Action: core.StringList{"ssm:TerminateSession"}, Resource: core.StringList{"arn:aws:ssm:*:*:session/${aws:userid}-*"},
+	})
+	scoped = context.WithValue(scoped, sdkPolicyContextKey{}, policy)
+	if own := callIn(scoped, "DescribeInstances", record.Region, "viewer", nil, 200); strings.Count(own, "<instanceId>") != 1 || !strings.Contains(own, "<instanceId>i-one</instanceId>") || strings.Contains(own, "DO-NOT-EXPOSE") {
+		t.Fatal("expected only the bound instance metadata")
+	}
 	call("DescribeVpcs", "us-east-1", "reader", nil, 403)
 	policy, err = core.ParsePolicy([]byte(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"ec2:*","Resource":"*"},{"Effect":"Deny","Action":"ec2:DescribeInstances","Resource":"*"}]}`))
 	if err != nil {

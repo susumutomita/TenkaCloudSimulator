@@ -21,6 +21,10 @@ Allow in a resource policy or a KMS grant can override `implicitDeny`, so the
 Deny must not be reported as one. A non-nil empty context explicitly means
 the owning provider established that no supported keys apply; absent keys then
 do not match the positive string predicates.
+The instance-scoped console applies this evaluator separately to each statement
+for `ec2:DescribeInstances` on `*`. An unconditional grant can therefore coexist
+with a session variable in another statement. A possible explicit Deny still wins.
+The console returns only its bound instance in the bound region.
 Parsing a condition does not establish that every API supplies its context.
 
 `${aws:userid}` is the only supported variable in resource and condition values.

@@ -1753,7 +1753,9 @@ class FormalGateTests(unittest.TestCase):
             with self.subTest(property=prop), self.assertRaisesRegex(GateError, 'existing required invariant was removed'):
                 load_registry(self.root)
         config_path.write_bytes(config_bytes)
-        for scope in (entry['source_scope'][1:], entry['source_scope'] + ['internal/core/store.go']):
+        without_policy = entry['source_scope'].copy()
+        without_policy.remove('internal/aws/ec2_console_policy.go')
+        for scope in (entry['source_scope'][1:], without_policy, entry['source_scope'] + ['internal/core/store.go']):
             changed = json.loads(original)
             next(m for m in changed['models'] if m['id'] == 'ConsoleHandoff')['source_scope'] = scope
             path.write_text(json.dumps(changed))

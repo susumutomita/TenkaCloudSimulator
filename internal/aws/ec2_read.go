@@ -125,9 +125,13 @@ func (g *Gateway) serveEC2(w http.ResponseWriter, r *http.Request) {
 	var routeAssociationAuthority ec2NativeRouteAssociationAuthority
 	var aclAssociationAuthority ec2NetworkACLAssociationAuthority
 	if instanceScoped {
-		policy, ok := SDKPolicyFromContext(r.Context())
-		if action != "DescribeInstances" || region != boundary.region || !ok || core.Evaluate(policy, "ec2:DescribeInstances", "*") != "allowed" {
+		if action != "DescribeInstances" || region != boundary.region {
 			fail("UnauthorizedOperation", "This console session is limited to its own instance.", 403)
+			return
+		}
+		policy, ok := SDKPolicyFromContext(r.Context())
+		if !ok || !canDescribeConsoleInstance(policy) {
+			fail("UnauthorizedOperation", "Viewing this instance requires ec2:DescribeInstances.", 403)
 			return
 		}
 	} else if principal != core.Administrator {

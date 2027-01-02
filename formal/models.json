@@ -8629,6 +8629,7 @@
         "internal/aws/ssm.go",
         "internal/aws/sts_terminal_binding.go",
         "internal/aws/ec2_read.go",
+        "internal/aws/ec2_console_policy.go",
         "internal/aws/ssm_sessions.go",
         "internal/server/terminal_channel.go",
         "internal/websocket/websocket.go",

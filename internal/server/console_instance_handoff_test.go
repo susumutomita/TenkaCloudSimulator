@@ -217,6 +217,9 @@ func TestConsoleInstanceHandoffCapabilities(t *testing.T) {
 
 func TestConsoleInstanceSessionIsLimitedToConsoleEC2AndSessionManager(t *testing.T) {
 	f := newInstanceConsole(t, &flowBackend{})
+	f.policy.Statement = append(f.policy.Statement, core.Statement{
+		Effect: "Allow", Action: core.StringList{"ssm:TerminateSession"}, Resource: core.StringList{"arn:aws:ssm:*:*:session/${aws:userid}-*"},
+	})
 	f.login()
 	if w := f.describe(nil, "Action=DescribeInstances&Version=2016-11-15"); w.Code != 200 {
 		t.Fatal("DescribeInstances", w.Code, w.Body.String())
@@ -240,8 +243,8 @@ func TestConsoleInstanceSessionIsLimitedToConsoleEC2AndSessionManager(t *testing
 	}
 	// A participant whose role cannot describe instances gets no EC2 view.
 	f.policy.Statement = core.Statements{{Effect: "Allow", Action: core.StringList{"ssm:StartSession"}, Resource: core.StringList{"*"}}}
-	if w := f.describe(nil, "Action=DescribeInstances&Version=2016-11-15"); w.Code != 403 {
-		t.Fatal("EC2 view ignored the role policy", w.Code)
+	if w := f.describe(nil, "Action=DescribeInstances&Version=2016-11-15"); w.Code != 403 || !strings.Contains(w.Body.String(), "ec2:DescribeInstances") {
+		t.Fatal("expected a refusal naming the missing permission", w.Code, w.Body.String())
 	}
 }
 
