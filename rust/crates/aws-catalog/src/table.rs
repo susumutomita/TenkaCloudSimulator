@@ -76,6 +76,7 @@ mod stepfunctions;
         feature = "service-textract",
         feature = "service-workspaces",
         feature = "service-compute-optimizer",
+        feature = "service-lexv2-models",
         feature = "service-controltower",
         feature = "service-transfer",
         feature = "service-ds",

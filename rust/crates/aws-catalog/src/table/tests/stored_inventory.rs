@@ -2219,3 +2219,208 @@ fn elemental_dictionary_references() {
     call("DELETE", path, Value::Null, 409);
     assert_eq!(call("GET", path, Value::Null, 200)["status"], "REFERENCED");
 }
+
+#[test]
+fn chime_standalone_meetings() {
+    let db = store::testing::db();
+    let service = crate::load("chime-sdk-meetings")
+        .unwrap()
+        .with_service_checks();
+    assert_eq!(
+        crate::describe::advertised(&service).0,
+        ["CreateMeeting", "GetMeeting", "DeleteMeeting"]
+    );
+    let mut send = inventory_bytes(&db, service);
+    let mut call = |method: &str, path: &str, body: &Value, status| {
+        let req = Request::builder()
+            .method(method)
+            .uri(path)
+            .header("x-simulator-service", "chime")
+            .header("content-type", "application/json")
+            .body(if body.is_null() {
+                vec![]
+            } else {
+                body.to_string().into_bytes()
+            })
+            .unwrap();
+        let bytes = send(req, status);
+        if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).unwrap()
+        }
+    };
+    let root = "/meetings";
+    let input = json!({"ClientRequestToken":"sample-1","MediaRegion":"eu-west-1","ExternalMeetingId":"standup","MeetingHostId":"host-1","TenantIds":["tenant-a"],"MeetingFeatures":{"Video":{"MaxResolution":"FHD"}}});
+    for (key, bad) in [
+        ("MediaRegion", json!("il-central-1")),
+        ("ExternalMeetingId", json!("AWS:reserved")),
+        ("MeetingHostId", json!("host?")),
+        ("TenantIds", json!(["aaaa"])),
+        ("TenantIds", json!(["tenant:x"])),
+        (
+            "MeetingFeatures",
+            json!({"Content":{"MaxResolution":"UHD"},"Attendee":{"MaxCount":26}}),
+        ),
+        ("MediaPlacementNetworkType", json!("DualStack")),
+        ("Tags", json!([{"Key":"team","Value":"a"}])),
+    ] {
+        let mut invalid = input.clone();
+        invalid[key] = bad;
+        call("POST", root, &invalid, 400);
+    }
+    let created = call("POST", root, &input, 200);
+    let m = &created["Meeting"];
+    let id = m["MeetingId"].as_str().unwrap();
+    let path = format!("{root}/{id}");
+    assert_eq!(
+        m["MeetingArn"],
+        format!("arn:aws:chime:us-east-1:000000000000:meeting/{id}")
+    );
+    for key in [
+        "ExternalMeetingId",
+        "MediaRegion",
+        "MeetingHostId",
+        "TenantIds",
+        "MeetingFeatures",
+    ] {
+        assert_eq!(m[key], input[key]);
+    }
+    assert!(m.get("MediaPlacement").is_none());
+    assert!(m.get("ClientRequestToken").is_none());
+    assert_eq!(
+        db.query_row(
+            "SELECT max_attendees FROM aws_chime_meetings WHERE id=?",
+            [id],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        25
+    );
+    assert_eq!(call("POST", root, &input, 200), created);
+    let mut changed = input.clone();
+    changed["ExternalMeetingId"] = json!("other");
+    call("POST", root, &changed, 400);
+    assert_eq!(call("GET", &path, &Value::Null, 200), created);
+    db.execute(
+        "UPDATE aws_chime_meetings SET created_ms=-86400000 WHERE id=?",
+        [id],
+    )
+    .unwrap();
+    let fresh = call("POST", root, &changed, 200);
+    assert_ne!(fresh["Meeting"]["MeetingId"], id);
+    // The catalog projects the empty output as {} before HTTP transport.
+    assert_eq!(call("DELETE", &path, &Value::Null, 204), json!({}));
+    call("GET", &path, &Value::Null, 404);
+    call("DELETE", &path, &Value::Null, 404);
+    let live = fresh["Meeting"]["MeetingId"].as_str().unwrap();
+    // Synthetic occupancy only. No usable attendee credential.
+    db.execute("INSERT INTO aws_chime_attendees(meeting,id,external_user_id,external_key,join_token) VALUES(?,'example','team','team','')",[live]).unwrap();
+    call("DELETE", &format!("{root}/{live}"), &Value::Null, 501);
+    assert_eq!(
+        call("GET", &format!("{root}/{live}"), &Value::Null, 200),
+        fresh
+    );
+}
+
+#[test]
+fn chime_regional_capacity_and_replay() {
+    let db = store::testing::db();
+    let mut dispatch = fixture("chime-sdk-meetings", &db);
+    let mut create = |token: &str, status| {
+        let body = json!({"ClientRequestToken":token,"MediaRegion":"us-east-1","ExternalMeetingId":"local"});
+        let request = Request::post("/meetings")
+            .header("x-simulator-service", "chime")
+            .header("content-type", "application/json")
+            .body(body.to_string().into_bytes())
+            .unwrap();
+        dispatch(request, status)
+    };
+    db.execute_batch("WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<250)
+        INSERT INTO aws_chime_meetings SELECT 'sample-'||n,CASE WHEN n=250 THEN 'us-west-2' ELSE 'us-east-1' END,'local',NULL,'us-east-1','{}','[]',250,'seed-'||n,'',0 FROM seq;").unwrap();
+    let last = create("last", 200);
+    assert_eq!(create("last", 200), last);
+    create("over", 400);
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM aws_chime_meetings WHERE region='us-east-1'",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        250
+    );
+}
+
+#[test]
+fn chime_meeting_checks_the_requested_resource_before_lookup() {
+    struct Denied;
+    impl Policy for Denied {
+        fn decide(
+            &mut self,
+            _: &str,
+            action: &str,
+            target: &str,
+        ) -> std::result::Result<String, Failure> {
+            match action {
+                "chime:CreateMeeting" => assert_eq!(target, "*"),
+                "chime:GetMeeting" | "chime:DeleteMeeting" => assert_eq!(
+                    target,
+                    "arn:aws:chime:us-east-1:000000000000:meeting/11111111-1111-4111-8111-111111111111"
+                ),
+                _ => panic!("unexpected action {action}"),
+            }
+            Ok("explicit-deny".into())
+        }
+    }
+    let db = store::testing::db();
+    let index = Index::new(vec![
+        crate::load("chime-sdk-meetings")
+            .unwrap()
+            .with_service_checks(),
+    ])
+    .unwrap();
+    let dispatcher = Dispatcher {
+        index: &index,
+        regions: &["us-east-1".into()],
+        default_principal: "user",
+    };
+    let mut random = Random(0);
+    let missing = "/meetings/11111111-1111-4111-8111-111111111111";
+    for (method, path) in [("POST", "/meetings"), ("GET", missing), ("DELETE", missing)] {
+        let body = if method == "POST" {
+            json!({"ClientRequestToken":"local-2","MediaRegion":"us-east-1","ExternalMeetingId":"standup"}).to_string().into_bytes()
+        } else {
+            vec![]
+        };
+        let request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header("x-simulator-service", "chime")
+            .header("content-type", "application/json")
+            .body(body)
+            .unwrap();
+        let reply = dispatcher.serve(
+            &request,
+            "rid",
+            &mut Tables {
+                rds: Default::default(),
+                quota: None,
+                objects: None,
+                db: &db,
+                account: "000000000000",
+                now: OffsetDateTime::UNIX_EPOCH,
+                entropy: &mut random,
+                policy: &mut Denied,
+                audit: &mut |_, _| {},
+            },
+        );
+        assert_eq!(reply.status(), 403);
+    }
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM aws_chime_meetings", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+}

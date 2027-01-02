@@ -54,6 +54,8 @@ Rust 版の Nova Act は名前と説明を持つ定義を作成、取得、一�
 
 Rust 版の WorkSpaces はイメージ参照とカスタムバンドルの登録、一覧、未使用時の削除に対応します。イメージはシミュレーターの時計で 2 秒後に利用可能になります。実データのコピーやデスクトップの作成は行いません。WorkSpace が参照するバンドルの削除は HTTP 501 です。Compute Optimizer はリージョンごとの Active と Inactive を保存し、同じ状態への更新では時刻を維持します。メンバー登録とインスタンス推奨には対応していません。
 
+Rust 版の Lex V2 Models は、保存済みボットの番号付きバージョンを一覧表示し、未使用のバージョンを削除できます。エイリアスが参照するバージョンの削除は HTTP 412、参照確認を省く指定は HTTP 501 です。既存のレコードを対象とし、ボットのビルドや実行は行いません。
+
 AWS を有効にしたネイティブ Rust 版は、次のサービスで Go 版と同じ操作をすべて扱います。リンク先の説明は両方に当てはまります。
 
 - [AWS IoT Core](../aws-iot-core.md)：`iot` と `iot-data`。`/mqtt` の WebSocket で MQTT 3.1.1 に接続でき、トピックルールとそのアクション、`iot-jobs-data` を含む [Device Management](../aws-iot-device-management.md)、[Device Defender](../aws-iot-device-defender.md) も使えます。ルールから AWS IoT Wireless の機器へはまだ送れません。

@@ -89672,6 +89672,9 @@
       "source_scope": [
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/lex_models.go",
+        "rust/crates/aws-catalog/src/attach.rs",
+        "rust/crates/aws-catalog/src/table/inventory/lex_versions.rs",
+        "rust/crates/aws-catalog/src/table/tests/lex_versions.rs",
         "internal/aws/catalog/lex_runtime.go",
         "internal/aws/catalog/lex_test.go",
         "internal/aws/catalog/models/lexv2-models.json",
@@ -98172,6 +98175,7 @@
       "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, that the moderator role ends with its user, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation.",
       "source_scope": [
         "internal/aws/catalog/chime_meetings.go",
+        "rust/crates/aws-catalog/src/inventory/meetings.rs",
         "internal/aws/catalog/chime_messaging.go",
         "internal/aws/catalog/chime_meetings_test.go",
         "internal/aws/catalog/chime_messaging_test.go",

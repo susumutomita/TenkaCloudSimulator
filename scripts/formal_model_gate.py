@@ -11265,6 +11265,7 @@ REQUIRED_MUTANTS['ChimeSDKSessions'] = {
 }
 REQUIRED_SOURCE_SCOPES['ChimeSDKSessions'] = {
     'internal/aws/catalog/chime_meetings.go',
+    'rust/crates/aws-catalog/src/inventory/meetings.rs',
     'internal/aws/catalog/chime_messaging.go',
     'internal/aws/catalog/chime_meetings_test.go',
     'internal/aws/catalog/chime_messaging_test.go',
@@ -14808,6 +14809,9 @@ REQUIRED_MUTANTS['LexDialogLifecycle'] = {
 REQUIRED_SOURCE_SCOPES['LexDialogLifecycle'] = {
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/lex_models.go',
+    'rust/crates/aws-catalog/src/attach.rs',
+    'rust/crates/aws-catalog/src/table/inventory/lex_versions.rs',
+    'rust/crates/aws-catalog/src/table/tests/lex_versions.rs',
     'internal/aws/catalog/lex_runtime.go',
     'internal/aws/catalog/lex_test.go',
     'internal/aws/catalog/models/lexv2-models.json',

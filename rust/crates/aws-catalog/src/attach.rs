@@ -311,6 +311,7 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "gamelift" => hooks.extend_from_slice(crate::inventory::games::SERVERS),
         "gameliftstreams" => hooks.extend_from_slice(crate::inventory::games::STREAMS),
         "devicefarm" => hooks.extend_from_slice(crate::inventory::pools::HOOKS),
+        "chime-sdk-meetings" => hooks.extend_from_slice(crate::inventory::meetings::HOOKS),
         "datazone" => {
             hooks.push((
                 "datazone.DeleteProject.checkInUse",
@@ -379,6 +380,7 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
                 generic(q, input, out)
             })),
         ]),
+        "lexv2-models" => hooks.extend_from_slice(crate::table::inventory::lex_versions::HOOKS),
         "nova-act" => hooks.extend([
             ("nova-act.CreateWorkflowDefinition", Hook::Handle(|q, input, out| {
                 if q.input.contains_key("exportConfig") {

@@ -4,6 +4,8 @@
     feature = "service-compute-optimizer"
 ))]
 mod definitions;
+#[cfg(any(feature = "all-services", feature = "service-lexv2-models"))]
+mod lex_versions;
 use super::*;
 use crate::{dispatch::Dispatcher, route::Index};
 use http::Request;
