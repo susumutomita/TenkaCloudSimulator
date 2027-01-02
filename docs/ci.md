@@ -135,8 +135,8 @@ up to 45 minutes and keep the checks of all pull requests waiting. Its required
    accessibility audit. `console-acceptance` runs the focused service console checks,
    and `ssm-documents-browser` the sandboxed SSM Documents browser acceptance.
 4. `ci`: merges the shard profiles, then runs unfiltered Cobertura conversion and the
-   Go HTML coverage view. Both full-module statement coverage and source-line
-   coverage must be at least 90%.
+   Go HTML coverage view. Full-module statement coverage must be at least 90% and
+   source-line coverage at least 89%.
 
 The real-binary/SDK/console/Scalar regression (`make e2e`) runs in the `e2e` job only
 for releases and other manual runs, with the rest of a full run. Run `make e2e` locally

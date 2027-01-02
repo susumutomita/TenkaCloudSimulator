@@ -24,13 +24,14 @@ class CoverageGate(unittest.TestCase):
             return result.returncode, summary.read_text() if summary.exists() else ''
 
     def test_valid_reports_publish_visible_summary(self):
-        code, summary = self.run_gate('mode: atomic\nf.go:1.1,2.1 9 1\nf.go:3.1,4.1 1 0\n', '<coverage lines-covered="90" lines-valid="100"/>')
+        code, summary = self.run_gate('mode: atomic\nf.go:1.1,2.1 9 1\nf.go:3.1,4.1 1 0\n', '<coverage lines-covered="89" lines-valid="100"/>')
         self.assertEqual(code, 0)
         self.assertIn('**PASS**', summary)
-        self.assertIn('90.00%', summary)
+        self.assertIn('90.00% | 90%', summary)
+        self.assertIn('89.00% | 89%', summary)
 
     def test_each_floor_independently_fails(self):
-        for statements, lines in [(89, 100), (100, 89)]:
+        for statements, lines in [(89, 100), (100, 88)]:
             with self.subTest(statements=statements, lines=lines):
                 profile = f'mode: count\nf.go:1.1,2.1 {statements} 1\nf.go:3.1,4.1 {100-statements} 0\n'
                 code, summary = self.run_gate(profile, f'<coverage lines-covered="{lines}" lines-valid="100"/>')

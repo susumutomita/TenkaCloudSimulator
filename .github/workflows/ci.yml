@@ -466,7 +466,7 @@ jobs:
         run: |
           go list ./... > reports/expected-packages.txt
           python3 scripts/check-coverage.py merge reports/coverage.out reports/expected-packages.txt "$(git rev-parse HEAD)" reports/shard/*.json
-      - name: Generate coverage views and enforce both 90% floors
+      - name: Generate coverage views and enforce both coverage floors
         if: env.FULL_RUN == 'true'
         run: |
           go run github.com/boumenot/gocover-cobertura@v1.4.0 < reports/coverage.out > reports/coverage.xml

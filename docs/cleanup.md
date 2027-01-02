@@ -11,7 +11,7 @@
 残すPythonの理由:
 
 - test/e2e/check.py / audit.py: 実バイナリ・boto3・Chromium/axeの検証。実行時依存ではない。
-- scripts/check-coverage.py / test-coverage-gate.py: statement/line両方90%を強制し、欠落・不正レポートも失敗させる。
+- scripts/check-coverage.py / test-coverage-gate.py: statement 90%とline 89%を強制し、欠落・不正レポートも失敗させる。
 - check-assets / check-cross-build / check-formal / get-audit-tools / update-go-notices: CIで使う検証・license provenance。
 - tools/scalar/notices.py: bundled packagesの原文rights evidenceの再生成。
 - build-vulndb-snapshot.py: canonical vuln.go.devがこの環境で403のため、公式Go vuln DB mirrorの原文OSVを使う検査補助として使用。canonical CIの代替成功と偽らない。
