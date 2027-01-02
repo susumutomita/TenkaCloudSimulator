@@ -1,4 +1,4 @@
-//! Read regional Fabric networks and member summaries without loading member credentials.
+//! Fabric summaries and labels, without loading member credentials.
 use crate::{
     attach::{Attachment, Hook, Input, fault, internal, reply, text},
     dispatch::Fields,
@@ -14,6 +14,15 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 
 pub(crate) const HOOKS: &[Attachment] = &[
+    ("managedblockchain.TagResource.handle", Hook::Handle(labels)),
+    (
+        "managedblockchain.UntagResource.handle",
+        Hook::Handle(labels),
+    ),
+    (
+        "managedblockchain.ListTagsForResource.handle",
+        Hook::Handle(labels),
+    ),
     (
         "managedblockchain.ListMembers.handle",
         Hook::Handle(members),
@@ -182,4 +191,82 @@ fn members(
     }
     result["Members"] = items.into();
     reply(q, &result)
+}
+
+// Table names are selected from constants. Only the tags column is read
+// or written; a member's other fields are never materialized here.
+fn labels(q: &mut Lookup<'_, '_, '_, '_>, _: &Input, _: &mut Projection<'_, '_>) -> Result<Fields> {
+    use rusqlite::OptionalExtension;
+    let arn = text(q.input, "ResourceArn");
+    q.auth.authorize(arn)?;
+    let region = &q.call.region;
+    let missing = || {
+        fault(
+            "notfound",
+            "",
+            format!("The resource {arn} does not exist."),
+        )
+    };
+    let (account, resource) = arn
+        .strip_prefix(&format!("arn:aws:managedblockchain:{region}:"))
+        .and_then(|rest| rest.split_once(':'))
+        .ok_or_else(missing)?;
+    let (kind, id) = resource.split_once('/').ok_or_else(missing)?;
+    let table = match kind {
+        "networks" if account.is_empty() => "aws_mb_networks",
+        "proposals" if account.is_empty() => "aws_mb_proposals",
+        "nodes" if account == q.env.account => "aws_mb_nodes",
+        "members" if account == q.env.account => "aws_mb_members",
+        "invitations" if account == q.env.account => "aws_mb_invitations",
+        "accessors" => {
+            return Err(fault(
+                "unimplemented",
+                "",
+                "Accessor billing metadata is outside the Fabric label store.",
+            )
+            .into());
+        }
+        _ => return Err(missing().into()),
+    };
+    let tx = crate::mutation::begin(q.call.request, q.db)?;
+    let encoded: String = tx
+        .query_row(
+            &format!("SELECT tags FROM {table} WHERE region=? AND id=?"),
+            params![region, id],
+            |r| r.get(0),
+        )
+        .optional()?
+        .ok_or_else(missing)?;
+    let mut tags: std::collections::BTreeMap<String, String> =
+        serde_json::from_str(&encoded).map_err(|_| internal())?;
+    match q.call.name {
+        "ListTagsForResource" => return reply(q, &json!({"Tags":tags})),
+        "TagResource" => {
+            tags.extend(crate::attach::requested_tags(q, "Tags"));
+            if tags.len() > 50 {
+                return Err(
+                    fault("tags", "", "At most 50 tags are supported per resource.").into(),
+                );
+            }
+        }
+        "UntagResource" => {
+            let Some(Raw::Array(keys)) = q.input.get("TagKeys") else {
+                return Err(internal().into());
+            };
+            for key in keys {
+                let Raw::String(key) = key else {
+                    return Err(internal().into());
+                };
+                tags.remove(key);
+            }
+        }
+        _ => return Err(internal().into()),
+    }
+    let encoded = serde_json::to_string(&tags).map_err(|_| internal())?;
+    crate::store::write::exactly_one(tx.execute(
+        &format!("UPDATE {table} SET tags=? WHERE region=? AND id=?"),
+        params![encoded, region, id],
+    ))?;
+    crate::mutation::commit(q.call.request, tx)?;
+    Ok(Fields::new())
 }

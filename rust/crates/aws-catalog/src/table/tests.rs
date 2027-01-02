@@ -200,6 +200,8 @@ fn timestream_settings_through_dispatch() {
 #[cfg(any(
     feature = "all-services",
     feature = "service-schemas",
+    feature = "service-controltower",
+    feature = "service-managedblockchain",
     feature = "service-savingsplans",
     feature = "service-sesv2"
 ))]
@@ -208,7 +210,10 @@ fn rest<'a>(
     db: &'a rusqlite::Connection,
 ) -> impl FnMut(&str, &str, Value, u16) -> Value + 'a {
     let model = crate::load(service).unwrap();
-    let model = if service == "savingsplans" {
+    let model = if matches!(
+        service,
+        "savingsplans" | "controltower" | "managedblockchain"
+    ) {
         model.with_service_checks()
     } else {
         model
@@ -2834,4 +2839,73 @@ fn existing_plan_tags_do_not_change_plan_state() {
     ] {
         assert!(!supported(&service, name));
     }
+}
+
+#[cfg(any(feature = "all-services", feature = "service-managedblockchain"))]
+#[test]
+fn fabric_labels_leave_network_metadata_unchanged() {
+    let db = store::testing::db();
+    db.execute("INSERT INTO aws_mb_networks(region,id,seq,name,framework_version,edition,voting,tags,created_ms) VALUES('us-east-1','n-demo',1,'sample','2.2','STARTER','{}','{}',1234)",[]).unwrap();
+    let mut send = rest("managedblockchain", &db);
+    let path = "/tags/arn%3Aaws%3Amanagedblockchain%3Aus-east-1%3A%3Anetworks%2Fn-demo";
+    send("POST", path, json!({"Tags":{"team":"blue"}}), 200);
+    assert_eq!(send("GET", path, Value::Null, 200)["Tags"]["team"], "blue");
+    send("DELETE", &format!("{path}?tagKeys=team"), Value::Null, 200);
+    assert_eq!(send("GET", path, Value::Null, 200)["Tags"], json!({}));
+    let full = (0..50)
+        .map(|i| (format!("label{i}"), "v"))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    send("POST", path, json!({"Tags":full}), 200);
+    send(
+        "POST",
+        path,
+        json!({"Tags":{"extra":"v","label0":"changed"}}),
+        400,
+    );
+    assert_eq!(send("GET", path, Value::Null, 200)["Tags"], json!(full));
+    assert_eq!(
+        db.query_row("SELECT name FROM aws_mb_networks", [], |r| r
+            .get::<_, String>(0))
+            .unwrap(),
+        "sample"
+    );
+}
+
+#[cfg(any(feature = "all-services", feature = "service-controltower"))]
+#[test]
+fn control_labels_do_not_change_governance() {
+    let db = store::testing::db();
+    let arn = "arn:aws:controltower:us-east-1:000000000000:enabledcontrol/AAAAAAAAAAAAAAAA";
+    db.execute("INSERT INTO aws_ct_enabled_controls VALUES(?,'us-east-1',1,'sample','local','[]','[]','unchanged')",[arn]).unwrap();
+    let mut send = rest("controltower", &db);
+    let path = "/tags/arn%3Aaws%3Acontroltower%3Aus-east-1%3A000000000000%3Aenabledcontrol%2FAAAAAAAAAAAAAAAA";
+    send("POST", path, json!({"tags":{"team":"red"}}), 204);
+    assert_eq!(send("GET", path, Value::Null, 200)["tags"]["team"], "red");
+    send("DELETE", &format!("{path}?tagKeys=team"), Value::Null, 204);
+    assert_eq!(send("GET", path, Value::Null, 200)["tags"], json!({}));
+    for i in 0..200 {
+        db.execute(
+            "INSERT INTO aws_ct_tags(arn,key,value) VALUES(?,?,'v')",
+            rusqlite::params![arn, format!("label{i}")],
+        )
+        .unwrap();
+    }
+    send(
+        "POST",
+        path,
+        json!({"tags":{"extra":"v","label0":"changed"}}),
+        400,
+    );
+    let saved = send("GET", path, Value::Null, 200);
+    assert_eq!(saved["tags"]["label0"], "v");
+    assert_eq!(saved["tags"].as_object().unwrap().len(), 200);
+    assert_eq!(
+        db.query_row(
+            "SELECT last_operation FROM aws_ct_enabled_controls",
+            [],
+            |r| r.get::<_, String>(0)
+        )
+        .unwrap(),
+        "unchanged"
+    );
 }
