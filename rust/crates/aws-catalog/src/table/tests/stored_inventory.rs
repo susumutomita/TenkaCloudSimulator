@@ -42,6 +42,10 @@ fn seed(db: &Connection, model: &str, kind: &str, id: &str, seq: i64, document: 
             "us-east-1",
             format!("arn:aws:interconnect:us-east-1:000000000000:connection/{id}"),
         ),
+        "resiliencehub" => (
+            "us-east-1",
+            format!("arn:aws:resiliencehub:us-east-1:000000000000:app-assessment/{id}"),
+        ),
         "appsync" => (
             "us-east-1",
             format!("arn:aws:appsync:us-east-1:000000000000:apis/{id}"),
@@ -1912,4 +1916,33 @@ fn local_definition_registration_and_association_rollback() {
         )["LicenseSpecifications"],
         json!([key])
     );
+}
+
+#[test]
+fn resiliencehub_deletion_preserves_existing_assessments() {
+    let db = store::testing::db();
+    let mut dispatch = fixture("resiliencehub", &db);
+    let mut call = |path: &str, body: Value, status| {
+        dispatch(
+            Request::post(path)
+                .header("x-simulator-service", "resiliencehub")
+                .header("content-type", "application/json")
+                .body(body.to_string().into_bytes())
+                .unwrap(),
+            status,
+        )
+    };
+    let app = call("/create-app", json!({"name":"ordinary"}), 200);
+    let key = json!({"appArn":app["app"]["appArn"]});
+    let assessment = seed(
+        &db,
+        "resiliencehub",
+        "assessment",
+        "11111111-1111-4111-8111-111111111111",
+        99,
+        key.clone(),
+    );
+    call("/delete-app", key.clone(), 501);
+    call("/describe-app", key, 200);
+    assert!(store::read::find_arn(&db, "resiliencehub", &assessment).is_ok());
 }

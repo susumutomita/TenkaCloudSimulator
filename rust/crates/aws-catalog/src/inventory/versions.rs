@@ -381,3 +381,17 @@ fn list(q: &mut Lookup, input: &Input, _: &mut Projection) -> Result<Fields> {
     out["appVersions"] = Value::Array(items);
     attach::reply(q, &out)
 }
+
+// The schema cascades app deletion to assessments, which are outside this port.
+pub(crate) fn check_delete(tx: &rusqlite::Transaction, arn: &str) -> Result<()> {
+    let linked:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM aws_catalog_resources WHERE service='resiliencehub' AND kind='assessment' AND json_extract(document,'$.appArn')=?)",[arn],|r|r.get(0))?;
+    if linked {
+        return Err(attach::fault(
+            "unimplemented",
+            "",
+            "Deleting apps with stored assessments is not supported.",
+        )
+        .into());
+    }
+    Ok(())
+}
