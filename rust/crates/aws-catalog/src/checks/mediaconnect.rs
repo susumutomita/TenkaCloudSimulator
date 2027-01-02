@@ -1,4 +1,4 @@
-//! Gateway records contain CIDR strings only. No address is contacted.
+//! Gateways and router interfaces store metadata only. No address is contacted.
 use super::{Failure, Fault, Fields};
 use crate::raw::Raw;
 use std::net::Ipv4Addr;
@@ -22,6 +22,77 @@ fn bad_request(message: &str) -> Failure {
         code: Some("BadRequestException".into()),
         fields: Fields::new(),
     }
+}
+
+pub(crate) const HOOKS: &[crate::attach::Attachment] = &[
+    (
+        "mediaconnect.CreateRouterNetworkInterface.check",
+        crate::attach::Hook::Check(|input| {
+            tags(input)?;
+            interface(input)
+        }),
+    ),
+    (
+        "mediaconnect.UpdateRouterNetworkInterface.check",
+        crate::attach::Hook::Check(interface),
+    ),
+    (
+        "mediaconnect.TagResource.check",
+        crate::attach::Hook::Check(tags),
+    ),
+    (
+        "mediaconnect.TagGlobalResource.check",
+        crate::attach::Hook::Check(tags),
+    ),
+];
+
+fn tags(input: &mut Fields) -> Result<(), Failure> {
+    if let Some(Raw::Object(tags)) = input.get("Tags")
+        && tags.keys().any(|key| {
+            key.is_empty()
+                || key
+                    .get(..4)
+                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case("aws:"))
+        })
+    {
+        return Err(bad_request(
+            "Tags keys must be non-empty and must not start with the reserved prefix aws:.",
+        ));
+    }
+    Ok(())
+}
+
+fn interface(input: &mut Fields) -> Result<(), Failure> {
+    // The Go catalog accepts these two overrides, then generates the region
+    // from the request. Do not store the supplied hint.
+    if let Some(Raw::String(region)) = input.remove("RegionName")
+        && !matches!(region.as_str(), "us-east-1" | "ap-northeast-1")
+    {
+        return Err(bad_request(
+            "RegionName must be a Region the simulator serves.",
+        ));
+    }
+    let Some(Raw::Object(config)) = input.get("Configuration") else {
+        return Ok(());
+    };
+    let kind = match (config.get("Public"), config.get("Vpc")) {
+        (Some(Raw::Object(public)), None) => {
+            if let Some(Raw::Array(rules)) = public.get("AllowRules")
+                && !rules.iter().all(|rule| matches!(rule, Raw::Object(fields) if fields.get("Cidr").is_some_and(ipv4_cidr)))
+            {
+                return Err(bad_request("Allow rules must be IPv4 CIDR ranges."));
+            }
+            "PUBLIC"
+        }
+        (None, Some(Raw::Object(_))) => "VPC",
+        _ => {
+            return Err(bad_request(
+                "Configuration must hold exactly one of Public or Vpc.",
+            ));
+        }
+    };
+    input.insert("NetworkInterfaceType".into(), Raw::String(kind.into()));
+    Ok(())
 }
 
 pub(super) fn gateway(input: &Fields) -> Result<(), Failure> {

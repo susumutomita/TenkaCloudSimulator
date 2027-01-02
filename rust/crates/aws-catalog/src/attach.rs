@@ -235,6 +235,8 @@ impl Service {
 pub(crate) fn own(model: &str) -> Vec<Attachment> {
     let mut hooks = crate::checks::attached(model);
     match model {
+        "appstream" => hooks.extend_from_slice(crate::table::appstream::HOOKS),
+        "tnb" => hooks.extend_from_slice(crate::table::TNB_HOOKS),
         "bedrock" => hooks.extend_from_slice(crate::bedrock::HOOKS),
         "codeartifact" => hooks.extend_from_slice(crate::codeartifact::HOOKS),
         "connect" => hooks.extend_from_slice(crate::connect::HOOKS),
@@ -245,8 +247,14 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "devops-guru" => hooks.extend_from_slice(crate::inventory::COLLECTIONS),
         "cloudsearch" => hooks.extend_from_slice(crate::inventory::INDEX_FIELDS),
         "kinesisanalyticsv2" => hooks.extend_from_slice(crate::kinesisanalyticsv2::HOOKS),
+        "mediaconnect" => hooks.extend_from_slice(crate::table::mediaconnect::HOOKS),
         "mediatailor" => hooks.extend_from_slice(crate::table::mediatailor::HOOKS),
         "personalize" => hooks.extend_from_slice(crate::personalize::HOOKS),
+        "resiliencehub" => hooks.extend_from_slice(crate::table::resiliencehub::HOOKS),
+        "vpc-lattice" => hooks.push((
+            "vpc-lattice.TagResource.check",
+            Hook::Check(|fields| crate::table::lattice::validate_text(fields)),
+        )),
         "resource-explorer-2" => hooks.extend_from_slice(crate::resource_explorer::HOOKS),
         "security-ir" => hooks.extend_from_slice(crate::security_ir::HOOKS),
         "opensearchserverless" => hooks.extend_from_slice(crate::tagging::COLLECTION_CHECKS),

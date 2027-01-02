@@ -46,9 +46,9 @@ mod iotsitewise;
 pub(crate) mod ivs;
 pub(crate) mod ivschat;
 #[path = "checks/lattice.rs"]
-mod lattice;
+pub(crate) mod lattice;
 #[path = "checks/mediaconnect.rs"]
-mod mediaconnect;
+pub(crate) mod mediaconnect;
 #[path = "checks/mediaconvert.rs"]
 pub(crate) mod mediaconvert;
 #[path = "checks/medialive.rs"]
@@ -61,7 +61,7 @@ mod networkmanager;
 pub(crate) mod odb;
 mod profiler;
 #[path = "checks/resiliencehub.rs"]
-mod resiliencehub;
+pub(crate) mod resiliencehub;
 #[path = "checks/resource_groups.rs"]
 mod resource_groups;
 pub(crate) mod rtb;
@@ -415,6 +415,39 @@ fn project_updates(fields: &Fields) -> std::result::Result<(), Failure> {
 }
 
 // Empty package records only. Content and instance workflows have separate handlers.
+pub(crate) const TNB_HOOKS: &[crate::attach::Attachment] = &[
+    (
+        "tnb.TagResource.check",
+        Hook::Check(|fields| package_tags(fields)),
+    ),
+    (
+        "tnb.UpdateSolFunctionPackage.merged",
+        Hook::Merged(package_state),
+    ),
+    (
+        "tnb.UpdateSolNetworkPackage.merged",
+        Hook::Merged(package_state),
+    ),
+];
+
+fn package_state(document: &mut Fields, supplied: &Fields) -> crate::attach::Checked {
+    for (state, onboarding) in [
+        ("operationalState", "onboardingState"),
+        ("nsdOperationalState", "nsdOnboardingState"),
+    ] {
+        if crate::attach::text(supplied, state) == "ENABLED"
+            && crate::attach::text(document, onboarding) != "ONBOARDED"
+        {
+            return Err(crate::attach::fault(
+                "validation",
+                "ValidationException",
+                "Only a package with onboarded content can be enabled.",
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn package_tags(fields: &Fields) -> std::result::Result<(), Failure> {
     use crate::raw::Raw;
     let invalid = |msg: &str| Failure {
@@ -967,6 +1000,13 @@ impl Executor for Tables<'_> {
                 && call.name == "CreateServiceNetwork"
             {
                 lattice::create_details(&fields, &mut err);
+            } else if call.service.definition().model == "vpc-lattice"
+                && call.name == "TagResource"
+                && err.fault.kind == "notfound"
+                && err.fields.is_empty()
+                && let Some(crate::raw::Raw::String(arn)) = fields.get("resourceArn")
+            {
+                lattice::missing_tag_details(arn, self.account, &mut err);
             }
             if call.service.definition().model == "odb" {
                 odb::details(&q, err)

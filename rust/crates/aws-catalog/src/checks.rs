@@ -63,6 +63,52 @@ static CHECKS: &[Check] = &[
 /// Checks of services that are served operation by operation.
 static ATTACHED: &[Check] = &[
     Check {
+        sites: &["comprehend.TagResource.check"],
+        code: Some("InvalidRequestException"),
+        run: service::comprehend_tags,
+    },
+    Check {
+        sites: &[
+            "repostspace.TagResource.check",
+            "repostspace.UntagResource.check",
+            "repostspace.ListTagsForResource.check",
+        ],
+        code: None,
+        run: service::space_arn,
+    },
+    Check {
+        sites: &[
+            "workspaces.CreateIpGroup.check",
+            "workspaces.UpdateRulesOfIpGroup.check",
+        ],
+        code: Some("InvalidParameterValuesException"),
+        run: service::workspace_rules,
+    },
+    Check {
+        sites: &["workspaces.CreateConnectionAlias.check"],
+        code: Some("InvalidParameterValuesException"),
+        run: service::workspace_no_tags,
+    },
+    Check {
+        sites: &[
+            "rekognition.TagResource.check",
+            "rekognition.UntagResource.check",
+            "rekognition.ListTagsForResource.check",
+        ],
+        code: None,
+        run: service::collection_arn,
+    },
+    Check {
+        sites: &[
+            "workspaces-thin-client.ListDevices.check",
+            "workspaces-thin-client.TagResource.check",
+            "workspaces-thin-client.UntagResource.check",
+            "workspaces-thin-client.ListTagsForResource.check",
+        ],
+        code: Some("ValidationException"),
+        run: service::thin_client_metadata,
+    },
+    Check {
         sites: &[
             "appflow.TagResource.check",
             "appflow.UntagResource.check",
