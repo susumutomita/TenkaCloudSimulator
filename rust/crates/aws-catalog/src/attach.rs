@@ -283,6 +283,7 @@ const DIRECTORY: &[Attachment] = &[
 pub(crate) fn own(model: &str) -> Vec<Attachment> {
     let mut hooks = crate::checks::attached(model);
     match model {
+        "iotsitewise" => hooks.extend_from_slice(crate::table::sitewise::HOOKS),
         "acm" => hooks.extend([
             (
                 "acm.DescribeCertificate",
