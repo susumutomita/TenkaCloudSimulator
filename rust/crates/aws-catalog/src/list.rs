@@ -208,6 +208,11 @@ pub fn run(
             parent.as_ref().map_or("", |p| p.id.as_str()),
         )?
     };
+    if (service, kind) == ("cleanrooms", "configuredTable") {
+        for row in &rows {
+            crate::inventory::configured_tables::local(q, row)?;
+        }
+    }
     // Pending operator records, clock-based views and service overrides
     // must never fall back to an unfiltered list.
     if service != "rds" && !res["At"].is_null() {

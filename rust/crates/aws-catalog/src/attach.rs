@@ -359,6 +359,8 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
             "xray.ListTagsForResource.check",
             Hook::Check(crate::table::inventory::xray_target),
         )),
+        "clouddirectory" => hooks.extend_from_slice(crate::inventory::facets::HOOKS),
+        "cleanrooms" => hooks.extend_from_slice(crate::inventory::configured_tables::HOOKS),
         "connect" => hooks.extend_from_slice(crate::connect::HOOKS),
         "controltower" => hooks.extend_from_slice(crate::controltower::HOOKS),
         "ds" => hooks.extend_from_slice(DIRECTORY),

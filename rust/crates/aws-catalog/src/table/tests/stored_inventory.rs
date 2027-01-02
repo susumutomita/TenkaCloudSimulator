@@ -1669,3 +1669,178 @@ fn hosted_profile_writes_preserve_unsupported_metadata_and_version_rows() {
     assert_eq!(saved["Type"], "AWS.AppConfig.FeatureFlags");
     assert_eq!(saved["Name"], "original");
 }
+
+#[test]
+fn inert_development_facets() {
+    let db = store::testing::db();
+    let model = "clouddirectory";
+    let arn = "arn:aws:clouddirectory:us-east-1:000000000000:schema/development/local";
+    let service = crate::load(model).unwrap().with_service_checks();
+    for op in ["PublishSchema", "CreateDirectory", "CreateObject"] {
+        assert!(!supported(&service, op));
+    }
+    let mut dispatch = fixture(model, &db);
+    let schema = dispatch(
+        Request::put("/amazonclouddirectory/2017-01-11/schema/create")
+            .header("x-simulator-service", model)
+            .header("content-type", "application/json")
+            .body(json!({"Name":"local"}).to_string().into_bytes())
+            .unwrap(),
+        200,
+    );
+    assert_eq!(schema["SchemaArn"], arn);
+    let mut send = |method: &str, path: &str, v: Value, status| {
+        dispatch(
+            Request::builder()
+                .method(method)
+                .uri(format!("/amazonclouddirectory/2017-01-11/facet{path}"))
+                .header("x-simulator-service", model)
+                .header("x-amz-data-partition", arn)
+                .header("content-type", "application/json")
+                .body(v.to_string().into_bytes())
+                .unwrap(),
+            status,
+        )
+    };
+    let attr = |n: &str| json!({"Name":n,"AttributeDefinition":{"Type":"STRING"}});
+    let name = json!({"Name":"Item"});
+    send(
+        "PUT",
+        "/create",
+        json!({"Name":"Duplicate","Attributes":[attr("Title"),attr("Title")]}),
+        400,
+    );
+    send(
+        "PUT",
+        "/create",
+        json!({"Name":"Unsupported","Attributes":[{"Name":"Title","AttributeDefinition":{"Type":"STRING","DefaultValue":{"StringValue":"default"}}}]}),
+        501,
+    );
+    send(
+        "PUT",
+        "/create",
+        json!({"Name":"Item","ObjectType":"NODE","Attributes":[attr("Title"),attr("Code")]}),
+        200,
+    );
+    assert_eq!(
+        send("POST", "", name.clone(), 200)["Facet"],
+        json!({"Name":"Item","ObjectType":"NODE"})
+    );
+    assert_eq!(
+        send("POST", "/list", json!({}), 200)["FacetNames"],
+        json!(["Item"])
+    );
+    let first = send(
+        "POST",
+        "/attributes",
+        json!({"Name":"Item","MaxResults":1}),
+        200,
+    );
+    assert_eq!(first["Attributes"], json!([attr("Title")]));
+    let next = json!({"Name":"Item","NextToken":first["NextToken"]});
+    assert_eq!(
+        send("POST", "/attributes", next.clone(), 200)["Attributes"],
+        json!([attr("Code")])
+    );
+    send(
+        "PUT",
+        "",
+        json!({"Name":"Item","AttributeUpdates":[{"Action":"DELETE","Attribute":{"Name":"Code"}},{"Action":"CREATE_OR_UPDATE","Attribute":attr("Label")}]}),
+        200,
+    );
+    send("POST", "/attributes", next, 400);
+    send(
+        "PUT",
+        "",
+        json!({"Name":"Item","AttributeUpdates":[{"Action":"DELETE","Attribute":{"Name":"Missing"}}]}),
+        400,
+    );
+    assert_eq!(
+        send("POST", "/attributes", name.clone(), 200)["Attributes"],
+        json!([attr("Title"), attr("Label")])
+    );
+    send("PUT", "/delete", name, 200);
+    assert_eq!(
+        send("POST", "/list", json!({}), 200)["FacetNames"],
+        json!([])
+    );
+}
+
+#[test]
+fn inert_configured_table() {
+    let db = store::testing::db();
+    let service = crate::load("cleanrooms").unwrap().with_service_checks();
+    for op in [
+        "CreateConfiguredTableAnalysisRule",
+        "CreateConfiguredTableAssociation",
+        "StartProtectedQuery",
+    ] {
+        assert!(!supported(&service, op));
+    }
+    let mut dispatch = inventory_http(&db, service);
+    let mut send = |method: &str, path: &str, v: Value, status| {
+        dispatch(
+            Request::builder()
+                .method(method)
+                .uri(path)
+                .header("x-simulator-service", "cleanrooms")
+                .header("content-type", "application/json")
+                .body(if v.is_null() {
+                    vec![]
+                } else {
+                    v.to_string().into_bytes()
+                })
+                .unwrap(),
+            status,
+        )
+    };
+    let path = "/configuredTables";
+    let reference =
+        json!({"athena":{"databaseName":"demo","tableName":"items","workGroup":"local"}});
+    let cols: Vec<_> = (0..101).map(|n| format!("col{n}")).collect();
+    send(
+        "POST",
+        path,
+        json!({"name":"items","tableReference":reference,"allowedColumns":cols,"analysisMethod":"DIRECT_QUERY"}),
+        402,
+    );
+    let created = send(
+        "POST",
+        path,
+        json!({"name":"items","tableReference":reference,"allowedColumns":["label"],"analysisMethod":"DIRECT_QUERY"}),
+        200,
+    );
+    let id = created["configuredTable"]["id"].as_str().unwrap();
+    let item = format!("{path}/{id}");
+    assert_eq!(
+        send("GET", &item, Value::Null, 200)["configuredTable"]["tableReference"],
+        reference
+    );
+    send("PATCH", &item, json!({"allowedColumns":["extra"]}), 501);
+    send("PATCH", &item, json!({"name":"   "}), 400);
+    assert_eq!(
+        send(
+            "PATCH",
+            &item,
+            json!({"name":"catalog","description":"stored"}),
+            200
+        )["configuredTable"]["name"],
+        "catalog"
+    );
+    assert_eq!(
+        send("GET", path, Value::Null, 200)["configuredTableSummaries"][0]["name"],
+        "catalog"
+    );
+    db.execute("INSERT INTO aws_catalog_resources VALUES('cleanrooms','us-east-1','configuredTableAssociation','local','sample','sample','arn:aws:cleanrooms:us-east-1:000000000000:membership/local/configuredtableassociation/sample',?,'{}',100,1)",[json!({"configuredTableId":id,"membershipId":"local"}).to_string()]).unwrap();
+    send("DELETE", &item, Value::Null, 409);
+    assert_eq!(
+        send("GET", &item, Value::Null, 200)["configuredTable"]["allowedColumns"],
+        json!(["label"])
+    );
+    db.execute("DELETE FROM aws_catalog_resources WHERE service='cleanrooms' AND kind='configuredTableAssociation' AND id='sample'",[]).unwrap();
+    assert_eq!(send("DELETE", &item, Value::Null, 204), json!({}));
+    assert_eq!(
+        send("GET", path, Value::Null, 200)["configuredTableSummaries"],
+        json!([])
+    );
+}

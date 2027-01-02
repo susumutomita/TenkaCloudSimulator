@@ -87353,6 +87353,7 @@
       "source_scope": [
         "internal/aws/catalog/cleanrooms.go",
         "internal/aws/catalog/cleanrooms_tables.go",
+        "rust/crates/aws-catalog/src/inventory/configured_tables.rs",
         "internal/aws/catalog/cleanrooms_sql.go",
         "internal/aws/catalog/cleanrooms_query.go",
         "internal/aws/catalog/cleanrooms_test.go",
@@ -97294,6 +97295,7 @@
       "limits": "The finite model checks the link rules of nodes and leaf nodes (one parent per node, no children of a leaf, no parent of the root, no cycle, unique link names per parent, a bounded path depth), that only live objects are linked, that the graph changes only in an enabled directory, that a directory is deleted only when disabled and is then empty, and that a denied or refused request changes nothing. It abstracts facets, attributes, schemas, pagination, Regions, the HTTP wire and SQLite, which the Go tests, the console unit test and the SDK fixture exercise; it is not a proof of the Go code.",
       "source_scope": [
         "internal/aws/catalog/clouddirectory.go",
+        "rust/crates/aws-catalog/src/inventory/facets.rs",
         "internal/aws/catalog/clouddirectory_directory.go",
         "internal/aws/catalog/clouddirectory_object.go",
         "internal/aws/catalog/clouddirectory_test.go",

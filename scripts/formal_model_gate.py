@@ -14285,6 +14285,7 @@ REQUIRED_MUTANTS['CleanRoomsProtectedQuery'] = {
 REQUIRED_SOURCE_SCOPES['CleanRoomsProtectedQuery'] = {
     'internal/aws/catalog/cleanrooms.go',
     'internal/aws/catalog/cleanrooms_tables.go',
+    'rust/crates/aws-catalog/src/inventory/configured_tables.rs',
     'internal/aws/catalog/cleanrooms_sql.go',
     'internal/aws/catalog/cleanrooms_query.go',
     'internal/aws/catalog/cleanrooms_test.go',
@@ -16475,6 +16476,7 @@ REQUIRED_MUTANTS['CloudDirectoryGraph'] = {
 }
 REQUIRED_SOURCE_SCOPES['CloudDirectoryGraph'] = {
     'internal/aws/catalog/clouddirectory.go',
+    'rust/crates/aws-catalog/src/inventory/facets.rs',
     'internal/aws/catalog/clouddirectory_directory.go',
     'internal/aws/catalog/clouddirectory_object.go',
     'internal/aws/catalog/clouddirectory_test.go',
