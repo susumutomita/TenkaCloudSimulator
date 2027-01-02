@@ -740,7 +740,7 @@ fn pending_dns_inventory_requires_no_validation_transition() {
     }
 }
 
-fn inventory(
+fn scoped_inventory(
     db: &Connection,
     model: &str,
     path: &str,
@@ -864,7 +864,7 @@ fn bot_and_alias_inventory_respects_parent() {
     }
     tx.commit().unwrap();
     let model = "lexv2-models";
-    let bots = inventory(
+    let bots = scoped_inventory(
         &db,
         model,
         "/bots/",
@@ -877,8 +877,8 @@ fn bot_and_alias_inventory_respects_parent() {
         json!([{"botId":"ABCDEFGHIJ","botName":"sample","description":"test"}])
     );
     let path = "/bots/ABCDEFGHIJ/botaliases/";
-    inventory(&db, model, path, json!({}), bot, 403);
-    let aliases = inventory(&db, model, path, json!({}), bot, 200);
+    scoped_inventory(&db, model, path, json!({}), bot, 403);
+    let aliases = scoped_inventory(&db, model, path, json!({}), bot, 200);
     assert_eq!(
         aliases["botAliasSummaries"],
         json!([{"botAliasId":"1234567890","botAliasName":"alias"}])
@@ -909,8 +909,8 @@ fn airflow_environment_names_only() {
     }
     tx.commit().unwrap();
     let target = "arn:aws:airflow:us-east-1:000000000000:environment/*";
-    inventory(&db, "mwaa", "/environments", Value::Null, target, 403);
-    let first = inventory(
+    scoped_inventory(&db, "mwaa", "/environments", Value::Null, target, 403);
+    let first = scoped_inventory(
         &db,
         "mwaa",
         "/environments?MaxResults=1",
@@ -920,7 +920,7 @@ fn airflow_environment_names_only() {
     );
     assert_eq!(first["Environments"], json!(["alpha"]));
     let token = first["NextToken"].as_str().unwrap();
-    let second = inventory(
+    let second = scoped_inventory(
         &db,
         "mwaa",
         &format!("/environments?NextToken={token}"),
