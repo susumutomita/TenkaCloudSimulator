@@ -35,7 +35,7 @@ impl Scope<'_> {
             |r| r.get(0),
         )?)
     }
-    pub(super) fn parent(&self, db: &Connection, read: bool) -> Result<i64> {
+    pub(super) fn parent(&self, db: &Connection, read: bool, op: &str) -> Result<i64> {
         let bot: bool = db.query_row(
             "SELECT EXISTS(SELECT 1
              FROM aws_catalog_resources
@@ -64,7 +64,11 @@ impl Scope<'_> {
                     format!("Locale {} does not exist in bot {}.", self.locale, self.bot),
                 )
             })?;
-        if self.kind == "slot" && !self.exists(db, "intent", "", self.owner)? {
+        // DeleteSlot checks for the slot itself even after its intent has been removed.
+        if self.kind == "slot"
+            && op != "DeleteSlot"
+            && !self.exists(db, "intent", "", self.owner)?
+        {
             return Err(missing(read, format!("Intent {} does not exist.", self.owner)).into());
         }
         Ok(attach::millis(&decode(&doc)?["creationDateTime"]).unwrap_or_default())

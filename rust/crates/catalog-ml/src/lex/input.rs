@@ -92,7 +92,7 @@ fn intent(d: &Value) -> Checked {
     ] {
         if d.get(key).is_some() {
             return Err(invalid(format!(
-                "{key} is not supported by the simulator: it needs a confirmation, context, search or generative engine the simulator does not have."
+                "{key}: not supported by the simulator: it needs a confirmation, context, search or generative engine the simulator does not have."
             )));
         }
     }
@@ -210,7 +210,7 @@ pub(super) fn check(fields: &mut Fields) -> Checked {
         "compositeSlotTypeSetting",
     ] {
         if d.get(key).is_some() {
-            return Err(invalid(format!("{key} is not supported by the simulator.")));
+            return Err(invalid(format!("{key}: not supported by the simulator.")));
         }
     }
     clean("description", text(&d["description"]))?;
