@@ -204,9 +204,9 @@ fn attempt(
         Ok(doc) => rest::reply(if doc.get("error").is_some() { 400 } else { 200 }, &doc),
         Err(refusal @ Error(404, "NOT_FOUND", _)) => {
             let kind = match q.key() {
-                "GET topics/*" => "topic",
-                "GET subscriptions/*" => "subscription",
-                "GET snapshots/*" => "snapshot",
+                "GET topics/*" | "DELETE topics/*" => "topic",
+                "GET subscriptions/*" | "DELETE subscriptions/*" => "subscription",
+                "GET snapshots/*" | "DELETE snapshots/*" => "snapshot",
                 _ => return failed(refusal),
             };
             rest::error(
@@ -612,6 +612,29 @@ mod tests {
             unreachable!()
         }
         fn log(&self, _: &str) {}
+    }
+
+    #[test]
+    fn delete_errors_identify_the_missing_resource() {
+        let mut db = database();
+        let host = Fixture {
+            now: Cell::new(1_800_000_000_120),
+            counter: Cell::new(0),
+        };
+        for kind in ["topic", "subscription", "snapshot"] {
+            let req = Request::delete(format!("{PREFIX}projects/{PROJECT}/{kind}s/missing-demo"))
+                .body(Vec::new())
+                .unwrap();
+            let reply = handle(&mut db, &host, OWNER.get(), &req);
+            assert_eq!(reply.status(), 404);
+            assert_eq!(
+                serde_json::from_slice::<Value>(reply.body()).unwrap(),
+                json!({"error":{
+                    "code":404, "status":"NOT_FOUND",
+                    "message":format!("Resource not found (resource=missing-demo). There is no such {kind} in the project.")
+                }})
+            );
+        }
     }
 
     #[test]
