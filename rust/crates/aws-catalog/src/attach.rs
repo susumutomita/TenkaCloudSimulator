@@ -235,11 +235,36 @@ impl Service {
 pub(crate) fn own(model: &str) -> Vec<Attachment> {
     let mut hooks = crate::checks::attached(model);
     match model {
-        "location" => hooks.extend_from_slice(crate::table::inventory::LOCATION),
-        "datazone" => hooks.push((
-            "datazone.DeleteProject.checkInUse",
-            Hook::Stored(crate::checks::project_unused),
-        )),
+        "location" => {
+            hooks.extend_from_slice(crate::table::inventory::LOCATION);
+            hooks.extend_from_slice(crate::inventory::geofence::HOOKS);
+        }
+        "appconfig" => hooks.extend_from_slice(crate::inventory::environments::HOOKS),
+        "devicefarm" => hooks.extend_from_slice(crate::inventory::pools::HOOKS),
+        "datazone" => {
+            hooks.push((
+                "datazone.DeleteProject.checkInUse",
+                Hook::Stored(crate::checks::project_unused),
+            ));
+            hooks.push((
+                "datazone.UpdateDomain.check",
+                Hook::Check(|fields| {
+                    if fields.keys().any(|key| {
+                        !matches!(
+                            key.as_str(),
+                            "identifier" | "name" | "description" | "clientToken"
+                        )
+                    }) {
+                        return Err(fault(
+                            "unimplemented",
+                            "",
+                            "Only the domain name and description can be updated locally.",
+                        ));
+                    }
+                    Ok(())
+                }),
+            ));
+        }
         "codeguru-reviewer" => hooks.push((
             "codeguru-reviewer.ListRepositoryAssociations.keep",
             Hook::Keep(crate::checks::association_matches),

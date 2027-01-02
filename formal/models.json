@@ -8558,6 +8558,9 @@
       ],
       "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade) and by the Google Cloud and Azure services with their own store, for which a scope is the database of one team: authorization-before-commit, typed refusal frames, quota, optional name uniqueness of creates and renames, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/inventory/pools.rs",
+        "rust/crates/aws-catalog/src/inventory/environments.rs",
+        "rust/crates/aws-catalog/src/inventory/geofence.rs",
         "rust/crates/aws-catalog/src/table/inventory.rs",
         "rust/crates/aws-catalog/src/table/inventory/recovery.rs",
         "rust/crates/aws-catalog/src/table/tests/stored_inventory.rs",
@@ -87590,6 +87593,9 @@
       ],
       "limits": "The finite model checks ENTER and EXIT events against the membership kept for the retention window after the latest update, forgetting deleted geofences, refusal without side effects, authorization, the event log and position budgets and Region isolation. Geometry is abstracted as the set of geofences that hold a position; polygon and circle containment, position filtering, paging, the HTTP wire, SQLite and the console are exercised by the Go tests in internal/aws/catalog/location_test.go and location_boundaries_test.go, the server test and the SDK script. Place search over the operator's places is not modelled; internal/aws/catalog/location_places_test.go exercises it.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/inventory/geofence.rs",
+        "rust/crates/aws-catalog/src/table/tests/stored_inventory.rs",
+        "rust/crates/aws-catalog/src/inventory.rs",
         "rust/crates/aws-catalog/src/table/networkmanager.rs",
         "internal/aws/catalog/location_geofence.go",
         "internal/aws/catalog/location_geometry.go",
@@ -88185,6 +88191,9 @@
       ],
       "limits": "Bounded model checking is not an implementation proof and does not establish Go/SQL refinement. Time is abstracted to small integers (the 72-hour revert window is the instant of completion (zero units) and percentages are three levels), so the real growth schedule, event history, tags, ARNs, pagination, wire shapes, authorization, concurrency and SQLite faults are not modeled and are exercised by native tests, the SDK rollout check and the Scalar/console entry points. One environment stands for the per-environment rule; cross-environment isolation and environment-deletion cascades are outside the model.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/inventory/environments.rs",
+        "rust/crates/aws-catalog/src/inventory.rs",
+        "rust/crates/aws-catalog/src/table/tests/stored_inventory.rs",
         "internal/aws/catalog/appconfig.go",
         "internal/aws/catalog/appconfig_schema.go",
         "internal/aws/catalog/appconfig_test.go",
@@ -89849,6 +89858,9 @@
       ],
       "limits": "The finite model checks that every pool belongs to a live project (DeleteProject removes its pools), the per-project pool limit, that denied requests, requests for another Region and updates naming both maxDevices and clearMaxDevices change nothing, and that a removed pool keeps no cap. It abstracts the HTTP wire, SQLite, rule validation, pagination, tags and the console, which the Go tests and the SDK script exercise.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/inventory/pools.rs",
+        "rust/crates/aws-catalog/src/inventory.rs",
+        "rust/crates/aws-catalog/src/table/tests/stored_inventory.rs",
         "rust/crates/aws-catalog/src/table/networkmanager.rs",
         "rust/crates/catalog-network/src/devicefarm/mod.rs",
         "internal/aws/catalog/devicefarm_pool.go",

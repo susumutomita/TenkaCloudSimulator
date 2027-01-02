@@ -13,9 +13,12 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 
 mod collection;
+pub(crate) mod environments;
 mod fields;
+pub(crate) mod geofence;
 mod graph;
 mod launch;
+pub(crate) mod pools;
 
 pub(crate) const GRAPHS: &[Attachment] = &[
     ("neptune-graph.GetGraph.handle", Hook::Handle(graph::read)),

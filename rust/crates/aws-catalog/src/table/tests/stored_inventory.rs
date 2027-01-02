@@ -801,3 +801,281 @@ fn location_names_and_collection_count_are_local() {
         }
     }
 }
+
+#[test]
+fn local_circle_definitions_replace_page_and_delete() {
+    let db = store::testing::db();
+    let mut call = metadata_http(&db, "location", "geo");
+    let base = "/geofencing/v0/collections";
+    let collection = format!("{base}/synthetic");
+    let item = format!("{collection}/geofences/a");
+    let list = format!("{collection}/list-geofences");
+    let geometry = |radius: i32| json!({"Circle":{"Center":[0.0,0.0],"Radius":radius}});
+    call("GET", &item, Value::Null, 404);
+    for name in ["synthetic", "other"] {
+        call("POST", base, json!({"CollectionName":name}), 200);
+    }
+    let put = call(
+        "PUT",
+        &item,
+        json!({"Geometry":geometry(1),"GeofenceProperties":{"label":"test"}}),
+        200,
+    );
+    assert_eq!(put["GeofenceId"], "a");
+    assert_eq!(
+        call("GET", &item, Value::Null, 200)["GeofenceProperties"]["label"],
+        "test"
+    );
+    call("PUT", &item, json!({"Geometry":geometry(100001)}), 400);
+    call(
+        "PUT",
+        &item,
+        json!({"Geometry":{"Polygon":[[[0,0],[1,0],[0,1],[0,0]]]}}),
+        501,
+    );
+    assert_eq!(
+        call("GET", &item, Value::Null, 200)["Geometry"]["Circle"]["Radius"].as_f64(),
+        Some(1.0)
+    );
+    db.execute(
+        "UPDATE aws_location_geofences SET created=-1000 WHERE id='a'",
+        [],
+    )
+    .unwrap();
+    let updated = call("PUT", &item, json!({"Geometry":geometry(100000)}), 200);
+    assert_ne!(updated["CreateTime"], updated["UpdateTime"]);
+    let detail = call("GET", &item, Value::Null, 200);
+    assert_eq!(detail["CreateTime"], updated["CreateTime"]);
+    assert!(detail.get("GeofenceProperties").is_none());
+    let batch = format!("{collection}/put-geofences");
+    let result = call(
+        "POST",
+        &batch,
+        json!({"Entries":[{"GeofenceId":"b","Geometry":geometry(2)},{"GeofenceId":"c","Geometry":geometry(0)}]}),
+        200,
+    );
+    assert_eq!(result["Successes"][0]["GeofenceId"], "b");
+    assert_eq!(result["Errors"][0]["Error"]["Code"], "ValidationError");
+    assert_eq!(
+        call("GET", &collection, Value::Null, 200)["GeofenceCount"],
+        2
+    );
+    let first = call("POST", &list, json!({"MaxResults":1}), 200);
+    assert_eq!(first["Entries"][0], detail);
+    let token = first["NextToken"].as_str().unwrap();
+    call(
+        "POST",
+        &format!("{base}/other/list-geofences"),
+        json!({"NextToken":token}),
+        400,
+    );
+    let remove = format!("{collection}/delete-geofences");
+    let deleted = call("POST", &remove, json!({"GeofenceIds":["a","c"]}), 200);
+    assert_eq!(
+        deleted["Errors"][0]["Error"]["Code"],
+        "ResourceNotFoundError"
+    );
+    call("GET", &item, Value::Null, 404);
+    let next = call("POST", &list, json!({"NextToken":token}), 200);
+    assert_eq!(next["Entries"][0]["GeofenceId"], "b");
+    assert!(next.get("NextToken").is_none());
+    call("DELETE", &collection, Value::Null, 200);
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM aws_location_geofences", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+}
+
+#[test]
+fn local_device_pools_remain_scoped_to_their_project() {
+    let db = store::testing::db();
+    let mut send = fixture("devicefarm", &db);
+    let mut call = |op: &str, input: Value, code| {
+        send(
+            Request::post("/")
+                .header("x-amz-target", format!("DeviceFarm_20150623.{op}"))
+                .header("x-simulator-region", "us-west-2")
+                .header("content-type", "application/x-amz-json-1.1")
+                .body(input.to_string().into_bytes())
+                .unwrap(),
+            code,
+        )
+    };
+    let project = call("CreateProject", json!({"name":"local"}), 200)["project"]["arn"].clone();
+    let other = call("CreateProject", json!({"name":"other"}), 200)["project"]["arn"].clone();
+    let rules = json!([{"attribute":"PLATFORM","operator":"EQUALS","value":"\"ANDROID\""}]);
+    let created = call(
+        "CreateDevicePool",
+        json!({"name":"sample","rules":rules,"projectArn":project,"maxDevices":3}),
+        200,
+    );
+    let arn = &created["devicePool"]["arn"];
+    assert_eq!(created["devicePool"]["type"], "PRIVATE");
+    assert_eq!(created["devicePool"]["rules"], rules);
+    let selector = json!({"arn":arn});
+    let error = call(
+        "UpdateDevicePool",
+        json!({"arn":arn,"name":"refused","maxDevices":1,"clearMaxDevices":false}),
+        400,
+    );
+    assert!(
+        error
+            .to_string()
+            .contains("cannot be used in the same request"),
+        "{error}"
+    );
+    call(
+        "UpdateDevicePool",
+        json!({"arn":arn,"rules":[{"attribute":"PLATFORM","operator":"CONTAINS","value":"abc"}]}),
+        400,
+    );
+    assert_eq!(call("GetDevicePool", selector.clone(), 200), created);
+    let updated = call(
+        "UpdateDevicePool",
+        json!({"arn":arn,"name":"renamed","description":"local","clearMaxDevices":true}),
+        200,
+    );
+    assert_eq!(updated["devicePool"]["name"], "renamed");
+    assert!(updated["devicePool"].get("maxDevices").is_none());
+    assert_eq!(call("GetDevicePool", selector.clone(), 200), updated);
+    assert_eq!(
+        call("ListDevicePools", json!({"arn":other}), 200)["devicePools"],
+        json!([])
+    );
+    assert_eq!(
+        call(
+            "ListDevicePools",
+            json!({"arn":project,"type":"CURATED"}),
+            200
+        )["devicePools"],
+        json!([])
+    );
+    for n in 1..=50 {
+        call(
+            "CreateDevicePool",
+            json!({"name":format!("pool-{n}"),"projectArn":project,"rules":rules}),
+            200,
+        );
+    }
+    let first = call("ListDevicePools", json!({"arn":project}), 200);
+    assert_eq!(first["devicePools"].as_array().unwrap().len(), 50);
+    assert_eq!(first["devicePools"][0], updated["devicePool"]);
+    let token = first["nextToken"].as_str().unwrap();
+    call(
+        "ListDevicePools",
+        json!({"arn":other,"nextToken":token}),
+        400,
+    );
+    call("DeleteDevicePool", selector.clone(), 200);
+    call("GetDevicePool", selector, 400);
+    let second = call(
+        "ListDevicePools",
+        json!({"arn":project,"nextToken":token}),
+        200,
+    );
+    assert_eq!(second["devicePools"][0]["name"], "pool-50");
+    assert!(second.get("nextToken").is_none());
+}
+
+#[test]
+fn local_environment_state_and_deletion_use_saved_timestamps() {
+    let db = store::testing::db();
+    let mut call = metadata_http(&db, "appconfig", "appconfig");
+    let application = call("POST", "/applications", json!({"Name":"sample"}), 201);
+    let app = application["Id"].as_str().unwrap();
+    let list = format!("/applications/{app}/environments");
+    let created = call("POST", &list, json!({"Name":"local"}), 201);
+    let id = created["Id"].as_str().unwrap();
+    let detail = format!("{list}/{id}");
+    let arn =
+        format!("arn:aws:appconfig:us-east-1:000000000000:application/{app}/environment/{id}");
+    assert_eq!(
+        call("GET", &detail, Value::Null, 200)["State"],
+        "READY_FOR_DEPLOYMENT"
+    );
+    call("PATCH", &detail, json!({"Description":"updated"}), 200);
+    assert_eq!(
+        call("GET", &detail, Value::Null, 200)["Description"],
+        "updated"
+    );
+    let strategy = "abc1234";
+    let tx = db.unchecked_transaction().unwrap();
+    write::insert_row(
+        &tx,
+        &Row {
+            service: "appconfig".into(),
+            region: "us-east-1".into(),
+            kind: "deploymentStrategy".into(),
+            id: strategy.into(),
+            arn: format!("arn:aws:appconfig:us-east-1:000000000000:deploymentstrategy/{strategy}"),
+            name: "demo".into(),
+            seq: write::next_seq(&tx).unwrap(),
+            document: crate::attach::document(&json!({"Id":strategy,"Name":"demo"})).unwrap(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    tx.commit().unwrap();
+    // The bundled service model spells this DELETE route differently.
+    let remove = format!("/deployementstrategies/{strategy}");
+    db.execute("INSERT INTO aws_appconfig_deployments(environment,number,profile_id,strategy_id,config_name,version,description,duration,growth_type,growth,bake,started_ms)
+        VALUES(?,1,'demo',?,'local',1,'',1,'LINEAR',10,1,-60000)",[&arn,strategy]).unwrap();
+    assert_eq!(
+        call("GET", &list, Value::Null, 200)["Items"][0]["State"],
+        "DEPLOYING"
+    );
+    call("DELETE", &detail, Value::Null, 409);
+    // DeleteDeploymentStrategy lacks ConflictException and uses the validation fallback.
+    call("DELETE", &remove, Value::Null, 400);
+    db.execute(
+        "UPDATE aws_appconfig_deployments SET started_ms=-120000 WHERE environment=?",
+        [&arn],
+    )
+    .unwrap();
+    assert_eq!(
+        call("GET", &detail, Value::Null, 200)["State"],
+        "READY_FOR_DEPLOYMENT"
+    );
+    for (stop, state) in [("rolledBack", "ROLLED_BACK"), ("reverted", "REVERTED")] {
+        db.execute(
+            "UPDATE aws_appconfig_deployments SET stop=?,stopped_ms=0 WHERE environment=?",
+            [stop, &arn],
+        )
+        .unwrap();
+        assert_eq!(call("GET", &detail, Value::Null, 200)["State"], state);
+    }
+    call("DELETE", &remove, Value::Null, 204);
+    call("DELETE", &detail, Value::Null, 204);
+    call("GET", &detail, Value::Null, 404);
+}
+
+#[test]
+fn local_domain_description_and_name_preserve_status() {
+    let db = store::testing::db();
+    let mut call = metadata_http(&db, "datazone", "datazone");
+    let domain = "dzd_12345678901234";
+    let path = format!("/v2/domains/{domain}");
+    call("PUT", &path, json!({"name":"demo"}), 404);
+    seed(
+        &db,
+        "datazone",
+        "domain",
+        domain,
+        1,
+        json!({"id":domain,"name":"old","status":"AVAILABLE"}),
+    );
+    let reply = call(
+        "PUT",
+        &path,
+        json!({"name":"demo","description":"local"}),
+        200,
+    );
+    assert_eq!(reply["name"], "demo");
+    assert_eq!(reply["description"], "local");
+    let saved = call("GET", &path, Value::Null, 200);
+    assert_eq!(saved["name"], "demo");
+    assert_eq!(saved["status"], "AVAILABLE");
+    assert_eq!(saved["description"], "local");
+}
