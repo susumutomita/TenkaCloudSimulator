@@ -72,22 +72,31 @@ fn control(
             }
         }
     }
-    // With no assessments there is no target for automatic evidence. Reject
-    // linked state instead of dropping references during an ordinary deletion.
-    let linked:bool=q.db.query_row("SELECT EXISTS(SELECT 1 FROM aws_catalog_resources WHERE service='auditmanager' AND region=? AND kind IN ('assessmentFramework','assessment'))",[region],|r|r.get(0))?;
-    if linked
-        || store::read::list_region(q.db, "auditmanager", region, "control")?
-            .iter()
-            .any(|row| !manual(&row.document))
-    {
-        return Err(unsupported().into());
-    }
+    let standalone = |db: &rusqlite::Connection| -> Result<()> {
+        // Without assessments there is no target for automatic evidence.
+        let linked: bool = db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM aws_catalog_resources WHERE service='auditmanager'
+                AND region=? AND kind IN ('assessmentFramework','assessment'))",
+            [region],
+            |r| r.get(0),
+        )?;
+        if linked
+            || store::read::list_region(db, "auditmanager", region, "control")?
+                .iter()
+                .any(|row| !manual(&row.document))
+        {
+            return Err(unsupported().into());
+        }
+        Ok(())
+    };
     if q.call.name != "DeleteControl" {
+        standalone(q.db)?;
         return generic(q, input, out);
     }
     let id = text(q.input, "controlId");
     q.auth.authorize(&format!("{prefix}{id}"))?;
     let tx = mutation::begin(q.call.request, q.db)?;
+    standalone(&tx)?;
     let row = match store::read::find_by(&tx, "auditmanager", region, "control", "", id, "id") {
         Ok(row) => row,
         Err(store::Error::Database(rusqlite::Error::QueryReturnedNoRows)) => {

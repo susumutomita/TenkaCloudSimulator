@@ -151,6 +151,25 @@ pub fn run(
             q.env.now,
         )?;
     }
+    if row.service == "connecthealth" && row.kind == "domain" {
+        // Only a standalone domain can be removed. Check both cascades in
+        // this transaction, after lookup and authorization.
+        let linked: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM aws_catalog_resources WHERE service='connecthealth'
+                AND region=?1 AND kind='subscription' AND parent=?2)
+             OR EXISTS(SELECT 1 FROM aws_health_appointment_practice WHERE domain=?3)",
+            [&row.region, &row.id, &row.arn],
+            |r| r.get(0),
+        )?;
+        if linked {
+            return Err(crate::attach::fault(
+                "unimplemented",
+                "",
+                "Only standalone domains can be deleted.",
+            )
+            .into());
+        }
+    }
     remove_dependents(&tx, &row, res, &kinds)?;
     if call.name == "DeleteLink" && crate::table::rtb::handles(call.service, spec) {
         crate::table::rtb::unlink(&tx, &row)?;

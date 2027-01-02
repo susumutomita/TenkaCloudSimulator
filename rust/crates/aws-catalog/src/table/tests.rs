@@ -2598,6 +2598,40 @@ fn health_domain_without_external_setup() {
 
 #[cfg(any(feature = "all-services", feature = "service-connecthealth"))]
 #[test]
+fn health_domain_with_subscription_is_preserved() {
+    let arn = "arn:aws:health-agent:us-east-1:000000000000:domain/dom-12345678901234567";
+    let id = "dom-12345678901234567";
+    let db = stored_inventory(
+        "connecthealth",
+        &[
+            (
+                "domain",
+                id,
+                "",
+                json!({"arn":arn,"domainId":id,"name":"demo","status":"ACTIVE"}),
+            ),
+            (
+                "subscription",
+                "sub-123456789012345678901",
+                id,
+                json!({"arn":format!("{arn}/subscription/sub-123456789012345678901")}),
+            ),
+        ],
+    );
+    rest("connecthealth", &db)("DELETE", &format!("/domain/{id}"), Value::Null, 501);
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM aws_catalog_resources WHERE service='connecthealth'",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        2
+    );
+}
+
+#[cfg(any(feature = "all-services", feature = "service-connecthealth"))]
+#[test]
 fn connect_health_only_domain_summaries_and_tags() {
     let arn = "arn:aws:health-agent:us-east-1:000000000000:domain/dom-12345678901234567";
     let db = stored_inventory(
