@@ -81,6 +81,32 @@ fn scoped_pages_and_tags() {
     );
 }
 #[test]
+fn inline_duplicates_leave_the_budget_name_available() {
+    let mut db = Connection::open_in_memory().unwrap();
+    setup(&db);
+    let tx = db.transaction().unwrap();
+    let rule =
+        json!({"NotificationType":"ACTUAL","ComparisonOperator":"GREATER_THAN","Threshold":80});
+    let notice = |recipients: Value| json!({"Notification":rule,"Subscribers":recipients});
+    let first = notice(json!([email("one")]));
+    let submit = |notices: Value| {
+        let mut request = create();
+        request["NotificationsWithSubscribers"] = notices;
+        execute(&tx, &CTX, "CreateBudget", &request, &grant)
+    };
+    assert_eq!(
+        submit(json!([first, notice(json!([email("two")]))])),
+        Err(Fault::DuplicateThreshold)
+    );
+    assert_eq!(
+        submit(json!([notice(json!([email("one"), email("ONE")]))])),
+        Err(Fault::DuplicateSubscriber)
+    );
+    submit(json!([first])).unwrap();
+    assert_eq!(runtime(&tx)["Notifications"].as_array().unwrap().len(), 1);
+    assert_eq!(submit(json!([first])), Err(Fault::Duplicate));
+}
+#[test]
 fn monthly_receipts_and_subscriber_ownership() {
     let file = tempfile::NamedTempFile::new().unwrap();
     let mut db = Connection::open(file.path()).unwrap();

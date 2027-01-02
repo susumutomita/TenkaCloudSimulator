@@ -145,6 +145,14 @@ fn refusal(operation: &str, input: &Input, account: &str, fault: &Fault) -> Opti
             "NotFoundException",
             format!("The {subject} does not exist."),
         ),
+        Fault::DuplicateThreshold => (
+            "DuplicateRecordException",
+            "The threshold already exists.".into(),
+        ),
+        Fault::DuplicateSubscriber => (
+            "DuplicateRecordException",
+            "The subscriber already exists.".into(),
+        ),
         Fault::Duplicate => (
             "DuplicateRecordException",
             format!("The {subject} already exists."),
@@ -191,6 +199,20 @@ fn budget_errors_name_the_requested_budget_and_computed_field() {
         message("CreateBudget", &create(budget.clone()), Fault::Duplicate),
         "The budget monthly already exists."
     );
+    for (fault, expected) in [
+        (Fault::DuplicateThreshold, "The threshold already exists."),
+        (Fault::DuplicateSubscriber, "The subscriber already exists."),
+    ] {
+        let failure = refusal(
+            "CreateBudget",
+            &create(budget.clone()),
+            "000000000000",
+            &fault,
+        )
+        .unwrap();
+        assert_eq!(failure.code.as_deref(), Some("DuplicateRecordException"));
+        assert_eq!(failure.fault.message, expected);
+    }
     budget.insert("CalculatedSpend".into(), Canonical::Object(Input::new()));
     assert_eq!(
         message("CreateBudget", &create(budget), Fault::Invalid),
