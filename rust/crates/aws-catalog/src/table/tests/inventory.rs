@@ -1420,3 +1420,138 @@ fn pending_pipeline_lifecycle_refuses_any_run_history() {
         "CANCELED"
     );
 }
+
+#[test]
+fn migration_task_lists_use_report_time_and_refuse_incomplete_pages() {
+    let db = store::testing::db();
+    let mut send = inventory_dispatch(
+        &db,
+        crate::load("mgh").unwrap().with_service_checks(),
+        "AWSMigrationHub",
+    );
+    let list = "ListMigrationTasks";
+    let history = "ListMigrationTaskUpdates";
+    let task = json!({"ProgressUpdateStream":"tool","MigrationTaskName":"demo"});
+    assert_eq!(
+        send(list, json!({}), 200)["MigrationTaskSummaryList"],
+        json!([])
+    );
+    send(
+        "CreateProgressUpdateStream",
+        json!({"ProgressUpdateStreamName":"tool"}),
+        200,
+    );
+    send("ImportMigrationTask", task.clone(), 200);
+    assert_eq!(
+        send(history, task.clone(), 200)["MigrationTaskUpdateList"],
+        json!([])
+    );
+    assert_eq!(
+        send(list, json!({}), 200)["MigrationTaskSummaryList"][0]["MigrationTaskName"],
+        "demo"
+    );
+    for progress in [25, 75] {
+        let mut report = task.clone();
+        report["Task"] =
+            json!({"Status":"IN_PROGRESS","ProgressPercent":progress,"StatusDetail":"saved"});
+        report["NextUpdateSeconds"] = json!(60);
+        report["UpdateDateTime"] = json!(progress);
+        send("NotifyMigrationTaskState", report, 200);
+    }
+    let reports = send(history, task.clone(), 200);
+    let rows = reports["MigrationTaskUpdateList"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["MigrationTaskState"]["ProgressPercent"], 75);
+    assert_eq!(rows[1]["MigrationTaskState"]["ProgressPercent"], 25);
+    let mut limited = task.clone();
+    limited["MaxResults"] = json!(1);
+    send(history, limited, 501);
+    let summary = send(list, json!({"MaxResults":1}), 200);
+    assert_eq!(
+        summary["MigrationTaskSummaryList"][0]["ProgressPercent"],
+        75
+    );
+    send(list, json!({"NextToken":"unused"}), 501);
+    send(
+        "ImportMigrationTask",
+        json!({"ProgressUpdateStream":"tool","MigrationTaskName":"other"}),
+        200,
+    );
+    send(list, json!({"MaxResults":1}), 501);
+    send(
+        "DeleteProgressUpdateStream",
+        json!({"ProgressUpdateStreamName":"tool"}),
+        200,
+    );
+    send(history, task, 400);
+    assert_eq!(
+        send(list, json!({}), 200)["MigrationTaskSummaryList"],
+        json!([])
+    );
+}
+
+#[test]
+fn migration_lists_resolve_imported_servers_and_application_reports() {
+    let db = store::testing::db();
+    db.execute_batch(
+        "INSERT INTO aws_ads_imports VALUES('i','us-east-1','demo','demo',NULL,'x','0',NULL,2,2);
+    INSERT INTO aws_ads_configurations VALUES('s','us-east-1','SERVER','machine',NULL,'i'),
+    ('t','us-east-1','SERVER','other',NULL,'i'),('a','us-east-1','APPLICATION','sample',NULL,'i'),
+    ('b','us-east-1','APPLICATION','extra',NULL,'i');",
+    )
+    .unwrap();
+    let mut send = inventory_dispatch(
+        &db,
+        crate::load("mgh").unwrap().with_service_checks(),
+        "AWSMigrationHub",
+    );
+    let apps = "ListApplicationStates";
+    let links = "ListDiscoveredResources";
+    let task = json!({"ProgressUpdateStream":"tool","MigrationTaskName":"demo"});
+    send(
+        "CreateProgressUpdateStream",
+        json!({"ProgressUpdateStreamName":"tool"}),
+        200,
+    );
+    send("ImportMigrationTask", task.clone(), 200);
+    for server in ["t", "s"] {
+        let mut link = task.clone();
+        link["DiscoveredResource"] = json!({"ConfigurationId":server,"Description":"saved"});
+        send("AssociateDiscoveredResource", link, 200);
+    }
+    let result = send(links, task.clone(), 200);
+    assert_eq!(result["DiscoveredResourceList"][0]["ConfigurationId"], "s");
+    assert_eq!(result["DiscoveredResourceList"][1]["Description"], "saved");
+    let mut limited = task;
+    limited["MaxResults"] = json!(1);
+    send(links, limited, 501);
+    for (key, count) in [("machine", 1), ("s", 1), ("missing", 0)] {
+        let out = send("ListMigrationTasks", json!({"ResourceName":key}), 200);
+        assert_eq!(
+            out["MigrationTaskSummaryList"].as_array().unwrap().len(),
+            count
+        );
+    }
+    send(
+        "NotifyApplicationState",
+        json!({"ApplicationId":"b","Status":"IN_PROGRESS","UpdateDateTime":5}),
+        200,
+    );
+    let result = send(apps, json!({}), 200);
+    assert_eq!(
+        result["ApplicationStateList"][0],
+        json!({"ApplicationId":"a","ApplicationStatus":"NOT_STARTED"})
+    );
+    let filtered = send(apps, json!({"ApplicationIds":["b"],"MaxResults":1}), 200);
+    assert_eq!(
+        filtered["ApplicationStateList"][0]["ApplicationStatus"],
+        "IN_PROGRESS"
+    );
+    assert!(
+        filtered["ApplicationStateList"][0]
+            .get("LastUpdatedTime")
+            .is_some()
+    );
+    send(apps, json!({"ApplicationIds":["b","b"]}), 400);
+    send(apps, json!({"MaxResults":1}), 501);
+}
