@@ -11,15 +11,22 @@ workspace = true
 
 [dependencies]
 base64 = "0.23"
+form_urlencoded = "1"
 hmac = "0.13"
 http = "1"
 percent-encoding = "2"
+regex = { version = "1", default-features = false, features = ["unicode"] }
+rusqlite.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"
-form_urlencoded = "1"
-rusqlite.workspace = true
+time = { workspace = true, features = ["formatting", "macros"] }
 tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["aws"] }
 tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", default-features = false }
+tenka-sim-catalog-compute = { version = "0.1.0", path = "../catalog-compute" }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+tempfile.workspace = true
 
 [dev-dependencies]
 anyhow.workspace = true

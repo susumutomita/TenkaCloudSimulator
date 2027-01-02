@@ -1,3 +1,6 @@
+mod builds;
+mod containers;
+mod pipelines;
 mod registry;
 mod sakura;
 use anyhow::{Result, ensure};
@@ -443,6 +446,7 @@ pub async fn run(opts: Options) -> Result<()> {
         #[cfg(not(any(target_os = "linux", target_os = "macos")))]
         anyhow::bail!("unsupported startup option: --battle-runtime-config");
     }
+    let containers = containers::setup(&opts).await?;
     let listener = match numeric {
         Ok(ip) => TcpListener::bind(std::net::SocketAddr::new(ip, port)).await?,
         Err(_) if name.is_empty() => {
@@ -465,8 +469,13 @@ pub async fn run(opts: Options) -> Result<()> {
             )
         })
         .transpose()?;
-    let connections = tenkacloud_simulator::startup::connections(opts.values("code-connection"))
-        .map_err(anyhow::Error::msg)?;
+    let (connections, repositories) =
+        tenkacloud_simulator::startup::connections(opts.values("code-connection"))
+            .map_err(anyhow::Error::msg)?;
+    // Pipelines and container builds read the same repositories.
+    let repositories = repositories.map(Arc::new);
+    let clones = repositories.clone().map(|git| git as _);
+    let builds = builds::options(&opts)?;
     let codecatalyst =
         tenkacloud_simulator::startup::codecatalyst(opts.get("codecatalyst-fixture"))
             .map_err(anyhow::Error::msg)?;
@@ -517,8 +526,12 @@ pub async fn run(opts: Options) -> Result<()> {
     })
     .and_then(|sim| sim.with_ssm_key(key))
     .and_then(|sim| sim.with_code_connections(connections))
+    .and_then(|sim| sim.with_pipelines(repositories.map(|git| git as _), None))
+    .and_then(|sim| sim.with_local_routes(opts.values("aws-route")))
+    .map(|sim| sim.with_builds(builds))
     .and_then(|sim| sim.with_codecatalyst_fixture(codecatalyst.as_deref()))
     .and_then(|sim| sim.with_health_events(health_events))
+    .map(|sim| sim.with_container_builds(containers.clone(), clones))
     .map(|sim| sim.with_cost_explorer(price))
     .and_then(|sim| sim.with_inference(inference.clone()))
     .map_err(anyhow::Error::msg)
@@ -559,6 +572,7 @@ pub async fn run(opts: Options) -> Result<()> {
             )
         })
         .transpose()?;
+    containers::attach(&opts, containers.as_deref(), addr)?;
     {
         let mut out = std::io::stdout().lock();
         if let Some(token) = token {
@@ -603,6 +617,7 @@ pub async fn run(opts: Options) -> Result<()> {
     let port_worker = local_ports.map(|p| tokio::spawn(p.run(sim.clone(), closing.clone())));
     let stacks = tokio::spawn(stack_worker(sim.clone(), closing.clone()));
     let health = tokio::spawn(health_worker(sim.clone(), closing.clone()));
+    let pipelines = tokio::spawn(pipelines::worker(sim.clone(), closing.clone()));
     let iot = tokio::spawn(iot_worker(sim.clone(), closing.clone()));
     let mut google = JoinSet::new();
     for worker in sim.google_workers() {
@@ -688,11 +703,13 @@ pub async fn run(opts: Options) -> Result<()> {
         // Dropping a connection does not interrupt a running synchronous call.
         // Drain those calls as well before removing SDK files and closing state.
         close.closed().await;
+        sim.close_builds().await;
         if let Some(profile) = profile {
             profile.close()?;
         }
         stacks.await??;
         health.await??;
+        pipelines.await??;
         iot.await??;
         worker_result??;
         result?;

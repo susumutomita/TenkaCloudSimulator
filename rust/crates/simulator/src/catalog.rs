@@ -3,6 +3,8 @@
 mod deliver;
 #[cfg(all(feature = "aws", feature = "python", not(target_family = "wasm")))]
 pub mod guest;
+#[cfg(feature = "aws")]
+pub(crate) mod pipelines;
 #[cfg(all(
     feature = "containers",
     feature = "python",
@@ -201,11 +203,37 @@ pub struct Runtime {
     pub given: catalog::attach::Operator,
     operator: OnceLock<catalog::attach::Operator>,
     pub ports: Option<catalog::ports::Directory>,
+    /// What the builds of CodeBuild need from outside the database.
+    #[cfg(feature = "aws")]
+    pub codebuild: std::sync::Arc<tenka_sim_catalog_compute::codebuild::ports::Config>,
+    /// Runs the builds that wait for an answer.
+    #[cfg(all(feature = "aws", unix))]
+    pub build_worker: Option<crate::ingress::builds::Worker>,
+    #[cfg(all(feature = "aws", feature = "containers", not(target_family = "wasm")))]
+    pub builds: Option<tenka_sim_workload::codebuild::Builds>,
+    /// The repositories and the work of AWS CodePipeline.
+    #[cfg(feature = "aws")]
+    pub pipelines: std::sync::Arc<tenka_sim_catalog_integration::codepipeline::Sources>,
     /// The Python code of services that runs now.
     #[cfg(all(feature = "python", not(target_family = "wasm")))]
     pub guests: catalog::guest::Running,
     #[cfg(feature = "aws")]
     pub mqtt: std::sync::Arc<tenka_sim_catalog_network::mqtt::Broker>,
+}
+impl Runtime {
+    /// Give what this process has besides the database to a request, or to
+    /// work beside the requests.
+    pub(crate) fn extend(&self, extensions: &mut http::Extensions) {
+        if let Some(directory) = &self.ports {
+            extensions.insert(directory.clone());
+        }
+        #[cfg(feature = "aws")]
+        extensions.insert(self.pipelines.clone());
+        #[cfg(feature = "aws")]
+        extensions.insert(self.codebuild.clone());
+        #[cfg(feature = "aws")]
+        extensions.insert(self.mqtt.clone());
+    }
 }
 
 /// Refuse a request that opens a connection in the way of an operation.
@@ -248,11 +276,7 @@ pub fn handle(
     request: &mut Request<Vec<u8>>,
     runtime: &Runtime,
 ) -> Option<Response<Vec<u8>>> {
-    if let Some(directory) = &runtime.ports {
-        request.extensions_mut().insert(directory.clone());
-    }
-    #[cfg(feature = "aws")]
-    request.extensions_mut().insert(runtime.mqtt.clone());
+    runtime.extend(request.extensions_mut());
     request.headers_mut().remove("x-simulator-principal");
     let address = request
         .extensions()
@@ -315,6 +339,18 @@ pub fn handle(
             .quotas
             .set(catalog::quota::History::new(index(), key));
     }
+    let mut iam = Iam { policy, user };
+    let policy: &mut dyn Policy = &mut iam;
+    #[cfg(all(feature = "aws", unix))]
+    let mut child = request
+        .extensions()
+        .get::<crate::ingress::builds::worker::Child>()
+        .cloned();
+    #[cfg(all(feature = "aws", unix))]
+    let policy = match &mut child {
+        Some(child) => child as &mut dyn Policy,
+        None => policy,
+    };
     let mut tables = Tables {
         rds: catalog::rds::Runtime {
             validate_topology: runtime.validate_topology,
@@ -328,9 +364,16 @@ pub fn handle(
         account: ACCOUNT,
         now,
         entropy: &mut |b: &mut [u8]| host.random(b),
-        policy: &mut Iam { policy, user },
+        policy,
         audit: &mut |call, reply| {
             if reply.status().is_server_error() {
+                return;
+            }
+            // The answer that the client gets follows once the build has ended.
+            #[cfg(all(feature = "aws", unix))]
+            if tenka_sim_catalog_compute::codebuild::ports::Handoff::waits(
+                call.request.extensions(),
+            ) {
                 return;
             }
             let fallback = if reply
@@ -504,6 +547,11 @@ fn desk(
 /// The native services of this process that catalog services look up.
 pub(crate) struct Neighbors<'a>(pub &'a dyn Host);
 impl catalog::attach::Platform for Neighbors<'_> {
+    #[cfg(feature = "aws")]
+    fn pipelines(&self) -> Option<&dyn catalog::attach::PipelineStore> {
+        Some(self)
+    }
+
     fn registry_password(
         &self,
         request: &Request<Vec<u8>>,

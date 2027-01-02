@@ -31,7 +31,7 @@ struct Grant {
 
 impl Authority {
     pub fn passwords(&self) -> &Passwords {
-        &self.3
+        &self.4
     }
 }
 

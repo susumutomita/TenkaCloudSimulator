@@ -8,8 +8,10 @@ pub mod bedrock_runtime;
 pub mod cloudformation;
 pub mod cloudfront;
 pub mod cloudwatch;
+pub mod codebuild;
 pub mod codecatalyst;
 pub mod codeconnections;
+pub mod codepipeline;
 #[path = "codestar-notifications/mod.rs"]
 pub mod codestar_notifications;
 pub mod config;

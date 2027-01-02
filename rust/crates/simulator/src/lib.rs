@@ -55,11 +55,25 @@ pub mod keys {
     pub use tenka_sim_aws::keys::ssm_key;
     pub use tenka_sim_core::keys::operator_token;
 }
+/// The reader of the repositories behind AWS CodeConnections.
+#[cfg(all(feature = "aws", not(target_family = "wasm")))]
+pub mod repositories {
+    pub use tenka_sim_catalog_integration::repositories::git::{Git, Provider};
+}
 pub use tenka_sim_core::{clock, id, policy, store};
 
 mod access;
 #[cfg(has_catalog)]
 mod catalog;
+#[cfg(has_catalog)]
+pub use catalog::owns as catalog_selected;
+/// The sources, the logs and the isolated worker of AWS CodeBuild.
+#[cfg(all(feature = "aws", not(target_family = "wasm")))]
+pub mod builds {
+    pub use crate::ingress::builds::Options;
+    #[cfg(unix)]
+    pub use crate::ingress::builds::Worker;
+}
 #[cfg(feature = "aws")]
 mod inference;
 #[cfg(all(
@@ -73,6 +87,8 @@ pub use catalog::program as container_program;
 pub use catalog::worker as container_worker;
 #[cfg(has_catalog)]
 pub use catalog::{body_limit as catalog_body_limit, control_limit};
+#[cfg(all(feature = "aws", feature = "containers", not(target_family = "wasm")))]
+pub use ingress::containers;
 #[cfg(feature = "aws")]
 pub use ingress::images;
 #[cfg(feature = "aws")]

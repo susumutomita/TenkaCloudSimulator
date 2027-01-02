@@ -1,22 +1,39 @@
-//! Offline CodeConnections validation. Retain only names and reject private
-//! file options before any file access. Never launch git or contact a provider.
+//! The connections whose handshake the operator completed. Startup reads the
+//! access tokens, but never launches git or contacts a provider.
 use std::{
-    collections::BTreeSet,
+    collections::BTreeMap,
     ffi::OsStr,
     net::{IpAddr, Ipv6Addr},
-    path::Path,
+    path::{Path, PathBuf},
 };
+use tenka_simulator::repositories::{Git, Provider};
 
 const NO_GIT: &str = "--code-connection needs the git command";
-const INVALID: &str =
-    "--code-connection needs <connection name>=https://<host>; http is for a loopback address only";
+const INVALID: &str = "--code-connection needs <connection name>=https://<host>[,<token file>]; http is for a loopback address only";
 
-pub fn connections(options: &[String]) -> Result<BTreeSet<String>, String> {
+/// The names of the connections and the reader of their repositories.
+pub type Connections = (std::collections::BTreeSet<String>, Option<Git>);
+
+pub fn connections(options: &[String]) -> Result<Connections, String> {
     if options.is_empty() {
-        return Ok(BTreeSet::new());
+        return Ok(Default::default());
     }
     let path = std::env::var_os("PATH").unwrap_or_default();
-    validate(options, git_on_path(&path))
+    let git = git_on_path(&path).ok_or(NO_GIT)?;
+    let providers = validate(options)?;
+    let names = providers.keys().cloned().collect();
+    Ok((names, Some(Git::new(git, providers))))
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the file that the operator names"
+)]
+fn token(file: &str) -> Option<String> {
+    let text = std::fs::read(file).ok()?;
+    let token = std::str::from_utf8(&text).ok()?.trim();
+    let valid = !token.is_empty() && token.bytes().all(|b| b.is_ascii_graphic());
+    valid.then(|| token.to_owned())
 }
 
 #[cfg(unix)]
@@ -43,21 +60,20 @@ fn executable(path: &Path) -> bool {
         .any(|ext| path.with_extension(ext).is_file())
 }
 
-fn git_on_path(path: &OsStr) -> bool {
+fn git_on_path(path: &OsStr) -> Option<PathBuf> {
+    if path.is_empty() {
+        return None;
+    }
     // Go LookPath rejects a relative first hit, even when a later
     // absolute entry also contains an executable.
-    !path.is_empty()
-        && std::env::split_paths(path)
-            .map(|dir| dir.join("git"))
-            .find(|p| executable(p))
-            .is_some_and(|p| p.is_absolute())
+    std::env::split_paths(path)
+        .map(|dir| dir.join("git"))
+        .find(|p| executable(p))
+        .filter(|p| p.is_absolute())
 }
 
-fn validate(options: &[String], git: bool) -> Result<BTreeSet<String>, String> {
-    if !git {
-        return Err(NO_GIT.into());
-    }
-    let mut names = BTreeSet::new();
+fn validate(options: &[String]) -> Result<BTreeMap<String, Provider>, String> {
+    let mut providers = BTreeMap::new();
     for option in options {
         let (name, target) = option.split_once('=').ok_or(INVALID)?;
         let (base, file) = target
@@ -71,18 +87,21 @@ fn validate(options: &[String], git: bool) -> Result<BTreeSet<String>, String> {
         {
             return Err(INVALID.into());
         }
-        if !names.insert(name.to_owned()) {
+        if providers.contains_key(name) {
             return Err(format!(
                 "--code-connection names the connection {name} twice"
             ));
         }
-        if file.is_some() {
-            return Err(format!(
-                "--code-connection does not support a token file for the connection {name}"
-            ));
-        }
+        let token = match file {
+            Some(file) => Some(token(file).ok_or_else(|| {
+                format!("--code-connection cannot read an access token for the connection {name}")
+            })?),
+            None => None,
+        };
+        let base = base.trim_end_matches('/').to_owned();
+        providers.insert(name.to_owned(), Provider { base, token });
     }
-    Ok(names)
+    Ok(providers)
 }
 
 fn host_byte(b: u8) -> bool {
@@ -213,10 +232,13 @@ mod tests {
             assert!(!provider(base), "{base}");
         }
     }
+    fn refusal(options: &[&str]) -> String {
+        let options: Vec<_> = options.iter().map(|option| (*option).to_owned()).collect();
+        validate(&options).err().unwrap_or_default()
+    }
     #[test]
     fn names_and_precedence() {
-        assert!(connections(&[]).unwrap().is_empty());
-        assert_eq!(validate(&["".into()], false).unwrap_err(), NO_GIT);
+        assert!(connections(&[]).unwrap().1.is_none());
         for bad in [
             "",
             "tides",
@@ -225,44 +247,55 @@ mod tests {
             "bad name=https://repo",
             "123456789012345678901234567890123=https://repo",
         ] {
-            assert_eq!(validate(&[bad.into()], true).unwrap_err(), INVALID);
+            assert_eq!(refusal(&[bad]), INVALID);
         }
         assert_eq!(
-            validate(&["a=https://repo".into(), "a=http://[::1],".into()], true).unwrap_err(),
+            refusal(&["a=https://repo", "a=http://[::1],"]),
             "--code-connection names the connection a twice"
         );
-        assert_eq!(
-            validate(
-                &["a=https://repo".into(), "A_.-1=https://repo".into()],
-                true
-            )
-            .unwrap(),
-            BTreeSet::from(["a".into(), "A_.-1".into()])
-        );
+        let found = validate(&["a=https://repo//".into(), "A_.-1=https://repo".into()]).unwrap();
+        let bases: Vec<_> = found
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.base.as_str()))
+            .collect();
+        assert_eq!(bases, [("A_.-1", "https://repo"), ("a", "https://repo")]);
     }
     #[test]
-    fn file_options_are_not_opened_or_accepted() {
-        for suffix in ["", "synthetic-file"] {
-            let arg = format!("tides=https://repo,{suffix}");
-            assert_eq!(
-                validate(&[arg], true).unwrap_err(),
-                "--code-connection does not support a token file for the connection tides"
-            );
+    fn a_token_is_one_line_of_its_file() -> anyhow::Result<()> {
+        use std::io::Write;
+        let missing = "--code-connection cannot read an access token for the connection tides";
+        assert_eq!(refusal(&["tides=https://repo,"]), missing);
+        for (text, token) in [
+            ("synthetic\n", Some("synthetic")),
+            ("\n", None),
+            ("a\nb", None),
+        ] {
+            let mut file = tempfile::NamedTempFile::new()?;
+            file.write_all(text.as_bytes())?;
+            let option = format!("tides=https://repo,{}", file.path().display());
+            match token {
+                None => assert_eq!(refusal(&[&option]), missing),
+                Some(_) => {
+                    let found = validate(&[option]).map_err(anyhow::Error::msg)?;
+                    assert_eq!(found["tides"].token.as_deref(), token);
+                }
+            }
         }
+        Ok(())
     }
     #[cfg(unix)]
     #[test]
     fn executable_must_be_available_without_launching_it() -> anyhow::Result<()> {
         let root = tempfile::tempdir()?;
         let path = root.path();
-        assert!(!git_on_path(path.as_os_str()));
+        assert!(git_on_path(path.as_os_str()).is_none());
         let file = tempfile::Builder::new()
             .prefix("git")
             .rand_bytes(0)
             .tempfile_in(path)?;
-        assert!(!git_on_path(path.as_os_str()));
+        assert!(git_on_path(path.as_os_str()).is_none());
         rustix::fs::fchmod(file.as_file(), rustix::fs::Mode::RWXU)?;
-        assert!(git_on_path(path.as_os_str()));
+        assert!(git_on_path(path.as_os_str()).is_some());
         Ok(())
     }
 }

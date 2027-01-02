@@ -36,7 +36,7 @@ pub(crate) mod athena;
 #[path = "checks/b2bi.rs"]
 mod b2bi;
 mod change;
-pub(crate) use change::{stored, unchanged};
+pub(crate) use change::{create, stored, unchanged};
 #[path = "checks/events.rs"]
 pub(crate) mod events;
 #[path = "checks/events_pattern.rs"]

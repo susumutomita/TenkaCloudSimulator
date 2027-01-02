@@ -238,6 +238,7 @@ impl Authority {
             service: Service::S3,
             session,
             s3_signed_millis: Some(signed),
+            routed: self.region(&sig),
         };
         verified.check_s3_time(host.unix_millis())?;
         Ok(verified)

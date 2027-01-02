@@ -2,10 +2,28 @@
 //! reach the catalog. Both endpoint spellings use the same storage scope.
 use crate::{
     raw::Raw,
-    store::{Result, Row, read, write},
+    store::{Error, Result, Row, read, write},
 };
 use rusqlite::Connection;
 use std::collections::BTreeSet;
+
+/// The name of an available connection, or why it cannot be used.
+pub fn available(db: &Connection, arn: &str) -> Result<std::result::Result<String, String>> {
+    let row = match read::find_arn(db, "codeconnections", arn) {
+        Ok(row) => row,
+        Err(Error::Database(rusqlite::Error::QueryReturnedNoRows)) => {
+            return Ok(Err(format!("The connection {arn} does not exist.")));
+        }
+        Err(error) => return Err(error),
+    };
+    let status = row.document.get("ConnectionStatus");
+    Ok(match status {
+        Some(Raw::String(status)) if status == "AVAILABLE" => Ok(row.name),
+        _ => Err(format!(
+            "The connection {arn} is not available. Its handshake is not complete."
+        )),
+    })
+}
 
 #[derive(Clone, Default)]
 pub struct Connections(pub BTreeSet<String>);

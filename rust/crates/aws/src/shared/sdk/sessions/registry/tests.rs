@@ -43,6 +43,7 @@ fn a_password_stands_for_its_role_in_one_region_for_twelve_hours() {
         service: sdk::Service::Ecr,
         session,
         s3_signed_millis: None,
+        routed: None,
     };
     let fields = [
         ("RoleArn", "arn:aws:iam::000000000000:role/TeamViewer"),
@@ -144,6 +145,7 @@ fn one_simulator_keeps_a_limited_number_of_passwords() {
         service: sdk::Service::Ecr,
         session: None,
         s3_signed_millis: None,
+        routed: None,
     };
     fill(1);
     assert!(passwords.issue(&operator, TOKYO, &clock).is_none());

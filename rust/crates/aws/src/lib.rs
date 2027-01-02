@@ -48,7 +48,7 @@ pub use cloudwatch as monitoring;
 pub use iam::{identity, roles};
 pub use s3 as buckets;
 pub(crate) use shared::unique;
-pub use shared::{schema, sdk};
+pub use shared::{schema, sdk, worker};
 #[cfg(not(target_family = "wasm"))]
 pub use ssm::keys;
 pub use ssm::{documents, inventory, parameters};

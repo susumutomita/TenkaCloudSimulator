@@ -58,6 +58,7 @@ fn stack_role_uses_declared_trust_generation_and_current_policy() {
         service: sdk::Service::Sts,
         session: None,
         s3_signed_millis: None,
+        routed: None,
     };
     let mut input = sdk::Fields::from([
         (
@@ -204,6 +205,7 @@ fn kms_describe_requires_native_role_and_distinguishes_store_outage() {
         service: sdk::Service::Sts,
         session: None,
         s3_signed_millis: None,
+        routed: None,
     };
     let fields = sdk::Fields::from([
         (
@@ -241,6 +243,7 @@ fn kms_describe_requires_native_role_and_distinguishes_store_outage() {
         service: sdk::Service::Kms,
         session: Some(role.clone()),
         s3_signed_millis: None,
+        routed: None,
     });
     let describe = |db: &mut Connection| crate::kms::handle(db, &Fixture, role.name(), &request);
     let denied = describe(&mut db);
@@ -273,6 +276,7 @@ fn stack_role_session_ends_with_its_owner() {
         service: sdk::Service::Sts,
         session: None,
         s3_signed_millis: None,
+        routed: None,
     };
     let mut input = sdk::Fields::from([
         (

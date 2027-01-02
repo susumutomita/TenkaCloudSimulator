@@ -303,6 +303,23 @@ fn dispatch(
     ))
 }
 
+fn error_text(code: &str, message: &str) -> String {
+    format!(
+        r#"<ErrorResponse xmlns="{NS}"><Error><Type>Sender</Type><Code>{code}</Code><Message>{}</Message></Error><RequestId>local-simulator</RequestId></ErrorResponse>"#,
+        escape(message)
+    )
+}
+
+/// A refusal in the error format of the Query APIs, before any service reads
+/// the request.
+pub fn refuse(code: &str, message: &str) -> Response<Vec<u8>> {
+    Response::builder()
+        .status(400)
+        .header("content-type", "text/xml")
+        .body(error_text(code, message).into_bytes())
+        .unwrap()
+}
+
 pub fn handle(
     db: &mut Connection,
     host: &dyn Host,
@@ -342,13 +359,7 @@ pub fn handle(
                 "InternalFailure" => 500,
                 _ => 400,
             };
-            (
-                status,
-                format!(
-                    r#"<ErrorResponse xmlns="{NS}"><Error><Type>Sender</Type><Code>{code}</Code><Message>{}</Message></Error><RequestId>local-simulator</RequestId></ErrorResponse>"#,
-                    escape(&message)
-                ),
-            )
+            (status, error_text(code, &message))
         }
     };
     let mut response = response

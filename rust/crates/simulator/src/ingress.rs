@@ -12,6 +12,10 @@ use http::{
 use std::sync::Mutex;
 use tenka_sim_rules::access::{self, Admission, Origin, Rejection};
 
+#[cfg(all(feature = "aws", not(target_family = "wasm")))]
+pub mod builds;
+#[cfg(all(feature = "aws", feature = "containers", not(target_family = "wasm")))]
+pub mod containers;
 #[cfg(has_machines)]
 pub(crate) mod guest;
 #[cfg(feature = "aws")]
@@ -20,6 +24,8 @@ pub mod images;
 mod iot;
 #[cfg(feature = "aws")]
 pub mod mqtt;
+#[cfg(all(feature = "aws", not(target_family = "wasm")))]
+mod pipelines;
 #[cfg(feature = "aws")]
 pub mod ports;
 #[cfg(has_services)]
@@ -431,6 +437,19 @@ impl<H: Host> Simulator<H> {
             self.catalog.ports = directory;
         }
         self
+    }
+
+    /// The `service=tenka` routes of the operator, after the start checked them.
+    #[cfg(has_aws)]
+    pub fn with_local_routes(mut self, options: &[String]) -> Result<Self, &'static str> {
+        if options.is_empty() {
+            return Ok(self);
+        }
+        let access = self.access.as_mut().filter(|_| !self.remote);
+        let access = access.ok_or("local AWS routes require authenticated loopback")?;
+        access.authority.3 =
+            tenka_sim_rules::sdk::routes::Routes::local(options.iter().map(String::as_str));
+        Ok(self)
     }
 
     #[cfg(feature = "aws-codeconnections")]

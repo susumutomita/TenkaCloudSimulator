@@ -74,6 +74,22 @@ fn bounded_dynamic_blocks_are_readable() {
     edit(&Fixture, &mut f, input.to_string().as_bytes()).unwrap();
     assert_eq!(saved(&f).unwrap().1, source);
 }
+/// Go forgets half of its window at once, so a match that far back is not always there.
+#[test]
+fn a_distant_match_is_found_only_where_go_has_it() {
+    let mut state = 1_u32;
+    let noise = core::iter::repeat_with(|| {
+        state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345) & 0x7fff_ffff;
+        (state >> 16) as u8
+    });
+    let source = noise.take(32_700).collect::<Vec<_>>().repeat(5);
+    for level in [Level::Archive, Level::Default] {
+        assert_eq!(
+            crate::sdk::digest_text(&compress(&source, level)),
+            "5c6a01bb40fdecd78e358e3a7526bb5d11fee7ec9fd980861257f962be27f2e5"
+        );
+    }
+}
 #[test]
 fn rejects_unsupported_stack_values() {
     for (key, value, reason) in [

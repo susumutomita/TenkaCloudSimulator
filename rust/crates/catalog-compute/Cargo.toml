@@ -11,13 +11,17 @@ workspace = true
 
 [dependencies]
 base64 = "0.23"
+http = "1"
 regex = { version = "1", default-features = false, features = ["unicode"] }
 rusqlite.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"
 tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["aws"] }
 time = { workspace = true, features = ["formatting", "parsing"] }
+yaml-rust2 = { version = "=0.13.2", default-features = false }
 tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", default-features = false }
+zip.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
