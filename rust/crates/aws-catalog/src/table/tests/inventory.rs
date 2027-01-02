@@ -867,3 +867,39 @@ fn graph_statistics_on_saved_properties() {
         json!(["KNOWS"])
     );
 }
+
+#[test]
+fn imported_configuration_types_and_agent_receipts() {
+    let db = store::testing::db();
+    db.execute_batch("INSERT INTO aws_ads_imports VALUES('i','us-east-1','demo','demo',NULL,'x','0',NULL,1,1);
+ INSERT INTO aws_ads_configurations VALUES('app','us-east-1','APPLICATION','example',NULL,'i'),('server','us-east-1','SERVER','machine',NULL,'i');
+ INSERT INTO aws_ads_members VALUES('server','app');
+ INSERT INTO aws_ads_collectors VALUES('one','agent-000001','0','1970-01-01T00:00:00Z','HEALTHY',0,0),
+ ('two','agent-000002','0','1970-01-01T00:00:00Z','SHUTDOWN',0,0);").unwrap();
+    let mut send = inventory_dispatch(
+        &db,
+        crate::load("discovery").unwrap().with_service_checks(),
+        "AWSPoseidonService_V2015_11_01",
+    );
+    let op = "DescribeConfigurations";
+    assert_eq!(
+        send(op, json!({"configurationIds":["app"]}), 200)["configurations"][0]["application.serverCount"],
+        "1"
+    );
+    assert_eq!(
+        send(op, json!({"configurationIds":["server"]}), 200)["configurations"][0]["server.applications"],
+        r#"[{"applicationId":"app","name":"example"}]"#
+    );
+    send(op, json!({"configurationIds":["app","server"]}), 400);
+    send(op, json!({"configurationIds":["server","server"]}), 400);
+    let items = json!({"deleteAgents":[{"agentId":"agent-000001"},{"agentId":"agent-000002"},{"agentId":"agent-000003"}]});
+    let result = send("BatchDeleteAgents", items, 200);
+    assert_eq!(result["errors"][0]["errorCode"], "AGENT_IN_USE");
+    assert_eq!(result["errors"][1]["errorCode"], "NOT_FOUND");
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM aws_ads_collectors", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
+}

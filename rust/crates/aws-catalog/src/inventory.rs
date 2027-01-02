@@ -247,6 +247,14 @@ pub(crate) fn firewalls(q: &mut Lookup, input: &Input, _: &mut Projection) -> Re
 
 pub(crate) const DISCOVERY: &[Attachment] = &[
     (
+        "discovery.DescribeConfigurations.handle",
+        Hook::Handle(discovery),
+    ),
+    (
+        "discovery.BatchDeleteAgents.handle",
+        Hook::Handle(discovery),
+    ),
+    (
         "discovery.BatchDeleteImportData.handle",
         Hook::Handle(discovery),
     ),
@@ -272,6 +280,12 @@ fn discovery(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
             "The local Migration Hub inventory is served in us-east-1.",
         )
         .into());
+    }
+    if q.call.name == "DescribeConfigurations" {
+        return migration::configurations(q);
+    }
+    if q.call.name == "BatchDeleteAgents" {
+        return migration::delete_agents(q);
     }
     if q.call.name == "BatchDeleteImportData" {
         return migration::delete_imports(q);
