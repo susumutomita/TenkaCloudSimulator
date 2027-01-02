@@ -715,6 +715,8 @@ fn question_set_drafts_and_immutable_versions() {
     };
     let draft = json!({"name":"demo","yesNo":[{"name":"goal","question":"Is there a goal?"}]});
     call("POST", "/v1/question-set", json!({"name":"empty"}), 400);
+    let duplicate = json!({"name":"demo","chooseOne":[{"name":"letter","question":"Which letter?","options":[{"name":"first","text":"İ"},{"name":"second","text":"i"}]}]});
+    call("POST", "/v1/question-set", duplicate, 400);
     let created = call("POST", "/v1/question-set", draft, 200);
     let path = format!("/v1/question-set/{}", created["id"].as_str().unwrap());
     let versions = format!("{path}/versions");
@@ -739,6 +741,8 @@ fn question_set_drafts_and_immutable_versions() {
     assert_eq!(call("POST", &versions, json!({}), 200)["version"], "2");
     let page = call("GET", &format!("{versions}?maxResults=1"), Value::Null, 200);
     assert_eq!(page["versions"][0]["version"], "DRAFT");
+    assert!(page["versions"][0]["lastModifiedAt"].is_number());
+    assert!(page["versions"][0].get("yesNo").is_none());
     let token = page["nextToken"].as_str().unwrap();
     let rest = call(
         "GET",
@@ -747,6 +751,7 @@ fn question_set_drafts_and_immutable_versions() {
         200,
     );
     assert_eq!(rest["versions"][0]["version"], "2");
+    assert!(rest["versions"][0]["lastModifiedAt"].is_number());
     assert_eq!(rest["versions"][1]["version"], "1");
     call("DELETE", &format!("{versions}/1"), Value::Null, 200);
     call(

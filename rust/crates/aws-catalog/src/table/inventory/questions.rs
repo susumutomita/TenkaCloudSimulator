@@ -104,7 +104,13 @@ fn check(doc: &Fields) -> attach::Checked {
                     ))
                     .into());
                 }
-                if !keys.insert(key) || !texts.insert(text.to_lowercase()) {
+                if !keys.insert(key)
+                    || !texts.insert(
+                        text.chars()
+                            .map(|c| c.to_lowercase().next().unwrap_or(c))
+                            .collect::<String>(),
+                    )
+                {
                     return Err(Fault::invalid(format!(
                         "The options of question {name} must have different names and texts."
                     ))
@@ -342,22 +348,7 @@ fn versions(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
         );
         rows.truncate(limit);
     }
-    let items = rows
-        .into_iter()
-        .map(|r| {
-            Raw::Object(
-                r.document
-                    .into_iter()
-                    .filter(|(k, _)| {
-                        matches!(
-                            k.as_str(),
-                            "version" | "description" | "lastModifiedAt" | "sha256"
-                        )
-                    })
-                    .collect(),
-            )
-        })
-        .collect();
+    let items = rows.into_iter().map(|r| Raw::Object(r.document)).collect();
     fields.insert("versions".into(), Raw::Array(items));
-    Ok(fields)
+    attach::output(q, fields)
 }
