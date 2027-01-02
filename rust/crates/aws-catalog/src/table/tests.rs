@@ -1,3 +1,5 @@
+#[cfg(any(feature = "all-services", feature = "service-servicediscovery"))]
+mod cloudmap;
 use super::*;
 use crate::{dispatch::Dispatcher, route::Index};
 use http::Request;
@@ -1294,12 +1296,12 @@ fn application_inventory_pages_by_stored_sequence_in_one_region() {
     send(op, json!({"Limit":51}), 400);
 }
 
-#[cfg(feature = "all-services")]
+#[cfg(any(feature = "all-services", feature = "service-servicediscovery"))]
 fn metadata_requests(service: &'static str) -> impl FnMut(&str, &str, Value, u16) -> Value {
     with_metadata(service, store::testing::db())
 }
 
-#[cfg(feature = "all-services")]
+#[cfg(any(feature = "all-services", feature = "service-servicediscovery"))]
 fn with_metadata(
     service: &'static str,
     db: Connection,

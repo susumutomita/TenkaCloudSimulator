@@ -7066,6 +7066,9 @@ REQUIRED_MUTANTS['CloudMapHTTPRegistry'] = {
 }
 REQUIRED_SOURCE_SCOPES['CloudMapHTTPRegistry'] = {
     'internal/aws/catalog/cloudmap.go',
+    'rust/crates/aws-catalog/src/attach.rs',
+    'rust/crates/aws-catalog/src/table/cloudmap.rs',
+    'rust/crates/aws-catalog/src/table/tests/cloudmap.rs',
     'internal/aws/catalog/cloudmap_instances.go',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/models/servicediscovery.json',

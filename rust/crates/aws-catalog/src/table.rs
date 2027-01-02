@@ -36,6 +36,7 @@ pub(crate) mod athena;
 #[path = "checks/b2bi.rs"]
 mod b2bi;
 mod change;
+pub(crate) mod cloudmap;
 pub(crate) use change::{create, stored, unchanged};
 #[path = "checks/events.rs"]
 pub(crate) mod events;
@@ -74,6 +75,7 @@ mod stepfunctions;
     any(
         feature = "all-services",
         feature = "service-textract",
+        feature = "service-servicediscovery",
         feature = "service-controltower",
         feature = "service-transfer",
         feature = "service-ds",

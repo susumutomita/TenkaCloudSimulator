@@ -50,6 +50,8 @@ Rust 版のネイティブ CLI で `gcp-cloudscheduler` を有効にすると、
 
 Rust 版では `/_simulator/v1/capabilities` の `services.catalog.enabledOperations` と `services.catalog.unavailableOperations` に、実行対象と未対応の操作をサービス別に示します。未対応の処理が必要な要求には HTTP 501 を返します。SDK の資料には未対応の操作も掲載しています。
 
+Rust 版の AWS Cloud Map では、ローカルの HTTP 名前空間を作成、取得、一覧表示、説明更新、削除できます。名前空間の操作記録と再試行用の記録は 24 時間保持します。タグは作成後に別途設定してください。GetService は保存済みの HTTP サービスを ID または ARN で取得します。サービスの書き込みと一覧、DNS、インスタンス操作は未対応です。
+
 AWS を有効にしたネイティブ Rust 版は、次のサービスで Go 版と同じ操作をすべて扱います。リンク先の説明は両方に当てはまります。
 
 - [AWS IoT Core](../aws-iot-core.md)：`iot` と `iot-data`。`/mqtt` の WebSocket で MQTT 3.1.1 に接続でき、トピックルールとそのアクション、`iot-jobs-data` を含む [Device Management](../aws-iot-device-management.md)、[Device Defender](../aws-iot-device-defender.md) も使えます。ルールから AWS IoT Wireless の機器へはまだ送れません。

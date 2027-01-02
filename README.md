@@ -1056,6 +1056,7 @@ The Rust program runs the 145 AWS catalog services listed in `services.catalog` 
 
 The Rust AWS catalog stores local metadata for these operations.
 
+- AWS Cloud Map supports creating, reading, listing, updating descriptions and deleting local HTTP namespaces. Namespace operation records and retry receipts last 24 hours. Apply tags separately after creation. GetService reads a saved HTTP service by ID or ARN. Service writes and listing, DNS and instance operations remain unsupported.
 - Amazon Location accepts create and update requests for place indexes, route calculators, trackers and geofence collections. DescribeGeofenceCollection counts rows belonging to that collection. Tracker and collection writes that specify KMS or EventBridge options return HTTP 501. These records do not start tracking, search for places or calculate routes.
 - DataZone supports creating and updating project records in an existing domain. Deletion checks for asset types, assets and subscription requests that still reference the project.
 - MediaLive reads saved channels by ID or as a list. Image Builder lists saved recipes, pipelines and infrastructure configurations. CodeGuru Reviewer lists saved repository associations. These reads do not start channels, builds or code reviews.

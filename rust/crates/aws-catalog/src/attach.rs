@@ -360,6 +360,7 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
             Hook::Check(crate::table::inventory::xray_target),
         )),
         "connect" => hooks.extend_from_slice(crate::connect::HOOKS),
+        "servicediscovery" => hooks.extend_from_slice(crate::table::cloudmap::HOOKS),
         "controltower" => hooks.extend_from_slice(crate::controltower::HOOKS),
         "ds" => hooks.extend_from_slice(DIRECTORY),
         "pcs" => hooks.extend_from_slice(crate::pcs::HOOKS),
