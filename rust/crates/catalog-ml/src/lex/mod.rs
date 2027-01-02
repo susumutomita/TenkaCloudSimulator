@@ -49,6 +49,14 @@ pub(super) const HOOKS: &[Attachment] = &[
         "lexv2-models.UpdateBotLocale.authorizeResource",
         Hook::Target(locale::bot),
     ),
+    (
+        "lexv2-models.DeleteBotLocale",
+        Hook::Handle(locale::metadata),
+    ),
+    (
+        "lexv2-models.DeleteBotLocale.authorizeResource",
+        Hook::Target(locale::bot),
+    ),
     ("lexv2-models.CreateIntent.check", Hook::Check(input::check)),
     ("lexv2-models.CreateIntent.handle", Hook::Handle(elements)),
     ("lexv2-models.DescribeIntent.handle", Hook::Handle(elements)),

@@ -456,3 +456,81 @@ pub(crate) fn unused_pool(
     }
     Ok(())
 }
+
+pub(crate) const CACHE: &[Attachment] = &[
+    ("storagegateway.AddCache.check", Hook::Check(check_text)),
+    ("storagegateway.AddCache.handle", Hook::Handle(add_cache)),
+];
+
+// Only the appliance's catalog document changes. The identifiers are opaque
+// strings from ListLocalDisks and never name devices on the host.
+fn add_cache(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
+    let arn = attach::text(q.input, "GatewayARN");
+    q.auth.authorize(arn)?;
+    let mut gw = gateway(q, arn)?;
+    if attach::text(&gw.document, "GatewayState") != "RUNNING" {
+        return Err(gateway_error(
+            "GatewayNotConnected",
+            format!("The gateway {arn} is not running."),
+        )
+        .into());
+    }
+    let kind = attach::text(&gw.document, "GatewayType");
+    if !matches!(kind, "CACHED" | "VTL" | "FILE_S3") {
+        return Err(gateway_error(
+            "NotSupported",
+            format!("This operation is not supported by a {kind} gateway."),
+        )
+        .into());
+    }
+    let Some(Raw::Array(ids)) = q.input.get("DiskIds") else {
+        return Err(invalid_tags("DiskIds are required.").into());
+    };
+    if ids.is_empty() {
+        return Err(invalid_tags("DiskIds must name at least one disk.").into());
+    }
+    let disks = gw.document.get_mut("Disks");
+    let disks = match disks {
+        Some(Raw::Array(items)) => items.as_mut_slice(),
+        _ => &mut [],
+    };
+    let mut chosen = std::collections::BTreeSet::new();
+    for id in ids {
+        let Raw::String(id) = id else {
+            return Err(invalid_tags("A disk ID must be a string.").into());
+        };
+        if !chosen.insert(id) {
+            return Err(invalid_tags(format!("Disk {id} is named twice.")).into());
+        }
+        let disk = disks
+            .iter_mut()
+            .find_map(|item| match item {
+                Raw::Object(fields) if !id.is_empty() && attach::text(fields, "DiskId") == id => {
+                    Some(fields)
+                }
+                _ => None,
+            })
+            .ok_or_else(|| {
+                gateway_error(
+                    "DiskDoesNotExist",
+                    format!("Disk {id} is not a local disk of the gateway."),
+                )
+            })?;
+        if disk.contains_key("DiskAllocationType") {
+            return Err(gateway_error(
+                "DiskAlreadyAllocated",
+                format!("Disk {id} is already allocated."),
+            )
+            .into());
+        }
+        disk.insert(
+            "DiskAllocationType".into(),
+            Raw::String("CACHE_STORAGE".into()),
+        );
+    }
+    // The sequence and generation guard the whole batch against stale writes.
+    let tx = crate::mutation::begin(q.call.request, q.db)?;
+    store::write::update_row(&tx, &gw)?;
+    crate::mutation::commit(q.call.request, tx)?;
+    Ok(Fields::from([("GatewayARN".into(), Raw::String(gw.arn))]))
+}

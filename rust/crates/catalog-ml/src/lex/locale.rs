@@ -60,7 +60,39 @@ pub(super) fn metadata(
             attach::fault("unimplemented", "", "Only locale metadata is supported.").into(),
         );
     }
+    if q.call.name == "DeleteBotLocale" {
+        return delete(q, out);
+    }
     attach::generic(q, input, out)
+}
+
+// The catalog row and its separately stored DRAFT definitions must disappear
+// together. Leave snapshots and runtime state entirely outside this operation.
+fn delete(q: &mut Lookup<'_, '_, '_, '_>, out: &mut Projection<'_, '_>) -> Result<Fields> {
+    attach::only(q, &[])?;
+    let (mut row, _) = q.lookup(attach::resource(q, "botLocale")?)?;
+    let tx = super::mutation::begin(q.call.request, q.db)?;
+    let key = [row.region.as_str(), row.parent.as_str(), row.name.as_str()];
+    if row.document.contains_key("SimulatorBuildSubmitted")
+        || text(&row.document, "botLocaleStatus") != "NotBuilt"
+        || tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM aws_lex_builds WHERE region=?1 AND bot_id=?2 AND locale=?3)
+             OR EXISTS(SELECT 1 FROM aws_lex_sessions WHERE region=?1 AND bot_id=?2 AND locale=?3)",
+            key, |r| r.get::<_, bool>(0),
+        )?
+    {
+        return Err(attach::fault("unimplemented", "", "Only unbuilt DRAFT locale definitions can be deleted.").into());
+    }
+    super::write::delete_row(&tx, &row)?;
+    tx.execute(
+        "DELETE FROM aws_lex_elements WHERE region=? AND bot_id=? AND locale=?",
+        key,
+    )?;
+    row.document
+        .insert("botLocaleStatus".into(), Raw::String("Deleting".into()));
+    let reply = out.output(&row)?;
+    super::mutation::commit(q.call.request, tx)?;
+    Ok(reply)
 }
 
 pub(super) fn view(view: &Viewed<'_>, out: &mut Fields) -> Checked {

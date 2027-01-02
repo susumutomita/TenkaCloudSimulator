@@ -114,23 +114,39 @@ impl Request<'_> {
         tx: &Transaction<'_>,
         op: &str,
         input: &Value,
+        invalid: fn(&str) -> Error,
     ) -> Result<Value> {
         let new = op == "CreateProduct";
         let data = if new {
-            if input["ProductType"] != TYPE {
-                return Err(INVALID);
-            }
-            &input["ProvisioningArtifactParameters"]
+            input.get("ProvisioningArtifactParameters").ok_or_else(|| {
+                invalid("ProvisioningArtifactParameters is required for a CLOUD_FORMATION_TEMPLATE product.")
+            })?
         } else {
             &input["Parameters"]
         };
-        if data.get("Type").is_some_and(|v| v != TYPE)
-            || data["Info"].as_object().is_none_or(|m| m.len() != 1)
-        {
-            return Err(INVALID);
+        check_text(data, &["Name", "Description"], invalid)?;
+        if data.get("Type").is_some_and(|v| v != TYPE) {
+            return Err(invalid(
+                "Only provisioning artifacts of Type CLOUD_FORMATION_TEMPLATE are supported.",
+            ));
         }
-        let name = version_name(data["Name"].as_str().unwrap_or_default())?;
-        let description = plain(data["Description"].as_str().unwrap_or_default())?;
+        let name = version_name(data["Name"].as_str().unwrap_or_default())
+            .map_err(|_| invalid("Provisioning artifact names contain no spaces."))?;
+        let description = data["Description"].as_str().unwrap_or_default();
+        if data["Info"].get("ImportFromPhysicalId").is_some() {
+            return Err(invalid(
+                "ImportFromPhysicalId is not supported; use LoadTemplateFromURL with a local S3 object.",
+            ));
+        }
+        if data["Info"].as_object().is_none_or(|m| m.len() != 1)
+            || data["Info"]["LoadTemplateFromURL"]
+                .as_str()
+                .is_none_or(str::is_empty)
+        {
+            return Err(invalid(
+                "Info must hold exactly one key, LoadTemplateFromURL.",
+            ));
+        }
         let url = text(&data["Info"], "LoadTemplateFromURL")?;
         let (bucket, key) = location(url, self.region)?;
         let mut product = if new {
@@ -162,7 +178,9 @@ impl Request<'_> {
             .optional()?;
         let artifact = if let Some((prior, id, fingerprint)) = saved {
             if fp != fingerprint || (!new && product != prior) {
-                return Err(INVALID);
+                return Err(invalid(
+                    "The idempotency token was used with a different request.",
+                ));
             }
             product = prior;
             id

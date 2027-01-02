@@ -14934,6 +14934,7 @@ REQUIRED_MUTANTS['A2IHumanLoops'] = {
     'DescribeAcrossRegions',
 }
 REQUIRED_SOURCE_SCOPES['A2IHumanLoops'] = {
+    'rust/crates/aws-catalog/src/inventory/a2i.rs',
     'internal/aws/catalog/a2i_human_loops.go',
     'internal/aws/catalog/a2i_human_loops_test.go',
     'internal/aws/catalog/models/sagemaker-a2i-runtime.json',
@@ -23500,6 +23501,7 @@ for _owners, _files in (
             'AWSServiceRouting',
         ),
         (
+            'rust/crates/aws-catalog/src/checks/ecs.rs',
             'rust/crates/aws-catalog/src/checks/service.rs',
             'rust/crates/aws-catalog/src/checks/translate.rs',
         ),

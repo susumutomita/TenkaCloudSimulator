@@ -129,6 +129,7 @@ fn serve(
     _: &mut Projection<'_, '_>,
 ) -> Result<Fields> {
     let operation = q.call.name;
+    let fields = q.input;
     attach::plainly(
         q,
         input,
@@ -152,20 +153,20 @@ fn serve(
                 allowed: call.allow,
                 templates: &Local(call.platform),
             }
-            .run(call.tx, call.operation, call.input)
+            .dispatch(call.tx, call.operation, call.input, |reason| {
+                Error::Refused(reason.into())
+            })
         },
-        |error| refusal(operation, error),
+        |error| refusal(operation, fields, error),
     )
 }
 
 const INVALID: &str = "InvalidParametersException";
+const ENGLISH_ONLY: &str = "The simulator returns messages in English only (AcceptLanguage en).";
 
 fn english(input: &mut Fields) -> Checked {
     if input.contains_key("AcceptLanguage") && text(input, "AcceptLanguage") != "en" {
-        return Err(refuse(
-            INVALID,
-            "The simulator returns messages in English only (AcceptLanguage en).",
-        ));
+        return Err(refuse(INVALID, ENGLISH_ONLY));
     }
     Ok(())
 }
@@ -179,18 +180,48 @@ fn portfolio(input: &mut Fields) -> Checked {
     Ok(())
 }
 
-fn refusal(operation: &str, error: Error) -> Option<Failure> {
+fn invalid_reason(operation: &str, fields: &Fields) -> &'static str {
+    const GENERIC: &str =
+        "One or more parameters have a value that AWS Service Catalog does not accept together.";
+    if matches!(
+        operation,
+        "DeletePortfolio"
+            | "DescribeProvisionedProduct"
+            | "CreateProduct"
+            | "CreateProvisioningArtifact"
+    ) && fields.contains_key("AcceptLanguage")
+        && text(fields, "AcceptLanguage") != "en"
+    {
+        return ENGLISH_ONLY;
+    }
+    match operation {
+        "DescribeProvisionedProduct" => {
+            match (fields.contains_key("Id"), fields.contains_key("Name")) {
+                (false, false) => "Specify Id or Name.",
+                (true, true) => "Specify Id or Name, not both.",
+                _ => GENERIC,
+            }
+        }
+        "CreateProduct" if fields.contains_key("SourceConnection") => {
+            "SourceConnection is not supported: no external repository is reachable."
+        }
+        _ => GENERIC,
+    }
+}
+
+fn refusal(operation: &str, fields: &Fields, error: Error) -> Option<Failure> {
     Some(match error {
         Error::AccessDeniedException | Error::Internal => return None,
         Error::Refused(reason) => refuse(INVALID, reason),
-        Error::InvalidParametersException => refuse(
-            INVALID,
-            "One or more parameters have a value that AWS Service Catalog does not accept together.",
-        ),
+        Error::InvalidParametersException => refuse(INVALID, invalid_reason(operation, fields)),
         Error::ResourceNotFoundException => fault(
             "notfound",
             "ResourceNotFoundException",
-            "The portfolio, product, version or record was not found.",
+            match operation {
+                "DeletePortfolio" => format!("The portfolio {} was not found.", text(fields, "Id")),
+                "DescribeProvisionedProduct" => "The provisioned product was not found.".into(),
+                _ => "The portfolio, product, version or record was not found.".into(),
+            },
         ),
         Error::LimitExceededException => refuse(
             "LimitExceededException",
@@ -200,7 +231,7 @@ fn refusal(operation: &str, error: Error) -> Option<Failure> {
             "dependents",
             "ResourceInUseException",
             if operation == "DeletePortfolio" {
-                "The portfolio has products or principals; disassociate them first."
+                "The portfolio has associated products or principals; disassociate them first."
             } else {
                 "The product is associated with a portfolio; disassociate it first."
             },

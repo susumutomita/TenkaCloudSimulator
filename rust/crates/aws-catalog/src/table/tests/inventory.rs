@@ -1063,3 +1063,317 @@ fn runtime_change_preserves_legacy_version_and_rejects_stale_writes() {
         .unwrap();
     assert_eq!(versions, ["FLINK-1_18", "FLINK-1_20"]);
 }
+
+#[test]
+fn sagemaker_deletes_only_stored_definitions() {
+    let service = crate::load("sagemaker").unwrap().with_service_checks();
+    for name in [
+        "CreateEndpoint",
+        "UpdateEndpoint",
+        "DeleteEndpoint",
+        "DeleteTrainingJob",
+    ] {
+        assert!(!supported(&service, name), "{name}");
+    }
+    let db = store::testing::db();
+    let mut send = inventory_dispatch(&db, service, "SageMaker");
+    let tx = db.unchecked_transaction().unwrap();
+    for region in ["us-east-1", "us-west-2"] {
+        let row = Row {
+            service: "sagemaker".into(),
+            region: region.into(),
+            kind: "model".into(),
+            id: "sample".into(),
+            name: "sample".into(),
+            arn: format!("arn:aws:sagemaker:{region}:000000000000:model/sample"),
+            document: [("ModelName".into(), crate::raw::Raw::String("sample".into()))].into(),
+            seq: write::next_seq(&tx).unwrap(),
+            generation: 1,
+            ..Row::default()
+        };
+        write::insert_row(&tx, &row).unwrap();
+    }
+    tx.commit().unwrap();
+    let config = json!({"EndpointConfigName":"demo","ProductionVariants":[{"VariantName":"blue","ModelName":"sample","InstanceType":"ml.m5.large","InitialInstanceCount":1}]});
+    send("CreateEndpointConfig", config, 200);
+    let key = json!({"EndpointConfigName":"demo"});
+    let detail = send("DescribeEndpointConfig", key.clone(), 200);
+    assert_eq!(detail["ProductionVariants"][0]["ModelName"], "sample");
+    let endpoint = "arn:aws:sagemaker:us-east-1:000000000000:endpoint/saved";
+    db.execute("INSERT INTO aws_catalog_resources VALUES('sagemaker','us-east-1','endpoint','','saved','saved',?,?,'{}',500,1)",
+       rusqlite::params![endpoint,json!({"EndpointConfigName":"demo"}).to_string()]).unwrap();
+    db.execute(
+        "INSERT INTO aws_sagemaker_loaded VALUES(?,'blue',1.0,'sample')",
+        [endpoint],
+    )
+    .unwrap();
+    send("DeleteEndpointConfig", key.clone(), 200);
+    send("DescribeEndpointConfig", key, 400);
+    send("DeleteModel", json!({"ModelName":"sample"}), 200);
+    send("DeleteModel", json!({"ModelName":"sample"}), 400);
+    assert_eq!(
+        db.query_row(
+            "SELECT model FROM aws_sagemaker_loaded WHERE endpoint=?",
+            [endpoint],
+            |r| r.get::<_, String>(0)
+        )
+        .unwrap(),
+        "sample"
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT region FROM aws_catalog_resources WHERE service='sagemaker' AND kind='model'",
+            [],
+            |row| row.get::<_, String>(0)
+        )
+        .unwrap(),
+        "us-west-2"
+    );
+}
+
+#[test]
+fn human_loop_metadata_pages_and_terminal_deletion() {
+    let db = store::testing::db();
+    let service = crate::load("sagemaker-a2i-runtime")
+        .unwrap()
+        .with_service_checks();
+    for op in ["StartHumanLoop", "StopHumanLoop"] {
+        assert!(!supported(&service, op));
+    }
+    let mut send = inventory_http(&db, service);
+    let mut request = |method: &str, path: &str, status| {
+        send(
+            Request::builder()
+                .method(method)
+                .uri(path)
+                .header("x-simulator-service", "sagemaker")
+                .body(vec![])
+                .unwrap(),
+            status,
+        )
+    };
+    let prefix = "arn:aws:sagemaker:us-east-1:000000000000";
+    let flow = format!("{prefix}:flow-definition/demo");
+    let path = format!("/human-loops?FlowDefinitionArn={flow}&MaxResults=1");
+    assert_eq!(request("GET", &path, 200)["HumanLoopSummaries"], json!([]));
+    for (name, status, uri) in [
+        ("first", "Completed", "s3://demo/output.json"),
+        ("second", "Stopped", ""),
+        ("third", "InProgress", ""),
+    ] {
+        db.execute("INSERT INTO aws_a2i_human_loops(region,name,arn,flow_arn,status,created_ms,input,output_uri)
+         VALUES('us-east-1',?,?,?,?,1000,'{}',?)",rusqlite::params![name,format!("{prefix}:human-loop/{name}"),flow,status,uri]).unwrap();
+    }
+    for (key, count) in [("CreationTimeAfter", 1), ("CreationTimeBefore", 0)] {
+        let filtered = request("GET", &format!("{path}&{key}=1970-01-01T00:00:01Z"), 200);
+        assert_eq!(
+            filtered["HumanLoopSummaries"].as_array().unwrap().len(),
+            count
+        );
+    }
+    let page = request("GET", &path, 200);
+    assert_eq!(page["HumanLoopSummaries"][0]["HumanLoopName"], "first");
+    let next = format!("{path}&NextToken={}", page["NextToken"].as_str().unwrap());
+    assert_eq!(
+        request("GET", &next, 200)["HumanLoopSummaries"][0]["HumanLoopName"],
+        "second"
+    );
+    assert_eq!(
+        request("GET", &format!("{next}&SortOrder=Descending"), 400)["Message"],
+        "NextToken is not valid for this request."
+    );
+    assert_eq!(
+        request("GET", &format!("{path}&SortOrder=Descending"), 200)["HumanLoopSummaries"][0]["HumanLoopName"],
+        "third"
+    );
+    let detail = request("GET", "/human-loops/first", 200);
+    assert_eq!(
+        detail["HumanLoopOutput"]["OutputS3Uri"],
+        "s3://demo/output.json"
+    );
+    assert!(detail.get("Input").is_none());
+    assert_eq!(
+        request("DELETE", "/human-loops/third", 400)["Message"],
+        "Human loop third is InProgress; stop it before deleting it."
+    );
+    assert_eq!(
+        request("GET", "/human-loops/third", 200)["HumanLoopStatus"],
+        "InProgress"
+    );
+    for name in ["first", "second"] {
+        let path = format!("/human-loops/{name}");
+        request("DELETE", &path, 200);
+        if name == "first" {
+            assert_eq!(
+                request("GET", &next, 200)["HumanLoopSummaries"][0]["HumanLoopName"],
+                "second"
+            );
+        }
+        assert_eq!(
+            request("GET", &path, 404)["Message"],
+            format!("Human loop {name} does not exist.")
+        );
+        assert_eq!(
+            request("DELETE", &path, 404)["Message"],
+            format!("Human loop {name} does not exist.")
+        );
+    }
+}
+
+#[test]
+fn ecs_empty_cluster_inventory_round_trip() {
+    let db = store::testing::db();
+    let svc = crate::load("ecs").unwrap().with_service_checks();
+    for op in [
+        "RunTask",
+        "CreateService",
+        "UpdateClusterSettings",
+        "UpdateCluster",
+    ] {
+        assert!(!supported(&svc, op), "{op}");
+    }
+    let mut send = inventory_dispatch(&db, svc, "AmazonEC2ContainerServiceV20141113");
+    for name in ["invalid.name", &"a".repeat(256)] {
+        let err = send("CreateCluster", json!({"clusterName":name}), 400);
+        assert!(
+            err["__type"]
+                .as_str()
+                .unwrap()
+                .ends_with("InvalidParameterException")
+        );
+    }
+    send("CreateCluster", json!({"settings":[]}), 501);
+    send("CreateCluster", json!({"capacityProviders":["other"]}), 400);
+    let created = send("CreateCluster", json!({}), 200);
+    assert_eq!(created["cluster"]["clusterName"], "default");
+    let duplicate = send("CreateCluster", json!({"clusterName":"default"}), 400);
+    assert!(
+        duplicate["__type"]
+            .as_str()
+            .unwrap()
+            .ends_with("InvalidParameterException"),
+        "{duplicate}"
+    );
+    let arn = created["cluster"]["clusterArn"].as_str().unwrap();
+    assert_eq!(
+        send("ListClusters", json!({}), 200)["clusterArns"],
+        json!([arn])
+    );
+    let tags = json!([{"key":"project","value":"sample"}]);
+    let target = json!({"resourceArn":arn});
+    send("TagResource", json!({"resourceArn":arn,"tags":tags}), 200);
+    assert_eq!(
+        send("ListTagsForResource", target.clone(), 200)["tags"],
+        tags
+    );
+    send(
+        "UntagResource",
+        json!({"resourceArn":arn,"tagKeys":["project"]}),
+        200,
+    );
+    assert_eq!(send("ListTagsForResource", target, 200)["tags"], json!([]));
+    let change = |provider| json!({"cluster":arn,"capacityProviders":["FARGATE"],"defaultCapacityProviderStrategy":[{"capacityProvider":provider,"weight":1}]});
+    send("PutClusterCapacityProviders", change("FARGATE"), 200);
+    send("PutClusterCapacityProviders", change("FARGATE_SPOT"), 400);
+    let response = send("DescribeClusters", json!({}), 200);
+    let row = &response["clusters"][0];
+    assert_eq!(
+        row["defaultCapacityProviderStrategy"][0]["capacityProvider"],
+        "FARGATE"
+    );
+    assert_eq!(row["activeServicesCount"], 0);
+    assert_eq!(
+        send("DeleteCluster", json!({"cluster":"default"}), 200)["cluster"]["status"],
+        "INACTIVE"
+    );
+    assert_eq!(
+        send("ListClusters", json!({}), 200)["clusterArns"],
+        json!([])
+    );
+    send("CreateCluster", json!({"clusterName":"default"}), 200);
+    assert_eq!(
+        send("DescribeClusters", json!({"clusters":[]}), 200)["clusters"][0]["capacityProviders"],
+        json!([])
+    );
+}
+
+#[test]
+fn ecs_cluster_selection_and_stored_dependency_guards() {
+    let db = store::testing::db();
+    let svc = crate::load("ecs").unwrap().with_service_checks();
+    let mut send = inventory_dispatch(&db, svc, "AmazonEC2ContainerServiceV20141113");
+    send("CreateCluster", json!({"clusterName":"sample_1"}), 200);
+    let absent = send("DescribeClusters", json!({}), 200);
+    assert_eq!(absent["clusters"], json!([]));
+    assert_eq!(
+        absent["failures"],
+        json!([{"arn":"default","reason":"MISSING"}])
+    );
+    let tx = db.unchecked_transaction().unwrap();
+    for (id, parent, kind, doc) in [
+        ("a", "sample_1", "service", json!({"status":"ACTIVE"})),
+        ("b", "sample_1", "task", json!({"_status":"PENDING"})),
+        ("c", "sample_1", "task", json!({"_status":"RUNNING"})),
+        ("d", "default", "task", json!({"_status":"PENDING"})),
+        ("e", "default", "service", json!({"status":"INACTIVE"})),
+        ("f", "retired", "service", json!({"status":"INACTIVE"})),
+        ("g", "unknown", "service", json!({})),
+    ] {
+        write::insert_row(
+            &tx,
+            &Row {
+                service: "ecs".into(),
+                region: "us-east-1".into(),
+                kind: kind.into(),
+                parent: parent.into(),
+                id: id.into(),
+                name: id.into(),
+                arn: format!("arn:aws:ecs:us-east-1:000000000000:{kind}/{parent}/{id}"),
+                seq: write::next_seq(&tx).unwrap(),
+                document: crate::attach::document(&doc).unwrap(),
+                ..Row::default()
+            },
+        )
+        .unwrap();
+    }
+    tx.commit().unwrap();
+    for name in ["retired", "unknown"] {
+        send("CreateCluster", json!({"clusterName":name}), 200);
+    }
+    send("DeleteCluster", json!({"cluster":"unknown"}), 501);
+    send("DeleteCluster", json!({"cluster":"retired"}), 200);
+    let remaining = |parent| {
+        crate::store::read::list(&db, "ecs", "us-east-1", "service", parent)
+            .unwrap()
+            .len()
+    };
+    assert_eq!(remaining("retired"), 0);
+    assert_eq!(remaining("unknown"), 1);
+    assert_eq!(remaining("default"), 1);
+    send("CreateCluster", json!({}), 200);
+    send("DeleteCluster", json!({"cluster":"default"}), 501);
+    assert_eq!(
+        send("DescribeClusters", json!({}), 200)["clusters"][0]["pendingTasksCount"],
+        1
+    );
+    let described = send("DescribeClusters", json!({"clusters":["sample_1"]}), 200);
+    let row = &described["clusters"][0];
+    for key in [
+        "activeServicesCount",
+        "pendingTasksCount",
+        "runningTasksCount",
+    ] {
+        assert_eq!(row[key], 1);
+    }
+    let err = send("DeleteCluster", json!({"cluster":"sample_1"}), 400);
+    assert!(
+        err["__type"]
+            .as_str()
+            .unwrap()
+            .ends_with("ClusterContainsServicesException")
+    );
+    assert_eq!(
+        send("DescribeClusters", json!({"clusters":["sample_1"]}), 200),
+        described
+    );
+}

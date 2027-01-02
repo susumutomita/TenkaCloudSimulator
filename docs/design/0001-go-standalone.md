@@ -140,7 +140,7 @@ Rust 版はこのほか、`CreateJob`、`GetJob`、`ListJobs`、`UpdateJob` と�
 
 Deadline の静的なジョブ名は1〜128文字、ステップ名は1〜64文字で、Unicode スカラー値を数える。ASCII の英数字・空白・ピリオド・アンダースコア・ハイフン、漢字・ひらがな・カタカナの文字、長音符「ー」と記号 `・、。（）「」『』【】［］` を許可する。例としてジョブ「月次・集計」のステップ「集計（東京）」を保存できる。制御文字やその他の記号には対応しない。
 
-Rust 版の AppStream は `CreateStack`、`DescribeStacks`、`UpdateStack` でローカルのスタック情報を保存・参照・更新する。作成時と `TagResource` では入れ子の文字列とタグキーを保存前に検査する。`DeleteStack` は未割当のスタック、`DeleteFleet` は保存済みの停止中かつ容量ゼロの Elastic フリートを削除する。削除と同じトランザクションで両者の関連付けを確認し、関連付けがあれば `ResourceInUseException` を返す。ユーザー割当のあるスタックや条件外のフリートの削除は HTTP 501 のままとする。ストリーミングは開始しない。
+Rust 版の AppStream は `CreateStack`、`DescribeStacks`、`UpdateStack` でローカルのスタック情報を保存・参照・更新する。作成時と `TagResource` では入れ子の文字列とタグキーを保存前に検査する。`DeleteStack` は未割当のスタック、`DeleteFleet` は保存済みの停止中かつ容量ゼロの Elastic フリートを削除する。削除と同じトランザクションで両者の関連付けを確認し、関連付けがあれば `ResourceInUseException` を返す。ユーザー割当のあるスタックや条件外のフリートの削除は HTTP 501 のままとする。保存済みの停止中かつ容量ゼロの Elastic フリートでは `UpdateFleet` で `DisplayName` と `Description` を更新できる。他の更新項目が混在する場合は何も保存せず HTTP 501 を返す。`CreateFleet` は未対応。ストリーミングは開始しない。
 
 Rust 版の Rekognition は `CreateProject` でプロジェクト情報を保存する。Go 版と同じく `AutoUpdate` を指定する場合は、無効化する場合も `Feature=CONTENT_MODERATION` が必要になる。作成時に学習や画像処理は行わない。
 
@@ -1300,6 +1300,7 @@ Rust 版の AWS カタログでは次のメタデータを SQLite で扱う。
 - Location はローカルのコレクションに合成した円の定義を保存する。単体登録・一括登録・取得・一覧・一括削除に対応し、Polygon と MultiPolygon の登録には 501 を返す。Geobuf は入力エラーとする。端末の位置判定は行わない。
 - Device Farm はローカルプロジェクト内のデバイスプール定義の作成・取得・一覧・更新・削除に対応する。端末は割り当てない。
 - AppConfig は保存済みの時刻から環境の状態を算出して詳細と一覧に表示する。進行中の記録が参照する環境とデプロイ戦略の削除を拒否する。デプロイは開始しない。
+- AppConfig は `LocationUri=hosted` で型が未指定または `AWS.Freeform` の設定プロファイルを作成し、名前・説明の更新と削除に対応する。同じアプリケーションで使用中なら削除に 409 を返す。保存済みバージョンが残る場合は 501 を返して保持する。外部参照・バリデーター・鍵・ロールの設定には対応しない。
 - DataZone は保存済みドメインの名前と説明だけを更新できる。
 - ACM の `GetAccountConfiguration` と `PutAccountConfiguration` はリージョンごとに証明書の期限通知設定を読み書きする。通知は送信しない。
 - Entity Resolution ではスキーママッピングを作成・更新・削除できる。Lex では保存済み DRAFT ボットのロケールを作成・参照・一覧・更新できる。照合ジョブやボットのビルドは実行しない。
