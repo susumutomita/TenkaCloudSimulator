@@ -950,3 +950,146 @@ fn batch_consumable_resource_starts_fully_available_on_recreation() {
         send("/v1/deleteconsumableresource", selector, 200);
     }
 }
+
+#[test]
+fn ecs_empty_cluster_inventory_round_trip() {
+    let db = store::testing::db();
+    let svc = crate::load("ecs").unwrap().with_service_checks();
+    for op in [
+        "RunTask",
+        "CreateService",
+        "UpdateClusterSettings",
+        "UpdateCluster",
+    ] {
+        assert!(!supported(&svc, op), "{op}");
+    }
+    let mut send = inventory_dispatch(&db, svc, "AmazonEC2ContainerServiceV20141113");
+    for name in ["invalid.name", &"a".repeat(256)] {
+        let err = send("CreateCluster", json!({"clusterName":name}), 400);
+        assert!(
+            err["__type"]
+                .as_str()
+                .unwrap()
+                .ends_with("InvalidParameterException")
+        );
+    }
+    send("CreateCluster", json!({"settings":[]}), 501);
+    send("CreateCluster", json!({"capacityProviders":["other"]}), 400);
+    let created = send("CreateCluster", json!({}), 200);
+    assert_eq!(created["cluster"]["clusterName"], "default");
+    let duplicate = send("CreateCluster", json!({"clusterName":"default"}), 400);
+    assert!(
+        duplicate["__type"]
+            .as_str()
+            .unwrap()
+            .ends_with("InvalidParameterException"),
+        "{duplicate}"
+    );
+    let arn = created["cluster"]["clusterArn"].as_str().unwrap();
+    assert_eq!(
+        send("ListClusters", json!({}), 200)["clusterArns"],
+        json!([arn])
+    );
+    let tags = json!([{"key":"project","value":"sample"}]);
+    let target = json!({"resourceArn":arn});
+    send("TagResource", json!({"resourceArn":arn,"tags":tags}), 200);
+    assert_eq!(
+        send("ListTagsForResource", target.clone(), 200)["tags"],
+        tags
+    );
+    send(
+        "UntagResource",
+        json!({"resourceArn":arn,"tagKeys":["project"]}),
+        200,
+    );
+    assert_eq!(send("ListTagsForResource", target, 200)["tags"], json!([]));
+    let change = |provider| json!({"cluster":arn,"capacityProviders":["FARGATE"],"defaultCapacityProviderStrategy":[{"capacityProvider":provider,"weight":1}]});
+    send("PutClusterCapacityProviders", change("FARGATE"), 200);
+    send("PutClusterCapacityProviders", change("FARGATE_SPOT"), 400);
+    let response = send("DescribeClusters", json!({}), 200);
+    let row = &response["clusters"][0];
+    assert_eq!(
+        row["defaultCapacityProviderStrategy"][0]["capacityProvider"],
+        "FARGATE"
+    );
+    assert_eq!(row["activeServicesCount"], 0);
+    assert_eq!(
+        send("DeleteCluster", json!({"cluster":"default"}), 200)["cluster"]["status"],
+        "INACTIVE"
+    );
+    assert_eq!(
+        send("ListClusters", json!({}), 200)["clusterArns"],
+        json!([])
+    );
+    send("CreateCluster", json!({"clusterName":"default"}), 200);
+    assert_eq!(
+        send("DescribeClusters", json!({"clusters":[]}), 200)["clusters"][0]["capacityProviders"],
+        json!([])
+    );
+}
+
+#[test]
+fn ecs_cluster_selection_and_stored_dependency_guards() {
+    let db = store::testing::db();
+    let svc = crate::load("ecs").unwrap().with_service_checks();
+    let mut send = inventory_dispatch(&db, svc, "AmazonEC2ContainerServiceV20141113");
+    send("CreateCluster", json!({"clusterName":"sample_1"}), 200);
+    let absent = send("DescribeClusters", json!({}), 200);
+    assert_eq!(absent["clusters"], json!([]));
+    assert_eq!(
+        absent["failures"],
+        json!([{"arn":"default","reason":"MISSING"}])
+    );
+    let tx = db.unchecked_transaction().unwrap();
+    for (id, parent, kind, doc) in [
+        ("a", "sample_1", "service", json!({"status":"ACTIVE"})),
+        ("b", "sample_1", "task", json!({"_status":"PENDING"})),
+        ("c", "sample_1", "task", json!({"_status":"RUNNING"})),
+        ("d", "default", "task", json!({"_status":"PENDING"})),
+        ("e", "default", "service", json!({"status":"INACTIVE"})),
+    ] {
+        write::insert_row(
+            &tx,
+            &Row {
+                service: "ecs".into(),
+                region: "us-east-1".into(),
+                kind: kind.into(),
+                parent: parent.into(),
+                id: id.into(),
+                name: id.into(),
+                arn: format!("arn:aws:ecs:us-east-1:000000000000:{kind}/{parent}/{id}"),
+                seq: write::next_seq(&tx).unwrap(),
+                document: crate::attach::document(&doc).unwrap(),
+                ..Row::default()
+            },
+        )
+        .unwrap();
+    }
+    tx.commit().unwrap();
+    send("CreateCluster", json!({}), 200);
+    send("DeleteCluster", json!({"cluster":"default"}), 501);
+    assert_eq!(
+        send("DescribeClusters", json!({}), 200)["clusters"][0]["pendingTasksCount"],
+        1
+    );
+    let described = send("DescribeClusters", json!({"clusters":["sample_1"]}), 200);
+    let row = &described["clusters"][0];
+    for key in [
+        "activeServicesCount",
+        "pendingTasksCount",
+        "runningTasksCount",
+    ] {
+        assert_eq!(row[key], 1);
+    }
+    let err = send("DeleteCluster", json!({"cluster":"sample_1"}), 400);
+    assert!(
+        err["__type"]
+            .as_str()
+            .unwrap()
+            .ends_with("ClusterContainsServicesException")
+    );
+    assert_eq!(
+        send("DescribeClusters", json!({"clusters":["sample_1"]}), 200),
+        described
+    );
+}
