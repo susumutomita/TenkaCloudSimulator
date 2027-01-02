@@ -146,7 +146,9 @@ pub fn tagged(q: &mut Lookup<'_, '_, '_, '_>) -> Result<Row> {
         Some(Raw::String(s)) => s.as_str(),
         _ => "",
     };
-    let target = if call.spec["By"] == "id" {
+    let target = if spec.model == "ds" && call.spec["Lookup"] == "ResourceId" {
+        attach::arn(q, "directory", raw)?
+    } else if call.spec["By"] == "id" {
         identified_arn(q, raw)
     } else {
         raw.to_owned()

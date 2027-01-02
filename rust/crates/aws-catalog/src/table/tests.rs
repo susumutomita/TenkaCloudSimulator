@@ -1857,7 +1857,7 @@ fn published_baselines_are_regional_and_page_in_catalog_order() {
         "ListEnabledBaselines",
         "GetEnabledBaseline",
         "EnableBaseline",
-        "ListLandingZones",
+        "CreateLandingZone",
     ] {
         assert!(!supported(&service, name), "{name}");
     }
@@ -1897,6 +1897,20 @@ fn published_baselines_are_regional_and_page_in_catalog_order() {
         );
         serde_json::from_slice::<Value>(reply.body()).unwrap()
     };
+    let zone = "arn:aws:controltower:us-east-1:000000000000:landingzone/0123456789abcdef";
+    let doc = json!({"arn":zone,"version":"4.0","manifest":{"backup":{}}});
+    db.execute("INSERT INTO aws_catalog_resources VALUES('controltower','us-east-1','landingZone','','0123456789abcdef','',?1,?2,'{}',5,1)",[zone,&doc.to_string()]).unwrap();
+    assert_eq!(
+        send("/list-landingzones", json!({}), 200)["landingZones"],
+        json!([{"arn":zone}])
+    );
+    let detail = send(
+        "/get-landingzone",
+        json!({"landingZoneIdentifier":zone}),
+        200,
+    );
+    assert_eq!(detail["landingZone"]["status"], "ACTIVE");
+    assert_eq!(detail["landingZone"]["latestAvailableVersion"], "4.0");
     let first_id = "11111111-1111-1111-1111-111111111111";
     let second_id = "22222222-2222-2222-2222-222222222222";
     for (seq, id, at) in [(1, first_id, -7_776_000_000_i64), (2, second_id, 0)] {
@@ -2220,6 +2234,36 @@ fn stored_directory_metadata_only() {
         "ds",
         &["CreateMicrosoftAD", "DescribeTrusts", "DeleteDirectory"],
     );
+    let tags = |operation: &str, body| {
+        metadata(
+            &db,
+            "ds",
+            &format!("DirectoryService_20150416.{operation}"),
+            body,
+            200,
+        )
+    };
+    let id = "d-0123456789";
+    tags(
+        "AddTagsToResource",
+        json!({"ResourceId":id,"Tags":[{"Key":"team","Value":"green"}]}),
+    );
+    assert_eq!(
+        tags("ListTagsForResource", json!({"ResourceId":id}))["Tags"],
+        json!([{"Key":"team","Value":"green"}])
+    );
+    tags(
+        "RemoveTagsFromResource",
+        json!({"ResourceId":id,"TagKeys":["team"]}),
+    );
+    assert_eq!(
+        tags("ListTagsForResource", json!({"ResourceId":id}))["Tags"],
+        json!([])
+    );
+    assert_eq!(
+        tags("ListTagsForResource", json!({"ResourceId":"d-1234567890"}))["Tags"][0]["Value"],
+        "blue"
+    );
     let dirs = |input, status| {
         metadata(
             &db,
@@ -2250,7 +2294,7 @@ fn stored_directory_metadata_only() {
 fn regional_network_metadata_pages_and_projects_details() {
     assert_unsupported(
         "managedblockchain",
-        &["CreateNetwork", "ListMembers", "GetNode"],
+        &["CreateNetwork", "CreateMember", "GetNode"],
     );
     let db = store::testing::db();
     for (seq, id, name, region) in [
@@ -2261,6 +2305,24 @@ fn regional_network_metadata_pages_and_projects_details() {
         db.execute("INSERT INTO aws_mb_networks(region,id,seq,name,framework_version,edition,voting,tags,created_ms) VALUES(?,?,?,?,'2.2','STARTER','{}','{\"team\":\"blue\"}',1234)",rusqlite::params![region,id,seq,name]).unwrap();
     }
     let get = |path: &str, status| metadata(&db, "managedblockchain", path, Value::Null, status);
+    for (seq, name) in [(1, "demo"), (2, "sample")] {
+        db.execute("INSERT INTO aws_mb_members(region,id,network_id,seq,name,admin_username,tags,created_ms) VALUES('us-east-1',?1,'n-demo',?2,?1,'fixture','{}',1234)",rusqlite::params![name,seq]).unwrap();
+    }
+    let members = get("/networks/n-demo/members?maxResults=1", 200);
+    assert_eq!(
+        members["Members"][0]["Arn"],
+        "arn:aws:managedblockchain:us-east-1:000000000000:members/demo"
+    );
+    let cursor = members["NextToken"].as_str().unwrap();
+    let rest = get(&format!("/networks/n-demo/members?nextToken={cursor}"), 200);
+    assert_eq!(rest["Members"][0]["Name"], "sample");
+    get(&format!("/networks/n-test/members?nextToken={cursor}"), 400);
+    assert_eq!(
+        get("/networks/n-demo/members?isOwned=false", 200)["Members"],
+        json!([])
+    );
+    // ListMembers has no modeled ResourceNotFoundException and falls back to validation.
+    get("/networks/n-other/members", 400);
     let page = get("/networks?maxResults=1", 200);
     assert_eq!(page["Networks"][0]["Name"], "first", "{page}");
     let token = page["NextToken"].as_str().unwrap();

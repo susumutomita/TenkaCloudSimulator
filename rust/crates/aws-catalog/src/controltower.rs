@@ -1,4 +1,4 @@
-//! Public baseline descriptions in the order of ctBaselines in controltower_baselines.go.
+//! Regional baseline definitions, landing zone metadata and stored operation history.
 //! A baseline definition is regional. It has no account or enabled state.
 use crate::{
     attach::{Attachment, Hook, Input, fault, generic, internal, reply, text},
@@ -13,8 +13,14 @@ use crate::{
 
 // These reads have no additional Control Tower preflight actions.
 // The generic catalog still handles the normal request checks and projection.
-// Leave enabled baselines, landing zones and all writes unregistered.
+// Leave enabled baselines and all writes unregistered.
 pub(crate) const HOOKS: &[Attachment] = &[
+    ("controltower.GetLandingZone", Hook::Handle(generic)),
+    (
+        "controltower.Resources.landingZone.projectResponse",
+        Hook::Document(zone_status),
+    ),
+    ("controltower.ListLandingZones", Hook::Handle(zones)),
     ("controltower.GetControlOperation", Hook::Handle(history)),
     ("controltower.ListControlOperations", Hook::Handle(history)),
     (
@@ -85,6 +91,38 @@ const BASELINES: &[(&str, &str, &str)] = &[
 use serde_json::{Value, json};
 use time::OffsetDateTime;
 
+fn zone_status(document: &mut Fields) {
+    let deployed = matches!(document.get("manifest"),Some(Raw::Object(parts)) if parts.iter().any(|(name,part)|{
+        let Raw::Object(settings)=part else{return false};
+        match settings.get("enabled"){
+            Some(Raw::Bool(enabled))=>*enabled,
+            _=>name!="backup",
+        }
+    }));
+    document.insert(
+        "status".into(),
+        Raw::String(if deployed { "FAILED" } else { "ACTIVE" }.into()),
+    );
+    document.insert("latestAvailableVersion".into(), Raw::String("4.0".into()));
+}
+
+// The account's single landing zone is visible from every Region.
+fn zones(q: &mut Lookup<'_, '_, '_, '_>, _: &Input, _: &mut Projection<'_, '_>) -> Result<Fields> {
+    q.auth.authorize("*")?;
+    let after = cursor(q, "")?;
+    let mut rows = crate::store::read::list_kind(q.db, "controltower", "landingZone")?
+        .into_iter()
+        .filter(|row| after.is_none_or(|seq| row.seq > seq));
+    let mut out = json!({"landingZones":[]});
+    if let Some(row) = rows.next() {
+        out["landingZones"] = json!([{"arn":row.arn}]);
+        if rows.next().is_some() {
+            out["nextToken"] = page_token(q.call.name, &q.call.region, "", row.seq).into();
+        }
+    }
+    reply(q, &out)
+}
+
 // Filter order is part of the cursor format shared with ctPage.
 const CONTROL: &[(&str, &str)] = &[
     ("controlIdentifiers", "controlIdentifier"),
@@ -140,16 +178,7 @@ fn history(
         })
         .collect::<Vec<_>>()
         .join("\0");
-    let after = match text(q.input, "nextToken") {
-        "" => None,
-        token => Some(page_after(token, op, region, &scope).ok_or_else(|| {
-            fault(
-                "validation",
-                "ValidationException",
-                "The pagination token does not match this request.",
-            )
-        })?),
-    };
+    let after = cursor(q, &scope)?;
     let limit = match input.get("maxResults") {
         Some(Canonical::Integer(n)) => *n as usize,
         _ => 100,
@@ -233,4 +262,19 @@ fn history(
         "landingZoneOperations"
     }] = Value::Array(items);
     reply(q, &result)
+}
+
+fn cursor(q: &Lookup<'_, '_, '_, '_>, scope: &str) -> Result<Option<i64>> {
+    Ok(match text(q.input, "nextToken") {
+        "" => None,
+        token => Some(
+            page_after(token, q.call.name, &q.call.region, scope).ok_or_else(|| {
+                fault(
+                    "validation",
+                    "ValidationException",
+                    "The pagination token does not match this request.",
+                )
+            })?,
+        ),
+    })
 }
