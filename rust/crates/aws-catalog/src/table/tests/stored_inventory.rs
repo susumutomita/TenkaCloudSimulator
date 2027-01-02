@@ -1903,6 +1903,38 @@ fn auditmanager_definition_guards() {
     )
     .unwrap();
     tx.commit().unwrap();
+    let tx = db.unchecked_transaction().unwrap();
+    let arn = "arn:aws:auditmanager:us-east-1:000000000000:assessmentFramework/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+    write::insert_row(
+        &tx,
+        &Row {
+            service: "auditmanager".into(),
+            region: "us-east-1".into(),
+            kind: "assessmentFramework".into(),
+            id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa".into(),
+            arn: arn.into(),
+            seq: write::next_seq(&tx).unwrap(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    tx.commit().unwrap();
+    let mut allowed = fixture("auditmanager", &db);
+    let path = format!("/tags/{}", arn.replace('/', "%2F"));
+    allowed(
+        Request::post(path)
+            .header("x-simulator-service", "auditmanager")
+            .header("content-type", "application/json")
+            .body(json!({"tags":{"team":"a"}}).to_string().into_bytes())
+            .unwrap(),
+        501,
+    );
+    assert!(
+        store::read::find_arn(&db, "auditmanager", arn)
+            .unwrap()
+            .tags
+            .is_empty()
+    );
     control.as_object_mut().unwrap().remove("tags");
     send("/controls", control, 501);
     assert_eq!(

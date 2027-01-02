@@ -352,6 +352,9 @@ pub(crate) fn remove_certificate_tags(
 
 fn save_tags(q: &Lookup<'_, '_, '_, '_>, row: &Row) -> Result<Fields> {
     let tx = crate::mutation::begin(q.call.request, q.db)?;
+    if row.service == "auditmanager" {
+        crate::inventory::auditmanager::standalone(&tx, &row.region)?;
+    }
     match write::update_row(&tx, row) {
         Ok(()) => crate::mutation::commit(q.call.request, tx)?,
         Err(store::Error::Stale) => {

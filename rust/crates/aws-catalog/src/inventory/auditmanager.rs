@@ -100,7 +100,7 @@ fn tags(q: &mut Lookup, input: &Input, out: &mut Projection) -> Result<Fields> {
 
 // The Go assessment workflow can collect evidence before a mutation. Never
 // change the definitions in a Region with assessments that need that workflow.
-fn standalone(db: &Connection, region: &str) -> Result<()> {
+pub(crate) fn standalone(db: &Connection, region: &str) -> Result<()> {
     if read::count_kind(db, MODEL, region, "assessment", "")? != 0 {
         return Err(unavailable().into());
     }
