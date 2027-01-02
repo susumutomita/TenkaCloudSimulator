@@ -903,3 +903,38 @@ fn imported_configuration_types_and_agent_receipts() {
         1
     );
 }
+
+#[test]
+fn runtime_change_preserves_legacy_version_and_rejects_stale_writes() {
+    let db = store::testing::db();
+    let mut send = inventory_dispatch(
+        &db,
+        crate::load("kinesisanalyticsv2")
+            .unwrap()
+            .with_service_checks(),
+        "KinesisAnalytics_20180523",
+    );
+    let arn = "arn:aws:kinesisanalytics:us-east-1:000000000000:application/demo";
+    db.execute("INSERT INTO aws_flink_applications VALUES(?,'us-east-1','demo',NULL,'FLINK-1_18',NULL,1,0,'{}',1)",[arn]).unwrap();
+    db.execute("INSERT INTO aws_flink_versions VALUES(?,1,'arn:aws:iam::000000000000:role/demo',0,NULL,NULL)",[arn]).unwrap();
+    let op = "UpdateApplication";
+    send(op, json!({"ApplicationName":"demo"}), 400);
+    send(
+        op,
+        json!({"ApplicationName":"demo","CurrentApplicationVersionId":1,"RuntimeEnvironmentUpdate":"SQL-1_0"}),
+        400,
+    );
+    let request = json!({"ApplicationName":"demo","CurrentApplicationVersionId":1,"RuntimeEnvironmentUpdate":"FLINK-1_20"});
+    let out = send(op, request.clone(), 200);
+    assert_eq!(out["ApplicationDetail"]["RuntimeEnvironment"], "FLINK-1_20");
+    assert_eq!(out["ApplicationDetail"]["ApplicationVersionId"], 2);
+    send(op, request, 400);
+    let versions = db
+        .prepare("SELECT runtime FROM aws_flink_versions ORDER BY version")
+        .unwrap()
+        .query_map([], |r| r.get::<_, String>(0))
+        .unwrap()
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .unwrap();
+    assert_eq!(versions, ["FLINK-1_18", "FLINK-1_20"]);
+}
