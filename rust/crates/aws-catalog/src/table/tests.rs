@@ -1897,6 +1897,57 @@ fn published_baselines_are_regional_and_page_in_catalog_order() {
         );
         serde_json::from_slice::<Value>(reply.body()).unwrap()
     };
+    let first_id = "11111111-1111-1111-1111-111111111111";
+    let second_id = "22222222-2222-2222-2222-222222222222";
+    for (seq, id, at) in [(1, first_id, -7_776_000_000_i64), (2, second_id, 0)] {
+        db.execute("INSERT INTO aws_ct_operations VALUES(?1,'us-east-1',?2,'ENABLE_CONTROL','control','target','enabled',?3)", rusqlite::params![id,seq,at]).unwrap();
+    }
+    let list = "/list-control-operations";
+    let latest = send(list, json!({"maxResults":1}), 200);
+    assert_eq!(
+        latest["controlOperations"][0]["operationIdentifier"],
+        second_id
+    );
+    let token = latest["nextToken"].as_str().unwrap();
+    send(
+        list,
+        json!({"nextToken":token,"filter":{"statuses":["FAILED"]}}),
+        400,
+    );
+    let older = send(list, json!({"nextToken":token}), 200);
+    let detail = send(
+        "/get-control-operation",
+        json!({"operationIdentifier":first_id}),
+        200,
+    );
+    assert_eq!(detail["controlOperation"]["operationIdentifier"], first_id);
+    assert_eq!(older["controlOperations"][0], detail["controlOperation"]);
+    db.execute("UPDATE aws_ct_operations SET at_ms=at_ms-1 WHERE seq=1", [])
+        .unwrap();
+    send(
+        "/get-control-operation",
+        json!({"operationIdentifier":first_id}),
+        404,
+    );
+    db.execute("INSERT INTO aws_ct_landing_zone_operations VALUES(?1,'us-east-1',3,'CREATE','sample failure',0)",[first_id]).unwrap();
+    let detail = send(
+        "/get-landingzone-operation",
+        json!({"operationIdentifier":first_id}),
+        200,
+    );
+    assert_eq!(
+        detail["operationDetails"]["statusMessage"],
+        "sample failure"
+    );
+    let summary = send(
+        "/list-landingzone-operations",
+        json!({"filter":{"statuses":["FAILED"]}}),
+        200,
+    );
+    assert_eq!(
+        summary["landingZoneOperations"],
+        json!([{"operationIdentifier":first_id,"operationType":"CREATE","status":"FAILED"}])
+    );
     let first = send("/list-baselines", json!({"maxResults":4}), 200);
     let rows = first["baselines"].as_array().unwrap();
     assert_eq!(rows.len(), 4);
@@ -2084,8 +2135,40 @@ fn stored_transfer_metadata_only() {
     let (db, arn) = directory_and_transfer_fixture();
     assert_unsupported(
         "transfer",
-        &["ListServers", "DescribeWorkflow", "CreateProfile"],
+        &["ListServers", "DescribeWorkflow", "CreateConnector"],
     );
+    let call = |name: &str, body, status| {
+        metadata(
+            &db,
+            "transfer",
+            &format!("TransferService.{name}"),
+            body,
+            status,
+        )
+    };
+    call(
+        "CreateProfile",
+        json!({"As2Id":"bad id","ProfileType":"PARTNER"}),
+        400,
+    );
+    let created = call(
+        "CreateProfile",
+        json!({"As2Id":"partner","ProfileType":"PARTNER"}),
+        200,
+    );
+    let id = created["ProfileId"].as_str().unwrap();
+    let key = json!({"ProfileId":id});
+    let refs = json!(["cert-0123456789abcdef1", "cert-0123456789abcdef2"]);
+    call(
+        "UpdateProfile",
+        json!({"ProfileId":id,"CertificateIds":refs}),
+        200,
+    );
+    let profile = call("DescribeProfile", key.clone(), 200);
+    assert_eq!(profile["Profile"]["CertificateIds"], refs);
+    assert_eq!(profile["Profile"]["As2Id"], "partner");
+    call("DeleteProfile", key.clone(), 200);
+    call("DescribeProfile", key, 400);
     let profiles = |kind: &str| {
         metadata(
             &db,

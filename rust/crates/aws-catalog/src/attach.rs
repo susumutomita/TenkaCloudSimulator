@@ -308,6 +308,20 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "managedblockchain" => hooks.extend_from_slice(crate::managedblockchain::HOOKS),
         // Only stored metadata. No reads of servers, live ports or workflow steps.
         "transfer" => hooks.extend([
+            (
+                "transfer.CreateProfile",
+                Hook::Handle(|q, input, out| {
+                    if text(q.input, "As2Id").contains([' ', '\t', '\n', '\r']) {
+                        return Err(Failure::from(Fault::invalid(
+                            "The As2Id cannot include spaces.",
+                        ))
+                        .into());
+                    }
+                    generic(q, input, out)
+                }),
+            ),
+            ("transfer.UpdateProfile", Hook::Handle(generic)),
+            ("transfer.DeleteProfile", Hook::Handle(generic)),
             ("transfer.ListProfiles", Hook::Handle(generic)),
             ("transfer.DescribeProfile", Hook::Handle(generic)),
             ("transfer.ListWorkflows", Hook::Handle(generic)),
