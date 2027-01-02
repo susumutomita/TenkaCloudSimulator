@@ -30,6 +30,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use time::OffsetDateTime;
 mod account;
 mod amplify;
+pub(crate) mod app_scaling;
 mod appmesh;
 pub(crate) mod appstream;
 pub(crate) mod athena;
@@ -79,6 +80,7 @@ mod stepfunctions;
         feature = "service-compute-optimizer",
         feature = "service-lexv2-models",
         feature = "service-servicediscovery",
+        feature = "service-application-autoscaling",
         feature = "service-controltower",
         feature = "service-transfer",
         feature = "service-ds",

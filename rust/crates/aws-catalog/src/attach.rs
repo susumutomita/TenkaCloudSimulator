@@ -283,6 +283,7 @@ const DIRECTORY: &[Attachment] = &[
 pub(crate) fn own(model: &str) -> Vec<Attachment> {
     let mut hooks = crate::checks::attached(model);
     match model {
+        "application-autoscaling" => hooks.extend_from_slice(crate::table::app_scaling::HOOKS),
         "acm" => hooks.extend([
             (
                 "acm.DescribeCertificate",
@@ -312,6 +313,7 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "gameliftstreams" => hooks.extend_from_slice(crate::inventory::games::STREAMS),
         "devicefarm" => hooks.extend_from_slice(crate::inventory::pools::HOOKS),
         "chime-sdk-meetings" => hooks.extend_from_slice(crate::inventory::meetings::HOOKS),
+        "license-manager" => hooks.extend_from_slice(crate::inventory::license::HOOKS),
         "datazone" => {
             hooks.push((
                 "datazone.DeleteProject.checkInUse",
@@ -494,7 +496,10 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "mediaconnect" => hooks.extend_from_slice(crate::table::mediaconnect::HOOKS),
         "mediatailor" => hooks.extend_from_slice(crate::table::mediatailor::HOOKS),
         "personalize" => hooks.extend_from_slice(crate::personalize::HOOKS),
-        "resiliencehub" => hooks.extend_from_slice(crate::table::resiliencehub::HOOKS),
+        "resiliencehub" => {
+            hooks.extend_from_slice(crate::table::resiliencehub::HOOKS);
+            hooks.extend_from_slice(crate::inventory::versions::HOOKS);
+        }
         "vpc-lattice" => hooks.push((
             "vpc-lattice.TagResource.check",
             Hook::Check(|fields| crate::table::lattice::validate_text(fields)),

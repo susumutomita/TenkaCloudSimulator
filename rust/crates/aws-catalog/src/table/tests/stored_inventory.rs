@@ -50,6 +50,10 @@ fn seed(db: &Connection, model: &str, kind: &str, id: &str, seq: i64, document: 
             "us-east-1",
             format!("arn:aws:interconnect:us-east-1:000000000000:connection/{id}"),
         ),
+        "resiliencehub" => (
+            "us-east-1",
+            format!("arn:aws:resiliencehub:us-east-1:000000000000:app-assessment/{id}"),
+        ),
         "appsync" => (
             "us-east-1",
             format!("arn:aws:appsync:us-east-1:000000000000:apis/{id}"),
@@ -2423,4 +2427,191 @@ fn chime_meeting_checks_the_requested_resource_before_lookup() {
             .unwrap(),
         0
     );
+}
+
+#[test]
+fn license_configuration_and_empty_usage() {
+    let db = store::testing::db();
+    let service = crate::load("license-manager")
+        .unwrap()
+        .with_service_checks();
+    let mut call = inventory_dispatch(&db, service, "AWSLicenseManager");
+    let key = call(
+        "CreateLicenseConfiguration",
+        json!({"Name":"ordinary","LicenseCountingType":"Instance","LicenseCount":1,"LicenseCountHardLimit":true}),
+        200,
+    );
+    let arn = &key["LicenseConfigurationArn"];
+    assert!(arn.is_string());
+    call(
+        "UpdateLicenseConfiguration",
+        json!({"LicenseConfigurationArn":arn,"Description":"edited"}),
+        200,
+    );
+    let got = call("GetLicenseConfiguration", key.clone(), 200);
+    assert_eq!(got["Description"], "edited");
+    assert_eq!(got["ConsumedLicenses"], 0);
+    assert_eq!(
+        call("ListUsageForLicenseConfiguration", key.clone(), 200)["LicenseConfigurationUsageList"],
+        json!([])
+    );
+    call("DeleteLicenseConfiguration", key, 200);
+    assert_eq!(
+        call("ListLicenseConfigurations", json!({}), 200)["LicenseConfigurations"],
+        json!([])
+    );
+}
+
+#[test]
+fn resiliencehub_local_app_versions() {
+    let db = store::testing::db();
+    let mut dispatch = fixture("resiliencehub", &db);
+    let mut call = |path: &str, body: Value, status| {
+        dispatch(
+            Request::post(path)
+                .header("x-simulator-service", "resiliencehub")
+                .header("content-type", "application/json")
+                .body(body.to_string().into_bytes())
+                .unwrap(),
+            status,
+        )
+    };
+    call(
+        "/create-app",
+        json!({"name":"ordinary","assessmentSchedule":"Daily"}),
+        400,
+    );
+    call(
+        "/create-app",
+        json!({"name":"ordinary","permissionModel":{"type":"LegacyIAMUser"}}),
+        501,
+    );
+    let created = call("/create-app", json!({"name":"ordinary"}), 200);
+    assert_eq!(created["app"]["assessmentSchedule"], "Disabled");
+    let arn = &created["app"]["appArn"];
+    assert!(arn.is_string());
+    let key = json!({"appArn":arn});
+    assert_eq!(
+        call(
+            "/update-app",
+            json!({"appArn":arn,"description":"edited"}),
+            200
+        )["app"]["description"],
+        "edited"
+    );
+    call("/publish-app-version", key.clone(), 400);
+    let put = "/put-draft-app-version-template";
+    for body in [
+        r#"{"version":1,"version":2}"#,
+        r#"{"resources":[{}]}"#,
+        r#"{"additionalInfo":{"x":1}}"#,
+    ] {
+        call(put, json!({"appArn":arn,"appTemplateBody":body}), 400);
+    }
+    let original = r#" { "resources": [{"logicalResourceId":{"identifier":"example"},"type":"sample","name":"demo"}],"version":1 } "#;
+    for (i, body) in [original, "{}"].into_iter().enumerate() {
+        assert_eq!(
+            call(put, json!({"appArn":arn,"appTemplateBody":body}), 200)["appVersion"],
+            "draft"
+        );
+        assert_eq!(
+            call(
+                "/publish-app-version",
+                json!({"appArn":arn,"versionName":"fixture"}),
+                200
+            )["identifier"],
+            i + 1
+        );
+    }
+    for (version, expected) in [("1", original), ("release", "{}"), ("draft", "{}")] {
+        assert_eq!(
+            call(
+                "/describe-app-version-template",
+                json!({"appArn":arn,"appVersion":version}),
+                200
+            )["appTemplateBody"],
+            expected
+        );
+    }
+    let first = call(
+        "/list-app-versions",
+        json!({"appArn":arn,"maxResults":1}),
+        200,
+    );
+    assert_eq!(first["appVersions"][0]["appVersion"], "1");
+    assert!(first["nextToken"].is_string());
+    let next = call(
+        "/list-app-versions",
+        json!({"appArn":arn,"nextToken":first["nextToken"]}),
+        200,
+    );
+    assert_eq!(next["appVersions"][0]["appVersion"], "release");
+    assert_eq!(next["appVersions"][0]["versionName"], "fixture");
+    call("/delete-app", key.clone(), 200);
+    call("/list-app-versions", key, 404);
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM aws_resiliencehub_versions", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+}
+
+#[test]
+fn local_definition_registration() {
+    let service = crate::load("license-manager")
+        .unwrap()
+        .with_service_checks();
+    let (active, held) = crate::describe::advertised(&service);
+    assert_eq!(active.len(), 9);
+    assert_eq!(held.len(), 3);
+    for op in [
+        "UpdateLicenseSpecificationsForResource",
+        "ListLicenseSpecificationsForResource",
+        "ListAssociationsForLicenseConfiguration",
+    ] {
+        assert!(held.iter().any(|name| *name == op));
+    }
+    let app = crate::load("resiliencehub").unwrap().with_service_checks();
+    let (active, held) = crate::describe::advertised(&app);
+    assert_eq!(active.len(), 17);
+    assert_eq!(
+        held,
+        [
+            "StartAppAssessment",
+            "DescribeAppAssessment",
+            "ListAppAssessments",
+            "DeleteAppAssessment",
+            "ListAppComponentCompliances"
+        ]
+    );
+}
+
+#[test]
+fn resiliencehub_deletion_preserves_existing_assessments() {
+    let db = store::testing::db();
+    let mut dispatch = fixture("resiliencehub", &db);
+    let mut call = |path: &str, body: Value, status| {
+        dispatch(
+            Request::post(path)
+                .header("x-simulator-service", "resiliencehub")
+                .header("content-type", "application/json")
+                .body(body.to_string().into_bytes())
+                .unwrap(),
+            status,
+        )
+    };
+    let app = call("/create-app", json!({"name":"ordinary"}), 200);
+    let key = json!({"appArn":app["app"]["appArn"]});
+    let assessment = seed(
+        &db,
+        "resiliencehub",
+        "assessment",
+        "11111111-1111-4111-8111-111111111111",
+        99,
+        key.clone(),
+    );
+    call("/delete-app", key.clone(), 501);
+    call("/describe-app", key, 200);
+    assert!(store::read::find_arn(&db, "resiliencehub", &assessment).is_ok());
 }

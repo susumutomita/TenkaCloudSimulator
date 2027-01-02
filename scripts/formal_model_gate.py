@@ -1895,6 +1895,11 @@ REQUIRED_MUTANTS['ApplicationScalingWorker'] = {
 REQUIRED_SOURCE_SCOPES['ApplicationScalingWorker'] = {
     'internal/aws/application_scaling_api.go',
     'internal/aws/application_scaling_list.go',
+    'rust/crates/aws-catalog/src/attach.rs',
+    'rust/crates/aws-catalog/src/table.rs',
+    'rust/crates/aws-catalog/src/table/app_scaling.rs',
+    'rust/crates/aws-catalog/src/table/tests.rs',
+    'rust/crates/aws-catalog/src/table/tests/app_scaling.rs',
     'internal/aws/application_scaling_schedule.go',
     'internal/aws/application_scaling_store.go',
     'internal/aws/application_scaling_worker.go',
@@ -10765,6 +10770,7 @@ REQUIRED_MUTANTS['AWSLicenseManagerAssociations'] = {
 REQUIRED_SOURCE_SCOPES['AWSLicenseManagerAssociations'] = {
     'internal/aws/catalog/openapi.go',
     'internal/aws/catalog/licensemanager.go',
+    'rust/crates/aws-catalog/src/inventory/license.rs',
     'internal/aws/catalog/licensemanager_test.go',
     'internal/aws/catalog/services_ops.go',
     'internal/aws/catalog/semantics.go',
@@ -11579,6 +11585,7 @@ REQUIRED_MUTANTS['ResilienceHubAppVersions'] = {
 }
 REQUIRED_SOURCE_SCOPES['ResilienceHubAppVersions'] = {
     'internal/aws/catalog/resiliencehub_versions.go',
+    'rust/crates/aws-catalog/src/inventory/versions.rs',
     'internal/aws/catalog/resiliencehub_versions_test.go',
     'internal/aws/catalog/services_ops.go',
     'internal/aws/catalog/services_ops_test.go',

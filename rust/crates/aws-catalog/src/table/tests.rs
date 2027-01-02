@@ -1323,7 +1323,8 @@ fn metadata_requests(service: &'static str) -> impl FnMut(&str, &str, Value, u16
     feature = "all-services",
     feature = "service-nova-act",
     feature = "service-workspaces-web",
-    feature = "service-servicediscovery"
+    feature = "service-servicediscovery",
+    feature = "service-application-autoscaling"
 ))]
 fn with_metadata(
     service: &'static str,
@@ -3183,3 +3184,5 @@ fn saved_metadata_preserves_linked_records() {
         "Sample"
     );
 }
+#[cfg(any(feature = "all-services", feature = "service-application-autoscaling"))]
+mod app_scaling;

@@ -127,6 +127,9 @@ pub fn run(
         crate::table::stored(q, &tx, spec, "CheckDelete", &mut current)?;
         crate::table::stored(q, &tx, spec, "CheckInUse", &mut current)?;
     }
+    if row.service == "resiliencehub" && row.kind == "app" {
+        crate::inventory::versions::check_delete(&tx, &row.arn)?;
+    }
     if call.service.definition().model == "events" && crate::table::events::delete_rule(spec) {
         crate::table::events::check_delete(&tx, &row.arn)?;
     }
