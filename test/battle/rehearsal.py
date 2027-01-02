@@ -418,13 +418,14 @@ TOKEN = ''
 
 
 def raw_http(method, path, body=None, headers=None, timeout=30):
+    # The returned headers ignore case, as HTTP does.
     request = urllib.request.Request(ENDPOINT + path, method=method, data=body, headers=headers or {})
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     try:
         with opener.open(request, timeout=timeout) as response:
-            return response.status, dict(response.headers), response.read()
+            return response.status, response.headers, response.read()
     except urllib.error.HTTPError as error:
-        return error.code, dict(error.headers), error.read()
+        return error.code, error.headers, error.read()
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -594,7 +595,7 @@ def console_form_smoke(ec2, before_instances):
         if cleanup is not None:
             client('cloudformation', read_timeout=120).delete_stack(StackName=cleanup['StackId'])
         deadline = time.monotonic() + 30
-        while (qemu_processes() or supervisor_processes()) and time.monotonic() < deadline:
+        while (exact_stack() or qemu_processes() or supervisor_processes()) and time.monotonic() < deadline:
             time.sleep(0.5)
         roles = sorted(role['RoleName'] for role in client('iam').list_roles()['Roles'])
         check(p, 'console-form-stack-process-and-state-cleanup', exact_stack() is None

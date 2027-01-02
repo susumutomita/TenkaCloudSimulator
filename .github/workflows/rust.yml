@@ -1,0 +1,173 @@
+name: Rust
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
+    paths:
+      - 'rust/**'
+      - '.github/workflows/rust.yml'
+  workflow_dispatch:
+  schedule:
+    - cron: "17 2 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  rust-check:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install cargo-deny
+        working-directory: ${{ runner.temp }}
+        run: |
+          archive=cargo-deny-0.22.3-x86_64-unknown-linux-musl
+          curl --fail --location --retry 3 -o deny.tar.gz \
+            "https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/$archive.tar.gz"
+          echo 'f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c  deny.tar.gz' | sha256sum --check
+          tar -xzf deny.tar.gz "$archive/cargo-deny"
+          echo "$RUNNER_TEMP/$archive" >> "$GITHUB_PATH"
+      - run: make rust-lint
+
+  rust-test:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: make rust-test
+
+  build-profiles:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build browser independently and exercise HTTP in Node
+        run: |
+          cargo clippy --locked --target wasm32-unknown-unknown -p tenka-sim-browser -- -D warnings
+          cargo build --locked --release --target wasm32-unknown-unknown -p tenka-sim-browser
+          artifact=target/wasm32-unknown-unknown/release/tenka_sim_browser.wasm
+          node crates/browser/check.mjs "$artifact"
+          gzip -9c "$artifact" | wc -c
+      - name: Exercise the browser Python worker with the pinned interpreter
+        run: |
+          cargo clippy --locked --target wasm32-unknown-unknown -p tenka-sim-python --features browser-host -- -D warnings
+          cargo rustc --locked --release --target wasm32-unknown-unknown -p tenka-sim-python --features browser-host --lib --crate-type rlib,cdylib
+          cargo test --locked -p tenka-sim-python --example prepare_browser
+          mkdir -p target/browser-python
+          cargo run --locked -p tenka-sim-python --example prepare_browser > target/browser-python/python.wasm.gz
+          cp ../internal/workload/python/assets/stdlib.zip target/browser-python/
+          node --no-addons --test crates/browser/python/*.test.mjs
+      - name: Build AWS alone
+        run: cargo build --locked -p tenka-simulator --no-default-features --features aws
+      - name: Build all providers
+        run: cargo build --locked -p tenka-simulator
+      - name: Build each provider independently
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: |
+          for provider in gcp azure entra sakura partners; do
+            cargo build --locked -p tenka-simulator --no-default-features --features "$provider"
+          done
+
+  browser-ssm:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the SSM schema and browser profile independently
+        run: |
+          cargo test --locked -p tenka-simulator --no-default-features --features aws-ssm --lib
+          cargo clippy --locked --target wasm32-unknown-unknown -p tenka-sim-browser --features aws-ssm -- -D warnings
+          cargo build --locked --release --target wasm32-unknown-unknown -p tenka-sim-browser --features aws-ssm
+          artifact=target/wasm32-unknown-unknown/release/tenka_sim_browser.wasm
+          node crates/browser/check.mjs "$artifact" --aws-ssm
+          size=$(gzip -9c "$artifact" | wc -c)
+          echo "SSM browser gzip bytes $size"
+          test "$size" -le 2500000
+          node --no-addons --test crates/browser/worker/simulator.test.mjs
+
+  browser-lambda:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run Lambda with its own IAM policy and local SSM
+        run: |
+          cargo test --locked -p tenka-simulator --no-default-features --features aws-lambda --lib
+          cargo clippy --locked --target wasm32-unknown-unknown -p tenka-sim-browser --features aws-lambda -- -D warnings
+          cargo build --locked --release --target wasm32-unknown-unknown -p tenka-sim-browser --features aws-lambda
+          cargo rustc --locked --release --target wasm32-unknown-unknown -p tenka-sim-python --features browser-host --lib --crate-type rlib,cdylib
+          cargo test --locked -p tenka-sim-python --example prepare_browser
+          mkdir -p target/browser-python
+          cargo run --locked -p tenka-sim-python --example prepare_browser > target/browser-python/python.wasm.gz
+          cp ../internal/workload/python/assets/stdlib.zip target/browser-python/
+          artifact=target/wasm32-unknown-unknown/release/tenka_sim_browser.wasm
+          size=$(gzip -9c "$artifact" | wc -c)
+          echo "SSM and Lambda browser gzip bytes $size"
+          test "$size" -le 3500000
+          node --no-addons --test crates/browser/worker/lambda.test.mjs
+      - name: Deploy, invoke and delete a browser CloudFormation stack with API Gateway
+        run: |
+          cargo clippy --locked --target wasm32-unknown-unknown -p tenka-sim-browser --features aws-cloudformation -- -D warnings
+          cargo build --locked --release --target wasm32-unknown-unknown -p tenka-sim-browser --features aws-cloudformation
+          artifact=target/wasm32-unknown-unknown/release/tenka_sim_browser.wasm
+          size=$(gzip -9c "$artifact" | wc -c)
+          echo "CloudFormation browser gzip bytes $size"
+          test "$size" -le 4000000
+          node --no-addons --test crates/browser/worker/stack.test.mjs
+
+  native-startup:
+    if: ${{ !github.event.pull_request.draft }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.runner == 'macos-15-intel' && 30 || 15 }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Measure native build and authenticated startup
+        working-directory: rust
+        run: |
+          uname -sm
+          time cargo build --locked --release -p tenkacloud-simulator
+          if [ "$(uname -s)" = Darwin ]; then
+            linked="$(otool -L target/release/tenkacloud-simulator)"
+            echo "$linked"
+            if echo "$linked" | grep -E '/lib(ssl|crypto)([.][0-9]+)*[.]dylib'; then
+              echo "CLI requires external OpenSSL libraries" >&2
+              exit 1
+            fi
+          fi
+          wc -c target/release/tenkacloud-simulator
+          python3 ../test/ci/starts.py target/release/tenkacloud-simulator

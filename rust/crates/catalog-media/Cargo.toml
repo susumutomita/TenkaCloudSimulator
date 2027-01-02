@@ -1,0 +1,13 @@
+[package]
+name = "tenka-sim-catalog-media"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", default-features = false }

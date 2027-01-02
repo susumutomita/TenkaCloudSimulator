@@ -36,6 +36,7 @@ operator tokenは、この環境を管理するための資格情報です。参
 [セッション](docs/console-sessions.md)を参照してください。
 このREADMEは、このソースツリーの機能を説明しています。mainと配布済みバイナリでは、Lambda Tailなどの対応が異なる場合があります。
 [バイナリのソース・バージョン](docs/releases.md)を確認してください。
+[リリース手順](docs/releases.md#asset-contract)では Rust 版を `tenkacloud-simulator-rust_<os>_<arch>` として別に梱包します。利用前にそのファイルの SHA-256 を確認してください。
 
 ### オプション：ローカルの Cognito と Entra のサインインを試す
 
@@ -93,6 +94,8 @@ Python 3.12のみ、ゲストメモリ128 MiB、タイムアウト1〜60秒で�
   [サインイン、送信、一覧表示、取得](docs/design/0001-go-standalone.md#amazon-ecr)にはインスタンスロールの権限が必要です。
   パスワードは発行したリージョンで 12 時間有効です。保存上限は全リポジトリ合計で、状態ファイルを使うと 4 GiB、メモリーだけなら 512 MiB です。
   イメージが残っていてもスタックと一緒に削除するには、`EmptyOnDelete` を `true` にします。
+  Rust 版のネイティブ CLI も、同じリポジトリ、イメージ、パスワードを扱い、`AWS::ECR::Repository` を作成できます。
+  仮想マシンの中からは、まだレジストリを使えません。`--unsafe-no-auth` で起動すると、`Host` が `RepositoryUri` のレジストリ名である要求に応答します。
 - **Session Manager：** コンソールか、`aws ssm start-session` と AWS のプラグインで開く[仮想マシンのターミナル](docs/ssm-terminal.md)。仮想マシンごとに 1 セッションです。
   `StartSession` は、画面が閉じた前のセッションを終わらせて始めます。前の画面が開いている間は `TargetNotConnected` で断ります。
 - **ネットワーク：** [EC2/VPC の一覧と VPC の作成・削除](docs/ec2-read-discovery.md)、
@@ -155,6 +158,20 @@ exampleは静的な説明です。**Test Request → Send**で、ローカルの
 
 ## 開発する
 
+Rust 版では `/_simulator/v1/capabilities` の `services.catalog.enabledOperations` と `services.catalog.unavailableOperations` に、実行対象と未対応の操作をサービス別に示します。未対応の処理が必要な要求には HTTP 501 を返します。SDK の資料には未対応の操作も掲載しています。
+
+Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件と、`/_simulator/providers/gcp/sqladmin/v1` で Cloud SQL Admin v1 の9操作を扱います。`--code-connection name=https://example.invalid` は複数指定でき、指定した名前の GitHub 接続をローカルで利用可能にします。外部接続は行わず、トークンファイルの指定には対応しません。
+
+移植中の Rust 版では、ネイティブビルドで `console` と対象のプロバイダーを有効にすると、認証後に参照専用の JSON を取得できます。`GET /_simulator/v1/catalog/aws` には `aws`、`GET /_simulator/v1/catalog/gcp` には `gcp`、`GET /_simulator/v1/catalog/azure` には `azure` が必要です。カタログは Go 版の API を説明しており、掲載された操作の中には Rust 版で未実装のものがあります。実行可能な範囲は対象ビルドの `GET /_simulator/v1/capabilities` と [移植の検証結果](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) で確認してください。
+
+Python を有効にしたネイティブの Rust 版では、256 KiB までの ZIP から Lambda 関数を作成し、同期呼び出しやバッファ形式の関数 URL で実行できます。対応する S3 と SSM の操作には、関数のリージョンで保存済みの実行ロールを使います。CloudFormation でも `AWS::Lambda::Function` を作成できます。
+
+Python を有効にしたネイティブの Rust 版では API Gateway の REST API も利用できます。ステージにデプロイすると Lambda プロキシを呼び出せます。ルートの変更は再デプロイ後に反映されます。
+
+Rust 版の CloudFormation Query API では、`ValidateTemplate`、`CreateStack`、`DescribeStacks`、`DescribeStackEvents`、`GetTemplate`、`DeleteStack` を使えます。JSON または YAML を `TemplateBody` で直接送ってください。この版では `TemplateURL` を解決できません。スタックで作成できるリソースは `AWS::S3::Bucket`、`AWS::SSM::Parameter`、`AWS::IAM::Role`、`AWS::IAM::InstanceProfile`、`AWS::IAM::ManagedPolicy`、`AWS::Logs::LogGroup` です。IAM リソースには `CAPABILITY_IAM` または `CAPABILITY_NAMED_IAM` が必要です。IAM の名前を指定する場合は `CAPABILITY_NAMED_IAM` を使ってください。参加者トークンだけでは、スタックの詳細、イベント、テンプレートを取得できません。署名を検証した SDK 要求にも各操作の権限が必要です。 Query の本文上限は 1 MiB です。予約済みのローカル SDK 認証情報を使った署名付き要求には、先に認証処理の 256 KiB 制限が適用されます。 ネイティブ CLI は `AWS::CloudFormation::CustomResource` と `Custom::*` の作成・削除時にローカルの Lambda 関数を呼び出し、再起動時に未完了のスタックの処理を再開します。
+
+Rust 版の CloudWatch Logs では、AWS JSON 1.1 で `X-Amz-Target` の先頭に `Logs_20140328.` を指定します。ロググループとストリームの作成・一覧取得・削除、ログイベントの書き込みと取得、ロググループの保持期間の設定と解除ができます。
+
 不具合の報告と要望はIssueで受け付けます。外部からのプルリクエストは受け付けていません。
 詳しくは[参加のしかた](docs/CONTRIBUTING.md#日本語)を見てください。
 
@@ -167,6 +184,24 @@ exampleは静的な説明です。**Test Request → Send**で、ローカルの
   結果は検査した版にだけ適用されます。有限モデルの検査は、実装全体の証明ではありません。
 - 再ビルド手順：[コンソール](tools/console/README.md)、[Scalar](tools/scalar/README.md)、
   [Python/WASI](tools/python/README.md)。開発用ツールはバイナリの実行時には不要です。
+
+## Rust 版で今できること
+
+Rust 版では、AWS カタログの 145 サービスを実行できます。RDS、ElastiCache、MemoryDB、Service Quotas、B2BI、Translate もその中にあります。認証後に `GET /_simulator/v1/capabilities` の `services.catalog` で、サービスごとの操作数を確認できます。`GET /_simulator/v1/catalog/aws` の資料には、まだ移植していないサービスも載っています。
+
+Rust 版 CLI はローカル KMS の対称鍵、エイリアス、権限付与、暗号化コンテキスト、削除予約にも対応します。鍵のデータは状態データベースに保存されるため、演習用のダミーデータだけを使ってください。
+
+RDS の Query API ではインスタンスとクラスタの設定、スナップショット、パラメーターグループ、イベントを扱えます。認証付きのループバックで `--rds-private-postgres-topology` を指定すると、明示的に非公開とした単体の PostgreSQL の配置を EC2 の保存情報と照合します。この設定だけでは PostgreSQL は起動しません。Rust 版 CLI の Aurora SQL Data API は未対応です。
+
+Rust 版 CLI では CloudFormation から `AWS::RDS::DBSubnetGroup` を作成・削除できます。同じスタック内の VPC に、2 つ以上のアベイラビリティーゾーンにまたがるサブネットを宣言してください。DB インスタンスには同じスタックの EC2 インスタンスが必要で、その仮想マシンが PostgreSQL 15 を動かします（[スタックのデータベース](docs/aws-rds.md#a-database-in-a-cloudformation-stack)）。
+
+EC2 の起動スクリプトをオフラインで取り出すには、`rust/` で `cargo run --locked -p tenkacloud-simulator --example stack-user-data -- STACK TEMPLATE [Parameter=Value ...]` を実行します。公開 AMI のパラメーターはローカルで解決し、復号した UserData を実行せずに標準出力に書きます。
+
+認証付きのループバックでは、DocumentDB クラスタとそのインスタンスが利用可能になると、クラスタの接続先に MongoDB クライアントから TLS で接続できます。演習用のアクセスキー ID とシークレットを使い、接続先のローカル CA で証明書を検証してください。接続には対象クラスタの `rds:ModifyDBCluster` 権限が必要です。エンジンが 8.0.2 より古い場合は `retryWrites=false` を指定します。
+
+認証を有効にしてループバックで起動した Rust 版 CLI では、`GET /_simulator/v1/local-ports` でポート一覧、`GET /_simulator/v1/local-ports/ca.pem` で公開 CA 証明書を取得できます。Redis または Valkey を使う ElastiCache のクラスターとレプリケーショングループ、および MemoryDB クラスターには、一覧のポートから Redis クライアントで接続できます。ElastiCache と open-access の MemoryDB ではパスワードにシミュレーターのトークンを指定します。独自の ACL を使う MemoryDB では IAM ユーザー名と署名付きの接続トークンを指定します。TLS 接続ではこの接続に限ってローカル CA を指定します。
+
+運営者の PATH に Git がある場合、`--code-connection demo=https://example.invalid` を指定すると、作成時または再起動時に GitHub 接続 `demo` が AVAILABLE になります。この処理ではリポジトリを取得しません。
 
 ## ライセンスとKumoへの謝辞
 

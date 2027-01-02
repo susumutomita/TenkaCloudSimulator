@@ -1,0 +1,43 @@
+{
+  "Bounds": [
+    "Nothing is provisioned in Oracle Cloud Infrastructure, which the simulator does not have: every ODB network, Exadata infrastructure, Exadata VM cluster and Autonomous VM cluster is recorded with status FAILED and a statusReason saying that no OCI resource was created, and no OCI identifier, URL, DNS name, capacity, node, database server or maintenance run is reported. Networks and infrastructures that an earlier release stored as PROVISIONING are reported FAILED the same way. Deletion removes a resource at once. Customer contacts are stored without being sent to OCI. Marketplace registration and OCI onboarding are not modeled and not required.",
+    "CreateCloudVmCluster and CreateCloudAutonomousVmCluster need an Exadata infrastructure and an ODB network of the Region, named by ID or ARN, in the same Availability Zone (compared by AZ ID or AZ name when both carry the same kind; ValidationException). AWS creates a VM cluster only on an available infrastructure; because the simulator never makes one available, it records the cluster FAILED instead of refusing it (a simulator choice). Exadata VM cluster host names are unique per ODB network without regard to case (ConflictException), can't be localhost or hostname or contain -version, and scanListenerPortTcp refuses 2484, 6100, 6200, 7060, 7070, 7085 and 7879 (default 1521, returned as listenerPort); licenseModel defaults to LICENSE_INCLUDED and timeZone to UTC. dbServers is refused because no database server exists. giVersion, systemVersion, SSH keys and the sizes are stored as given and not checked against ListGiVersions, ListSystemVersions or the infrastructure's capacity, which the simulator cannot report. A clientToken returns the first result for 24 hours and is refused with ConflictException when the other parameters differ.",
+    "DeleteOdbNetwork refuses a network that a VM cluster or Autonomous VM cluster uses (ValidationException, the only modeled refusal) and DeleteCloudExadataInfrastructure an infrastructure that one uses (ConflictException); deleteAssociatedResources is accepted because no OCI resource exists. Client subnet CIDRs must be IPv4 /16 to /27 and backup subnet CIDRs /16 to /28, avoid the OCI reserved ranges and not overlap each other. Display names must begin with a letter or underscore, hold only letters, digits, underscores and hyphens and never two hyphens in a row. AWS sets no quotas for Oracle Database@AWS; the simulator keeps at most 10 networks, 10 infrastructures, 10 VM clusters and 10 Autonomous VM clusters per Region and answers ServiceQuotaExceededException with quotaCode simulator-limit. List operations return 10 items by default, as documented. Refusals carry the members their modeled exceptions require: reason (fieldValidationFailed for input, other for a resource in use), and resourceId and resourceType (the internal kind name, a simulator choice).",
+    "Managed service access (S3, Zero-ETL, STS, KMS and their policy documents), cross-Region restore sources and peered CIDR changes are refused. VM cluster and Autonomous VM cluster updates, database servers and nodes, Autonomous virtual machines, peering connections, IAM role association, InitializeService, AcceptMarketplaceRegistration, GetCloudExadataInfrastructureUnallocatedResources and the shape, version and onboarding status APIs (ListDbSystemShapes, ListGiVersions, ListSystemVersions, GetOciOnboardingStatus) return UnknownOperationException with HTTP 501."
+  ],
+  "IAMPrefix": "odb",
+  "Issues": [
+    129
+  ],
+  "Model": "odb",
+  "Ops": [
+    {"Check":"odb.CreateOdbNetwork.check","Kind":"create","Name":"CreateOdbNetwork","Resource":"odbNetwork"},
+    {"Kind":"read","Lookup":"odbNetworkId","Name":"GetOdbNetwork","Resource":"odbNetwork"},
+    {"DefaultPage":10,"Kind":"list","Name":"ListOdbNetworks","Resource":"odbNetwork"},
+    {"Check":"odb.UpdateOdbNetwork.check","Fields":["displayName"],"Kind":"update","Lookup":"odbNetworkId","Name":"UpdateOdbNetwork","Resource":"odbNetwork"},
+    {"Accept":["deleteAssociatedResources"],"CheckInUse":"odb.DeleteOdbNetwork.checkInUse","Kind":"delete","Lookup":"odbNetworkId","Name":"DeleteOdbNetwork","Resource":"odbNetwork"},
+    {"Check":"odb.CreateCloudExadataInfrastructure.check","Kind":"create","Name":"CreateCloudExadataInfrastructure","Resource":"cloudExadataInfrastructure"},
+    {"Kind":"read","Lookup":"cloudExadataInfrastructureId","Name":"GetCloudExadataInfrastructure","Resource":"cloudExadataInfrastructure"},
+    {"DefaultPage":10,"Kind":"list","Name":"ListCloudExadataInfrastructures","Resource":"cloudExadataInfrastructure"},
+    {"Fields":["maintenanceWindow"],"Kind":"update","Lookup":"cloudExadataInfrastructureId","Name":"UpdateCloudExadataInfrastructure","Resource":"cloudExadataInfrastructure"},
+    {"CheckInUse":"odb.DeleteCloudExadataInfrastructure.checkInUse","Kind":"delete","Lookup":"cloudExadataInfrastructureId","Name":"DeleteCloudExadataInfrastructure","Resource":"cloudExadataInfrastructure"},
+    {"Handle":"odb.CreateCloudVmCluster.handle","Kind":"native","Name":"CreateCloudVmCluster"},
+    {"Described":true,"Handle":"odb.GetCloudVmCluster.handle","Kind":"read","Lookup":"cloudVmClusterId","Name":"GetCloudVmCluster","Resource":"cloudVmCluster"},
+    {"Described":true,"Handle":"odb.ListCloudVmClusters.handle","Kind":"list","Name":"ListCloudVmClusters","Resource":"cloudVmCluster"},
+    {"Handle":"odb.DeleteCloudVmCluster.handle","Kind":"native","Name":"DeleteCloudVmCluster"},
+    {"Handle":"odb.CreateCloudAutonomousVmCluster.handle","Kind":"native","Name":"CreateCloudAutonomousVmCluster"},
+    {"Described":true,"Handle":"odb.GetCloudAutonomousVmCluster.handle","Kind":"read","Lookup":"cloudAutonomousVmClusterId","Name":"GetCloudAutonomousVmCluster","Resource":"cloudAutonomousVmCluster"},
+    {"Described":true,"Handle":"odb.ListCloudAutonomousVmClusters.handle","Kind":"list","Name":"ListCloudAutonomousVmClusters","Resource":"cloudAutonomousVmCluster"},
+    {"Handle":"odb.DeleteCloudAutonomousVmCluster.handle","Kind":"native","Name":"DeleteCloudAutonomousVmCluster"},
+    {"Kind":"tag","Lookup":"resourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"resourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"resourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:odb:{region}:{account}:odb-network/{id}","ARNMember":"odbNetworkArn","Generate":{"createdAt":"$now","status":"FAILED","statusReason":"Not provisioned: the simulator has no Oracle Cloud Infrastructure backend, so no OCI resource was created."},"ID":"alnum:10:odbnet_","IDMember":"odbNetworkId","IdentityOnly":true,"Kind":"odbNetwork","Limit":10,"NameMember":"displayName","ProjectResponse":"odb.Resources.odbNetwork.projectResponse","Shape":"OdbNetwork","Summary":"OdbNetworkSummary","TagOnCreate":"TagResource"},
+    {"ARN":"arn:{partition}:odb:{region}:{account}:cloud-exadata-infrastructure/{id}","ARNMember":"cloudExadataInfrastructureArn","Generate":{"createdAt":"$now","status":"FAILED","statusReason":"Not provisioned: the simulator has no Oracle Cloud Infrastructure backend, so no OCI resource was created."},"ID":"alnum:10:exa_","IDMember":"cloudExadataInfrastructureId","IdentityOnly":true,"Kind":"cloudExadataInfrastructure","Limit":10,"NameMember":"displayName","ProjectResponse":"odb.Resources.cloudExadataInfrastructure.projectResponse","Shape":"CloudExadataInfrastructure","Summary":"CloudExadataInfrastructureSummary","TagOnCreate":"TagResource"},
+    {"ARN":"arn:{partition}:odb:{region}:{account}:cloud-vm-cluster/{id}","ARNMember":"cloudVmClusterArn","ID":"alnum:10:vmc_","IDMember":"cloudVmClusterId","IdentityOnly":true,"Kind":"cloudVmCluster","Limit":10,"NameMember":"displayName","Shape":"CloudVmCluster","Summary":"CloudVmClusterSummary"},
+    {"ARN":"arn:{partition}:odb:{region}:{account}:cloud-autonomous-vm-cluster/{id}","ARNMember":"cloudAutonomousVmClusterArn","ID":"alnum:10:avmc_","IDMember":"cloudAutonomousVmClusterId","IdentityOnly":true,"Kind":"cloudAutonomousVmCluster","Limit":10,"NameMember":"displayName","Shape":"CloudAutonomousVmCluster","Summary":"CloudAutonomousVmClusterSummary"}
+  ],
+  "Title": "Oracle Database@AWS"
+}

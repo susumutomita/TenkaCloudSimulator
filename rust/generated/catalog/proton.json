@@ -1,0 +1,32 @@
+{
+  "Bounds": [
+    "Environment and service templates are stored metadata without versions, so recommendedVersion is never set; no template bundle is read from Amazon S3 or a repository and the encryption key is not used.",
+    "Template versions, environments, services, service instances, pipelines, components, repositories, sync configurations, deployments and account settings return UnknownOperationException with HTTP 501, so nothing is provisioned or deployed.",
+    "ListTagsForResource returns every tag in one page and refuses maxResults and nextToken."
+  ],
+  "IAMPrefix": "proton",
+  "Issues": [
+    204
+  ],
+  "Model": "proton",
+  "Ops": [
+    {"Kind":"create","Name":"CreateEnvironmentTemplate","Resource":"environmentTemplate"},
+    {"Kind":"read","Lookup":"name","Name":"GetEnvironmentTemplate","Resource":"environmentTemplate"},
+    {"Kind":"list","Name":"ListEnvironmentTemplates","Resource":"environmentTemplate"},
+    {"Fields":["description","displayName"],"Kind":"update","Lookup":"name","Name":"UpdateEnvironmentTemplate","Resource":"environmentTemplate","Touch":["lastModifiedAt"]},
+    {"Kind":"delete","Lookup":"name","Name":"DeleteEnvironmentTemplate","Resource":"environmentTemplate"},
+    {"Kind":"create","Name":"CreateServiceTemplate","Resource":"serviceTemplate"},
+    {"Kind":"read","Lookup":"name","Name":"GetServiceTemplate","Resource":"serviceTemplate"},
+    {"Kind":"list","Name":"ListServiceTemplates","Resource":"serviceTemplate"},
+    {"Fields":["description","displayName"],"Kind":"update","Lookup":"name","Name":"UpdateServiceTemplate","Resource":"serviceTemplate","Touch":["lastModifiedAt"]},
+    {"Kind":"delete","Lookup":"name","Name":"DeleteServiceTemplate","Resource":"serviceTemplate"},
+    {"Kind":"tag","Lookup":"resourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"resourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"resourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:proton:{region}:{account}:environment-template/{name}","ARNMember":"arn","Generate":{"createdAt":"$now","lastModifiedAt":"$now"},"ID":"name","Kind":"environmentTemplate","Limit":100,"NameMember":"name","Shape":"EnvironmentTemplate","Summary":"EnvironmentTemplateSummary","Unique":true},
+    {"ARN":"arn:{partition}:proton:{region}:{account}:service-template/{name}","ARNMember":"arn","Generate":{"createdAt":"$now","lastModifiedAt":"$now"},"ID":"name","Kind":"serviceTemplate","Limit":100,"NameMember":"name","Shape":"ServiceTemplate","Summary":"ServiceTemplateSummary","Unique":true}
+  ],
+  "Title": "AWS Proton"
+}

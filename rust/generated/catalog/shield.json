@@ -1,0 +1,53 @@
+{
+  "Bounds": [
+    "Shield Advanced is local configuration: the subscription (one-year term, AutoRenew), protections, protection groups, response team access, proactive engagement and emergency contacts are stored. No traffic is inspected or mitigated, nobody is billed and nobody is contacted: the Shield Response Team, e-mail addresses and phone numbers are never reached, and the stored role and S3 log bucket names are not resolved or used.",
+    "CreateProtection checks the resource ARN against the simulator's own stores for exactly these types: CloudFront distributions, Route 53 hosted zones, Application Load Balancers and Global Accelerator standard accelerators. A missing resource is InvalidResourceException. Elastic IP allocations and Classic Load Balancers have no native store and are refused with InvalidResourceException. Protections need an active subscription and count against the documented 1,000 per resource type; ListProtections supports the documented InclusionFilters.",
+    "Protection group members are computed when read from the protections that exist: ALL lists every protected resource, BY_RESOURCE_TYPE those of the type, and ARBITRARY the stored Members that are currently protected. At most 100 groups and 1,000 ARBITRARY members are allowed, the documented default quotas.",
+    "Nothing is detected or mitigated. An attack record exists only when the simulator operator supplies it: POST /_simulator/v1/shield/attacks, a control for the administrator token that is not an AWS API, replaces the whole set with synthetic AttackDetail records of resources protected at that moment. Every AttackId begins with synthetic-, Mitigations is always empty, and a record is never derived from traffic. ListAttacks returns the records whose start and end lie in the ranges sent and names the distinct vector types of their sub-resources. DescribeAttack answers any other ID with AccessDeniedException as documented for an unknown attack. DescribeAttackStatistics has no member for the synthetic label: it counts the records that started in the documented range of midnight UTC one year ago to midnight UTC today, and by the simulator's rule AttackVolume is the largest Max of their counters whose Unit is BPS, PPS or RPS. Without records the list is empty and the count is zero.",
+    "DeleteSubscription and changing AutoRenew are refused with LockedSubscriptionException until the term allows them; deleting a subscription removes its protections and groups. Health check association and application layer automatic response depend on Route 53 health checks and WAF web ACLs the simulator cannot verify and return UnknownOperationException with HTTP 501."
+  ],
+  "Global": true,
+  "IAMPrefix": "shield",
+  "Issues": [
+    271
+  ],
+  "Model": "shield",
+  "Ops": [
+    {"Handle":"shield.CreateSubscription.handle","Kind":"native","Name":"CreateSubscription"},
+    {"Handle":"shield.DescribeSubscription.handle","Kind":"native","Name":"DescribeSubscription"},
+    {"Handle":"shield.GetSubscriptionState.handle","Kind":"native","Name":"GetSubscriptionState"},
+    {"Handle":"shield.UpdateSubscription.handle","Kind":"native","Name":"UpdateSubscription"},
+    {"Handle":"shield.DeleteSubscription.handle","Kind":"native","Name":"DeleteSubscription"},
+    {"Handle":"shield.CreateProtection.handle","Kind":"create","Name":"CreateProtection","Resource":"protection"},
+    {"Handle":"shield.DescribeProtection.handle","Kind":"read","Lookup":"ProtectionId","LookupAlt":["ResourceArn"],"Name":"DescribeProtection","Resource":"protection"},
+    {"Handle":"shield.ListProtections.handle","Kind":"list","Name":"ListProtections","Resource":"protection"},
+    {"Handle":"shield.DeleteProtection.handle","Kind":"delete","Lookup":"ProtectionId","Name":"DeleteProtection","Resource":"protection"},
+    {"Check":"shield.CreateProtectionGroup.check","Handle":"shield.CreateProtectionGroup.handle","Kind":"create","Name":"CreateProtectionGroup","Resource":"protectionGroup"},
+    {"Handle":"shield.DescribeProtectionGroup.handle","Kind":"read","Lookup":"ProtectionGroupId","Name":"DescribeProtectionGroup","Resource":"protectionGroup"},
+    {"Handle":"shield.ListProtectionGroups.handle","Kind":"list","Name":"ListProtectionGroups","Resource":"protectionGroup"},
+    {"Check":"shield.UpdateProtectionGroup.check","Handle":"shield.UpdateProtectionGroup.handle","Kind":"update","Lookup":"ProtectionGroupId","Name":"UpdateProtectionGroup","Resource":"protectionGroup"},
+    {"Handle":"shield.DeleteProtectionGroup.handle","Kind":"delete","Lookup":"ProtectionGroupId","Name":"DeleteProtectionGroup","Resource":"protectionGroup"},
+    {"Handle":"shield.ListResourcesInProtectionGroup.handle","Kind":"read","Lookup":"ProtectionGroupId","Name":"ListResourcesInProtectionGroup","Resource":"protectionGroup"},
+    {"Handle":"shield.ListAttacks.handle","Kind":"native","Name":"ListAttacks"},
+    {"Handle":"shield.DescribeAttack.handle","Kind":"native","Name":"DescribeAttack"},
+    {"Handle":"shield.DescribeAttackStatistics.handle","Kind":"native","Name":"DescribeAttackStatistics"},
+    {"Handle":"shield.AssociateDRTRole.handle","Kind":"native","Name":"AssociateDRTRole"},
+    {"Handle":"shield.DisassociateDRTRole.handle","Kind":"native","Name":"DisassociateDRTRole"},
+    {"Handle":"shield.AssociateDRTLogBucket.handle","Kind":"native","Name":"AssociateDRTLogBucket"},
+    {"Handle":"shield.DisassociateDRTLogBucket.handle","Kind":"native","Name":"DisassociateDRTLogBucket"},
+    {"Handle":"shield.DescribeDRTAccess.handle","Kind":"native","Name":"DescribeDRTAccess"},
+    {"Handle":"shield.AssociateProactiveEngagementDetails.handle","Kind":"native","Name":"AssociateProactiveEngagementDetails"},
+    {"Handle":"shield.EnableProactiveEngagement.handle","Kind":"native","Name":"EnableProactiveEngagement"},
+    {"Handle":"shield.DisableProactiveEngagement.handle","Kind":"native","Name":"DisableProactiveEngagement"},
+    {"Handle":"shield.UpdateEmergencyContactSettings.handle","Kind":"native","Name":"UpdateEmergencyContactSettings"},
+    {"Handle":"shield.DescribeEmergencyContactSettings.handle","Kind":"native","Name":"DescribeEmergencyContactSettings"},
+    {"Kind":"tag","Lookup":"ResourceARN","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"ResourceARN","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"ResourceARN","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:shield::{account}:protection/{id}","ARNMember":"ProtectionArn","Generate":{"HealthCheckIds":[],"ProtectionId":"$id"},"ID":"uuid","IDMember":"Id","Kind":"protection","Limit":6000,"NameMember":"ResourceArn","Shape":"Protection","Unique":true},
+    {"ARN":"arn:{partition}:shield::{account}:protection-group/{name}","ARNMember":"ProtectionGroupArn","Generate":{"Members":[]},"ID":"name","Kind":"protectionGroup","Limit":100,"NameMember":"ProtectionGroupId","Shape":"ProtectionGroup","Unique":true}
+  ],
+  "Title": "AWS Shield"
+}

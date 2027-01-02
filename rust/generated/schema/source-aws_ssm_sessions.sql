@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS aws_ssm_sessions(id TEXT PRIMARY KEY,region TEXT NOT NULL,stack_id TEXT NOT NULL,instance_id TEXT NOT NULL,owner_tag TEXT NOT NULL,owner_ref TEXT NOT NULL,state TEXT NOT NULL,expires INTEGER NOT NULL);

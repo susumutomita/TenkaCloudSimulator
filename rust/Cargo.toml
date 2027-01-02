@@ -1,0 +1,93 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+rust-version = "1.100"
+license = "MIT"
+
+[workspace.dependencies]
+barbacane-libinjection = "=0.1.4"
+smoltcp = { version = "=0.14.0", default-features = false, features = ["alloc", "async", "medium-ip", "proto-ipv4", "socket-tcp"] }
+anyhow = "1"
+base64 = "0.23"
+clap = { version = "4", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+getrandom = { version = "0.4", features = ["std"] }
+httparse = "1"
+regex = "1"
+regex-automata = { version = "0.4", default-features = false, features = ["std", "syntax", "hybrid", "unicode"] }
+regex-syntax = "0.8"
+rusqlite = { version = "0.44", features = ["bundled"] }
+rustix = { version = "1", features = ["net", "process", "time"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+sha2 = "0.10"
+signal-hook = "0.4"
+tempfile = "3"
+time = { version = "0.3", features = ["parsing"] }
+ureq = { version = "3.6", default-features = false }
+wasmtime = { version = "51.0.2", default-features = false, features = ["std", "runtime", "anyhow", "cranelift", "parallel-compilation"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+disallowed_methods = "deny"
+disallowed_types = "deny"
+disallowed_macros = "deny"
+all = { level = "deny", priority = -1 }
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+# Keep optimized builds parallel on the supported native runners.
+lto = false
+opt-level = 1
+codegen-units = 32
+strip = "symbols"
+panic = "unwind"
+
+# The JIT compiler and other large dependencies dominate cold builds.
+# Preserve guest code generation settings and optimize hot data paths.
+[profile.release.package."*"]
+opt-level = 0
+codegen-units = 128
+
+[profile.release.package.serde_json]
+opt-level = 1
+
+[profile.release.package.flate2]
+opt-level = 1
+
+[profile.release.package.miniz_oxide]
+opt-level = 1
+
+# An image of a virtual machine is unpacked and hashed when the simulator
+# starts: almost two gigabytes.
+[profile.release.package.sha2]
+opt-level = 3
+
+[profile.release.package.zlib-rs]
+opt-level = 3
+
+[profile.release.package.libsqlite3-sys]
+opt-level = 1
+
+# Keep CPython cold startup within the API Gateway deadline. Optimize only
+# the JIT code generator and register allocator at the workspace level.
+# Guest optimization and request deadlines are unchanged.
+[profile.release.package.cranelift-codegen]
+opt-level = 1
+
+[profile.release.package.regalloc2]
+opt-level = 1

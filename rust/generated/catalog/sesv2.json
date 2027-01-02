@@ -1,0 +1,45 @@
+{
+  "Bounds": [
+    "SES v2 domain identities are limited to lowercase names under .test with one existing exact local public Route 53 zone. Three Easy DKIM CNAME records in the captured zone establish local DNS control. Get and List recheck records. Verification uses the local database without external DNS or DKIM signing. Page sizes and live identities are limited to 100 per region.",
+    "Configuration sets, one contact list and email templates are stored locally. UpdateContactList replaces the description and the topics: one left out of the request is removed. TestRenderEmailTemplate previews stored subject, text and HTML as MIME using flat string replacements in simple {{name}} tags. Advanced Handlebars forms, missing values, header control characters and previews larger than 256 KiB are rejected. Template preview does not send a message.",
+    "SendEmail accepts one current verified .test sender and one To recipient at inbox.ses.test. Use a UTF-8 Simple subject with Text and/or Html, or a stored TemplateName and flat TemplateData. The in-process mailbox inbox@inbox.ses.test stores the complete message, and other local mailboxes refuse it. One accepted submission receives one MessageId. The local operator may inspect or delete up to 100 saved receipts per region, with 256 KiB per MIME message. Raw email, SMTP, external destinations, bulk delivery and GetMessageInsights are unsupported.",
+    "Individual email address identities, identity tags and configuration options, DKIM signing, dedicated IPs, contacts, suppression lists, event destinations, the Put*Options operations and account settings are unsupported. Configuration sets keep the options given at creation and refuse PageSize."
+  ],
+  "IAMPrefix": "ses",
+  "Issues": [
+    98
+  ],
+  "Model": "sesv2",
+  "Ops": [
+    {"Kind":"put","Lookup":"FromEmailAddress","Name":"SendEmail","Resource":"domainIdentity"},
+    {"Kind":"create","Name":"CreateEmailIdentity","Resource":"domainIdentity"},
+    {"Kind":"read","Lookup":"EmailIdentity","Name":"GetEmailIdentity","Resource":"domainIdentity"},
+    {"Kind":"list","Name":"ListEmailIdentities","Resource":"domainIdentity"},
+    {"Kind":"delete","Lookup":"EmailIdentity","Name":"DeleteEmailIdentity","Resource":"domainIdentity"},
+    {"Kind":"create","Name":"CreateConfigurationSet","Resource":"configurationSet"},
+    {"Kind":"read","Lookup":"ConfigurationSetName","Name":"GetConfigurationSet","Resource":"configurationSet"},
+    {"Kind":"list","ListValue":"ConfigurationSetName","Name":"ListConfigurationSets","Resource":"configurationSet"},
+    {"Kind":"delete","Lookup":"ConfigurationSetName","Name":"DeleteConfigurationSet","Resource":"configurationSet"},
+    {"Kind":"create","Name":"CreateContactList","Resource":"contactList"},
+    {"Kind":"read","Lookup":"ContactListName","Name":"GetContactList","Resource":"contactList"},
+    {"Kind":"list","Name":"ListContactLists","Resource":"contactList"},
+    {"Fields":["Topics","Description"],"Kind":"update","Lookup":"ContactListName","Name":"UpdateContactList","Replaces":true,"Resource":"contactList","Touch":["LastUpdatedTimestamp"]},
+    {"Kind":"delete","Lookup":"ContactListName","Name":"DeleteContactList","Resource":"contactList"},
+    {"Kind":"create","Name":"CreateEmailTemplate","Resource":"emailTemplate"},
+    {"Accept":["TemplateData"],"Kind":"read","Lookup":"TemplateName","Name":"TestRenderEmailTemplate","Resource":"emailTemplate"},
+    {"Kind":"read","Lookup":"TemplateName","Name":"GetEmailTemplate","Resource":"emailTemplate"},
+    {"Kind":"list","Name":"ListEmailTemplates","Resource":"emailTemplate"},
+    {"Fields":["TemplateContent"],"Kind":"update","Lookup":"TemplateName","Name":"UpdateEmailTemplate","Resource":"emailTemplate"},
+    {"Kind":"delete","Lookup":"TemplateName","Name":"DeleteEmailTemplate","Resource":"emailTemplate"},
+    {"Kind":"tag","Lookup":"ResourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"ResourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"ResourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:ses:{region}:{account}:configuration-set/{name}","ID":"name","Kind":"configurationSet","Limit":100,"NameMember":"ConfigurationSetName","Shape":"GetConfigurationSetResponse","Unique":true},
+    {"ARN":"arn:{partition}:ses:{region}:{account}:contact-list/{name}","Generate":{"CreatedTimestamp":"$now","LastUpdatedTimestamp":"$now"},"ID":"name","Kind":"contactList","Limit":1,"NameMember":"ContactListName","Shape":"GetContactListResponse","Summary":"ContactList","Unique":true},
+    {"ARN":"arn:{partition}:ses:{region}:{account}:template/{name}","Generate":{"CreatedTimestamp":"$now"},"ID":"name","Kind":"emailTemplate","Limit":100,"NameMember":"TemplateName","Shape":"GetEmailTemplateResponse","Summary":"EmailTemplateMetadata","Unique":true},
+    {"ARN":"arn:{partition}:ses:{region}:{account}:identity/{name}","ID":"name","Kind":"domainIdentity","Limit":100,"NameMember":"EmailIdentity","Shape":"GetEmailIdentityResponse","Summary":"IdentityInfo","Unique":true}
+  ],
+  "Title": "Amazon Simple Email Service"
+}

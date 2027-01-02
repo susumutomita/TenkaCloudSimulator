@@ -1,0 +1,24 @@
+[package]
+name = "tenka-sim-catalog-ml"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+http = "1"
+roxmltree = "0.20"
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.11"
+time.workspace = true
+tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["aws"] }
+tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", default-features = false }
+
+[dev-dependencies]
+tempfile.workspace = true

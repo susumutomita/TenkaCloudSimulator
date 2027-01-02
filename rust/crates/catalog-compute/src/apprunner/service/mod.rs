@@ -1,0 +1,339 @@
+//! Service metadata after catalog shape validation. No deployment, worker,
+//! source ingestion or container execution. Projection to wire is external.
+use super::rules::{self, Operation, TimeOverflow};
+impl From<TimeOverflow> for Error {
+    fn from(_: TimeOverflow) -> Self {
+        Self::Storage
+    }
+}
+mod changes;
+mod operations;
+use super::{Configuration, Error, Result, apply_scaling, default_scaling, stored};
+use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::fmt::Write;
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+
+fn fill(input: &Value, defaults: Value) -> Result<Value> {
+    let mut result = input.clone();
+    let map = result.as_object_mut().ok_or(Error::Storage)?;
+    for (k, v) in defaults.as_object().ok_or(Error::Storage)? {
+        map.entry(k).or_insert_with(|| v.clone());
+    }
+    Ok(result)
+}
+
+fn instance(input: &Value) -> Result<Value> {
+    let config = fill(input, json!({"Cpu":"1 vCPU","Memory":"2 GB"}))?;
+    let cpu = config["Cpu"].as_str().ok_or(Error::Storage)?;
+    let memory = config["Memory"].as_str().ok_or(Error::Storage)?;
+    if !rules::supported_size(cpu, memory) {
+        return Err(Error::InvalidSize(format!(
+            "Cpu {cpu} with Memory {memory} is not a supported App Runner size."
+        )));
+    }
+    Ok(config)
+}
+
+fn validate_references(input: &Value) -> Result<()> {
+    let egress = &input["NetworkConfiguration"]["EgressConfiguration"];
+    match (
+        egress["EgressType"] == "VPC",
+        egress.get("VpcConnectorArn").is_some(),
+    ) {
+        (true, false) => {
+            return Err(Error::InvalidRequest(
+                "EgressType VPC requires VpcConnectorArn.",
+            ));
+        }
+        (false, true) => {
+            return Err(Error::InvalidRequest(
+                "VpcConnectorArn is valid only when EgressType is VPC.",
+            ));
+        }
+        _ => {}
+    }
+    let v = &input["ObservabilityConfiguration"];
+    let arn = v["ObservabilityConfigurationArn"].as_str();
+    if (v["ObservabilityEnabled"] == true) != arn.is_some() {
+        return Err(Error::InvalidRequest(
+            "ObservabilityConfigurationArn is required when ObservabilityEnabled is true and is not allowed otherwise.",
+        ));
+    }
+    Ok(())
+}
+
+/// Merge only the configuration members owned by this hook. The caller
+/// handles a source separately and checks each referenced ARN before use.
+pub fn settings(
+    tx: &Connection,
+    region: &str,
+    account: &str,
+    document: &Value,
+    input: &Value,
+) -> Result<Value> {
+    let mut next = document.clone();
+    if !next.is_object() {
+        return Err(Error::Storage);
+    }
+    if let Some(v) = input.get("InstanceConfiguration") {
+        next["InstanceConfiguration"] = instance(v)?;
+    }
+    validate_references(input)?;
+    if let Some(v) = input.get("HealthCheckConfiguration") {
+        next["HealthCheckConfiguration"] = fill(
+            v,
+            json!({
+                "Protocol":"TCP","Path":"/","Interval":5,"Timeout":2,"HealthyThreshold":1,"UnhealthyThreshold":5
+            }),
+        )?;
+    }
+    if let Some(v) = input.get("NetworkConfiguration") {
+        let mut network = fill(
+            v,
+            json!({
+                "EgressConfiguration":{"EgressType":"DEFAULT"},
+                "IngressConfiguration":{"IsPubliclyAccessible":true},"IpAddressType":"IPV4"
+            }),
+        )?;
+        let egress = &mut network["EgressConfiguration"];
+        if let Some(arn) = egress["VpcConnectorArn"].as_str() {
+            let connector = stored(tx, region, account, Configuration::Vpc, arn)?.ok_or(
+                Error::InvalidRequest("The referenced vpcConnector does not exist in this Region."),
+            )?;
+            egress["VpcConnectorArn"] = connector["VpcConnectorArn"]
+                .as_str()
+                .ok_or(Error::Storage)?
+                .into();
+        }
+        next["NetworkConfiguration"] = network;
+    }
+    if let Some(v) = input.get("ObservabilityConfiguration") {
+        let arn = v["ObservabilityConfigurationArn"].as_str();
+        let mut config = v.clone();
+        if let Some(arn) = arn {
+            let found = stored(tx, region, account, Configuration::Observability, arn)?.ok_or(
+                Error::InvalidRequest(
+                    "The referenced observabilityConfiguration does not exist in this Region.",
+                ),
+            )?;
+            config["ObservabilityConfigurationArn"] = found["ObservabilityConfigurationArn"]
+                .as_str()
+                .ok_or(Error::Storage)?
+                .into();
+        }
+        next["ObservabilityConfiguration"] = config;
+    }
+    if let Some(arn) = input["AutoScalingConfigurationArn"].as_str() {
+        apply_scaling(tx, region, account, arn, &mut next)?;
+    }
+    Ok(next)
+}
+
+fn latest(db: &Connection, arn: &str) -> Result<Operation> {
+    Ok(db.query_row("SELECT o.type,o.started_ms,d.operation_id IS NOT NULL,d.ended_ms,COALESCE(d.failed,0)
+            FROM aws_apprunner_operations o LEFT JOIN aws_apprunner_deployments d ON d.operation_id=o.id
+            WHERE o.service_arn=? ORDER BY o.seq DESC LIMIT 1",[arn],|r|Ok(Operation{
+                kind:r.get(0)?,started:r.get(1)?,deployment:r.get(2)?,ended:r.get(3)?,failed:r.get(4)?,
+            }))?)
+}
+
+fn timestamp(ms: i64) -> Result<String> {
+    OffsetDateTime::from_unix_timestamp_nanos(i128::from(ms) * 1_000_000)
+        .map_err(|_| Error::Storage)?
+        .format(&Rfc3339)
+        .map_err(|_| Error::Storage)
+}
+
+fn view(
+    db: &Connection,
+    doc: &Value,
+    region: &str,
+    account: &str,
+    now: i64,
+    summary: bool,
+) -> Result<Value> {
+    let arn = doc["ServiceArn"].as_str().ok_or(Error::Storage)?;
+    let (status, updated) = latest(db, arn)?.state(!doc["_instance"].is_null(), now)?;
+    let mut out = json!({"Status":status,"UpdatedAt":timestamp(updated)?});
+    for key in [
+        "ServiceName",
+        "ServiceId",
+        "ServiceArn",
+        "ServiceUrl",
+        "CreatedAt",
+    ] {
+        if let Some(v) = doc.get(key) {
+            out[key] = v.clone();
+        }
+    }
+    if summary {
+        return Ok(out);
+    }
+    for key in [
+        "SourceConfiguration",
+        "InstanceConfiguration",
+        "EncryptionConfiguration",
+        "HealthCheckConfiguration",
+        "NetworkConfiguration",
+        "ObservabilityConfiguration",
+    ] {
+        if let Some(v) = doc.get(key) {
+            out[key] = v.clone();
+        }
+    }
+    if status == "DELETED" {
+        out["DeletedAt"] = timestamp(updated)?.into();
+    }
+    let mut scaling = if let Some(v) = doc.get("AutoScalingConfigurationSummary") {
+        if !v.is_object() {
+            return Err(Error::Storage);
+        }
+        let mut explicit = v.clone();
+        explicit["IsDefault"] = false.into();
+        explicit
+    } else {
+        let mut builtin = default_scaling(region, account);
+        builtin["CreatedAt"] = doc["CreatedAt"].clone();
+        builtin
+    };
+    let active = if let Some(reference) = doc["AutoScalingConfigurationArn"].as_str() {
+        db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM aws_catalog_resources WHERE service='apprunner' AND arn=?)",
+            [reference],
+            |r|r.get::<_,bool>(0),
+        )?
+    } else {
+        true
+    };
+    scaling["Status"] = if active { "ACTIVE" } else { "INACTIVE" }.into();
+    scaling["HasAssociatedService"] = (status != "DELETED").into();
+    out["AutoScalingConfigurationSummary"] = scaling;
+    Ok(out)
+}
+
+fn decode(text: &str, tags: &str) -> Result<Value> {
+    let doc: Value = serde_json::from_str(text).map_err(|_| Error::Storage)?;
+    let tags: Value = serde_json::from_str(tags).map_err(|_| Error::Storage)?;
+    if !doc.is_object()
+        || !tags
+            .as_object()
+            .is_some_and(|o| o.values().all(Value::is_string))
+    {
+        return Err(Error::Storage);
+    }
+    Ok(doc)
+}
+fn find(db: &Connection, region: &str, arn: &str) -> Result<Value> {
+    let (doc,tags)=db.query_row(
+        "SELECT document,tags FROM aws_catalog_resources WHERE service='apprunner' AND region=? AND kind='service' AND arn=?",
+        (region,arn),|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?))
+    ).optional()?.ok_or(Error::MissingService)?;
+    let doc = decode(&doc, &tags)?;
+    if doc["ServiceArn"] != arn {
+        return Err(Error::Storage);
+    }
+    Ok(doc)
+}
+fn prefix(action: &str, region: &str, scope: &str) -> String {
+    let digest = Sha256::digest(format!("{action}\0{region}\0{scope}"));
+    let mut prefix = String::with_capacity(16);
+    for byte in &digest[..8] {
+        write!(&mut prefix, "{byte:02x}").unwrap();
+    }
+    prefix
+}
+
+pub struct Services<'a> {
+    pub db: &'a Connection,
+    pub region: &'a str,
+    pub account: &'a str,
+    pub now_ms: i64,
+}
+impl Services<'_> {
+    pub fn describe(&self, arn: &str, authorize: impl FnOnce(&str, &str) -> bool) -> Result<Value> {
+        if !authorize("apprunner:DescribeService", arn) {
+            return Err(Error::Denied);
+        }
+        let doc = find(self.db, self.region, arn)?;
+        Ok(json!({"Service":view(self.db,&doc,self.region,self.account,self.now_ms,false)?}))
+    }
+
+    pub fn list(&self, input: &Value, authorize: impl FnOnce(&str, &str) -> bool) -> Result<Value> {
+        if !authorize("apprunner:ListServices", "*") {
+            return Err(Error::Denied);
+        }
+        let prefix = prefix("ListServices", self.region, "");
+        let limit = input["MaxResults"].as_u64().unwrap_or(0);
+        let after = cursor(input, &prefix, 0)?;
+        let cutoff = self
+            .now_ms
+            .checked_sub(rules::WINDOW_MS)
+            .ok_or(Error::Storage)?;
+        let mut query = self.db.prepare(
+            "SELECT seq,document,tags,arn FROM aws_catalog_resources r
+             WHERE service='apprunner' AND kind='service' AND region=?
+             AND NOT EXISTS(SELECT 1 FROM aws_apprunner_operations o
+               WHERE o.service_arn=r.arn AND o.type='DELETE_SERVICE' AND o.started_ms<=?)
+             ORDER BY seq",
+        )?;
+        let mut rows = query.query((self.region, cutoff))?;
+        let mut items = Vec::new();
+        let mut out = json!({});
+        let mut last = 0;
+        while let Some(r) = rows.next()? {
+            let seq: i64 = r.get(0)?;
+            let doc = decode(&r.get::<_, String>(1)?, &r.get::<_, String>(2)?)?;
+            if doc["ServiceArn"] != r.get::<_, String>(3)? {
+                return Err(Error::Storage);
+            }
+            if seq <= after {
+                continue;
+            }
+            if limit > 0 && items.len() as u64 == limit {
+                out["NextToken"] = format!("{prefix}{last:016x}").into();
+                continue;
+            }
+            items.push(view(
+                self.db,
+                &doc,
+                self.region,
+                self.account,
+                self.now_ms,
+                true,
+            )?);
+            last = seq;
+        }
+        out["ServiceSummaryList"] = Value::Array(items);
+        Ok(out)
+    }
+
+    /// operation_id comes from the host. A delete starts a timed transition,
+    /// retaining the service and its history for DescribeService.
+    pub fn delete(
+        &self,
+        arn: &str,
+        operation_id: &str,
+        authorize: impl FnOnce(&str, &str) -> bool,
+    ) -> Result<Value> {
+        self.transition("DeleteService", arn, operation_id, authorize)
+    }
+}
+fn cursor(input: &Value, prefix: &str, default: i64) -> Result<i64> {
+    Ok(match input.get("NextToken") {
+        None => default,
+        Some(v) => v
+            .as_str()
+            .and_then(|s| s.strip_prefix(prefix))
+            .filter(|s| {
+                s.len() == 16
+                    && s.bytes()
+                        .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+            })
+            .and_then(|s| i64::from_str_radix(s, 16).ok())
+            .ok_or(Error::InvalidRequest(
+                "The NextToken is not valid for this request.",
+            ))?,
+    })
+}

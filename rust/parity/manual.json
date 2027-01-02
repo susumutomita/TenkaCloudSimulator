@@ -1,0 +1,344 @@
+[
+  {
+    "category": "http.other",
+    "name": "Lambda Runtime API (コンテナの関数)",
+    "sha256": {
+      "internal/aws/function_runtime.go": [
+        "288fe20602f8e962f3aad4001205afeb1cbc50f591baffa4a4b01c7d871e2840"
+      ]
+    },
+    "routes": [
+      "GET /2018-06-01/runtime/invocation/next",
+      "POST /2018-06-01/runtime/invocation/{id}/response",
+      "POST /2018-06-01/runtime/invocation/{id}/error",
+      "POST /2018-06-01/runtime/init/error",
+      "POST /2020-01-01/extension/register",
+      "GET /2020-01-01/extension/event/next",
+      "POST /2020-01-01/extension/init/error",
+      "POST /2020-01-01/extension/exit/error"
+    ]
+  },
+  {
+    "category": "http.other",
+    "name": "EC2 instance metadata (VM の中)",
+    "sha256": {
+      "internal/aws/ec2_metadata_service_unix.go": [
+        "aa1bf084fd0b7fd73a74b6704ef4e728d9e8af2b55e19e2868722dffc1d1a69f",
+        "93bd4aa1f66c049187d55eeb21c9056c576c93900292eabf2592dcdc7c882311",
+        "2158f35ff066ff557bf54484e5cbd93a9d7691a34a5092cb7833a929db278d97"
+      ]
+    },
+    "routes": [
+      "PUT /latest/api/token",
+      "GET /latest/meta-data/instance-id",
+      "GET /latest/meta-data/public-hostname",
+      "GET /latest/meta-data/local-ipv4",
+      "GET /latest/meta-data/placement/region"
+    ]
+  },
+  {
+    "category": "http.other",
+    "name": "EC2 instance metadata (VM の中)",
+    "when_sha256": ["internal/aws/ec2_metadata_service_unix.go", "2158f35ff066ff557bf54484e5cbd93a9d7691a34a5092cb7833a929db278d97"],
+    "sha256": {
+      "internal/aws/ec2_metadata_service_unix.go": [
+        "2158f35ff066ff557bf54484e5cbd93a9d7691a34a5092cb7833a929db278d97"
+      ],
+      "internal/aws/ec2_instance_api.go": [
+        "9d7aad78a16b8d240cbb217c1618645db6bfea8770ae0ce48ef78cc526302858"
+      ],
+      "internal/aws/cloudshell.go": [
+        "9cd69f6d5f53619c7275b14ef9e5daf02332758c4a1eb87639c68a1266eddd75"
+      ],
+      "internal/aws/cloudshell_machine_unix.go": [
+        "8c35be2dd4464549ae56190cdefe05edaeb2576f07534041ca18c86a863e49b0"
+      ],
+      "internal/aws/rds_stack_engine.go": [
+        "1ef57dc08aa44b8a261ae215d604aba9d7bd86bb9627b92eb0f44648c8bd85c1"
+      ]
+    },
+    "routes": [
+      "GET /latest/meta-data/iam/info",
+      "GET /latest/meta-data/iam/security-credentials",
+      "GET /latest/meta-data/iam/security-credentials/",
+      "GET /latest/meta-data/iam/security-credentials/{role}",
+      "GET /_simulator/database",
+      "PUT /_simulator/database",
+      "PUT /_simulator/cloudshell"
+    ]
+  },
+  {
+    "category": "http.other",
+    "name": "Cognito のサインインページ /_simulator/cognito/{pool-id}/",
+    "sha256": {
+      "internal/aws/cognitoidp/hosted_browser.go": [
+        "483ce47fe09b1fa87d1712c8f4935309d8c922908a40556392eb8e888c2a2f48"
+      ]
+    },
+    "routes": [
+      "GET oauth2/authorize",
+      "GET login",
+      "GET logout",
+      "GET saml2/metadata",
+      "GET .well-known/jwks.json",
+      "POST oauth2/token",
+      "POST saml2/idpresponse",
+      "POST saml2/logout"
+    ]
+  },
+  {
+    "category": "http.other",
+    "name": "Cognito の user pool の鍵",
+    "sha256": {
+      "internal/aws/cognitoidp/password_public.go": [
+        "6d167f88ceac337ca78dd89bb1b78b753c5a317138edf39cf0ddab1bfa6c624c"
+      ]
+    },
+    "routes": [
+      "GET /_simulator/cognito/pools/{pool-id}/.well-known/jwks.json"
+    ]
+  },
+  {
+    "category": "http.other",
+    "name": "公式の Cognito に足す SAML サインイン",
+    "sha256": {
+      "internal/aws/routed_signin.go": [
+        "8465f05da4045a547e7f853d14f392bc7af42f8a5f7900a92d8107d3f6a8b0b6"
+      ]
+    },
+    "routes": [
+      "GET /{domain}/oauth2/authorize",
+      "GET /{domain}/logout",
+      "POST /{domain}/saml2/idpresponse",
+      "POST /{domain}/saml2/logout"
+    ]
+  },
+  {
+    "category": "http.other",
+    "name": "ブラウザー用の名前で受けるパス",
+    "sha256": {
+      "internal/aws/browserroute/handler.go": [
+        "85c59002d35cb6165f90d37ecdca238091aa1d2fe7990d9d267a2ed3e639c133"
+      ],
+      "internal/aws/browser_endpoints.go": [
+        "0a2c5b58055a21f234e0dc66b4ba2d4a7f72e0a3b7cf4600ac37f834c5705fbf"
+      ]
+    },
+    "routes": [
+      "GET /oauth2/authorize",
+      "POST /oauth2/token",
+      "GET /{pool-id}/.well-known/jwks.json",
+      "GET /{pool-id}/.well-known/openid-configuration"
+    ]
+  },
+  {
+    "category": "http.other",
+    "name": "ビルドのコンテナの中",
+    "sha256": {
+      "internal/aws/build_host.go": [
+        "f724b744d849b6b4bb835e65f91560f950cdfbe106a71a559d5b88f891692342"
+      ]
+    },
+    "routes": [
+      "GET /role"
+    ]
+  },
+  {
+    "category": "http.other",
+    "name": "ECR の registry (docker push と pull)",
+    "sha256": {
+      "internal/aws/registry.go": [
+        "c4b57f4191f63616310daf665a1d81afe1365c5d3bcbad5755403b7707a969dc"
+      ]
+    },
+    "routes": [
+      "/v2/",
+      "/v2/{name}/manifests/{reference}",
+      "/v2/{name}/blobs/sha256:{digest}",
+      "/v2/{name}/blobs/uploads/{id}",
+      "/v2/{name}/referrers/sha256:{digest}",
+      "/v2/{name}/tags/list"
+    ]
+  },
+  {
+    "category": "http.other",
+    "name": "Cloud Storage のまとめ送りとデータ",
+    "sha256": {
+      "internal/gcp/storage/http.go": [
+        "ce2805526328dfdb24d62369d74afdbe990252e180938337342d05b8e95dbc1b"
+      ]
+    },
+    "routes": [
+      "POST /batch/storage/v1",
+      "/upload/storage/v1/",
+      "/download/storage/v1/"
+    ]
+  },
+  {
+    "category": "http.other",
+    "name": "local-sso の見本の web アプリ",
+    "sha256": {
+      "cmd/simulator/local_sso_relying_party.go": [
+        "4feb29fb2e4bf16e0c3b0df5994155b8fb2710480dfe7a543d663ffbe3546555"
+      ]
+    },
+    "routes": [
+      "GET /",
+      "GET /start",
+      "GET /callback"
+    ]
+  },
+  {
+    "category": "other.ops",
+    "name": "GitHub App",
+    "sha256": {
+      "internal/githubapp/service.go": [
+        "9517bc0f2cb71c9de349ff39967d19bca1ab215235dff674a06dfd10bb21c920"
+      ]
+    },
+    "routes": [
+      "GET /app",
+      "GET /app/installations",
+      "GET /app/installations/{id}",
+      "POST /app/installations/{id}/access_tokens",
+      "GET /repos/{owner}/{repo}/installation",
+      "DELETE /installation/token",
+      "GET /installation/repositories",
+      "GET /user",
+      "GET /user/installations",
+      "GET /user/installations/{id}/repositories",
+      "GET /repos/{owner}/{repo}",
+      "GET /repos/{owner}/{repo}/branches",
+      "GET /{owner}/{repo}.git/info/refs?service=git-upload-pack",
+      "POST /{owner}/{repo}.git/git-upload-pack"
+    ]
+  },
+  {
+    "category": "other.ops",
+    "name": "Microsoft Graph",
+    "sha256": {
+      "internal/azure/entragraph/certificates.go": [
+        "7c354d9aa9681b338df76a8beef1181dd7315e330ddb9881b48605485f70371b"
+      ],
+      "internal/azure/entragraph/consent.go": [
+        "0a3270c2bf7e0404698ad4ee7ee554cb6c96d23e83a484477bf0f9ac3f431925"
+      ],
+      "internal/azure/entragraph/directory.go": [
+        "7eb40eb4aa86b4eacc5d66864198c6335e0f01f2952b3772b8312cde6d3c35fa"
+      ],
+      "internal/azure/entragraph/graph.go": [
+        "be90c7b56ccd4592a3d9a7c4bcda0e6cb778609c336c97f0c8d7791b3b1dc91a"
+      ],
+      "internal/azure/entragraph/groups.go": [
+        "a09eaf70f229d1e3f4dcf7921e16834928ce81f0ed28f0936a83328536ed0fe3"
+      ],
+      "internal/azure/entragraph/invitations.go": [
+        "53a373272d8634cb29e3dee6644f85e42aab445e33e962bdc24709b9cf18c723"
+      ],
+      "internal/azure/entragraph/organization.go": [
+        "e309c4833561d7c2a1fd83c10af682c50287f59170c412e62b3bd56edd9cee2d"
+      ],
+      "internal/azure/entragraph/policies.go": [
+        "17733da627ae59eba012f09f2b3184194b89f34f2a276b4d214094bef138ea2d"
+      ],
+      "internal/azure/entragraph/principals.go": [
+        "178f110beea1d7a782ad8455433fa86a0cdfdce19d045d4b8c4707b9d9e65224"
+      ],
+      "internal/azure/entragraph/saml.go": [
+        "0c60f96e40d4d1e01fd9ca4668bd09d1cfaf00c69d1d78bce4cac1c623c550c3"
+      ],
+      "internal/azure/entragraph/settings.go": [
+        "472643a64d05230272a25a4000aea0a2d0bad7acd87d8dded0cc7a70882fc8fb"
+      ],
+      "internal/azure/entragraph/state.go": [
+        "2b80489a4caa6a0deb692095b12adedde84aef155a11c63305cb03d7f236649d"
+      ],
+      "internal/azure/entragraph/templates.go": [
+        "8ed26ffbb9d0338d3cf69b4fd2f914d0c3f682b28bcc139699a38eee140f2b76"
+      ],
+      "internal/azure/entragraph/users.go": [
+        "2d4cca9166693e8d0a6587961ceef9f630b3b1865964bef7ffdb970057c664c2"
+      ]
+    },
+    "routes": [
+      "POST /{tenant-id}/oauth2/v2.0/token",
+      "GET /v1.0/applications",
+      "POST /v1.0/applications",
+      "GET /v1.0/applications/{id}",
+      "GET /v1.0/applications(appId='{appId}')",
+      "PATCH /v1.0/applications/{id}",
+      "DELETE /v1.0/applications/{id}",
+      "POST /v1.0/applications/{id}/addPassword",
+      "POST /v1.0/applicationTemplates/{id}/instantiate",
+      "GET /v1.0/servicePrincipals",
+      "POST /v1.0/servicePrincipals",
+      "GET /v1.0/servicePrincipals/{id}",
+      "GET /v1.0/servicePrincipals(appId='{appId}')",
+      "PATCH /v1.0/servicePrincipals/{id}",
+      "POST /v1.0/servicePrincipals/{id}/addTokenSigningCertificate",
+      "GET /v1.0/servicePrincipals/{id}/appRoleAssignments",
+      "POST /v1.0/servicePrincipals/{id}/appRoleAssignments",
+      "GET /v1.0/servicePrincipals/{id}/appRoleAssignedTo",
+      "POST /v1.0/servicePrincipals/{id}/appRoleAssignedTo",
+      "DELETE /v1.0/servicePrincipals/{id}/appRoleAssignedTo/{assignment-id}",
+      "GET /v1.0/servicePrincipals/{id}/claimsMappingPolicies",
+      "POST /v1.0/servicePrincipals/{id}/claimsMappingPolicies/$ref",
+      "DELETE /v1.0/servicePrincipals/{id}/claimsMappingPolicies/{policy-id}/$ref",
+      "GET /v1.0/policies/claimsMappingPolicies",
+      "POST /v1.0/policies/claimsMappingPolicies",
+      "GET /v1.0/policies/claimsMappingPolicies/{id}",
+      "GET /v1.0/users",
+      "GET /v1.0/users/{id}",
+      "GET /v1.0/users/{id}/appRoleAssignments",
+      "GET /v1.0/organization",
+      "GET /v1.0/organization/{tenant-id}",
+      "GET /v1.0/groups",
+      "GET /v1.0/groups/{id}",
+      "DELETE /v1.0/groups/{id}",
+      "POST /v1.0/invitations"
+    ]
+  },
+  {
+    "category": "other.ops",
+    "name": "Microsoft Entra sign-in",
+    "sha256": {
+      "internal/azure/entraidp/directory.go": [
+        "b68995198e853b514b20901d4768738ddf5e2bb25ae584b1791c419a0cf12f84"
+      ],
+      "internal/azure/entraidp/fixture.go": [
+        "6b776ebd2180163688e37d60f10b17f3229509e04382cca2789f51d2c7d28779"
+      ],
+      "internal/azure/entraidp/interactive.go": [
+        "48235ec8f32106e00718e513c3fe59380c9fcbf9e5e598f04498f2ae294dfdad"
+      ],
+      "internal/azure/entraidp/interactive_view.go": [
+        "0c5a82b2421c9c2d818cc463a292151b0a3c96f66595dcd6a05e77e84c1b6a7a"
+      ],
+      "internal/azure/entraidp/logout.go": [
+        "d86fb75ca3f0c6f293ef007c004323a91876925cdd987a40dcee006107498b71"
+      ],
+      "internal/azure/entraidp/member.go": [
+        "6d0194a211cb3f185dadc971873762a038f255e05c66d171d340d9c1ac91c95b"
+      ],
+      "internal/azure/entraidp/message.go": [
+        "223b525e1081f071bdce6656fd11c56368aab66d93c8402dbc6ad6346f013c24"
+      ],
+      "internal/azure/entraidp/reply.go": [
+        "4bddb3195afeaa1a123d786d82ddc6c4a9c40aee48915fa2f9f305927b193755"
+      ],
+      "internal/azure/entraidp/saml.go": [
+        "bf5e2dd76b8c0ba855d3d4472accc96932e2f7b3ce124ac386886e6647398a2d"
+      ],
+      "internal/azure/entraidp/tenant.go": [
+        "f782b2f9ca69b751b37cb9437ec3b579ce997f61e9a73dae9ecbd5d5793edb4c"
+      ]
+    },
+    "routes": [
+      "GET /{tenant-id}/federationmetadata/2007-06/federationmetadata.xml",
+      "GET /{tenant-id}/saml2",
+      "POST /{tenant-id}/saml2",
+      "GET /{tenant-id}/saml2/logout",
+      "GET /{tenant-id}/saml2/settings"
+    ]
+  }
+]

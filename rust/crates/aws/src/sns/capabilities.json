@@ -1,0 +1,29 @@
+{
+  "console": true,
+  "deletion": "atomic topic/subscription/message/delivery cleanup",
+  "delivery": "atomic local SQS fanout and audit records; no outbound delivery",
+  "deliveryRows": 100000,
+  "fifoPublication": false,
+  "operations": [
+    "CreateTopic",
+    "ListTopics",
+    "DeleteTopic",
+    "GetTopicAttributes",
+    "SetTopicAttributes",
+    "Subscribe",
+    "GetSubscriptionAttributes",
+    "Unsubscribe",
+    "ListSubscriptions",
+    "ListSubscriptionsByTopic",
+    "Publish"
+  ],
+  "protocol": "Query/XML 2010-03-31",
+  "reference": "/_simulator/docs/sns-http-subscriptions.html",
+  "sqsFanout": true,
+  "sqsFanoutAuthorization": "caller sqs:SendMessage on every destination; SQS resource policies unsupported",
+  "storedMessageBytes": 67108864,
+  "storedMessages": 10000,
+  "subscriptions": 10000,
+  "topicPolicy": "Standard topics: explicit CodeStar Notifications, End User Messaging Social or End User Messaging SMS service SNS:Publish on this ARN only",
+  "topics": 1000
+}

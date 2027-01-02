@@ -1,0 +1,220 @@
+//! Project validated standalone options onto the seven optional schema groups.
+//! No files, listeners, or state are opened during this step.
+use anyhow::{Error, Result, bail, ensure};
+use tenka_simulator::schema;
+
+use crate::Options;
+mod connections;
+mod fixtures;
+mod validation;
+pub use connections::connections;
+pub use fixtures::{codecatalyst, ledger_key, operator_file};
+pub use validation::{SIGNING_NAMES, inference, listen_host};
+
+use tenka_sim_rules::startup::standalone;
+
+/// What Cost Explorer charges for a local S3 byte and day. Zero is off.
+pub fn byte_day_price(opts: &Options) -> Result<i64> {
+    let price = opts.get("ce-s3-microusd-per-byte-day").unwrap_or("0");
+    Ok(price.parse()?)
+}
+
+pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
+    ensure!(
+        opts.command().is_empty(),
+        "unsupported command: {}",
+        opts.command()
+    );
+    validation::early(opts)?;
+    let unauthenticated = opts.get("unsafe-no-auth") == Some("true");
+    let rosa = opts.get("rosa-owner").filter(|name| !name.is_empty());
+    let vmware = opts
+        .get("vmware-cloud-owner")
+        .filter(|name| !name.is_empty());
+    let cloud_owner = opts.get("cloud-storage-owner").unwrap_or_default();
+    standalone::owners(unauthenticated, cloud_owner, rosa, vmware).map_err(Error::msg)?;
+    let sakura = schema::Sakura::configure(
+        opts.get("enable-sakura-disks") == Some("true"),
+        unauthenticated,
+        [
+            "sakura-environment",
+            "sakura-project",
+            "sakura-zone",
+            "sakura-owner",
+        ]
+        .map(|name| opts.values(name).last().map(String::as_str)),
+    )
+    .map_err(Error::msg)?;
+    validation::runtime(opts)?;
+    validation::listener(opts, sakura.is_some())?;
+    validation::workers(opts)?;
+    let cost_explorer = standalone::cost_explorer(byte_day_price(opts)?).map_err(Error::msg)?;
+    validation::projects(opts)?;
+    let license_manager = opts.get("enable-license-manager") == Some("true");
+    standalone::enrollment(license_manager, opts.values("license-manager-product"))
+        .map_err(Error::msg)?;
+
+    for name in opts.supplied_names() {
+        // Explicitly disabling a default-off switch has no effect on startup.
+        if opts.disabled_by_default(name) {
+            continue;
+        }
+        if crate::unported::option(name) {
+            bail!("unsupported startup option: --{name}");
+        }
+    }
+    Ok(schema::Options {
+        cloud_owner: Some(cloud_owner),
+        gcp_project: opts.get("gcp-project").zip(opts.get("gcp-project-number")),
+        sakura,
+        cost_explorer,
+        license_manager,
+        license_products: opts.values("license-manager-product"),
+        firebase_storage: opts.get("enable-firebase-storage") == Some("true"),
+        telco_automation: opts.get("enable-telco-automation") == Some("true"),
+        universal_ledger_key: None,
+        rosa,
+        vmware_cloud: vmware,
+        repostspace: opts.values("repostspace-member"),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn diagnostic(flags: &str) -> String {
+        let args = flags
+            .split_ascii_whitespace()
+            .map(String::from)
+            .collect::<Vec<_>>();
+        let crate::Invocation::Run(opts) = crate::parse(&args).unwrap() else {
+            panic!("expected an invocation");
+        };
+        schema_options(&opts).unwrap_err().to_string()
+    }
+
+    #[test]
+    fn each_service_of_the_local_models_takes_its_mapping() {
+        let flags = "--bedrock-runtime-backend=ollama --bedrock-model=local.amazon-q-business=a:1 \
+            --bedrock-model=amazon.nova-micro-v1:0=a:1 --claude-platform-model=claude-a=a:1";
+        let args = flags.split_ascii_whitespace().map(String::from);
+        let crate::Invocation::Run(opts) = crate::parse(&args.collect::<Vec<_>>()).unwrap() else {
+            panic!("expected an invocation");
+        };
+        schema_options(&opts).unwrap();
+    }
+
+    #[test]
+    fn options_of_an_engine_need_one_at_once_only_without_an_emulator() {
+        for (flag, want) in [
+            ("--build-network=bridge", "require --build-engine"),
+            ("--build-privileged", "require --build-engine"),
+            ("--aws-lambda-network=bridge", "require --aws-lambda-engine"),
+        ] {
+            assert!(diagnostic(flag).ends_with(want), "{flag}");
+            // Beside an emulator the start chooses an engine first.
+            let args = [flag, "--aws-emulator-dir=/tides/9328"].map(String::from);
+            let crate::Invocation::Run(opts) = crate::parse(&args).unwrap() else {
+                panic!("expected an invocation");
+            };
+            schema_options(&opts).unwrap();
+        }
+    }
+
+    #[test]
+    fn private_topology_requires_authenticated_numeric_loopback() {
+        let flag = "--rds-private-postgres-topology";
+        for host in ["127.0.0.1:0", "[::1]:0"] {
+            let args = [flag.to_owned(), format!("--listen={host}")];
+            let crate::Invocation::Run(opts) = crate::parse(&args).unwrap() else {
+                panic!("expected an invocation");
+            };
+            schema_options(&opts).unwrap();
+        }
+        for mode in ["--allow-remote", "--unsafe-no-auth"] {
+            assert_eq!(
+                diagnostic(&format!("{flag} {mode}")),
+                "--rds-private-postgres-topology requires authenticated numeric loopback"
+            );
+        }
+        assert_eq!(
+            diagnostic(&format!("{flag} --listen=localhost:0")),
+            "non-loopback binding requires --allow-remote; use a trusted authenticated host proxy"
+        );
+        assert_eq!(
+            diagnostic(&format!("{flag} --unsafe-no-auth --allow-remote")),
+            "--unsafe-no-auth cannot be combined with --allow-remote"
+        );
+    }
+
+    #[test]
+    fn authentication_precedes_backend_and_route_parsing() {
+        assert_eq!(
+            diagnostic("--unsafe-no-auth --bedrock-runtime-backend=invalid --aws-route=s3=tenka"),
+            "--bedrock-runtime-backend requires authenticated access; cannot combine with --unsafe-no-auth"
+        );
+        assert_eq!(
+            diagnostic("--unsafe-no-auth --bedrock-ollama-url=http://localhost:80"),
+            "Bedrock Runtime flags require --bedrock-runtime-backend"
+        );
+        for flags in [
+            "--unsafe-no-auth --aws-route=s3=tenka",
+            "--allow-remote --aws-route=cloudfront.viewers=aws-emulator",
+            "--allow-remote --aws-emulator-dir=/tmp/1234",
+        ] {
+            assert_eq!(
+                diagnostic(flags),
+                "AWS service routing requires authenticated standalone loopback"
+            );
+        }
+    }
+
+    #[test]
+    fn ephemeral_route_checks_follow_flag_order() {
+        let viewers = "--aws-route=cloudfront.viewers=aws-emulator";
+        let resources = "--aws-route=cloudformation.resources=tenka";
+        let error = "local CloudFront viewers require an ephemeral simulator with --aws-sdk-dir";
+        assert_eq!(diagnostic(viewers), error);
+        assert_eq!(
+            diagnostic(&format!(
+                "--state=db --aws-sdk-dir=/tmp/sdk {viewers} {resources}"
+            )),
+            error
+        );
+        assert_eq!(
+            diagnostic(&format!("--state=db {resources} {viewers}")),
+            "delegated CloudFormation extensions require an ephemeral simulator"
+        );
+    }
+
+    #[test]
+    fn listener_then_private_aws_then_cognito_then_sakura() {
+        let console = "--enable-sakura-server-console";
+        let cognito = "--cognito-local-federation-config";
+        let private = "--aws-sdk-dir=/tmp/sdk";
+        assert_eq!(
+            diagnostic(&format!("--listen=localhost {private} {cognito} {console}")),
+            "address localhost: missing port in address"
+        );
+        assert_eq!(
+            diagnostic(&format!(
+                "--listen=localhost:0 {private} {cognito} {console}"
+            )),
+            "private AWS SDK and SSM options require authenticated standalone 127.0.0.1 without token display"
+        );
+        assert_eq!(
+            diagnostic(&format!("--listen=localhost:0 {cognito} {console}")),
+            "--cognito-local-federation-config requires authenticated numeric loopback"
+        );
+        assert_eq!(
+            diagnostic(&format!("--listen=[::1]:0 {cognito} {console}")),
+            "--enable-sakura-server-console requires --enable-sakura-disks and its full scope"
+        );
+        let scope = "--enable-sakura-disks --sakura-environment=local --sakura-project=demo --sakura-owner=alice --sakura-zone=z";
+        assert_eq!(
+            diagnostic(&format!("--listen=localhost:0 {console} {scope}")),
+            "--enable-sakura-server-console requires authenticated numeric loopback without --allow-remote"
+        );
+    }
+}

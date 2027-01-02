@@ -1,0 +1,22 @@
+{
+  "Bounds": [
+    "The full simulator delivers deterministic local CSV usage snapshots to native S3 on Put and Modify in us-east-1. The manifest lists the compressed files. Usage is measured from current S3 bytes outside the destination, without monetary charges or a billing scheduler.",
+    "ReportStatus is output-only. Legacy regional definitions can be read and deleted. S3 delivery supports GZIP/ZIP, both versioning modes and optional RESOURCES; billing views, external integration artifacts, Parquet and closed-period refresh are unsupported.",
+    "Tags supplied at creation are stored, but TagResource, UntagResource and ListTagsForResource are not implemented because they identify the report by name rather than ARN."
+  ],
+  "IAMPrefix": "cur",
+  "Issues": [
+    284
+  ],
+  "Model": "cur",
+  "Ops": [
+    {"Check":"cur.PutReportDefinition.check","From":"ReportDefinition","Kind":"create","Name":"PutReportDefinition","Resource":"reportDefinition"},
+    {"Kind":"list","Name":"DescribeReportDefinitions","Resource":"reportDefinition"},
+    {"Check":"cur.ModifyReportDefinition.check","Fields":["TimeUnit","Format","Compression","AdditionalSchemaElements","S3Bucket","S3Prefix","S3Region","AdditionalArtifacts","RefreshClosedReports","ReportVersioning"],"From":"ReportDefinition","Kind":"update","Lookup":"ReportName","Name":"ModifyReportDefinition","Resource":"reportDefinition"},
+    {"Kind":"delete","Lookup":"ReportName","Name":"DeleteReportDefinition","Resource":"reportDefinition"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:cur:{region}:{account}:definition/{name}","ID":"name","Kind":"reportDefinition","Limit":25,"NameMember":"ReportName","Shape":"ReportDefinition","Unique":true}
+  ],
+  "Title": "AWS Cost and Usage Report Service"
+}

@@ -1,0 +1,38 @@
+{
+  "AccountMembers": [
+    "ownerAccount"
+  ],
+  "Bounds": [
+    "No endpoint listens. A workgroup never reports an endpoint, port, VPC endpoint, network interface, patch version or workgroup version, port is refused, and no SQL client, JDBC or ODBC driver can connect. The only SQL a workgroup runs is the bounded statement form of the Redshift Data API (redshift-data, ExecuteStatement with WorkgroupName), which the simulator evaluates itself without any capacity.",
+    "The simulator stores no credentials: adminUserPassword, manageAdminPassword and adminPasswordSecretKmsKeyId are refused with ValidationException in CreateNamespace and UpdateNamespace instead of being accepted and discarded, so a namespace is created without an admin password and reports no secret. adminUsername is stored as given, is not reported when it was not given and cannot be updated, because AWS updates it only together with adminUserPassword. adminUsername and dbName follow the same documented naming constraints as a cluster, and dbName is dev when it is not given.",
+    "Namespaces and workgroups are stored configuration. Their status is AVAILABLE when they are created and after an update, because nothing is provisioned and changes apply at once; CREATING and MODIFYING are never reported, and a delete answers with status DELETING once the record is gone. Each namespace has at most one workgroup, as documented: a second CreateWorkgroup and a DeleteNamespace while the workgroup exists answer ConflictException, and CreateWorkgroup needs an existing namespace. Names are unique per Region, a namespace name is not a Redshift reserved word, and 25 namespaces and 25 workgroups per Region are the published default quotas.",
+    "One update request changes one setting, as documented; defaultIamRoleArn and iamRoles count as one, must be sent together, and the default must be one of the roles (an empty string clears it). baseCapacity is 4, a multiple of 8 from 8 to 512 or a multiple of 32 up to 1024, and 128 when it is not given; that 1024 exists only in some Regions is not checked. KMS keys, log exports, capacities, configuration parameters, price-performance targets, routing, IP address types, subnets and security groups are stored without being resolved, and none of them changes how a statement runs, exports a log or opens an address. trackName is stored when a workgroup is created and cannot be updated, because no release is ever applied.",
+    "DeleteNamespace refuses finalSnapshotName and finalSnapshotRetentionPeriod because no snapshot can be taken, CreateNamespace refuses redshiftIdcApplicationArn, and ListWorkgroups accepts only the simulator account as ownerAccount. Snapshots, recovery points, usage limits, endpoint access, custom domains, scheduled actions, reservations, resource policies, GetCredentials and every other official operation return UnknownOperationException with HTTP 501.",
+    "Authorization follows the service authorization reference: every operation on its own namespace or workgroup ARN, which ends in the generated ID, and the two lists on *. CreateNamespace and UpdateNamespace also need iam:PassRole on every role in iamRoles (the condition key iam:PassedToService is not evaluated), and a create with tags also needs redshift-serverless:TagResource on the new resource."
+  ],
+  "IAMPrefix": "redshift-serverless",
+  "Issues": [
+    77
+  ],
+  "Model": "redshift-serverless",
+  "Ops": [
+    {"Check":"redshift-serverless.CreateNamespace.check","Kind":"create","Name":"CreateNamespace","PassRoles":["iamRoles[]"],"Resource":"namespace"},
+    {"By":"name","Kind":"read","Lookup":"namespaceName","Name":"GetNamespace","Resource":"namespace"},
+    {"Kind":"list","ListRequiresWildcard":true,"Name":"ListNamespaces","Resource":"namespace"},
+    {"By":"name","Check":"redshift-serverless.UpdateNamespace.check","Fields":["defaultIamRoleArn","iamRoles","kmsKeyId","logExports"],"Hide":["adminUserPassword","manageAdminPassword"],"Kind":"update","Lookup":"namespaceName","Name":"UpdateNamespace","PassRoles":["iamRoles[]"],"Resource":"namespace"},
+    {"By":"name","CheckDelete":"redshift-serverless.DeleteNamespace.checkDelete","Kind":"delete","Lookup":"namespaceName","Name":"DeleteNamespace","Resource":"namespace","Set":{"status":"DELETING"}},
+    {"Check":"redshift-serverless.CreateWorkgroup.check","Kind":"create","Name":"CreateWorkgroup","Resource":"workgroup"},
+    {"By":"name","Kind":"read","Lookup":"workgroupName","Name":"GetWorkgroup","Resource":"workgroup"},
+    {"Kind":"list","ListRequiresWildcard":true,"Name":"ListWorkgroups","Resource":"workgroup"},
+    {"By":"name","Check":"redshift-serverless.UpdateWorkgroup.check","Fields":["baseCapacity","configParameters","enhancedVpcRouting","ipAddressType","maxCapacity","pricePerformanceTarget","publiclyAccessible","securityGroupIds","subnetIds"],"Kind":"update","Lookup":"workgroupName","Name":"UpdateWorkgroup","Resource":"workgroup"},
+    {"By":"name","Kind":"delete","Lookup":"workgroupName","Name":"DeleteWorkgroup","Resource":"workgroup","Set":{"status":"DELETING"}},
+    {"Kind":"tag","Lookup":"resourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"resourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"resourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:redshift-serverless:{region}:{account}:namespace/{id}","ARNMember":"namespaceArn","Generate":{"creationDate":"$now","dbName":"dev","status":"AVAILABLE"},"ID":"uuid","IDMember":"namespaceId","Kind":"namespace","Limit":25,"NameMember":"namespaceName","ProjectResponse":"redshift-serverless.Resources.namespace.projectResponse","Shape":"Namespace","TagOnCreate":"TagResource","Unique":true},
+    {"ARN":"arn:{partition}:redshift-serverless:{region}:{account}:workgroup/{id}","ARNMember":"workgroupArn","CheckCreate":"redshift-serverless.Resources.workgroup.checkCreate","Generate":{"baseCapacity":128,"creationDate":"$now","enhancedVpcRouting":false,"ipAddressType":"ipv4","pricePerformanceTarget":{"status":"DISABLED"},"publiclyAccessible":false,"status":"AVAILABLE","trackName":"current"},"ID":"uuid","IDMember":"workgroupId","Kind":"workgroup","Limit":25,"NameMember":"workgroupName","Shape":"Workgroup","TagOnCreate":"TagResource","Unique":true}
+  ],
+  "Title": "Amazon Redshift Serverless"
+}

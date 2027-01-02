@@ -1,0 +1,43 @@
+{
+  "Bounds": [
+    "One global ALL-features organization in us-east-1. The team management account is 000000000000. A native SQLite ledger records local account IDs, generation, membership and join/move/leave times. CreateAccount completes asynchronously. It creates no AWS subscription or cross-account IAM role. Explicit role names, billing access settings and tags are unsupported.",
+    "The managed FullAWSAccess SCP initially attaches to every target. Up to 32 active members, 64 organizational units, five OU levels, 32 customer SCPs, five attachments per target, 256 account requests and 4,096 moves per organization. Page size 1–20. Paginated reads are scoped to the authenticated caller and query.",
+    "The host may bind an existing exercise principal to a member address for DescribeOrganization and self DescribeAccount. These calls require IAM and SCP permission at the root, each OU and the account. Management is exempt. See docs/aws-organizations.md for the bounded SCP syntax and unsupported cross-service enforcement."
+  ],
+  "IAMPrefix": "organizations",
+  "Issues": [
+    203
+  ],
+  "Model": "organizations",
+  "Ops": [
+    {"Handle":"organizations.CreateOrganization.handle","Kind":"create","Name":"CreateOrganization","Resource":"organization"},
+    {"Handle":"organizations.DescribeOrganization.handle","Kind":"read","Name":"DescribeOrganization","Resource":"organization"},
+    {"Handle":"organizations.DeleteOrganization.handle","Kind":"delete","Name":"DeleteOrganization","Resource":"organization"},
+    {"Handle":"organizations.ListRoots.handle","Kind":"list","Name":"ListRoots","Resource":"organization"},
+    {"Handle":"organizations.CreateOrganizationalUnit.handle","Kind":"create","Name":"CreateOrganizationalUnit","Resource":"organization"},
+    {"Handle":"organizations.DescribeOrganizationalUnit.handle","Kind":"read","Lookup":"OrganizationalUnitId","Name":"DescribeOrganizationalUnit","Resource":"organization"},
+    {"Handle":"organizations.ListOrganizationalUnitsForParent.handle","Kind":"list","Name":"ListOrganizationalUnitsForParent","Resource":"organization"},
+    {"Handle":"organizations.DeleteOrganizationalUnit.handle","Kind":"delete","Lookup":"OrganizationalUnitId","Name":"DeleteOrganizationalUnit","Resource":"organization"},
+    {"Handle":"organizations.CreateAccount.handle","Kind":"create","Name":"CreateAccount","Resource":"organization"},
+    {"Handle":"organizations.DescribeCreateAccountStatus.handle","Kind":"read","Lookup":"CreateAccountRequestId","Name":"DescribeCreateAccountStatus","Resource":"organization"},
+    {"Handle":"organizations.ListAccounts.handle","Kind":"list","Name":"ListAccounts","Resource":"organization"},
+    {"Handle":"organizations.DescribeAccount.handle","Kind":"read","Lookup":"AccountId","Name":"DescribeAccount","Resource":"organization"},
+    {"Handle":"organizations.ListAccountsForParent.handle","Kind":"list","Name":"ListAccountsForParent","Resource":"organization"},
+    {"Handle":"organizations.ListParents.handle","Kind":"list","Name":"ListParents","Resource":"organization"},
+    {"Handle":"organizations.ListChildren.handle","Kind":"list","Name":"ListChildren","Resource":"organization"},
+    {"Handle":"organizations.MoveAccount.handle","Kind":"update","Lookup":"AccountId","Name":"MoveAccount","Resource":"organization"},
+    {"Handle":"organizations.RemoveAccountFromOrganization.handle","Kind":"delete","Lookup":"AccountId","Name":"RemoveAccountFromOrganization","Resource":"organization"},
+    {"Handle":"organizations.CreatePolicy.handle","Kind":"create","Name":"CreatePolicy","Resource":"organization"},
+    {"Handle":"organizations.DescribePolicy.handle","Kind":"read","Lookup":"PolicyId","Name":"DescribePolicy","Resource":"organization"},
+    {"Handle":"organizations.ListPolicies.handle","Kind":"list","Name":"ListPolicies","Resource":"organization"},
+    {"Handle":"organizations.ListPoliciesForTarget.handle","Kind":"list","Name":"ListPoliciesForTarget","Resource":"organization"},
+    {"Handle":"organizations.ListTargetsForPolicy.handle","Kind":"list","Name":"ListTargetsForPolicy","Resource":"organization"},
+    {"Handle":"organizations.AttachPolicy.handle","Kind":"update","Lookup":"PolicyId","Name":"AttachPolicy","Resource":"organization"},
+    {"Handle":"organizations.DetachPolicy.handle","Kind":"update","Lookup":"PolicyId","Name":"DetachPolicy","Resource":"organization"},
+    {"Handle":"organizations.DeletePolicy.handle","Kind":"delete","Lookup":"PolicyId","Name":"DeletePolicy","Resource":"organization"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:organizations::{account}:organization/{id}","ID":"name","IDMember":"Id","Kind":"organization","Limit":1,"Shape":"Organization","Singleton":true}
+  ],
+  "Title": "AWS Organizations"
+}

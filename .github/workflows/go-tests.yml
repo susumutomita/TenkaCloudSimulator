@@ -1,9 +1,6 @@
 name: go-tests
 
-# Every Go test, once for each pull request that is ready for review. It is not a
-# required check: `ci` stays within two minutes, and this shows what a change that
-# compiles and starts has broken. A full run repeats the tests with the race
-# detector and measures the coverage.
+# Optional companion to ci. Only verified Rust changes skip the Go matrix.
 on:
   # A draft runs nothing: the checks start when it is marked ready for review.
   pull_request:
@@ -19,9 +16,45 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  scope:
+    name: Select Go test scope
+    if: github.event_name == 'pull_request' && github.base_ref == 'develop' && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      rust_only: ${{ steps.scope.outputs.rust_only }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          # Keep the event base, merge parents and develop history for ancestry checks.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the entire merge diff with the base branch's classifier
+        id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          CHANGED: ${{ github.event.pull_request.changed_files }}
+        run: |
+          # Only run code from the verified develop parent, never the PR tree.
+          if parent=$(git rev-parse --verify HEAD^1) &&
+             git merge-base --is-ancestor "$parent" refs/remotes/origin/develop &&
+             git show "$parent:test/ci/go_test_scope.py" > "$RUNNER_TEMP/scope.py" &&
+             python3 -I "$RUNNER_TEMP/scope.py"; then
+            echo 'rust_only=true' >> "$GITHUB_OUTPUT"
+            echo 'Only verified Rust files and related mappings changed. Skipping the Go matrix.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Other changes or incomplete diff. Running all Go tests.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   go-tests:
     name: Go tests (${{ matrix.share }})
-    if: ${{ !github.event.pull_request.draft }}
+    needs: scope
+    if: >-
+      ${{ !cancelled() && !github.event.pull_request.draft &&
+      (github.event_name != 'pull_request' || github.base_ref != 'develop' ||
+       needs.scope.result != 'success' ||
+       needs.scope.outputs.rust_only != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -54,7 +87,6 @@ jobs:
           - share: rest
             exclude: ./internal/server ./internal/aws ./internal/aws/catalog
     steps:
-      # The change merged into its base, as in `ci`.
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false

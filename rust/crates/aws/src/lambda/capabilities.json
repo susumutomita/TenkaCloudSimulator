@@ -1,0 +1,66 @@
+{
+  "codeBytes": 262144,
+  "concurrentSandboxes": 2,
+  "eventBytes": 262144,
+  "executionRoleSDK": {
+    "aggregateBytes": 1048576,
+    "arbitraryHTTP": false,
+    "authority": "saved execution role",
+    "maxCalls": 128,
+    "messageBytes": 65536,
+    "nativeResponseBytes": 49152,
+    "objectBodyBytes": 32768,
+    "region": "function region",
+    "s3": [
+      "GetObject",
+      "PutObject",
+      "DeleteObject",
+      "DeleteObjects",
+      "ListObjectsV2"
+    ],
+    "ssm": [
+      "GetParameter",
+      "GetParameters"
+    ]
+  },
+  "expandedCodeBytes": 1048576,
+  "functionLimit": 100,
+  "functionUrl": {
+    "authTypes": [
+      "NONE"
+    ],
+    "invokeModes": [
+      "BUFFERED"
+    ],
+    "path": "/_lambda-url/{region}/{url-id}/{path}",
+    "payloadFormat": "2.0"
+  },
+  "interpreter": "CPython 3.12.16/WASI",
+  "invokeLogTail": {
+    "cloudWatchDelivery": true,
+    "encoding": "base64 of raw bytes; UTF-8 may be split",
+    "internalFrames": false,
+    "maxBytes": 4096,
+    "ordering": "stdout then stderr, not interleaved",
+    "persistence": false,
+    "request": "explicit synchronous LogType=Tail only"
+  },
+  "maxTimeoutSeconds": 60,
+  "memoryMiB": 128,
+  "operations": [
+    "CreateFunction",
+    "ListFunctions",
+    "GetFunction",
+    "GetFunctionConfiguration",
+    "UpdateFunctionCode",
+    "Invoke",
+    "DeleteFunction",
+    "AddPermission",
+    "GetPolicy",
+    "RemovePermission",
+    "CreateFunctionUrlConfig",
+    "GetFunctionUrlConfig",
+    "DeleteFunctionUrlConfig"
+  ],
+  "runtime": "python3.12"
+}

@@ -106,6 +106,8 @@ and `PATH` starts with its directory.
   changes that are not committed, or without a connection, the script says so and builds
   the source that you have. `START_WITH_UPDATE=0` turns the update off.
 - If the build fails, the command does not run.
+- `START_WITH_RUST=1` builds and starts the Rust program of `rust/` instead of the Go
+  program. It needs Rust from [rustup](https://rustup.rs/) and no Go.
 - The script warns if `docker info` reports less than 7 GB of memory. The official AWS
   emulator, functions and builds share it. For Colima, use
   `colima stop && colima start --memory 8`, which also stops your other containers.
@@ -264,6 +266,10 @@ for the emulator there. Unix socket paths are limited to 103 bytes on macOS (107
 on Linux), so keep `runtimeDirectory` short. The owned-clock launch
 (`--battle-clock-proof-fd`) still requires the Linux FD4 executable contract and
 is refused on macOS; only the configured clock domain is available there.
+After a forced kill no emulator is left, but its files stay in `runtimeDirectory`
+(several GB). The Rust binary removes them at its next start with the same
+directory. It keeps the directories of a simulator that still runs, and those of
+the Go binary.
 [The local rehearsal](../test/battle/README.md) builds a bundle on either host.
 
 The metadata of a guest also gives it the credentials of its instance role, and

@@ -1,0 +1,25 @@
+{
+  "applicationSourceDiscovery": false,
+  "authorization": "autoscaling-plans:* on *; caller dynamodb:DescribeTable and dynamodb:UpdateTable on every target table",
+  "capacityEffect": "create/update bounds local table capacity to MinCapacity..MaxCapacity in one transaction; delete keeps capacity",
+  "cloudFormation": false,
+  "console": true,
+  "forecastData": false,
+  "instructionsPerPlan": 50,
+  "operations": [
+    "CreateScalingPlan",
+    "DescribeScalingPlans",
+    "DescribeScalingPlanResources",
+    "UpdateScalingPlan",
+    "DeleteScalingPlan"
+  ],
+  "planLimit": 100,
+  "predictiveScaling": false,
+  "protocol": "JSON 1.1 (X-Amz-Target AnyScaleScalingPlannerFrontendService.*)",
+  "targetBilling": "PROVISIONED",
+  "targetTracking": "stored; no metric-based scaling",
+  "targets": [
+    "dynamodb:table:ReadCapacityUnits",
+    "dynamodb:table:WriteCapacityUnits"
+  ]
+}

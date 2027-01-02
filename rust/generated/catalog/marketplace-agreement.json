@@ -1,0 +1,23 @@
+{
+  "Bounds": [
+    "Local us-east-1 trial only. For a settled Catalog SaaSProduct draft, use NEW, ap- followed by its ProductCode and one requested term with id trial. A draft request lasts 24 hours. Accept once per product for one user for seven days. Cancellation and expiry end access and retain the agreement. Search supports EndTime order and Status, ResourceType, ResourceIdentifier, PartyType, AcceptorAccountId and OfferId filters.",
+    "One test buyer (111122223333) per team. No publication, paid terms, orders, approvals, registration tokens, license delivery, renewal, metering or real purchase."
+  ],
+  "IAMPrefix": "aws-marketplace",
+  "Issues": [
+    217
+  ],
+  "Model": "marketplace-agreement",
+  "Ops": [
+    {"Handle":"marketplace-agreement.CreateAgreementRequest.handle","Kind":"native","Name":"CreateAgreementRequest"},
+    {"Handle":"marketplace-agreement.GetAgreementRequest.handle","Kind":"native","Name":"GetAgreementRequest"},
+    {"Handle":"marketplace-agreement.GetAgreementRequestTerms.handle","Kind":"native","Name":"GetAgreementRequestTerms"},
+    {"Handle":"marketplace-agreement.AcceptAgreementRequest.handle","Kind":"native","Name":"AcceptAgreementRequest"},
+    {"Handle":"marketplace-agreement.DescribeAgreement.handle","Kind":"native","Name":"DescribeAgreement"},
+    {"Handle":"marketplace-agreement.GetAgreementTerms.handle","Kind":"native","Name":"GetAgreementTerms"},
+    {"Handle":"marketplace-agreement.SearchAgreements.handle","Kind":"native","Name":"SearchAgreements"},
+    {"Handle":"marketplace-agreement.GetAgreementEntitlements.handle","Kind":"native","Name":"GetAgreementEntitlements"},
+    {"Handle":"marketplace-agreement.CancelAgreement.handle","Kind":"native","Name":"CancelAgreement"}
+  ],
+  "Title": "AWS Marketplace Agreement Service"
+}

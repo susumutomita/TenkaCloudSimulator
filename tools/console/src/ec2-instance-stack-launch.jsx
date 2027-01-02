@@ -108,7 +108,7 @@ export default function EC2InstanceStackLaunch({request, region, defaultImage = 
               {label:t('Region','リージョン'), value:region},
             ]}/>
             {t('Delete the CloudFormation stack to remove the instance and its network.', 'インスタンスとネットワークを削除するには CloudFormation スタックを削除します。')}
-            {progress === 'submitting' && <Alert type="info">{t(
+            {busy && <Alert type="info">{t(
               'Waiting for CloudFormation. Local startup can take about a minute; do not send another create request.',
               'CloudFormation の応答を待っています。ローカルでの起動に 1 分ほどかかることがあります。作成を再送しないでください。')}</Alert>}
             {receipt && <Alert type="info" header={t('CloudFormation request accepted', 'CloudFormation がリクエストを受け付けました')}>

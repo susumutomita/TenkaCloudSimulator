@@ -1,0 +1,16 @@
+{
+  "alarmActions": false,
+  "alarmProfile": "single completed UTC minute, explicit unit, opportunistic sample/write/read/startup evaluation",
+  "alarms": true,
+  "console": true,
+  "operations": [
+    "PutMetricData",
+    "GetMetricStatistics",
+    "PutMetricAlarm",
+    "DescribeAlarms",
+    "DeleteAlarms"
+  ],
+  "protocol": "AWS Query/XML 2010-08-01",
+  "retentionDays": 15,
+  "storageResolutionSeconds": 60
+}

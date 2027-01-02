@@ -1,0 +1,33 @@
+{
+  "operations": [
+    "CreateStack",
+    "DescribeStacks",
+    "DescribeStackEvents",
+    "GetTemplate",
+    "DeleteStack",
+    "ValidateTemplate"
+  ],
+  "resourceLimitPerStack": 100,
+  "resourceTypes": [
+    "AWS::CloudFront::VpcOrigin",
+    "AWS::SSM::Parameter",
+    "AWS::IAM::Role",
+    "AWS::IAM::InstanceProfile",
+    "AWS::IAM::ManagedPolicy",
+    "AWS::S3::Bucket",
+    "AWS::Lambda::Function",
+    "AWS::ECS::TaskDefinition",
+    "AWS::ApiGateway::RestApi",
+    "AWS::ApiGateway::Resource",
+    "AWS::ApiGateway::Method",
+    "AWS::ApiGateway::Deployment",
+    "AWS::ApiGateway::Stage",
+    "AWS::Lambda::Permission",
+    "AWS::Lambda::Url",
+    "AWS::WAFv2::WebACL",
+    "AWS::WAFv2::WebACLAssociation",
+    "AWS::Logs::LogGroup",
+    "AWS::ECR::Repository"
+  ],
+  "stackLimit": 100
+}

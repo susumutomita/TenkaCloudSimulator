@@ -1,0 +1,173 @@
+[package]
+name = "tenka-simulator"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["full"]
+full = ["aws", "gcp", "azure-arm", "azure-appconfig", "azure-blob", "azure-keyvault", "azure-queue", "azure-table", "entra", "sakura", "vmware-cloud", "console", "python", "containers", "vm", "official-aws"]
+aws-cloudformation = ["aws-lambda", "tenka-sim-aws/browser-stack"]
+aws-lambda = ["aws-ssm", "tenka-sim-aws/python"]
+aws-route53 = ["dep:tenka-sim-aws"]
+aws-ssm = ["dep:tenka-sim-aws"]
+aws-cloudfront = ["dep:tenka-sim-aws"]
+aws-codecatalyst = ["aws-ssm"]
+aws-kms = ["aws-ssm"]
+aws-secretsmanager = ["aws-ssm"]
+aws-support = ["aws-ssm"]
+aws-bedrock-runtime = ["aws-ssm"]
+aws-claude-platform = ["aws-bedrock-runtime"]
+aws-codeconnections = ["dep:tenka-sim-aws", "dep:tenka-sim-aws-catalog", "tenka-sim-aws-catalog/service-codeconnections", "dep:tenka-sim-catalog-integration"]
+aws = [
+    "aws-bedrock-runtime",
+    "aws-claude-platform",
+    "aws-cloudfront",
+    "aws-codecatalyst",
+    "aws-codeconnections",
+    "aws-kms",
+    "aws-route53",
+    "aws-secretsmanager",
+    "aws-ssm",
+    "aws-support",
+    "tenka-sim-aws/dynamodb",
+    "tenka-sim-aws/stack-ecr",
+    "tenka-sim-aws/stack-rds",
+    "dep:tenka-sim-cognito",
+    "dep:tenka-sim-aws-catalog",
+    "tenka-sim-aws-catalog/all-services",
+    "dep:tenka-sim-catalog-business",
+    "dep:tenka-sim-catalog-compute",
+    "dep:tenka-sim-catalog-data",
+    "dep:tenka-sim-catalog-integration",
+    "dep:tenka-sim-catalog-management",
+    "dep:tenka-sim-catalog-media",
+    "dep:tenka-sim-catalog-ml",
+    "dep:tenka-sim-catalog-network",
+    "dep:tenka-sim-catalog-security",
+    "tenka-sim-web?/aws",
+]
+gcp-appengine = ["gcp-storage", "python"]
+gcp-batch = ["dep:tenka-sim-gcp"]
+gcp-bigquery = ["dep:tenka-sim-gcp"]
+gcp-bigtable = ["dep:tenka-sim-gcp"]
+gcp-catalog = ["dep:tenka-sim-gcp"]
+gcp-cloudscheduler = ["dep:tenka-sim-gcp"]
+gcp-cloudsql = ["dep:tenka-sim-gcp"]
+# Its jobs read and write the objects of Cloud Storage.
+gcp-dataflow = ["gcp-storage"]
+gcp-dns = ["dep:tenka-sim-gcp"]
+gcp-earthengine = ["gcp-storage"]
+gcp-errorreporting = ["dep:tenka-sim-gcp"]
+# Its tables refer to those of Cloud Storage.
+gcp-firebasestorage = ["gcp-storage"]
+gcp-kms = ["dep:tenka-sim-gcp"]
+gcp-licensemanager = ["dep:tenka-sim-gcp"]
+gcp-mediacdn = ["dep:tenka-sim-gcp", "gcp-catalog", "gcp-storage"]
+gcp-privateca = ["dep:tenka-sim-gcp"]
+gcp-profiler = ["dep:tenka-sim-gcp"]
+gcp-pubsub = ["dep:tenka-sim-gcp"]
+gcp-secretmanager = ["dep:tenka-sim-gcp"]
+gcp-storage = ["dep:tenka-sim-gcp"]
+gcp-telcoautomation = ["dep:tenka-sim-gcp"]
+gcp-trace = ["dep:tenka-sim-gcp"]
+gcp-universalledger = ["dep:tenka-sim-gcp"]
+gcp-workflows = ["dep:tenka-sim-gcp"]
+gcp = [
+    "gcp-appengine",
+    "gcp-batch",
+    "gcp-bigquery",
+    "gcp-bigtable",
+    "gcp-catalog",
+    "gcp-cloudscheduler",
+    "gcp-cloudsql",
+    "gcp-dataflow",
+    "gcp-dns",
+    "gcp-earthengine",
+    "gcp-errorreporting",
+    "gcp-firebasestorage",
+    "gcp-kms",
+    "gcp-licensemanager",
+    "gcp-mediacdn",
+    "gcp-privateca",
+    "gcp-profiler",
+    "gcp-pubsub",
+    "gcp-secretmanager",
+    "gcp-storage",
+    "gcp-telcoautomation",
+    "gcp-trace",
+    "gcp-universalledger",
+    "gcp-workflows",
+    "tenka-sim-web?/gcp",
+]
+azure = ["dep:tenka-sim-azure", "tenka-sim-web?/azure"]
+azure-appconfig = ["azure", "tenka-sim-azure/appconfig"]
+azure-arm = ["azure", "tenka-sim-azure/arm"]
+azure-blob = ["azure", "tenka-sim-azure/blob"]
+azure-keyvault = ["azure", "tenka-sim-azure/keyvault"]
+azure-queue = ["azure", "tenka-sim-azure/queue"]
+azure-table = ["azure", "tenka-sim-azure/table"]
+entra = ["dep:tenka-sim-entra", "tenka-sim-web?/entra"]
+sakura = ["dep:tenka-sim-sakura", "tenka-sim-web?/sakura"]
+partners = ["dep:tenka-sim-partners", "tenka-sim-web?/partners"]
+vmware-cloud = ["partners"]
+console = ["dep:tenka-sim-web"]
+python = ["dep:tenka-sim-python", "tenka-sim-aws?/python", "tenka-sim-gcp?/python"]
+containers = ["dep:tenka-sim-workload"]
+vm = ["dep:tenka-sim-guest"]
+official-aws = ["aws", "dep:tenka-sim-hybrid"]
+
+[dependencies]
+tenka-sim-rules = { version = "0.1.0", path = "../rules" }
+rusqlite.workspace = true
+http = "1"
+tenka-sim-core = { version = "0.1.0", path = "../core" }
+tenka-sim-wire = { version = "0.1.0", path = "../wire" }
+tenka-sim-aws = { version = "0.1.0", path = "../aws", optional = true, default-features = false }
+tenka-sim-cognito = { version = "0.1.0", path = "../cognito", optional = true }
+tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", optional = true, default-features = false }
+tenka-sim-catalog-business = { version = "0.1.0", path = "../catalog-business", optional = true }
+tenka-sim-catalog-compute = { version = "0.1.0", path = "../catalog-compute", optional = true }
+tenka-sim-catalog-data = { version = "0.1.0", path = "../catalog-data", optional = true }
+tenka-sim-catalog-integration = { version = "0.1.0", path = "../catalog-integration", optional = true }
+tenka-sim-catalog-management = { version = "0.1.0", path = "../catalog-management", optional = true }
+tenka-sim-catalog-media = { version = "0.1.0", path = "../catalog-media", optional = true }
+tenka-sim-catalog-ml = { version = "0.1.0", path = "../catalog-ml", optional = true }
+tenka-sim-catalog-network = { version = "0.1.0", path = "../catalog-network", optional = true }
+tenka-sim-catalog-security = { version = "0.1.0", path = "../catalog-security", optional = true }
+tenka-sim-gcp = { version = "0.1.0", path = "../gcp", optional = true, default-features = false }
+tenka-sim-azure = { version = "0.1.0", path = "../azure", optional = true }
+tenka-sim-entra = { version = "0.1.0", path = "../entra", optional = true }
+tenka-sim-sakura = { version = "0.1.0", path = "../sakura", optional = true }
+tenka-sim-partners = { version = "0.1.0", path = "../partners", optional = true }
+tenka-sim-web = { version = "0.1.0", path = "../web", optional = true }
+tenka-sim-python = { version = "0.1.0", path = "../python", optional = true }
+tenka-sim-workload = { version = "0.1.0", path = "../workload", optional = true }
+tenka-sim-guest = { version = "0.1.0", path = "../guest", optional = true }
+tenka-sim-hybrid = { version = "0.1.0", path = "../hybrid", optional = true }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+constant_time_eq = "0.4"
+form_urlencoded = "1"
+percent-encoding = "2"
+time = { workspace = true, features = ["formatting"] }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+getrandom.workspace = true
+tokio = { version = "1", features = ["rt", "time"] }
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+anyhow.workspace = true
+base64.workspace = true
+
+[build-dependencies]
+serde_json.workspace = true
+[dev-dependencies]
+base64.workspace = true
+tempfile.workspace = true

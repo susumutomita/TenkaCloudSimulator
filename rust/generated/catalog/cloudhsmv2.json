@@ -1,0 +1,42 @@
+{
+  "Bounds": [
+    "No HSM exists. A cluster protects no key: there is no cryptographic operation, no PKCS #11, JCE, OpenSSL or KSP client endpoint, no HSM user and no key material, also not in a backup. Every HSM stays CREATE_IN_PROGRESS, and a cluster never becomes ACTIVE, because AWS activates it with the CloudHSM CLI on a real HSM.",
+    "CreateCluster places a cluster in one to ten subnets of the native EC2 store: one VPC and at most one subnet per Availability Zone. The cluster is UNINITIALIZED at once. The only HsmType is hsm2m.medium: AWS accepts no new hsm1.medium cluster since April 2025 and ended its support on March 31, 2026. Mode FIPS or NON_FIPS is required. NetworkType DUALSTACK is refused, because the simulator gives an HSM no IPv6 address. No security group and no elastic network interface is created, so SecurityGroup, EniId and EniIp are never reported, IpAddress is refused, and the EC2 store does not see the cluster when a subnet is deleted.",
+    "The first HSM of an UNINITIALIZED cluster gives it a certificate signing request. The simulator signs it with a new P-256 key and discards the private key, so nobody can prove possession of the cluster certificate. A second HSM needs an initialized cluster. The HSM, AWS hardware and manufacturer hardware certificates are not reported.",
+    "InitializeCluster verifies the certificates: SignedCert must carry the public key of ClusterCsr and chain, at the simulator time, to the self-signed root in TrustAnchor. TrustAnchor holds the root alone or a chain of at most four certificates in issuing order. RSA 2048, 3072 and 4096 (PKCS #1 v1.5 and PSS) and ECDSA P-256, P-384 and P-521 with SHA-256, SHA-384 or SHA-512 are accepted; SHA-224, which AWS also lists, is refused. The trust anchor is not stored.",
+    "AWS backs up an active cluster when an HSM is added or removed, and at least every 24 hours. Here a cluster stops at INITIALIZED, so removing an HSM from an initialized cluster, or adding one beside another, creates the backup. No periodic backup is made. A backup is READY at once and holds the cluster certificate only.",
+    "Backups age on the simulator clock. A READY backup older than the BackupRetentionPolicy of its cluster (7 to 379 days, 90 by default) becomes PENDING_DELETION, except the newest one of the cluster and one with NeverExpires. DeleteBackup and the policy leave seven days for RestoreBackup; then the backup is gone. The rules are applied when a CloudHSM request arrives in the Region. Copies and the backups of a deleted cluster have no retention policy.",
+    "CopyBackupToRegion copies a READY backup to another Region of the simulator at once, with the given tags or else those of the source. The copy keeps the ClusterId of its source. CreateCluster with SourceBackupId needs a READY backup of the same Region and the same Mode; the new cluster is INITIALIZED with the certificate of the backup.",
+    "DescribeClusters and DescribeBackups accept only the documented filter names. SortAscending is refused: backups are listed in the order in which the Region received them. Shared true answers an empty list, and PutResourcePolicy, GetResourcePolicy and DeleteResourcePolicy return UnknownOperationException with HTTP 501, because a team has one account. ListTags refuses MaxResults and NextToken. HsmType of ModifyCluster is refused: it only moves hsm1.medium clusters.",
+    "Quotas of the user guide: 4 clusters and 6 HSMs per Region (CloudHsmInvalidRequestException). 200 backups per Region is a simulator bound: in a full Region a new backup replaces the PENDING_DELETION one that is nearest to its deletion, and is refused if there is none."
+  ],
+  "IAMPrefix": "cloudhsm",
+  "Issues": [
+    116
+  ],
+  "Model": "cloudhsmv2",
+  "Ops": [
+    {"Accept":["SubnetIds"],"AuthorizeResource":"cloudhsmv2.CreateCluster.authorizeResource","Check":"cloudhsmv2.CreateCluster.check","Kind":"create","Name":"CreateCluster","Record":"cloudhsmv2.CreateCluster.record","Resource":"cluster"},
+    {"Accept":["Filters"],"Check":"cloudhsmv2.DescribeClusters.check","Keep":"cloudhsmv2.DescribeClusters.keep","Kind":"list","ListRequiresWildcard":true,"Name":"DescribeClusters","Resource":"cluster"},
+    {"Accept":["SignedCert","TrustAnchor"],"Guard":"cloudhsmv2.InitializeCluster.guard","Kind":"update","Lookup":"ClusterId","Merged":"cloudhsmv2.InitializeCluster.merged","Name":"InitializeCluster","Resource":"cluster","Set":{"State":"INITIALIZED"}},
+    {"Check":"cloudhsmv2.ModifyCluster.check","Fields":["BackupRetentionPolicy"],"Kind":"update","Lookup":"ClusterId","Name":"ModifyCluster","Resource":"cluster"},
+    {"Kind":"delete","Lookup":"ClusterId","Name":"DeleteCluster","Resource":"cluster","Set":{"State":"DELETE_IN_PROGRESS"}},
+    {"AuthorizeParent":true,"Kind":"create","Name":"CreateHsm","Parent":"ClusterId","Record":"cloudhsmv2.CreateHsm.record","Resource":"hsm"},
+    {"AuthorizeResource":"cloudhsmv2.DeleteHsm.authorizeResource","Check":"cloudhsmv2.DeleteHsm.check","Kind":"delete","Lookup":"HsmId","Name":"DeleteHsm","Parent":"ClusterId","Record":"cloudhsmv2.DeleteHsm.record","Resource":"hsm"},
+    {"Accept":["Filters","Shared"],"Check":"cloudhsmv2.DescribeBackups.check","Keep":"cloudhsmv2.DescribeBackups.keep","Kind":"list","ListRequiresWildcard":true,"Name":"DescribeBackups","Resource":"backup"},
+    {"Handle":"cloudhsmv2.CopyBackupToRegion.handle","Kind":"create","Lookup":"BackupId","Name":"CopyBackupToRegion","Resource":"backup"},
+    {"Described":true,"Handle":"cloudhsmv2.DeleteBackup.handle","Kind":"delete","Lookup":"BackupId","Name":"DeleteBackup","Resource":"backup"},
+    {"Kind":"update","Lookup":"BackupId","Merged":"cloudhsmv2.RestoreBackup.merged","Name":"RestoreBackup","Resource":"backup"},
+    {"Fields":["NeverExpires"],"Kind":"update","Lookup":"BackupId","Merged":"cloudhsmv2.ModifyBackupAttributes.merged","Name":"ModifyBackupAttributes","Resource":"backup"},
+    {"By":"id","Kind":"tag","Lookup":"ResourceId","Name":"TagResource"},
+    {"By":"id","Kind":"untag","Lookup":"ResourceId","Name":"UntagResource"},
+    {"By":"id","Kind":"list-tags","Lookup":"ResourceId","Name":"ListTags"}
+  ],
+  "Preflight": "cloudhsmv2.preflight",
+  "Resources": [
+    {"ARN":"arn:{partition}:cloudhsm:{region}:{account}:cluster/{id}","Generate":{"BackupPolicy":"DEFAULT","BackupRetentionPolicy":{"Type":"DAYS","Value":"90"},"CreateTimestamp":"$now","NetworkType":"IPV4","State":"UNINITIALIZED","StateMessage":"No HSM exists in this simulator: this cluster protects no key and performs no cryptographic operation."},"ID":"base32:11:cluster-","IDMember":"ClusterId","IdentityOnly":true,"Kind":"cluster","Limit":4,"Shape":"Cluster","TagOnCreate":"TagResource"},
+    {"ARN":"arn:{partition}:cloudhsm:{region}:{account}:hsm/{id}","Generate":{"ClusterId":"$parentId","HsmType":"hsm2m.medium","State":"CREATE_IN_PROGRESS","StateMessage":"This entry is inventory only. No HSM exists in this simulator, so it never becomes ACTIVE."},"ID":"base32:11:hsm-","IDMember":"HsmId","IdentityOnly":true,"Kind":"hsm","Limit":6,"Parent":"cluster","Shape":"Hsm"},
+    {"ARN":"arn:{partition}:cloudhsm:{region}:{account}:backup/{id}","ARNMember":"BackupArn","Gone":"cloudhsmv2.Resources.backup.gone","ID":"base32:11:backup-","IDMember":"BackupId","IdentityOnly":true,"Kind":"backup","Limit":200,"Shape":"Backup"}
+  ],
+  "Title": "AWS CloudHSM"
+}

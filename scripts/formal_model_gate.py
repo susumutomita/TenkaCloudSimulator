@@ -914,11 +914,21 @@ REQUIRED_SOURCE_SCOPES = {'BedrockRuntimeAdmission': {'native/apple/main.swift',
                          'test/e2e/sakura_sdk.py',
                          'test/sdk/sakura/network.go',
                          'internal/sakura/iaas/directory.go',
+                         'rust/crates/rules/src/sakura/directory.rs',
+                         'rust/crates/sakura/src/directory/catalog.rs',
+                         'rust/crates/sakura/src/directory/export_directory.py',
+                         'rust/crates/sakura/src/directory/mod.rs',
+                         'rust/crates/sakura/src/directory/service.rs',
+                         'rust/crates/sakura/src/directory/http.rs',
+                         'rust/crates/cli/src/server/sakura.rs',
                          'internal/sakura/iaas/directory_test.go',
                          'internal/sakura/iaas/resource_http.go',
                          'internal/sakura/iaas/disk_http.go',
                          'internal/sakura/iaas/gate.go'},
- 'SakuraDiskMetadata': {'internal/sakura/iaas/disk_store.go'},
+ 'SakuraDiskMetadata': {'internal/sakura/iaas/disk_store.go', 'rust/crates/core/src/schema.rs',
+                        'rust/crates/rules/src/scope/sakura_disk.rs',
+                        'rust/crates/sakura/src/disk.rs',
+                        'rust/crates/sakura/src/disk/list.rs'},
  'SakuraDisksViewEpoch': {'internal/server/web/app.js',
                           'tools/console/src/main.jsx',
                           'tools/console/src/sakura-disks.jsx'},
@@ -936,7 +946,11 @@ REQUIRED_SOURCE_SCOPES = {'BedrockRuntimeAdmission': {'native/apple/main.swift',
  'LandingAccessAdmission': {'internal/server/access.go',
                             'internal/server/console_assets.go',
                             'internal/server/landing.go',
-                            'internal/server/server.go'},
+                            'internal/server/server.go',
+                            'rust/crates/simulator/src/lib.rs',
+                            'rust/crates/browser/src/lib.rs',
+                            'rust/crates/wire/src/lib.rs',
+                            'rust/crates/web/src/lib.rs'},
  'LandingTopologyState': {'internal/server/landing/landing.mjs',
                           'internal/server/landing/topology-canvas.mjs',
                           'internal/server/landing/topology-data.mjs'},
@@ -1549,7 +1563,7 @@ REQUIRED_SOURCE_SCOPES['ConsoleHandoff'] = {'internal/aws/sts_terminal_binding.g
 BASE_MODELS.add('LambdaLogTailDisclosure')
 BASE_INVARIANTS['LambdaLogTailDisclosure'] = {'TypeOK', 'DisplayCurrent', 'DisplayHasResponse', 'TailBound', 'ResponseAuthorized', 'ResponseSync', 'ResponseOptIn'}
 REQUIRED_MUTANTS['LambdaLogTailDisclosure'] = {'AcceptOldEpoch', 'SkipOptIn', 'KeepOnEpoch', 'KeepOnUnmount', 'AcceptUnmounted', 'KeepOnContext', 'SkipSync', 'SkipInvokePermission', 'SkipTailCap', 'SkipContextInvalidation', 'DisplayWithoutResponse'}
-REQUIRED_SOURCE_SCOPES['LambdaLogTailDisclosure'] = {'internal/workload/python/bootstrap.py', 'internal/workload/python/runtime_log_tail_test.go', 'internal/aws/lambda_log_tail_test.go', 'tools/console/src/lambda-invoke.mjs', 'internal/server/server.go', 'test/e2e/lambda_log_tail_console.py', 'test/console/lambda-invoke.test.mjs', 'internal/server/lambda_test.go', 'internal/server/web/app.js', 'internal/aws/lambda.go', 'internal/workload/python/runtime.go', 'internal/workload/python/library.go', 'internal/workload/python/compile_library.py', 'tools/console/src/lambda.jsx'}
+REQUIRED_SOURCE_SCOPES['LambdaLogTailDisclosure'] = {'internal/workload/python/bootstrap.py', 'internal/workload/python/runtime_log_tail_test.go', 'internal/aws/lambda_log_tail_test.go', 'tools/console/src/lambda-invoke.mjs', 'internal/server/server.go', 'test/e2e/lambda_log_tail_console.py', 'test/console/lambda-invoke.test.mjs', 'internal/server/lambda_test.go', 'internal/server/web/app.js', 'internal/aws/lambda.go', 'internal/workload/python/runtime.go', 'internal/workload/python/library.go', 'internal/workload/python/compile_library.py', 'tools/console/src/lambda.jsx', 'rust/crates/python/src/lib.rs', 'rust/crates/python/src/native.rs', 'rust/crates/python/src/tree.rs', 'rust/crates/python/src/wasi.rs'}
 
 IDENTIFIER = re.compile(r'^[A-Za-z][A-Za-z0-9_]*$')
 
@@ -2437,7 +2451,9 @@ BATTLE_INTEGRATION_EXPECTED = {'CanonicalVMComposition': {'bounds': 'Five disjoi
                                              'internal/workload/guestvm/platform_linux.go',
                                              'internal/workload/guestvm/platform_other.go',
                                              'cmd/simulator/battle_platform.go',
-                                             'internal/server/sakura_provider.go']},
+                                             'internal/server/sakura_provider.go',
+                                             'rust/crates/guest/src/lib.rs',
+                                             'rust/crates/workload/src/lib.rs']},
  'IAMConditionEvaluation': {'bounds': '15 immutable finite input witnesses, '
                                       'parse/context/match/resolve phases, two context keys, '
                                       'literal/variable/glob representatives, matching explicit '
@@ -3955,6 +3971,7 @@ REQUIRED_MUTANTS['SakuraServerMetadata'] = {
     'ReuseDeletedServerID',
 }
 REQUIRED_SOURCE_SCOPES['SakuraServerMetadata'] = {
+    'rust/crates/core/src/schema.rs',
     'internal/sakura/iaas/attachments.go',
     'internal/sakura/iaas/find.go',
     'internal/sakura/iaas/resource_http.go',
@@ -4331,6 +4348,7 @@ REQUIRED_SOURCE_SCOPES['CognitoUserPoolMetadata'] = {
     'internal/aws/cognitoidp/pagination.go', 'internal/aws/cognitoidp/pools.go', 'internal/aws/s3.go',
     'internal/aws/ssm.go', 'internal/aws/sts_signature.go', 'internal/server/access_sdk.go',
     'internal/server/cognito_user_pools_capabilities.go', 'internal/server/server.go',
+    'rust/crates/cognito/src/lib.rs',
 }
 
 
@@ -6200,6 +6218,13 @@ REQUIRED_MUTANTS['CloudFrontLocalCache'] = {
     'InvalidationRetainsCache', 'FailedInvalidationEvicts',
 }
 REQUIRED_SOURCE_SCOPES['CloudFrontLocalCache'] = {
+    'rust/crates/aws/src/cloudfront/distribution.rs',
+    'rust/crates/aws/src/cloudfront/http_api.rs',
+    'rust/crates/aws/src/cloudfront/mod.rs',
+    'rust/crates/aws/src/cloudfront/service.rs',
+    'rust/crates/aws/src/cloudfront/viewer.rs',
+    'rust/crates/aws/tests/cloudfront_invalidation.rs',
+    'rust/crates/rules/src/aws/cloudfront.rs',
     'internal/aws/cloudfront_distribution.go', 'internal/aws/cloudfront_distribution_store.go',
     'internal/aws/cloudfront_distribution_http.go', 'internal/aws/cloudfront_distribution_list.go',
     'internal/aws/cloudfront_vpc_origin.go', 'internal/aws/ssm.go', 'internal/server/server.go',
@@ -6813,6 +6838,7 @@ REQUIRED_MUTANTS['KinesisVideoRetention'] = {
     'SubstitutePayload',
 }
 REQUIRED_SOURCE_SCOPES['KinesisVideoRetention'] = {
+    'rust/crates/aws-catalog/src/kinesisvideo.rs',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/kinesisvideo_fragments.go',
     'internal/aws/catalog/kinesisvideo_http.go',
@@ -7047,6 +7073,7 @@ REQUIRED_SOURCE_SCOPES['CloudMapHTTPRegistry'] = {
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/semantics.go',
     'internal/aws/catalog/services_network.go',
+    'rust/crates/aws-catalog/src/table/networkmanager.rs',
     'internal/server/web/app.js',
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
@@ -7344,6 +7371,8 @@ REQUIRED_SOURCE_SCOPES['MigrationHubTracking'] = {
     'internal/aws/catalog/services_migration_test.go',
     'internal/aws/catalog/migration_inventory.go',
     'internal/aws/catalog/migration_workflow.go',
+    'rust/crates/aws-catalog/src/inventory.rs',
+    'rust/crates/aws-catalog/src/inventory/migration.rs',
     'internal/aws/catalog/discovery_import.go',
     'internal/aws/catalog/discovery_configurations.go',
     'internal/aws/catalog/migration_inventory_test.go',
@@ -8024,6 +8053,10 @@ REQUIRED_MUTANTS['TelcoBlueprints'] = {
     'ReadPeerRegion',
 }
 REQUIRED_SOURCE_SCOPES['TelcoBlueprints'] = {
+    'rust/crates/gcp/src/telcoautomation/mod.rs',
+    'rust/crates/gcp/src/telcoautomation/service.rs',
+    'rust/crates/rules/src/gcp/telcoautomation.rs',
+    'rust/crates/simulator/tests/gcp_telcoautomation.rs',
     'internal/gcp/telcoautomation/model.go',
     'internal/gcp/telcoautomation/store.go',
     'internal/gcp/telcoautomation/http.go',
@@ -8079,6 +8112,7 @@ def load_registry(root, relative='formal/models.json'):
     require(isinstance(models, list) and models, 'empty model registry')
     ids = validate_registry_inventory(models)
     files = set()
+    present = set()  # Many models name the same file; look at each one once.
     for model in models:
         name = model['id']
         require(model['model'] == f'formal/{name}.tla' and model['config'] == f'formal/{name}.cfg', 'model/config path mismatch')
@@ -8107,7 +8141,9 @@ def load_registry(root, relative='formal/models.json'):
         if name in REQUIRED_SOURCE_SCOPES:
             require(set(model['source_scope']) == REQUIRED_SOURCE_SCOPES[name], 'required exact source scope changed')
         for path in model['source_scope']:
-            asset(root, path)
+            if path not in present:
+                asset(root, path)
+                present.add(path)
         for mutant in model['mutants']:
             require(mutant['expect_invariant'] in model['properties'], 'mutant expects unchecked invariant')
             apply_mutant(source, name, mutant)
@@ -8545,6 +8581,7 @@ REQUIRED_SOURCE_SCOPES['StandaloneAccountProfile'] = {
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
     'internal/aws/catalog/standalone_account.go',
+    'rust/crates/aws-catalog/src/table/account.rs',
     'internal/aws/catalog/services_ops.go',
     'internal/aws/catalog/semantics.go',
     'internal/aws/catalog/engine.go',
@@ -8651,6 +8688,7 @@ REQUIRED_MUTANTS['SecurityIRCases'] = {
     'AcceptUndocumentedTransitionEverywhere',
 }
 REQUIRED_SOURCE_SCOPES['SecurityIRCases'] = {
+    'rust/crates/aws-catalog/src/security_ir.rs',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/models/security-ir.json',
     'internal/aws/catalog/protocol.go',
@@ -8844,6 +8882,7 @@ REQUIRED_MUTANTS['PrivateCALifecycle'] = {
 }
 REQUIRED_SOURCE_SCOPES['PrivateCALifecycle'] = {
     'internal/aws/catalog/acmpca_pki.go',
+    'rust/crates/aws-catalog/src/list/certificates.rs',
     'internal/aws/catalog/acmpca_pki_test.go',
     'internal/aws/catalog/services_security.go',
     'internal/aws/catalog/semantics.go',
@@ -8934,6 +8973,7 @@ REQUIRED_MUTANTS['PCSClusterLifecycle'] = {
 }
 REQUIRED_SOURCE_SCOPES['PCSClusterLifecycle'] = {
     'internal/aws/catalog/pcs_lifecycle.go',
+    'rust/crates/aws-catalog/src/pcs.rs',
     'internal/aws/catalog/pcs_slurm.go',
     'internal/aws/catalog/pcs_jobs.go',
     'internal/aws/catalog/pcs_jobs_test.go',
@@ -8998,6 +9038,7 @@ REQUIRED_SOURCE_SCOPES['ARCSafetyRules'] = {
     'internal/aws/catalog/semantics.go',
     'internal/aws/catalog/services.go',
     'internal/aws/catalog/services_network.go',
+    'rust/crates/aws-catalog/src/table/networkmanager.rs',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/models/route53-recovery-cluster.json',
     'internal/aws/catalog/models/route53-recovery-control-config.json',
@@ -9066,6 +9107,7 @@ REQUIRED_MUTANTS['CodeArtifactPackages'] = {
 }
 REQUIRED_SOURCE_SCOPES['CodeArtifactPackages'] = {
     'internal/aws/catalog/protocol.go',
+    'rust/crates/aws-catalog/src/codeartifact.rs',
     'internal/aws/catalog/codeartifact_packages.go',
     'internal/aws/catalog/codeartifact_packages_test.go',
     'internal/aws/catalog/services_compute.go',
@@ -9338,6 +9380,7 @@ REQUIRED_MUTANTS['ACMCertificates'] = {
 }
 REQUIRED_SOURCE_SCOPES['ACMCertificates'] = {
     'internal/aws/catalog/acm_certificates.go',
+    'rust/crates/aws-catalog/src/list/certificates.rs',
     'internal/aws/catalog/acm_certificates_test.go',
     'internal/aws/catalog/acm_validation.go',
     'internal/aws/catalog/services_security.go',
@@ -9385,6 +9428,7 @@ REQUIRED_MUTANTS['ResourceExplorerSearch'] = {
     'AllowSecondAggregator',
 }
 REQUIRED_SOURCE_SCOPES['ResourceExplorerSearch'] = {
+    'rust/crates/aws-catalog/src/resource_explorer.rs',
     'internal/aws/catalog/resource_explorer.go',
     'internal/aws/catalog/resource_explorer_query.go',
     'internal/aws/catalog/engine.go',
@@ -9797,6 +9841,9 @@ REQUIRED_MUTANTS['CloudSearchIndex'] = {
     'KeepDocumentsOnRecreate',
 }
 REQUIRED_SOURCE_SCOPES['CloudSearchIndex'] = {
+    'rust/crates/aws-catalog/src/inventory.rs',
+    'rust/crates/aws-catalog/src/inventory/fields.rs',
+    'rust/crates/aws-catalog/src/table/tests/inventory.rs',
     'internal/aws/catalog/cloudsearch.go',
     'internal/aws/catalog/cloudsearch_domain.go',
     'internal/aws/catalog/cloudsearch_test.go',
@@ -9850,6 +9897,8 @@ REQUIRED_MUTANTS['EntityResolutionMatching'] = {
 }
 REQUIRED_SOURCE_SCOPES['EntityResolutionMatching'] = {
     'internal/aws/catalog/entityresolution.go',
+    'rust/crates/catalog-data/src/inventory.rs',
+    'rust/crates/catalog-data/tests/inventory.rs',
     'internal/aws/catalog/entityresolution_test.go',
     'internal/aws/catalog/services_analytics.go',
     'internal/aws/catalog/semantics.go',
@@ -10085,6 +10134,7 @@ REQUIRED_MUTANTS['ManagedFlinkApplications'] = {
     'UpgradeKeepsOldRuntime',
 }
 REQUIRED_SOURCE_SCOPES['ManagedFlinkApplications'] = {
+    'rust/crates/aws-catalog/src/kinesisanalyticsv2.rs',
     'formal/ManagedFlinkApplications.tla',
     'formal/ManagedFlinkApplications.cfg',
     'internal/aws/catalog/flink.go',
@@ -10177,6 +10227,7 @@ REQUIRED_MUTANTS['ManagedBlockchainFabric'] = {
 }
 REQUIRED_SOURCE_SCOPES['ManagedBlockchainFabric'] = {
     'internal/aws/catalog/managedblockchain.go',
+    'rust/crates/aws-catalog/src/managedblockchain.rs',
     'internal/aws/catalog/managedblockchain_node.go',
     'internal/aws/catalog/managedblockchain_test.go',
     'internal/aws/catalog/models/managedblockchain.json',
@@ -10378,6 +10429,8 @@ REQUIRED_MUTANTS['DataPipelineCopyRun'] = {
     'ActivateWithoutPassRole',
 }
 REQUIRED_SOURCE_SCOPES['DataPipelineCopyRun'] = {
+    'rust/crates/aws-catalog/src/inventory.rs',
+    'rust/crates/aws-catalog/src/table/tests/inventory.rs',
     'internal/aws/catalog/datapipeline.go',
     'internal/aws/catalog/datapipeline_definition.go',
     'internal/aws/catalog/datapipeline_test.go',
@@ -10519,6 +10572,7 @@ REQUIRED_SOURCE_SCOPES['GlobalAcceleratorListeners'] = {
     'internal/aws/catalog/globalaccelerator_test.go',
     'internal/aws/catalog/local_question.go',
     'internal/aws/catalog/services_network.go',
+    'rust/crates/aws-catalog/src/table/networkmanager.rs',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/openapi.go',
     'internal/aws/catalog/shield_test.go',
@@ -10557,6 +10611,8 @@ REQUIRED_MUTANTS['MediaTailorSessions'] = {
     'TickEndsSessions',
 }
 REQUIRED_SOURCE_SCOPES['MediaTailorSessions'] = {
+    'rust/crates/aws-catalog/src/checks/mediatailor.rs',
+    'rust/crates/aws-catalog/src/mediapackagev2.rs',
     'internal/aws/catalog/mediatailor_playback.go',
     'internal/aws/catalog/mediatailor_session.go',
     'internal/aws/catalog/mediatailor_test.go',
@@ -10606,6 +10662,7 @@ REQUIRED_SOURCE_SCOPES['CloudWANPolicyAttachments'] = {
     'internal/aws/catalog/cloudwan_policy.go',
     'internal/aws/catalog/cloudwan_test.go',
     'internal/aws/catalog/services_network.go',
+    'rust/crates/aws-catalog/src/table/networkmanager.rs',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/securityir.go',
     'internal/aws/catalog/selection.json',
@@ -10742,6 +10799,8 @@ REQUIRED_MUTANTS['UserNotificationsDelivery'] = {
     'AdvancePastHorizon',
 }
 REQUIRED_SOURCE_SCOPES['UserNotificationsDelivery'] = {
+    'rust/crates/aws-catalog/src/table/inventory/notifications.rs',
+    'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
     'internal/aws/catalog/notifications.go',
     'internal/aws/catalog/notifications_events.go',
     'internal/aws/catalog/notifications_test.go',
@@ -10836,6 +10895,9 @@ REQUIRED_MUTANTS['LaunchWizardDeployments'] = {
     'DeleteAcrossRegions',
 }
 REQUIRED_SOURCE_SCOPES['LaunchWizardDeployments'] = {
+    'rust/crates/aws-catalog/src/inventory.rs',
+    'rust/crates/aws-catalog/src/inventory/launch.rs',
+    'rust/crates/aws-catalog/src/table/tests/inventory.rs',
     'internal/aws/catalog/launchwizard.go',
     'internal/aws/catalog/launchwizard_catalog.go',
     'internal/aws/catalog/launchwizard_test.go',
@@ -10871,6 +10933,7 @@ REQUIRED_MUTANTS['ControlTowerEnabledControls'] = {
 REQUIRED_SOURCE_SCOPES['ControlTowerEnabledControls'] = {
     'internal/aws/catalog/controltower.go',
     'internal/aws/catalog/controltower_baselines.go',
+    'rust/crates/aws-catalog/src/controltower.rs',
     'internal/aws/catalog/controltower_baselines_test.go',
     'internal/aws/catalog/controltower_catalog.go',
     'internal/aws/catalog/controltower_landingzone.go',
@@ -11055,6 +11118,8 @@ REQUIRED_MUTANTS['DataSyncExecutions'] = {
     'QueueWhenQueueingDisabled',
 }
 REQUIRED_SOURCE_SCOPES['DataSyncExecutions'] = {
+    'rust/crates/aws-catalog/src/table/inventory/datasync.rs',
+    'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
     'internal/aws/catalog/datasync.go',
     'internal/aws/catalog/datasync_task.go',
     'internal/aws/catalog/datasync_test.go',
@@ -11099,6 +11164,8 @@ REQUIRED_MUTANTS['ComprehendMedicalJobs'] = {
     'DescribeAcrossRegions',
 }
 REQUIRED_SOURCE_SCOPES['ComprehendMedicalJobs'] = {
+    'rust/crates/aws-catalog/src/table/inventory/jobs.rs',
+    'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
     'internal/aws/catalog/comprehendmedical.go',
     'internal/aws/catalog/comprehendmedical_phi.go',
     'internal/aws/catalog/comprehendmedical_phi_job.go',
@@ -11143,6 +11210,8 @@ REQUIRED_MUTANTS['EVSEnvironments'] = {
 }
 REQUIRED_SOURCE_SCOPES['EVSEnvironments'] = {
     'internal/aws/catalog/evs.go',
+    'rust/crates/catalog-compute/src/evs.rs',
+    'rust/crates/catalog-compute/tests/evs.rs',
     'internal/aws/catalog/evs_test.go',
     'internal/aws/catalog/models/evs.json',
     'internal/aws/catalog/selection.json',
@@ -11233,6 +11302,8 @@ REQUIRED_SOURCE_SCOPES['SocialMessagingLink'] = {
     'internal/server/social_sink.go',
     'internal/aws/catalog/socialmessaging_sink.go',
     'internal/aws/catalog/socialmessaging.go',
+    'rust/crates/catalog-integration/src/social_tags.rs',
+    'rust/crates/catalog-integration/tests/social_tags.rs',
     'internal/aws/catalog/socialmessaging_test.go',
     'internal/aws/catalog/models/socialmessaging.json',
     'internal/aws/catalog/selection.json',
@@ -11859,10 +11930,12 @@ REQUIRED_SOURCE_SCOPES['VPCLatticeRequestPath'] = {
     'formal/VPCLatticeRequestPath.tla',
     'formal/VPCLatticeRequestPath.cfg',
     'internal/aws/catalog/lattice.go',
+    'rust/crates/aws-catalog/src/checks/lattice.rs',
     'internal/aws/catalog/lattice_auth.go',
     'internal/aws/catalog/lattice_traffic.go',
     'internal/aws/catalog/lattice_test.go',
     'internal/aws/catalog/services_network.go',
+    'rust/crates/aws-catalog/src/table/networkmanager.rs',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/securityir.go',
     'internal/aws/catalog/selection.json',
@@ -12014,6 +12087,8 @@ REQUIRED_MUTANTS['FraudDetectorVersions'] = {
 }
 REQUIRED_SOURCE_SCOPES['FraudDetectorVersions'] = {
     'internal/aws/catalog/fraud_detector.go',
+    'rust/crates/aws-catalog/src/frauddetector.rs',
+    'rust/crates/aws-catalog/src/frauddetector/event.rs',
     'internal/aws/catalog/fraud_expression.go',
     'internal/aws/catalog/fraud_detector_test.go',
     'internal/aws/catalog/fraud_expression_test.go',
@@ -12172,6 +12247,8 @@ REQUIRED_MUTANTS['SecurityHubFindings'] = {
 }
 REQUIRED_SOURCE_SCOPES['SecurityHubFindings'] = {
     'internal/aws/catalog/securityhub_state.go',
+    'rust/crates/catalog-security/src/standards.rs',
+    'rust/crates/catalog-security/tests/standards.rs',
     'internal/aws/catalog/securityhub_findings.go',
     'internal/aws/catalog/securityhub_filters.go',
     'internal/aws/catalog/securityhub_standards.go',
@@ -12295,6 +12372,7 @@ REQUIRED_SOURCE_SCOPES['AppSyncResolverPath'] = {
     'internal/aws/catalog/models/appsync.json',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/services_network.go',
+    'rust/crates/aws-catalog/src/table/networkmanager.rs',
     'internal/server/web/app.js',
     'test/e2e/appsync_resolver.py',
     'test/e2e/catalog_fixtures/appsync.json',
@@ -12538,6 +12616,9 @@ REQUIRED_MUTANTS['DevOpsGuruInsights'] = {
     'ReportUnknownReadOutcome',
 }
 REQUIRED_SOURCE_SCOPES['DevOpsGuruInsights'] = {
+    'rust/crates/aws-catalog/src/inventory.rs',
+    'rust/crates/aws-catalog/src/inventory/collection.rs',
+    'rust/crates/aws-catalog/src/table/tests/inventory.rs',
     'cmd/simulator/devopsguru_flag_test.go',
     'cmd/simulator/main.go',
     'internal/aws/catalog/devopsguru.go',
@@ -12732,6 +12813,8 @@ REQUIRED_MUTANTS['AWSServiceRouting'] = {
     'AcceptForeignResult',
 }
 REQUIRED_SOURCE_SCOPES['AWSServiceRouting'] = {
+    'rust/crates/hybrid/generate.py',
+    'rust/crates/hybrid/src/universe.rs',
     'cmd/simulator/build_container_test.go',
     'cmd/simulator/build_flags.go',
     'cmd/simulator/companion.go',
@@ -12822,6 +12905,8 @@ REQUIRED_SOURCE_SCOPES['AWSServiceRouting'] = {
     'test/e2e/codebuild_service_routes.py',
     'tools/codebuild-node/launch.py',
     'tools/codebuild-node/read.cjs',
+    'rust/crates/aws/src/lib.rs',
+    'rust/crates/hybrid/src/lib.rs',
     'cmd/simulator/companion_memory.go',
     'cmd/simulator/companion_memory_test.go',
     'internal/aws/progress.go',
@@ -13160,6 +13245,9 @@ REQUIRED_MUTANTS['AWSDelegationPolicy'] = {
     'ExposeByDefault',
 }
 REQUIRED_SOURCE_SCOPES['AWSDelegationPolicy'] = {
+    'rust/crates/hybrid/generate.py',
+    'rust/crates/hybrid/src/lib.rs',
+    'rust/crates/hybrid/src/universe.rs',
     'cmd/simulator/delegation_test.go',
     'cmd/simulator/main.go',
     'cmd/simulator/main_test.go',
@@ -13819,6 +13907,8 @@ REQUIRED_SOURCE_SCOPES['SecurityLakeSubscribers'] = {
     'internal/aws/catalog/securitylake_records.go',
     'internal/aws/catalog/securitylake_sources.go',
     'internal/aws/catalog/securitylake_subscribers.go',
+    'rust/crates/catalog-security/src/lake_tags.rs',
+    'rust/crates/catalog-security/tests/lake_tags.rs',
     'internal/aws/catalog/securitylake_test.go',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/services_security2.go',
@@ -13920,6 +14010,8 @@ REQUIRED_SOURCE_SCOPES['OpenSearchDocumentStore'] = {
     'internal/aws/catalog/opensearch_config.go',
     'internal/aws/catalog/opensearch_domain.go',
     'internal/aws/catalog/opensearch_serverless.go',
+    'rust/crates/catalog-data/src/inventory.rs',
+    'rust/crates/catalog-data/tests/inventory.rs',
     'internal/aws/catalog/opensearch_serverless_test.go',
     'internal/aws/catalog/opensearch_test.go',
     'internal/aws/catalog/selection.json',
@@ -14081,6 +14173,7 @@ REQUIRED_SOURCE_SCOPES['CodeGuruProfilerAggregates'] = {
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/models/codeguruprofiler.json',
+    'rust/crates/aws-catalog/src/table/profiler.rs',
     'test/e2e/catalog_fixtures/codeguruprofiler.json',
     'test/e2e/codeguruprofiler_agent.py',
     'formal/CodeGuruProfilerAggregates.tla',
@@ -14241,6 +14334,9 @@ REQUIRED_MUTANTS['NeptuneGraphLifecycle'] = {
     'RestoreEmptyGraph',
 }
 REQUIRED_SOURCE_SCOPES['NeptuneGraphLifecycle'] = {
+    'rust/crates/aws-catalog/src/inventory.rs',
+    'rust/crates/aws-catalog/src/inventory/graph.rs',
+    'rust/crates/aws-catalog/src/table/tests/inventory.rs',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/models/neptune-graph.json',
     'internal/aws/catalog/neptunegraph.go',
@@ -14301,6 +14397,7 @@ REQUIRED_SOURCE_SCOPES['LocationGeofenceEvents'] = {
     'internal/aws/catalog/location_places_test.go',
     'internal/aws/catalog/models/location.json',
     'internal/aws/catalog/services_network.go',
+    'rust/crates/aws-catalog/src/table/networkmanager.rs',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/engine.go',
     'internal/server/location_events.go',
@@ -14489,6 +14586,8 @@ REQUIRED_MUTANTS['ForecastDatasetImports'] = {
 REQUIRED_SOURCE_SCOPES['ForecastDatasetImports'] = {
     'internal/aws/catalog/forecast_baseline.go',
     'internal/aws/catalog/forecast_baseline_test.go',
+    'rust/crates/aws-catalog/src/forecast.rs',
+    'rust/crates/aws-catalog/src/forecast/state.rs',
     'internal/aws/catalog/forecast_import.go',
     'internal/aws/catalog/forecast_import_test.go',
     'internal/aws/catalog/services_ml2.go',
@@ -14604,6 +14703,7 @@ REQUIRED_MUTANTS['ConnectTaskContacts'] = {
     'PublishInvalidContent',
 }
 REQUIRED_SOURCE_SCOPES['ConnectTaskContacts'] = {
+    'rust/crates/aws-catalog/src/connect.rs',
     'internal/aws/catalog/connect_contacts.go',
     'internal/aws/catalog/connect_flows.go',
     'internal/aws/catalog/connect_contacts_test.go',
@@ -14702,6 +14802,9 @@ REQUIRED_SOURCE_SCOPES['LexDialogLifecycle'] = {
     'internal/aws/catalog/services.go',
     'internal/aws/catalog/services_ml.go',
     'internal/server/web/app.js',
+    'rust/crates/catalog-ml/src/lex/input.rs',
+    'rust/crates/catalog-ml/src/lex/mod.rs',
+    'rust/crates/catalog-ml/src/lex/rows.rs',
     'test/e2e/aws_catalog_fixtures.py',
     'test/e2e/catalog_fixtures/lexv2-models.json',
     'test/e2e/catalog_fixtures/lexv2-runtime.json',
@@ -14770,6 +14873,8 @@ REQUIRED_MUTANTS['DeviceFarmDevicePools'] = {
     'KeepCapOfDeletedPool',
 }
 REQUIRED_SOURCE_SCOPES['DeviceFarmDevicePools'] = {
+    'rust/crates/catalog-network/src/devicefarm/mod.rs',
+    'test/e2e/devicefarm_projects.py',
     'internal/aws/catalog/devicefarm_pool.go',
     'internal/aws/catalog/devicefarm_pool_test.go',
     'internal/aws/catalog/devicefarm_runs.go',
@@ -14778,6 +14883,7 @@ REQUIRED_SOURCE_SCOPES['DeviceFarmDevicePools'] = {
     'internal/aws/catalog/models/devicefarm.json',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/services_network.go',
+    'rust/crates/aws-catalog/src/table/networkmanager.rs',
     'internal/aws/catalog/services_network_test.go',
     'internal/aws/catalog/engine.go',
     'test/e2e/catalog_fixtures/devicefarm.json',
@@ -15137,6 +15243,8 @@ REQUIRED_SOURCE_SCOPES['TNBPackageOnboarding'] = {
     'internal/aws/catalog/tnb.go',
     'internal/aws/catalog/tnb_test.go',
     'internal/server/web/app.js',
+    'rust/crates/aws-catalog/src/table.rs',
+    'rust/crates/aws-catalog/src/table/tests.rs',
     'test/e2e/aws_catalog_fixtures.py',
     'test/e2e/catalog_fixtures/tnb.json',
     'test/e2e/tnb_packages.py',
@@ -15268,6 +15376,7 @@ REQUIRED_MUTANTS['NetworkFirewallFirewalls'] = {
     'StoredAssociationCount',
 }
 REQUIRED_SOURCE_SCOPES['NetworkFirewallFirewalls'] = {
+    'rust/crates/aws-catalog/src/inventory.rs',
     'internal/aws/catalog/network_firewall.go',
     'internal/aws/catalog/network_firewall_endpoints.go',
     'internal/aws/catalog/network_firewall_evaluate.go',
@@ -15477,6 +15586,10 @@ REQUIRED_MUTANTS['AppStreamProvisioning'] = {
     'CreateStackInOtherRegion',
 }
 REQUIRED_SOURCE_SCOPES['AppStreamProvisioning'] = {
+    'rust/crates/aws-catalog/src/table.rs',
+    'rust/crates/aws-catalog/src/table/appstream.rs',
+    'rust/crates/aws-catalog/src/table/tests.rs',
+    'rust/crates/aws-catalog/src/tagging.rs',
     'internal/aws/catalog/appstream_fleet.go',
     'internal/aws/catalog/appstream_users.go',
     'internal/aws/catalog/appstream_fleet_test.go',
@@ -15765,6 +15878,8 @@ REQUIRED_MUTANTS['MediaConnectFlows'] = {
     'AddOutputToPeerFlow',
 }
 REQUIRED_SOURCE_SCOPES['MediaConnectFlows'] = {
+    'rust/crates/aws-catalog/src/table/ivschat.rs',
+    'rust/crates/aws-catalog/src/ivs_realtime.rs',
     'internal/aws/catalog/mediaconnect_flows.go',
     'internal/aws/catalog/mediaconnect_flows_test.go',
     'internal/aws/catalog/services_media2.go',
@@ -15813,6 +15928,9 @@ REQUIRED_MUTANTS['MediaPackageOrigins'] = {
     'CreateChannelInEveryRegion',
 }
 REQUIRED_SOURCE_SCOPES['MediaPackageOrigins'] = {
+    'rust/crates/aws-catalog/src/checks/mediatailor.rs',
+    'rust/crates/aws-catalog/src/mediapackagev2.rs',
+    'rust/crates/aws-catalog/src/mediapackage_vod.rs',
     'internal/aws/catalog/mediapackage_endpoints.go',
     'internal/aws/catalog/mediapackage_endpoints_test.go',
     'internal/aws/catalog/mediapackage_hls.go',
@@ -15899,6 +16017,8 @@ REQUIRED_MUTANTS['IVSChannelStreamKeys'] = {
     'ReportLiveStream',
 }
 REQUIRED_SOURCE_SCOPES['IVSChannelStreamKeys'] = {
+    'rust/crates/aws-catalog/src/table/ivschat.rs',
+    'rust/crates/aws-catalog/src/ivs_realtime.rs',
     'internal/aws/catalog/ivs_channels.go',
     'internal/aws/catalog/ivs_channels_test.go',
     'internal/aws/catalog/ivs_channels_faults_test.go',
@@ -15910,6 +16030,7 @@ REQUIRED_SOURCE_SCOPES['IVSChannelStreamKeys'] = {
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/models/ivs.json',
     'test/e2e/catalog_fixtures/ivs.json',
+    'rust/crates/aws-catalog/src/table/ivs.rs',
     'test/e2e/ivs_channels.py',
     'tools/console/src/ivs-channels.jsx',
     'tools/console/src/ivs-channels.mjs',
@@ -15954,6 +16075,8 @@ REQUIRED_MUTANTS['MediaLiveSchedule'] = {
     'UndocumentedChannelState',
 }
 REQUIRED_SOURCE_SCOPES['MediaLiveSchedule'] = {
+    'rust/crates/aws-catalog/src/table/ivschat.rs',
+    'rust/crates/aws-catalog/src/ivs_realtime.rs',
     'internal/aws/catalog/medialive_inputs.go',
     'internal/aws/catalog/medialive_schedule.go',
     'internal/aws/catalog/medialive_audio.go',
@@ -16437,6 +16560,9 @@ REQUIRED_MUTANTS['DeadlineTaskLifecycle'] = {
     'NeverCancelConsumers',
 }
 REQUIRED_SOURCE_SCOPES['DeadlineTaskLifecycle'] = {
+    'rust/crates/aws-catalog/src/deadline.rs',
+    'rust/crates/aws-catalog/src/deadline/jobs.rs',
+    'rust/crates/aws-catalog/src/deadline/jobs/template.rs',
     'internal/aws/catalog/deadline_jobs.go',
     'internal/aws/catalog/deadline_jobs_test.go',
     'internal/aws/catalog/deadline_template.go',
@@ -16547,6 +16673,12 @@ REQUIRED_SOURCE_SCOPES['GCPServiceOperations'] = {
     'internal/gcp/catalog/apis_lustre.go',
     'internal/gcp/catalog/apis_lustre_test.go',
     'internal/gcp/catalog/edges_test.go',
+    'tools/gcpcatalogspec/README.md',
+    'tools/gcpcatalogspec/fixture.go',
+    'tools/gcpcatalogspec/main.go',
+    'tools/gcpcatalogspec/main_test.go',
+    'rust/generated/gcp-catalog/bindings.json',
+    'rust/generated/gcp-catalog/steps.json',
     'internal/gcp/catalog/engine.go',
     'internal/gcp/catalog/flat.go',
     'internal/gcp/catalog/semantics.go',
@@ -16629,6 +16761,8 @@ REQUIRED_SOURCE_SCOPES['SupplyChainLake'] = {
     'internal/aws/catalog/supplychain_test.go',
     'internal/aws/supplychain_s3.go',
     'internal/aws/supplychain_s3_test.go',
+    'rust/crates/catalog-business/src/supplychain/mod.rs',
+    'rust/crates/catalog-business/src/supplychain/schema.rs',
     'test/e2e/catalog_fixtures/supplychain.json',
     'test/e2e/supplychain_workflow.py',
 }
@@ -16738,6 +16872,8 @@ REQUIRED_MUTANTS['NetworkSecurityManager'] = {
 }
 REQUIRED_SOURCE_SCOPES['NetworkSecurityManager'] = {
     'internal/aws/catalog/nsm.go',
+    'rust/crates/catalog-network/src/nsm.rs',
+    'rust/crates/catalog-network/tests/nsm.rs',
     'internal/aws/catalog/nsm_enforce.go',
     'internal/aws/catalog/services_nsm.go',
     'internal/aws/catalog/nsm_test.go',
@@ -16872,6 +17008,8 @@ REQUIRED_MUTANTS['RePostMemberQuestions'] = {
     'EraseWhenRevoked',
 }
 REQUIRED_SOURCE_SCOPES['RePostMemberQuestions'] = {
+    'rust/crates/simulator/build.rs',
+    'rust/crates/core/src/schema.rs',
     'internal/aws/catalog/repostspace_member.go',
     'internal/aws/catalog/repostspace_access.go',
     'internal/aws/catalog/services_business.go',
@@ -17285,6 +17423,7 @@ REQUIRED_MUTANTS['ROSAClusters'] = {
     'KeepDeleted',
 }
 REQUIRED_SOURCE_SCOPES['ROSAClusters'] = {
+    'rust/crates/core/src/schema.rs',
     'cmd/simulator/main.go',
     'internal/rosa/provider.go',
     'internal/rosa/provider_test.go',
@@ -17356,6 +17495,3236 @@ REQUIRED_SOURCE_SCOPES['SakuraObjectStorageConsole'] = {
     'tools/console/test/sakura-object-storage.test.mjs',
 }
 
+# Keep the Rust entry points under the same exact pins as their Go counterparts.
+# Derive this from the reviewed pins, independently of the registry under test.
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'internal/core/store.go' in _scope:
+        _scope.update({'rust/crates/simulator/build.rs', 'rust/crates/core/src/schema.rs'})
+    if 'cmd/simulator/main.go' in _scope:
+        _scope.update({
+            'rust/crates/cli/generate.py',
+            'rust/crates/cli/src/declarations.rs',
+            'rust/crates/cli/src/lib.rs',
+            'rust/crates/cli/src/main.rs',
+            'rust/crates/cli/src/server.rs',
+            'rust/crates/cli/src/startup.rs',
+        })
+    if 'internal/server/access.go' in _scope:
+        _scope.update({
+            'rust/crates/browser/src/lib.rs',
+            'rust/crates/simulator/src/access.rs',
+            'rust/crates/simulator/src/ingress.rs',
+        })
+    if 'internal/server/console_assets.go' in _scope:
+        _scope.add('rust/crates/web/src/console.rs')
+        _scope.update({'rust/crates/web/src/landing.rs', 'rust/crates/web/src/docs.rs',
+                       'rust/crates/web/build.rs'})
+    if _scope.intersection({'cmd/simulator/local_sdk.go', 'cmd/simulator/main.go'}):
+        _scope.update({
+            'rust/crates/core/src/keys.rs',
+        })
+    if _scope.intersection({'internal/core/store.go'}):
+        _scope.update({
+            'rust/crates/core/src/clock.rs',
+            'rust/crates/core/src/id.rs',
+            'rust/crates/core/src/lib.rs',
+            'rust/crates/simulator/src/native.rs',
+        })
+    if _scope.intersection({'internal/server/access.go', 'internal/server/console_handoff.go'}):
+        _scope.update({
+            'rust/crates/simulator/src/access/handoff.rs',
+            'rust/crates/simulator/src/access/handoff/scope.rs',
+            'rust/crates/rules/src/access.rs',
+            'rust/crates/rules/src/handoff.rs',
+        })
+    # Rust storage and transport bindings.
+    if _scope.intersection({
+            'internal/core/store.go',
+            'internal/core/object_snapshot.go',
+    }):
+        _scope.update({
+            'rust/crates/core/src/store.rs',
+            'rust/check-rules.py',
+            'rust/crates/rules/src/lib.rs',
+            'rust/crates/rules/src/store.rs',
+        })
+    if _scope.intersection({
+            'internal/core/policy.go',
+            'internal/core/policy_conditions.go',
+    }):
+        _scope.update({
+            'rust/crates/core/src/policy.rs',
+            'rust/crates/rules/src/policy.rs',
+            'rust/crates/rules/src/policy/evaluate.rs',
+            'rust/crates/rules/src/policy/validate.rs',
+            'rust/crates/core/src/policy/identities.rs',
+            'rust/crates/core/src/policy/parse.rs',
+            'rust/crates/core/src/policy/tests.rs',
+        })
+    if _scope.intersection({
+            'internal/websocket/websocket.go',
+    }):
+        _scope.update({
+            'rust/crates/wire/src/websocket.rs',
+            'rust/crates/wire/src/websocket/frame.rs',
+        })
+    if _scope.intersection({
+            'internal/azure/arm/store.go',
+            'internal/azure/blob/store.go',
+            'internal/azure/queue/store.go',
+            'internal/azure/table/store.go',
+    }):
+        _scope.update({
+            'rust/crates/azure/src/schema.rs',
+        })
+    if _scope.intersection({
+            'internal/gcp/storage/store.go',
+            'internal/gcp/appengine/store.go',
+            'internal/gcp/catalog/store.go',
+            'internal/gcp/dns/store.go',
+            'internal/gcp/errorreporting/store.go',
+            'internal/gcp/trace/store.go',
+            'internal/gcp/profiler/store.go',
+            'internal/gcp/storage/factory.go',
+    }):
+        _scope.update({
+            'rust/crates/gcp/src/schema.rs',
+        })
+    if _scope.intersection({
+            'internal/aws/iam_builtin.go',
+            'internal/aws/iam_managed.go',
+    }):
+        _scope.update({
+            'rust/crates/aws/src/iam/mod.rs',
+            'rust/crates/aws/build.rs',
+        })
+    if _scope.intersection({
+            'internal/aws/catalog/store.go',
+            'internal/aws/catalog/standalone_account.go',
+            'internal/aws/catalog/auditmanager_collect.go',
+            'internal/aws/kms_grants.go',
+            'internal/aws/secret_store.go',
+            'internal/aws/cloudwatch_logs_store.go',
+            'internal/aws/cloudwatchmetrics/alarm_store.go',
+            'internal/aws/organizations/store.go',
+            'internal/aws/application_scaling_store.go',
+            'internal/aws/catalog/guardduty_findings.go',
+            'internal/aws/catalog/fsx_files.go',
+            'internal/aws/catalog/cloud9_memberships.go',
+            'internal/aws/catalog/codeguruprofiler_profiles.go',
+            'internal/aws/catalog/migration_inventory.go',
+            'internal/aws/catalog/cloudmap.go',
+            'internal/aws/catalog/kinesis_records.go',
+            'internal/aws/catalog/kinesisvideo_fragments.go',
+    }):
+        _scope.update({
+            'rust/crates/aws/src/shared/schema.rs',
+        })
+
+# Provider-owned initialization remains in the same startup transaction.
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'rust/crates/core/src/schema.rs' in _scope:
+        _scope.update({
+            'rust/crates/simulator/src/schema.rs',
+            'rust/crates/simulator/src/lib.rs',
+            'rust/crates/sakura/src/schema.rs',
+            'rust/crates/sakura/src/lib.rs',
+            'rust/crates/partners/src/schema.rs',
+            'rust/crates/partners/src/lib.rs',
+            'rust/crates/aws/src/shared/schema.rs',
+            'rust/crates/aws/src/lib.rs',
+        })
+    if 'rust/crates/core/src/keys.rs' in _scope:
+        _scope.update({
+            'rust/crates/aws/src/ssm/keys.rs',
+            'rust/crates/aws/src/lib.rs',
+        })
+    if 'rust/crates/azure/src/schema.rs' in _scope:
+        _scope.update({
+            'rust/crates/azure/src/lib.rs',
+        })
+    if 'rust/crates/gcp/src/schema.rs' in _scope:
+        _scope.update({
+            'rust/crates/gcp/src/lib.rs',
+        })
+    if 'rust/crates/aws/src/shared/schema.rs' in _scope:
+        _scope.update({
+            'rust/crates/aws/src/lib.rs',
+        })
+    if 'rust/crates/aws/src/iam/mod.rs' in _scope:
+        _scope.update({
+            'rust/crates/aws/src/lib.rs',
+        })
+
+# Reference document generators share the provider model inputs.
+for _model in (
+        'ApplicationScalingWorker',
+        'KinesisStreamRecords',
+        'TimestreamRecordLifecycle',
+):
+    REQUIRED_SOURCE_SCOPES[_model].update({
+        'rust/crates/web/build/aws.rs',
+        'rust/crates/web/src/reference/aws.rs',
+        'rust/crates/web/src/reference/aws/extended.rs',
+        'rust/crates/web/src/reference/aws/json_protocol.rs',
+        'rust/crates/web/src/reference/aws/query.rs',
+        'rust/crates/web/src/reference/aws/query/form.rs',
+        'rust/crates/web/src/reference/aws/rest.rs',
+        'rust/crates/web/src/reference/aws/rest/media.rs',
+        'rust/crates/web/src/reference/aws/rest/responses.rs',
+        'rust/crates/web/src/reference/aws/shape.rs',
+    })
+for _model in (
+        'AzureQueueOwnerAccess',
+):
+    REQUIRED_SOURCE_SCOPES[_model].update({
+        'rust/crates/web/build/azure.rs',
+        'rust/crates/web/src/reference/azure.rs',
+        'rust/crates/web/src/reference/azure/schema.rs',
+        'rust/crates/web/src/reference/azure_data.rs',
+        'rust/crates/web/src/reference/azure_data/queue.rs',
+    })
+for _model in (
+        'ROSAClusters',
+):
+    REQUIRED_SOURCE_SCOPES[_model].update({
+        'rust/crates/web/build/partners.rs',
+        'rust/crates/web/src/reference/partners.rs',
+        'rust/crates/web/src/reference/partners/rosa.rs',
+        'rust/crates/web/src/reference/partners/vmware.rs',
+    })
+for _model in (
+        'CrossSiteNetworkMutation',
+        'GCPInterconnectLocationDirectory',
+        'GCPServiceOperations',
+):
+    REQUIRED_SOURCE_SCOPES[_model].update({
+        'rust/crates/web/build/gcp.rs',
+        'rust/crates/web/src/reference/gcp.rs',
+    })
+for _model in (
+        'LandingAccessAdmission',
+):
+    REQUIRED_SOURCE_SCOPES[_model].update({
+        'rust/crates/web/src/lib.rs',
+        'rust/crates/web/src/reference.rs',
+    })
+
+# Console catalog endpoint bindings.
+if 'CostExplorerMeasuredQueries' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CostExplorerMeasuredQueries'].update({
+        'rust/crates/web/src/reference/aws/descriptors.rs',
+    })
+if 'BudgetUsageThreshold' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['BudgetUsageThreshold'].update({
+        'rust/crates/web/src/reference/aws/descriptors.rs',
+    })
+if 'OutpostsSiteInventory' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['OutpostsSiteInventory'].update({
+        'rust/crates/web/src/reference/aws/descriptors.rs',
+    })
+if 'ContinuumPackageDecisions' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ContinuumPackageDecisions'].update({
+        'rust/crates/web/src/reference/aws/descriptors.rs',
+    })
+if 'CrossSiteNetworkMutation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CrossSiteNetworkMutation'].update({
+        'rust/crates/web/src/reference/gcp/descriptors.rs',
+    })
+if 'GCPInterconnectLocationDirectory' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['GCPInterconnectLocationDirectory'].update({
+        'rust/crates/web/src/reference/gcp/descriptors.rs',
+    })
+if 'GCPServiceOperations' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['GCPServiceOperations'].update({
+        'rust/crates/web/src/reference/gcp/descriptors.rs',
+    })
+if 'AzureQueueOwnerAccess' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AzureQueueOwnerAccess'].update({
+        'rust/crates/web/src/reference/azure/descriptors/types.rs',
+        'rust/crates/web/src/reference/azure/descriptors.rs',
+    })
+
+# Rule and provider routing boundaries.
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'rust/crates/core/src/schema.rs' in _scope:
+        _scope.add('rust/crates/rules/src/state.rs')
+    if 'rust/crates/core/src/keys.rs' in _scope:
+        _scope.add('rust/crates/rules/src/keys.rs')
+    if 'rust/crates/hybrid/src/lib.rs' in _scope:
+        _scope.add('rust/crates/rules/src/delegation.rs')
+    if 'rust/crates/simulator/src/schema.rs' in _scope:
+        _scope.add('rust/crates/rules/src/startup/standalone.rs')
+    if 'cmd/simulator/local_sdk.go' in _scope:
+        _scope.update({
+            'rust/.cargo/config.toml',
+            'rust/crates/cli/src/profile.rs',
+        })
+if 'ObjectStore' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ObjectStore'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/rules/src/aws/s3/mod.rs',
+        'rust/crates/aws/src/s3/xml.rs',
+        'rust/crates/aws/src/s3/attributes/checksum.rs',
+        'rust/crates/aws/src/s3/attributes/mime.rs',
+        'rust/crates/aws/src/s3/attributes/multipart.rs',
+        'rust/crates/aws/src/s3/attributes.rs',
+        'rust/crates/aws/src/s3/batch/document.rs',
+        'rust/crates/aws/src/s3/batch/tests.rs',
+        'rust/crates/aws/src/s3/batch.rs',
+        'rust/crates/aws/src/s3/config/document.rs',
+        'rust/crates/aws/src/s3/config/saved.rs',
+        'rust/crates/aws/src/s3/config/tests.rs',
+        'rust/crates/aws/src/s3/config.rs',
+        'rust/crates/aws/src/s3/copy.rs',
+        'rust/crates/aws/src/s3/lifecycle/lexical.rs',
+        'rust/crates/aws/src/s3/lifecycle/document.rs',
+        'rust/crates/aws/src/s3/lifecycle/sweep.rs',
+        'rust/crates/aws/src/s3/lifecycle/tests.rs',
+        'rust/crates/aws/src/s3/lifecycle.rs',
+        'rust/crates/aws/src/s3/listing/cursor.rs',
+        'rust/crates/aws/src/s3/listing/response.rs',
+        'rust/crates/aws/src/s3/listing/tests.rs',
+        'rust/crates/aws/src/s3/listing.rs',
+        'rust/crates/aws/src/s3/multipart/completion.rs',
+        'rust/crates/aws/src/s3/multipart/listing.rs',
+        'rust/crates/aws/src/s3/multipart/state.rs',
+        'rust/crates/aws/src/s3/multipart/tests.rs',
+        'rust/crates/aws/src/s3/multipart.rs',
+        'rust/crates/aws/src/s3/objects.rs',
+        'rust/crates/aws/src/s3/public_access/audit.rs',
+        'rust/crates/aws/src/s3/public_access/tests.rs',
+        'rust/crates/aws/src/s3/public_access.rs',
+        'rust/crates/aws/src/s3/tests.rs',
+        'rust/crates/aws/src/s3/versioning/listing.rs',
+        'rust/crates/aws/src/s3/versioning/tests.rs',
+        'rust/crates/aws/src/s3/versioning.rs',
+        'rust/crates/aws/src/s3/versions/tests.rs',
+        'rust/crates/aws/src/s3/versions.rs',
+        'rust/crates/aws/src/s3/xml/tests.rs',
+        'rust/crates/rules/src/aws/s3/attributes.rs',
+        'rust/crates/rules/src/aws/s3/batch.rs',
+        'rust/crates/rules/src/aws/s3/config/tests.rs',
+        'rust/crates/rules/src/aws/s3/config/unicode.rs',
+        'rust/crates/rules/src/aws/s3/config.rs',
+        'rust/crates/rules/src/aws/s3/copy.rs',
+        'rust/crates/rules/src/aws/s3/lifecycle.rs',
+        'rust/crates/rules/src/aws/s3/listing.rs',
+        'rust/crates/rules/src/aws/s3/multipart/checksum.rs',
+        'rust/crates/rules/src/aws/s3/multipart.rs',
+        'rust/crates/rules/src/aws/s3/objects.rs',
+        'rust/crates/rules/src/aws/s3/public_access.rs',
+        'rust/crates/rules/src/aws/s3/versioning.rs',
+        'rust/crates/rules/src/aws/s3/versions.rs',
+    })
+if 'S3Versions' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['S3Versions'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/rules/src/aws/s3/mod.rs',
+        'rust/crates/aws/src/s3/xml.rs',
+        'rust/crates/aws/src/s3/attributes/checksum.rs',
+        'rust/crates/aws/src/s3/attributes/mime.rs',
+        'rust/crates/aws/src/s3/attributes/multipart.rs',
+        'rust/crates/aws/src/s3/attributes.rs',
+        'rust/crates/aws/src/s3/batch/document.rs',
+        'rust/crates/aws/src/s3/batch/tests.rs',
+        'rust/crates/aws/src/s3/batch.rs',
+        'rust/crates/aws/src/s3/config/document.rs',
+        'rust/crates/aws/src/s3/config/saved.rs',
+        'rust/crates/aws/src/s3/config/tests.rs',
+        'rust/crates/aws/src/s3/config.rs',
+        'rust/crates/aws/src/s3/copy.rs',
+        'rust/crates/aws/src/s3/lifecycle/lexical.rs',
+        'rust/crates/aws/src/s3/lifecycle/document.rs',
+        'rust/crates/aws/src/s3/lifecycle/sweep.rs',
+        'rust/crates/aws/src/s3/lifecycle/tests.rs',
+        'rust/crates/aws/src/s3/lifecycle.rs',
+        'rust/crates/aws/src/s3/listing/cursor.rs',
+        'rust/crates/aws/src/s3/listing/response.rs',
+        'rust/crates/aws/src/s3/listing/tests.rs',
+        'rust/crates/aws/src/s3/listing.rs',
+        'rust/crates/aws/src/s3/multipart/completion.rs',
+        'rust/crates/aws/src/s3/multipart/listing.rs',
+        'rust/crates/aws/src/s3/multipart/state.rs',
+        'rust/crates/aws/src/s3/multipart/tests.rs',
+        'rust/crates/aws/src/s3/multipart.rs',
+        'rust/crates/aws/src/s3/objects.rs',
+        'rust/crates/aws/src/s3/public_access/audit.rs',
+        'rust/crates/aws/src/s3/public_access/tests.rs',
+        'rust/crates/aws/src/s3/public_access.rs',
+        'rust/crates/aws/src/s3/tests.rs',
+        'rust/crates/aws/src/s3/versioning/listing.rs',
+        'rust/crates/aws/src/s3/versioning/tests.rs',
+        'rust/crates/aws/src/s3/versioning.rs',
+        'rust/crates/aws/src/s3/versions/tests.rs',
+        'rust/crates/aws/src/s3/versions.rs',
+        'rust/crates/aws/src/s3/xml/tests.rs',
+        'rust/crates/rules/src/aws/s3/attributes.rs',
+        'rust/crates/rules/src/aws/s3/batch.rs',
+        'rust/crates/rules/src/aws/s3/config/tests.rs',
+        'rust/crates/rules/src/aws/s3/config/unicode.rs',
+        'rust/crates/rules/src/aws/s3/config.rs',
+        'rust/crates/rules/src/aws/s3/copy.rs',
+        'rust/crates/rules/src/aws/s3/lifecycle.rs',
+        'rust/crates/rules/src/aws/s3/listing.rs',
+        'rust/crates/rules/src/aws/s3/multipart/checksum.rs',
+        'rust/crates/rules/src/aws/s3/multipart.rs',
+        'rust/crates/rules/src/aws/s3/objects.rs',
+        'rust/crates/rules/src/aws/s3/public_access.rs',
+        'rust/crates/rules/src/aws/s3/versioning.rs',
+        'rust/crates/rules/src/aws/s3/versions.rs',
+    })
+if 'S3MultipartState' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['S3MultipartState'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/rules/src/aws/s3/mod.rs',
+        'rust/crates/aws/src/s3/xml.rs',
+        'rust/crates/aws/src/s3/attributes/checksum.rs',
+        'rust/crates/aws/src/s3/attributes/mime.rs',
+        'rust/crates/aws/src/s3/attributes/multipart.rs',
+        'rust/crates/aws/src/s3/attributes.rs',
+        'rust/crates/aws/src/s3/batch/document.rs',
+        'rust/crates/aws/src/s3/batch/tests.rs',
+        'rust/crates/aws/src/s3/batch.rs',
+        'rust/crates/aws/src/s3/config/document.rs',
+        'rust/crates/aws/src/s3/config/saved.rs',
+        'rust/crates/aws/src/s3/config/tests.rs',
+        'rust/crates/aws/src/s3/config.rs',
+        'rust/crates/aws/src/s3/copy.rs',
+        'rust/crates/aws/src/s3/lifecycle/lexical.rs',
+        'rust/crates/aws/src/s3/lifecycle/document.rs',
+        'rust/crates/aws/src/s3/lifecycle/sweep.rs',
+        'rust/crates/aws/src/s3/lifecycle/tests.rs',
+        'rust/crates/aws/src/s3/lifecycle.rs',
+        'rust/crates/aws/src/s3/listing/cursor.rs',
+        'rust/crates/aws/src/s3/listing/response.rs',
+        'rust/crates/aws/src/s3/listing/tests.rs',
+        'rust/crates/aws/src/s3/listing.rs',
+        'rust/crates/aws/src/s3/multipart/completion.rs',
+        'rust/crates/aws/src/s3/multipart/listing.rs',
+        'rust/crates/aws/src/s3/multipart/state.rs',
+        'rust/crates/aws/src/s3/multipart/tests.rs',
+        'rust/crates/aws/src/s3/multipart.rs',
+        'rust/crates/aws/src/s3/objects.rs',
+        'rust/crates/aws/src/s3/public_access/audit.rs',
+        'rust/crates/aws/src/s3/public_access/tests.rs',
+        'rust/crates/aws/src/s3/public_access.rs',
+        'rust/crates/aws/src/s3/tests.rs',
+        'rust/crates/aws/src/s3/versioning/listing.rs',
+        'rust/crates/aws/src/s3/versioning/tests.rs',
+        'rust/crates/aws/src/s3/versioning.rs',
+        'rust/crates/aws/src/s3/versions/tests.rs',
+        'rust/crates/aws/src/s3/versions.rs',
+        'rust/crates/aws/src/s3/xml/tests.rs',
+        'rust/crates/rules/src/aws/s3/attributes.rs',
+        'rust/crates/rules/src/aws/s3/batch.rs',
+        'rust/crates/rules/src/aws/s3/config/tests.rs',
+        'rust/crates/rules/src/aws/s3/config/unicode.rs',
+        'rust/crates/rules/src/aws/s3/config.rs',
+        'rust/crates/rules/src/aws/s3/copy.rs',
+        'rust/crates/rules/src/aws/s3/lifecycle.rs',
+        'rust/crates/rules/src/aws/s3/listing.rs',
+        'rust/crates/rules/src/aws/s3/multipart/checksum.rs',
+        'rust/crates/rules/src/aws/s3/multipart.rs',
+        'rust/crates/rules/src/aws/s3/objects.rs',
+        'rust/crates/rules/src/aws/s3/public_access.rs',
+        'rust/crates/rules/src/aws/s3/versioning.rs',
+        'rust/crates/rules/src/aws/s3/versions.rs',
+    })
+if 'FirehoseS3Delivery' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['FirehoseS3Delivery'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/rules/src/aws/s3/mod.rs',
+        'rust/crates/aws/src/s3/xml.rs',
+        'rust/crates/aws/src/s3/attributes/checksum.rs',
+        'rust/crates/aws/src/s3/attributes/mime.rs',
+        'rust/crates/aws/src/s3/attributes/multipart.rs',
+        'rust/crates/aws/src/s3/attributes.rs',
+        'rust/crates/aws/src/s3/batch/document.rs',
+        'rust/crates/aws/src/s3/batch/tests.rs',
+        'rust/crates/aws/src/s3/batch.rs',
+        'rust/crates/aws/src/s3/config/document.rs',
+        'rust/crates/aws/src/s3/config/saved.rs',
+        'rust/crates/aws/src/s3/config/tests.rs',
+        'rust/crates/aws/src/s3/config.rs',
+        'rust/crates/aws/src/s3/copy.rs',
+        'rust/crates/aws/src/s3/lifecycle/lexical.rs',
+        'rust/crates/aws/src/s3/lifecycle/document.rs',
+        'rust/crates/aws/src/s3/lifecycle/sweep.rs',
+        'rust/crates/aws/src/s3/lifecycle/tests.rs',
+        'rust/crates/aws/src/s3/lifecycle.rs',
+        'rust/crates/aws/src/s3/listing/cursor.rs',
+        'rust/crates/aws/src/s3/listing/response.rs',
+        'rust/crates/aws/src/s3/listing/tests.rs',
+        'rust/crates/aws/src/s3/listing.rs',
+        'rust/crates/aws/src/s3/multipart/completion.rs',
+        'rust/crates/aws/src/s3/multipart/listing.rs',
+        'rust/crates/aws/src/s3/multipart/state.rs',
+        'rust/crates/aws/src/s3/multipart/tests.rs',
+        'rust/crates/aws/src/s3/multipart.rs',
+        'rust/crates/aws/src/s3/objects.rs',
+        'rust/crates/aws/src/s3/public_access/audit.rs',
+        'rust/crates/aws/src/s3/public_access/tests.rs',
+        'rust/crates/aws/src/s3/public_access.rs',
+        'rust/crates/aws/src/s3/tests.rs',
+        'rust/crates/aws/src/s3/versioning/listing.rs',
+        'rust/crates/aws/src/s3/versioning/tests.rs',
+        'rust/crates/aws/src/s3/versioning.rs',
+        'rust/crates/aws/src/s3/versions/tests.rs',
+        'rust/crates/aws/src/s3/versions.rs',
+        'rust/crates/aws/src/s3/xml/tests.rs',
+        'rust/crates/rules/src/aws/s3/attributes.rs',
+        'rust/crates/rules/src/aws/s3/batch.rs',
+        'rust/crates/rules/src/aws/s3/config/tests.rs',
+        'rust/crates/rules/src/aws/s3/config/unicode.rs',
+        'rust/crates/rules/src/aws/s3/config.rs',
+        'rust/crates/rules/src/aws/s3/copy.rs',
+        'rust/crates/rules/src/aws/s3/lifecycle.rs',
+        'rust/crates/rules/src/aws/s3/listing.rs',
+        'rust/crates/rules/src/aws/s3/multipart/checksum.rs',
+        'rust/crates/rules/src/aws/s3/multipart.rs',
+        'rust/crates/rules/src/aws/s3/objects.rs',
+        'rust/crates/rules/src/aws/s3/public_access.rs',
+        'rust/crates/rules/src/aws/s3/versioning.rs',
+        'rust/crates/rules/src/aws/s3/versions.rs',
+    })
+if 'CFNCustomResourceStack' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNCustomResourceStack'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/rules/src/aws/s3/mod.rs',
+        'rust/crates/aws/src/s3/xml.rs',
+        'rust/crates/aws/src/s3/attributes/checksum.rs',
+        'rust/crates/aws/src/s3/attributes/mime.rs',
+        'rust/crates/aws/src/s3/attributes/multipart.rs',
+        'rust/crates/aws/src/s3/attributes.rs',
+        'rust/crates/aws/src/s3/batch/document.rs',
+        'rust/crates/aws/src/s3/batch/tests.rs',
+        'rust/crates/aws/src/s3/batch.rs',
+        'rust/crates/aws/src/s3/config/document.rs',
+        'rust/crates/aws/src/s3/config/saved.rs',
+        'rust/crates/aws/src/s3/config/tests.rs',
+        'rust/crates/aws/src/s3/config.rs',
+        'rust/crates/aws/src/s3/copy.rs',
+        'rust/crates/aws/src/s3/lifecycle/lexical.rs',
+        'rust/crates/aws/src/s3/lifecycle/document.rs',
+        'rust/crates/aws/src/s3/lifecycle/sweep.rs',
+        'rust/crates/aws/src/s3/lifecycle/tests.rs',
+        'rust/crates/aws/src/s3/lifecycle.rs',
+        'rust/crates/aws/src/s3/listing/cursor.rs',
+        'rust/crates/aws/src/s3/listing/response.rs',
+        'rust/crates/aws/src/s3/listing/tests.rs',
+        'rust/crates/aws/src/s3/listing.rs',
+        'rust/crates/aws/src/s3/multipart/completion.rs',
+        'rust/crates/aws/src/s3/multipart/listing.rs',
+        'rust/crates/aws/src/s3/multipart/state.rs',
+        'rust/crates/aws/src/s3/multipart/tests.rs',
+        'rust/crates/aws/src/s3/multipart.rs',
+        'rust/crates/aws/src/s3/objects.rs',
+        'rust/crates/aws/src/s3/public_access/audit.rs',
+        'rust/crates/aws/src/s3/public_access/tests.rs',
+        'rust/crates/aws/src/s3/public_access.rs',
+        'rust/crates/aws/src/s3/tests.rs',
+        'rust/crates/aws/src/s3/versioning/listing.rs',
+        'rust/crates/aws/src/s3/versioning/tests.rs',
+        'rust/crates/aws/src/s3/versioning.rs',
+        'rust/crates/aws/src/s3/versions/tests.rs',
+        'rust/crates/aws/src/s3/versions.rs',
+        'rust/crates/aws/src/s3/xml/tests.rs',
+        'rust/crates/rules/src/aws/s3/attributes.rs',
+        'rust/crates/rules/src/aws/s3/batch.rs',
+        'rust/crates/rules/src/aws/s3/config/tests.rs',
+        'rust/crates/rules/src/aws/s3/config/unicode.rs',
+        'rust/crates/rules/src/aws/s3/config.rs',
+        'rust/crates/rules/src/aws/s3/copy.rs',
+        'rust/crates/rules/src/aws/s3/lifecycle.rs',
+        'rust/crates/rules/src/aws/s3/listing.rs',
+        'rust/crates/rules/src/aws/s3/multipart/checksum.rs',
+        'rust/crates/rules/src/aws/s3/multipart.rs',
+        'rust/crates/rules/src/aws/s3/objects.rs',
+        'rust/crates/rules/src/aws/s3/public_access.rs',
+        'rust/crates/rules/src/aws/s3/versioning.rs',
+        'rust/crates/rules/src/aws/s3/versions.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/rules/src/aws/s3/mod.rs',
+        'rust/crates/aws/src/s3/xml.rs',
+        'rust/crates/aws/src/s3/attributes/checksum.rs',
+        'rust/crates/aws/src/s3/attributes/mime.rs',
+        'rust/crates/aws/src/s3/attributes/multipart.rs',
+        'rust/crates/aws/src/s3/attributes.rs',
+        'rust/crates/aws/src/s3/batch/document.rs',
+        'rust/crates/aws/src/s3/batch/tests.rs',
+        'rust/crates/aws/src/s3/batch.rs',
+        'rust/crates/aws/src/s3/config/document.rs',
+        'rust/crates/aws/src/s3/config/saved.rs',
+        'rust/crates/aws/src/s3/config/tests.rs',
+        'rust/crates/aws/src/s3/config.rs',
+        'rust/crates/aws/src/s3/copy.rs',
+        'rust/crates/aws/src/s3/lifecycle/lexical.rs',
+        'rust/crates/aws/src/s3/lifecycle/document.rs',
+        'rust/crates/aws/src/s3/lifecycle/sweep.rs',
+        'rust/crates/aws/src/s3/lifecycle/tests.rs',
+        'rust/crates/aws/src/s3/lifecycle.rs',
+        'rust/crates/aws/src/s3/listing/cursor.rs',
+        'rust/crates/aws/src/s3/listing/response.rs',
+        'rust/crates/aws/src/s3/listing/tests.rs',
+        'rust/crates/aws/src/s3/listing.rs',
+        'rust/crates/aws/src/s3/multipart/completion.rs',
+        'rust/crates/aws/src/s3/multipart/listing.rs',
+        'rust/crates/aws/src/s3/multipart/state.rs',
+        'rust/crates/aws/src/s3/multipart/tests.rs',
+        'rust/crates/aws/src/s3/multipart.rs',
+        'rust/crates/aws/src/s3/objects.rs',
+        'rust/crates/aws/src/s3/public_access/audit.rs',
+        'rust/crates/aws/src/s3/public_access/tests.rs',
+        'rust/crates/aws/src/s3/public_access.rs',
+        'rust/crates/aws/src/s3/tests.rs',
+        'rust/crates/aws/src/s3/versioning/listing.rs',
+        'rust/crates/aws/src/s3/versioning/tests.rs',
+        'rust/crates/aws/src/s3/versioning.rs',
+        'rust/crates/aws/src/s3/versions/tests.rs',
+        'rust/crates/aws/src/s3/versions.rs',
+        'rust/crates/aws/src/s3/xml/tests.rs',
+        'rust/crates/rules/src/aws/s3/attributes.rs',
+        'rust/crates/rules/src/aws/s3/batch.rs',
+        'rust/crates/rules/src/aws/s3/config/tests.rs',
+        'rust/crates/rules/src/aws/s3/config/unicode.rs',
+        'rust/crates/rules/src/aws/s3/config.rs',
+        'rust/crates/rules/src/aws/s3/copy.rs',
+        'rust/crates/rules/src/aws/s3/lifecycle.rs',
+        'rust/crates/rules/src/aws/s3/listing.rs',
+        'rust/crates/rules/src/aws/s3/multipart/checksum.rs',
+        'rust/crates/rules/src/aws/s3/multipart.rs',
+        'rust/crates/rules/src/aws/s3/objects.rs',
+        'rust/crates/rules/src/aws/s3/public_access.rs',
+        'rust/crates/rules/src/aws/s3/versioning.rs',
+        'rust/crates/rules/src/aws/s3/versions.rs',
+    })
+if 'NativeIAMOwnership' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['NativeIAMOwnership'].update({
+        'rust/crates/aws/src/iam/roles/mod.rs',
+        'rust/crates/rules/src/aws/iam/roles/mod.rs',
+        'rust/crates/rules/src/aws/iam/roles/trust.rs',
+        'rust/crates/rules/src/aws/iam/roles/http.rs',
+        'rust/crates/aws/src/iam/roles/http.rs',
+        'rust/crates/aws/src/iam/roles/tests.rs',
+        'rust/crates/aws/src/iam/roles/document.rs',
+        'rust/crates/aws/src/iam/roles/store.rs',
+        'rust/crates/aws/src/iam/roles/store/managed.rs',
+        'rust/crates/aws/src/iam/roles/xml.rs',
+    })
+if 'IAMAccessKeyMetadata' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMAccessKeyMetadata'].update({
+        'rust/crates/aws/src/iam/roles/users.rs',
+        'rust/crates/rules/src/aws/iam/roles/users.rs',
+        'rust/crates/aws/src/iam/roles/tests.rs',
+        'rust/crates/aws/src/iam/roles/mod.rs',
+        'rust/crates/rules/src/aws/iam/roles/mod.rs',
+        'rust/crates/rules/src/aws/iam/roles/http.rs',
+        'rust/crates/aws/src/iam/roles/http.rs',
+        'rust/crates/aws/src/ssm/parameters/audit.rs',
+        'rust/crates/aws/src/iam/roles/xml.rs',
+    })
+if 'CloudTrailEventHistory' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CloudTrailEventHistory'].update({
+        'rust/crates/aws/src/iam/roles/users.rs',
+        'rust/crates/rules/src/aws/iam/roles/users.rs',
+        'rust/crates/aws/src/iam/roles/tests.rs',
+        'rust/crates/aws/src/iam/roles/mod.rs',
+        'rust/crates/rules/src/aws/iam/roles/mod.rs',
+        'rust/crates/rules/src/aws/iam/roles/http.rs',
+        'rust/crates/aws/src/iam/roles/http.rs',
+        'rust/crates/aws/src/ssm/parameters/audit.rs',
+        'rust/crates/aws/src/iam/roles/xml.rs',
+    })
+if 'IAMInstanceProfiles' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMInstanceProfiles'].update({
+        'rust/crates/aws/src/iam/roles/mod.rs',
+        'rust/crates/rules/src/aws/iam/roles/mod.rs',
+        'rust/crates/rules/src/aws/iam/roles/trust.rs',
+        'rust/crates/rules/src/aws/iam/roles/http.rs',
+        'rust/crates/aws/src/iam/roles/http.rs',
+        'rust/crates/aws/src/iam/roles/tests.rs',
+        'rust/crates/aws/src/iam/roles/document.rs',
+        'rust/crates/aws/src/iam/roles/store.rs',
+        'rust/crates/aws/src/iam/roles/store/managed.rs',
+        'rust/crates/aws/src/iam/roles/xml.rs',
+        'rust/crates/aws/src/iam/roles/profiles.rs',
+        'rust/crates/aws/src/iam/roles/profiles/state.rs',
+        'rust/crates/rules/src/aws/iam/roles/profiles.rs',
+    })
+if 'SSMDocumentState' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SSMDocumentState'].update({
+        'rust/crates/aws/src/ssm/documents/mod.rs',
+        'rust/crates/rules/src/aws/ssm/documents.rs',
+        'rust/crates/aws/src/ssm/documents/state.rs',
+        'rust/crates/aws/src/ssm/documents/strict.rs',
+        'rust/crates/aws/src/ssm/documents/tests.rs',
+    })
+if 'SSMDocumentVersionPage' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SSMDocumentVersionPage'].update({
+        'rust/crates/aws/src/ssm/documents/mod.rs',
+        'rust/crates/rules/src/aws/ssm/documents.rs',
+        'rust/crates/aws/src/ssm/documents/state.rs',
+        'rust/crates/aws/src/ssm/documents/strict.rs',
+        'rust/crates/aws/src/ssm/documents/tests.rs',
+    })
+if 'IAMManagedPolicies' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMManagedPolicies'].update({
+        'rust/crates/aws/src/iam/roles/mod.rs',
+        'rust/crates/rules/src/aws/iam/roles/mod.rs',
+        'rust/crates/rules/src/aws/iam/roles/trust.rs',
+        'rust/crates/rules/src/aws/iam/roles/http.rs',
+        'rust/crates/aws/src/iam/roles/http.rs',
+        'rust/crates/aws/src/iam/roles/tests.rs',
+        'rust/crates/aws/src/iam/roles/document.rs',
+        'rust/crates/aws/src/iam/roles/store.rs',
+        'rust/crates/aws/src/iam/roles/store/managed.rs',
+        'rust/crates/aws/src/iam/roles/xml.rs',
+        'rust/crates/aws/src/iam/roles/policies.rs',
+        'rust/crates/rules/src/aws/iam/roles/policies.rs',
+        'rust/crates/rules/src/aws/iam/roles/policy_store.rs',
+        'rust/crates/aws/src/iam/roles/store/policies.rs',
+        'rust/crates/aws/src/iam/roles/store/policies/attachments.rs',
+        'rust/crates/aws/src/iam/roles/store/policies/tests.rs',
+    })
+if 'IAMBuiltinPinTransaction' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMBuiltinPinTransaction'].update({
+        'rust/crates/aws/src/iam/roles/mod.rs',
+        'rust/crates/rules/src/aws/iam/roles/mod.rs',
+        'rust/crates/rules/src/aws/iam/roles/trust.rs',
+        'rust/crates/rules/src/aws/iam/roles/http.rs',
+        'rust/crates/aws/src/iam/roles/http.rs',
+        'rust/crates/aws/src/iam/roles/tests.rs',
+        'rust/crates/aws/src/iam/roles/document.rs',
+        'rust/crates/aws/src/iam/roles/store.rs',
+        'rust/crates/aws/src/iam/roles/store/managed.rs',
+        'rust/crates/aws/src/iam/roles/xml.rs',
+        'rust/crates/aws/src/iam/roles/policies.rs',
+        'rust/crates/rules/src/aws/iam/roles/policies.rs',
+        'rust/crates/rules/src/aws/iam/roles/policy_store.rs',
+        'rust/crates/aws/src/iam/roles/store/policies.rs',
+        'rust/crates/aws/src/iam/roles/store/policies/attachments.rs',
+        'rust/crates/aws/src/iam/roles/store/policies/tests.rs',
+    })
+if 'STSSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['STSSessionLifecycle'].update({
+        'rust/crates/aws/src/iam/roles/mod.rs',
+        'rust/crates/rules/src/aws/iam/roles/mod.rs',
+        'rust/crates/rules/src/aws/iam/roles/trust.rs',
+        'rust/crates/rules/src/aws/iam/roles/http.rs',
+        'rust/crates/aws/src/iam/roles/http.rs',
+        'rust/crates/aws/src/iam/roles/tests.rs',
+        'rust/crates/aws/src/iam/roles/document.rs',
+        'rust/crates/aws/src/iam/roles/store.rs',
+        'rust/crates/aws/src/iam/roles/store/managed.rs',
+        'rust/crates/aws/src/iam/roles/xml.rs',
+    })
+if 'SSMParameterState' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SSMParameterState'].update({
+        'rust/crates/aws/src/ssm/parameters/mod.rs',
+        'rust/crates/rules/src/aws/ssm/parameters.rs',
+        'rust/crates/aws/src/ssm/parameters/audit.rs',
+        'rust/crates/aws/src/ssm/parameters/secure.rs',
+        'rust/crates/aws/src/ssm/parameters/tests.rs',
+        'rust/crates/aws/src/ssm/parameters/wire.rs',
+    })
+if 'SSMBatchDeletion' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SSMBatchDeletion'].update({
+        'rust/crates/aws/src/ssm/parameters/mod.rs',
+        'rust/crates/rules/src/aws/ssm/parameters.rs',
+        'rust/crates/aws/src/ssm/parameters/audit.rs',
+        'rust/crates/aws/src/ssm/parameters/secure.rs',
+        'rust/crates/aws/src/ssm/parameters/tests.rs',
+        'rust/crates/aws/src/ssm/parameters/wire.rs',
+    })
+if 'SSMSecureString' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SSMSecureString'].update({
+        'rust/crates/aws/src/ssm/parameters/mod.rs',
+        'rust/crates/rules/src/aws/ssm/parameters.rs',
+        'rust/crates/aws/src/ssm/parameters/audit.rs',
+        'rust/crates/aws/src/ssm/parameters/secure.rs',
+        'rust/crates/aws/src/ssm/parameters/tests.rs',
+        'rust/crates/aws/src/ssm/parameters/wire.rs',
+    })
+if 'ConsoleHandoff' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ConsoleHandoff'].update({
+        'rust/crates/aws/src/ssm/parameters/mod.rs',
+        'rust/crates/rules/src/aws/ssm/parameters.rs',
+        'rust/crates/aws/src/ssm/parameters/audit.rs',
+        'rust/crates/aws/src/ssm/parameters/secure.rs',
+        'rust/crates/aws/src/ssm/parameters/tests.rs',
+        'rust/crates/aws/src/ssm/parameters/wire.rs',
+    })
+if 'CloudTrailEventHistory' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CloudTrailEventHistory'].update({
+        'rust/crates/aws/src/ssm/parameters/mod.rs',
+        'rust/crates/rules/src/aws/ssm/parameters.rs',
+        'rust/crates/aws/src/ssm/parameters/audit.rs',
+        'rust/crates/aws/src/ssm/parameters/secure.rs',
+        'rust/crates/aws/src/ssm/parameters/tests.rs',
+        'rust/crates/aws/src/ssm/parameters/wire.rs',
+    })
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'rust/crates/sakura/src/schema.rs' in _scope:
+        _scope.update({
+            'rust/crates/rules/src/scope.rs',
+        })
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'rust/crates/partners/src/schema.rs' in _scope:
+        _scope.update({
+            'rust/crates/rules/src/scope.rs',
+        })
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'rust/crates/cli/src/startup.rs' in _scope:
+        _scope.update({
+            'rust/crates/rules/src/startup.rs',
+            'rust/crates/rules/src/startup/flags.rs',
+            'rust/crates/rules/src/startup/standalone.rs',
+            'rust/crates/rules/src/scope.rs',
+            'rust/crates/cli/src/startup/validation.rs',
+        })
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'rust/crates/aws/src/shared/schema.rs' in _scope:
+        _scope.update({
+            'rust/crates/rules/src/aws/shared/mod.rs',
+            'rust/crates/rules/src/aws/repostspace/mod.rs',
+        })
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'rust/crates/aws/src/iam/mod.rs' in _scope:
+        _scope.update({
+            'rust/crates/rules/src/aws/iam/mod.rs',
+        })
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'rust/crates/gcp/src/schema.rs' in _scope:
+        _scope.update({
+            'rust/crates/rules/src/gcp.rs',
+        })
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'rust/crates/azure/src/schema.rs' in _scope:
+        _scope.update({
+            'rust/crates/rules/src/azure.rs',
+        })
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'rust/crates/rules/src/policy/validate.rs' in _scope:
+        _scope.update({
+            'rust/crates/rules/src/policy/printable.rs',
+        })
+if 'ObjectStore' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ObjectStore'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/rules/src/aws/s3/mod.rs',
+        'rust/crates/aws/src/s3/state.rs',
+        'rust/crates/aws/src/s3/tests.rs',
+        'rust/crates/aws/src/s3/xml.rs',
+        'rust/crates/aws/src/s3/xml/tests.rs',
+    })
+if 'ConsoleHandoff' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ConsoleHandoff'].update({
+        'rust/crates/simulator/src/access/terminal.rs',
+        'rust/crates/rules/src/terminal.rs',
+    })
+if 'ParticipantSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ParticipantSessionLifecycle'].update({
+        'rust/crates/simulator/src/access/terminal.rs',
+        'rust/crates/rules/src/terminal.rs',
+    })
+if 'STSSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['STSSessionLifecycle'].update({
+        'rust/crates/aws/src/shared/sdk/mod.rs',
+        'rust/crates/aws/src/shared/sdk/sessions.rs',
+        'rust/crates/rules/src/aws/shared/sdk.rs',
+        'rust/crates/aws/src/sts/mod.rs',
+    })
+if 'ParticipantSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ParticipantSessionLifecycle'].update({
+        'rust/crates/aws/src/shared/sdk/mod.rs',
+        'rust/crates/aws/src/shared/sdk/sessions.rs',
+        'rust/crates/rules/src/aws/shared/sdk.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/shared/sdk/mod.rs',
+        'rust/crates/aws/src/shared/sdk/sessions.rs',
+        'rust/crates/rules/src/aws/shared/sdk.rs',
+    })
+if 'ProviderPath' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ProviderPath'].update({
+        'rust/crates/rules/src/management.rs',
+        'rust/crates/simulator/src/management.rs',
+    })
+if 'ConnectDecisions' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ConnectDecisions'].update({
+        'rust/crates/rules/src/local.rs',
+        'rust/crates/wire/src/local.rs',
+    })
+if 'HealthAppointments' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['HealthAppointments'].update({
+        'rust/crates/rules/src/local.rs',
+        'rust/crates/wire/src/local.rs',
+    })
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'rust/crates/wire/src/websocket.rs' in _scope:
+        _scope.update({
+            'rust/crates/rules/src/local.rs',
+        })
+if 'ProviderPath' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ProviderPath'].update({
+        'rust/crates/simulator/src/registry.rs',
+        'rust/crates/rules/src/registry.rs',
+    })
+if 'NativeIAMOwnership' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['NativeIAMOwnership'].update({
+        'rust/crates/rules/src/aws/iam/identity.rs',
+        'rust/crates/aws/src/iam/identity.rs',
+        'rust/crates/simulator/src/identity.rs',
+        'rust/crates/rules/src/aws/iam/identity_api.rs',
+    })
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'rust/crates/wire/src/websocket.rs' in _scope:
+        _scope.update({
+            'rust/crates/wire/src/local.rs',
+            'rust/crates/wire/src/lib.rs',
+            'rust/crates/wire/src/local/media.rs',
+            'rust/crates/wire/src/local/tests.rs',
+            'rust/crates/wire/src/local/unicode.rs',
+        })
+for _scope in REQUIRED_SOURCE_SCOPES.values():
+    if 'internal/aws/s3.go' in _scope:
+        _scope.update({
+            'rust/crates/aws/src/s3/mod.rs',
+            'rust/crates/rules/src/aws/s3/mod.rs',
+            'rust/crates/aws/src/s3/objects.rs',
+            'rust/crates/rules/src/aws/s3/objects.rs',
+            'rust/crates/aws/src/s3/xml.rs',
+        })
+if 'CostExplorerMeasuredQueries' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CostExplorerMeasuredQueries'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/rules/src/aws/s3/mod.rs',
+        'rust/crates/aws/src/s3/config.rs',
+        'rust/crates/rules/src/aws/s3/config.rs',
+        'rust/crates/aws/src/s3/config/saved.rs',
+        'rust/crates/aws/src/s3/config/document.rs',
+        'rust/crates/rules/src/aws/s3/config/unicode.rs',
+    })
+if 'CloudTrailEventHistory' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CloudTrailEventHistory'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/rules/src/aws/s3/mod.rs',
+        'rust/crates/aws/src/s3/public_access.rs',
+        'rust/crates/rules/src/aws/s3/public_access.rs',
+        'rust/crates/aws/src/s3/public_access/audit.rs',
+    })
+if 'S3Versions' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['S3Versions'].update({
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/simulator/src/ingress.rs',
+        'rust/crates/aws/src/s3/state.rs',
+    })
+if 'S3MultipartState' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['S3MultipartState'].update({
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+
+# Local signed S3 request handling, including live role revalidation.
+if 'ObjectStore' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ObjectStore'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/aws/src/s3/batch.rs',
+        'rust/crates/aws/src/s3/objects.rs',
+        'rust/crates/aws/src/s3/xml.rs',
+        'rust/crates/aws/src/shared/sdk/mod.rs',
+        'rust/crates/aws/src/s3/sdk/tests.rs',
+        'rust/crates/aws/src/s3/sdk/mod.rs',
+        'rust/crates/aws/src/shared/sdk/sessions.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/shared/sdk.rs',
+        'rust/crates/rules/src/aws/s3/sdk/mod.rs',
+        'rust/crates/rules/src/aws/s3/sdk/chunks.rs',
+        'rust/crates/rules/src/aws/s3/sdk/target.rs',
+        'rust/crates/simulator/src/access.rs',
+    })
+if 'S3Versions' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['S3Versions'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/aws/src/s3/batch.rs',
+        'rust/crates/aws/src/s3/objects.rs',
+        'rust/crates/aws/src/s3/xml.rs',
+        'rust/crates/aws/src/shared/sdk/mod.rs',
+        'rust/crates/aws/src/s3/sdk/tests.rs',
+        'rust/crates/aws/src/s3/sdk/mod.rs',
+        'rust/crates/aws/src/shared/sdk/sessions.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/shared/sdk.rs',
+        'rust/crates/rules/src/aws/s3/sdk/mod.rs',
+        'rust/crates/rules/src/aws/s3/sdk/chunks.rs',
+        'rust/crates/rules/src/aws/s3/sdk/target.rs',
+        'rust/crates/simulator/src/access.rs',
+    })
+if 'NativeIAMOwnership' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['NativeIAMOwnership'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/aws/src/s3/batch.rs',
+        'rust/crates/aws/src/s3/objects.rs',
+        'rust/crates/aws/src/s3/xml.rs',
+        'rust/crates/aws/src/shared/sdk/mod.rs',
+        'rust/crates/aws/src/s3/sdk/tests.rs',
+        'rust/crates/aws/src/s3/sdk/mod.rs',
+        'rust/crates/aws/src/shared/sdk/sessions.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/shared/sdk.rs',
+        'rust/crates/rules/src/aws/s3/sdk/mod.rs',
+        'rust/crates/rules/src/aws/s3/sdk/chunks.rs',
+        'rust/crates/rules/src/aws/s3/sdk/target.rs',
+        'rust/crates/simulator/src/access.rs',
+    })
+if 'STSSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['STSSessionLifecycle'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/aws/src/s3/batch.rs',
+        'rust/crates/aws/src/s3/objects.rs',
+        'rust/crates/aws/src/s3/xml.rs',
+        'rust/crates/aws/src/shared/sdk/mod.rs',
+        'rust/crates/aws/src/s3/sdk/tests.rs',
+        'rust/crates/aws/src/s3/sdk/mod.rs',
+        'rust/crates/aws/src/shared/sdk/sessions.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/shared/sdk.rs',
+        'rust/crates/rules/src/aws/s3/sdk/mod.rs',
+        'rust/crates/rules/src/aws/s3/sdk/chunks.rs',
+        'rust/crates/rules/src/aws/s3/sdk/target.rs',
+        'rust/crates/simulator/src/access.rs',
+    })
+if 'S3MultipartState' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['S3MultipartState'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/aws/src/s3/batch.rs',
+        'rust/crates/aws/src/s3/objects.rs',
+        'rust/crates/aws/src/s3/xml.rs',
+        'rust/crates/aws/src/shared/sdk/mod.rs',
+        'rust/crates/aws/src/s3/sdk/tests.rs',
+        'rust/crates/aws/src/s3/sdk/mod.rs',
+        'rust/crates/aws/src/shared/sdk/sessions.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/shared/sdk.rs',
+        'rust/crates/rules/src/aws/s3/sdk/mod.rs',
+        'rust/crates/rules/src/aws/s3/sdk/chunks.rs',
+        'rust/crates/rules/src/aws/s3/sdk/target.rs',
+        'rust/crates/simulator/src/access.rs',
+    })
+if 'IAMConditionEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMConditionEvaluation'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/aws/src/s3/batch.rs',
+        'rust/crates/aws/src/s3/objects.rs',
+        'rust/crates/aws/src/s3/xml.rs',
+        'rust/crates/aws/src/shared/sdk/mod.rs',
+        'rust/crates/aws/src/s3/sdk/tests.rs',
+        'rust/crates/aws/src/s3/sdk/mod.rs',
+        'rust/crates/aws/src/shared/sdk/sessions.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/shared/sdk.rs',
+        'rust/crates/rules/src/aws/s3/sdk/mod.rs',
+        'rust/crates/rules/src/aws/s3/sdk/chunks.rs',
+        'rust/crates/rules/src/aws/s3/sdk/target.rs',
+        'rust/crates/simulator/src/access.rs',
+    })
+if 'ParticipantSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ParticipantSessionLifecycle'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/aws/src/s3/batch.rs',
+        'rust/crates/aws/src/s3/objects.rs',
+        'rust/crates/aws/src/s3/xml.rs',
+        'rust/crates/aws/src/shared/sdk/mod.rs',
+        'rust/crates/aws/src/s3/sdk/tests.rs',
+        'rust/crates/aws/src/s3/sdk/mod.rs',
+        'rust/crates/aws/src/shared/sdk/sessions.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/shared/sdk.rs',
+        'rust/crates/rules/src/aws/s3/sdk/mod.rs',
+        'rust/crates/rules/src/aws/s3/sdk/chunks.rs',
+        'rust/crates/rules/src/aws/s3/sdk/target.rs',
+        'rust/crates/simulator/src/access.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/aws/src/s3/batch.rs',
+        'rust/crates/aws/src/s3/objects.rs',
+        'rust/crates/aws/src/s3/xml.rs',
+        'rust/crates/aws/src/shared/sdk/mod.rs',
+        'rust/crates/aws/src/s3/sdk/tests.rs',
+        'rust/crates/aws/src/s3/sdk/mod.rs',
+        'rust/crates/aws/src/shared/sdk/sessions.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/shared/sdk.rs',
+        'rust/crates/rules/src/aws/s3/sdk/mod.rs',
+        'rust/crates/rules/src/aws/s3/sdk/chunks.rs',
+        'rust/crates/rules/src/aws/s3/sdk/target.rs',
+        'rust/crates/simulator/src/access.rs',
+    })
+if 'DelegatedRoleRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['DelegatedRoleRouting'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/aws/src/s3/batch.rs',
+        'rust/crates/aws/src/s3/objects.rs',
+        'rust/crates/aws/src/s3/xml.rs',
+        'rust/crates/aws/src/shared/sdk/mod.rs',
+        'rust/crates/aws/src/s3/sdk/tests.rs',
+        'rust/crates/aws/src/s3/sdk/mod.rs',
+        'rust/crates/aws/src/shared/sdk/sessions.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/shared/sdk.rs',
+        'rust/crates/rules/src/aws/s3/sdk/mod.rs',
+        'rust/crates/rules/src/aws/s3/sdk/chunks.rs',
+        'rust/crates/rules/src/aws/s3/sdk/target.rs',
+        'rust/crates/simulator/src/access.rs',
+    })
+
+# Standalone SSM request routing and retained state.
+if 'ObjectStore' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ObjectStore'].update({
+        'rust/crates/aws/build.rs',
+        'rust/crates/aws/build/capabilities.rs',
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'ConsoleHandoff' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ConsoleHandoff'].update({
+        'rust/crates/aws/src/shared/sdk/sessions.rs',
+        'rust/crates/aws/src/ssm/mod.rs',
+        'rust/crates/rules/src/aws/ssm/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SSMDurableCommands' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SSMDurableCommands'].update({
+        'rust/crates/aws/src/ssm/mod.rs',
+        'rust/crates/rules/src/aws/ssm/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SSMDocumentState' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SSMDocumentState'].update({
+        'rust/crates/aws/src/ssm/documents/mod.rs',
+        'rust/crates/aws/src/ssm/documents/strict.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CanonicalVMComposition' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CanonicalVMComposition'].update({
+        'rust/crates/aws/build.rs',
+        'rust/crates/aws/build/capabilities.rs',
+        'rust/crates/aws/src/ssm/documents/mod.rs',
+        'rust/crates/aws/src/ssm/mod.rs',
+        'rust/crates/rules/src/aws/ssm/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'NativeCommandIssuer' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['NativeCommandIssuer'].update({
+        'rust/crates/aws/src/ssm/mod.rs',
+        'rust/crates/rules/src/aws/ssm/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'ParticipantSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ParticipantSessionLifecycle'].update({
+        'rust/crates/aws/src/shared/sdk/sessions.rs',
+        'rust/crates/aws/src/ssm/mod.rs',
+        'rust/crates/aws/src/ssm/state.rs',
+        'rust/crates/aws/src/ssm/state/tests.rs',
+        'rust/crates/rules/src/aws/ssm/mod.rs',
+        'rust/crates/rules/src/aws/ssm/state.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SSMInventorySnapshots' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SSMInventorySnapshots'].update({
+        'rust/crates/aws/src/ssm/documents/mod.rs',
+        'rust/crates/aws/src/ssm/documents/strict.rs',
+        'rust/crates/aws/src/ssm/inventory/mod.rs',
+        'rust/crates/aws/src/ssm/inventory/state.rs',
+        'rust/crates/aws/src/ssm/inventory/tests.rs',
+        'rust/crates/aws/src/ssm/inventory/wire.rs',
+        'rust/crates/aws/src/ssm/mod.rs',
+        'rust/crates/rules/src/aws/ssm/inventory.rs',
+        'rust/crates/rules/src/aws/ssm/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/build.rs',
+        'rust/crates/aws/build/capabilities.rs',
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/aws/src/ssm/inventory/mod.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/ssm/parameters/wire.rs',
+        'rust/crates/aws/src/ssm/mod.rs',
+        'rust/crates/rules/src/aws/ssm/inventory.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/ssm/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+
+# CloudFormation request admission, evaluation and atomic resource state.
+if 'ObjectStore' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ObjectStore'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/aws/src/s3/config.rs',
+        'rust/crates/aws/src/s3/public_access.rs',
+        'rust/crates/aws/src/s3/state.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/s3.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/rules/src/aws/cloudformation/s3.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'StackOwnership' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['StackOwnership'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/events.rs',
+        'rust/crates/aws/src/cloudformation/events/tests.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/s3.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/cloudformation/yaml.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions/links.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions/predicates.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions/tests.rs',
+        'rust/crates/rules/src/aws/cloudformation/declarations.rs',
+        'rust/crates/rules/src/aws/cloudformation/dependencies.rs',
+        'rust/crates/rules/src/aws/cloudformation/events.rs',
+        'rust/crates/rules/src/aws/cloudformation/intrinsics.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters/decimal.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters/pattern.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters/tests.rs',
+        'rust/crates/rules/src/aws/cloudformation/plan.rs',
+        'rust/crates/rules/src/aws/cloudformation/query.rs',
+        'rust/crates/rules/src/aws/cloudformation/resolve.rs',
+        'rust/crates/rules/src/aws/cloudformation/s3.rs',
+        'rust/crates/rules/src/aws/cloudformation/tests.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'S3Versions' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['S3Versions'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/aws/src/s3/config.rs',
+        'rust/crates/aws/src/s3/public_access.rs',
+        'rust/crates/aws/src/s3/state.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/s3.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/rules/src/aws/cloudformation/s3.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'NativeIAMOwnership' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['NativeIAMOwnership'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/iam/roles/mod.rs',
+        'rust/crates/aws/src/iam/roles/xml.rs',
+        'rust/crates/aws/src/shared/sdk/mod.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/rules/src/aws/cloudformation/query.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/shared/sdk.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNConditionAdmission' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNConditionAdmission'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/events.rs',
+        'rust/crates/aws/src/cloudformation/events/tests.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/s3.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/cloudformation/yaml.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions/links.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions/predicates.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions/tests.rs',
+        'rust/crates/rules/src/aws/cloudformation/declarations.rs',
+        'rust/crates/rules/src/aws/cloudformation/dependencies.rs',
+        'rust/crates/rules/src/aws/cloudformation/events.rs',
+        'rust/crates/rules/src/aws/cloudformation/intrinsics.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters/decimal.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters/pattern.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters/tests.rs',
+        'rust/crates/rules/src/aws/cloudformation/plan.rs',
+        'rust/crates/rules/src/aws/cloudformation/query.rs',
+        'rust/crates/rules/src/aws/cloudformation/resolve.rs',
+        'rust/crates/rules/src/aws/cloudformation/s3.rs',
+        'rust/crates/rules/src/aws/cloudformation/tests.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNFinalCleanupACK' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNFinalCleanupACK'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/events.rs',
+        'rust/crates/aws/src/cloudformation/events/tests.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/s3.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/cloudformation/yaml.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions/links.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions/predicates.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions/tests.rs',
+        'rust/crates/rules/src/aws/cloudformation/declarations.rs',
+        'rust/crates/rules/src/aws/cloudformation/dependencies.rs',
+        'rust/crates/rules/src/aws/cloudformation/events.rs',
+        'rust/crates/rules/src/aws/cloudformation/intrinsics.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters/decimal.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters/pattern.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters/tests.rs',
+        'rust/crates/rules/src/aws/cloudformation/plan.rs',
+        'rust/crates/rules/src/aws/cloudformation/query.rs',
+        'rust/crates/rules/src/aws/cloudformation/resolve.rs',
+        'rust/crates/rules/src/aws/cloudformation/s3.rs',
+        'rust/crates/rules/src/aws/cloudformation/tests.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNConditionMemoDepth' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNConditionMemoDepth'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/events.rs',
+        'rust/crates/aws/src/cloudformation/events/tests.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/s3.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/cloudformation/yaml.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions/links.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions/predicates.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions/tests.rs',
+        'rust/crates/rules/src/aws/cloudformation/declarations.rs',
+        'rust/crates/rules/src/aws/cloudformation/dependencies.rs',
+        'rust/crates/rules/src/aws/cloudformation/events.rs',
+        'rust/crates/rules/src/aws/cloudformation/intrinsics.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters/decimal.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters/pattern.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters/tests.rs',
+        'rust/crates/rules/src/aws/cloudformation/plan.rs',
+        'rust/crates/rules/src/aws/cloudformation/query.rs',
+        'rust/crates/rules/src/aws/cloudformation/resolve.rs',
+        'rust/crates/rules/src/aws/cloudformation/s3.rs',
+        'rust/crates/rules/src/aws/cloudformation/tests.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNPhysicalResourceACK' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNPhysicalResourceACK'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/events.rs',
+        'rust/crates/aws/src/cloudformation/events/tests.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/s3.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/cloudformation/yaml.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions/links.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions/predicates.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions/tests.rs',
+        'rust/crates/rules/src/aws/cloudformation/declarations.rs',
+        'rust/crates/rules/src/aws/cloudformation/dependencies.rs',
+        'rust/crates/rules/src/aws/cloudformation/events.rs',
+        'rust/crates/rules/src/aws/cloudformation/intrinsics.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters/decimal.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters/pattern.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters/tests.rs',
+        'rust/crates/rules/src/aws/cloudformation/plan.rs',
+        'rust/crates/rules/src/aws/cloudformation/query.rs',
+        'rust/crates/rules/src/aws/cloudformation/resolve.rs',
+        'rust/crates/rules/src/aws/cloudformation/s3.rs',
+        'rust/crates/rules/src/aws/cloudformation/tests.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'STSSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['STSSessionLifecycle'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/iam/roles/mod.rs',
+        'rust/crates/aws/src/iam/roles/xml.rs',
+        'rust/crates/aws/src/shared/sdk/mod.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/rules/src/aws/cloudformation/query.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/shared/sdk.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNEventHistory' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNEventHistory'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/events.rs',
+        'rust/crates/aws/src/cloudformation/events/tests.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/s3.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/cloudformation/yaml.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions/links.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions/predicates.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions/tests.rs',
+        'rust/crates/rules/src/aws/cloudformation/declarations.rs',
+        'rust/crates/rules/src/aws/cloudformation/dependencies.rs',
+        'rust/crates/rules/src/aws/cloudformation/events.rs',
+        'rust/crates/rules/src/aws/cloudformation/intrinsics.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters/decimal.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters/pattern.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters/tests.rs',
+        'rust/crates/rules/src/aws/cloudformation/plan.rs',
+        'rust/crates/rules/src/aws/cloudformation/query.rs',
+        'rust/crates/rules/src/aws/cloudformation/resolve.rs',
+        'rust/crates/rules/src/aws/cloudformation/s3.rs',
+        'rust/crates/rules/src/aws/cloudformation/tests.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNParameterSnapshot' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNParameterSnapshot'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/events.rs',
+        'rust/crates/aws/src/cloudformation/events/tests.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/s3.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/cloudformation/yaml.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions/links.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions/predicates.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions/tests.rs',
+        'rust/crates/rules/src/aws/cloudformation/declarations.rs',
+        'rust/crates/rules/src/aws/cloudformation/dependencies.rs',
+        'rust/crates/rules/src/aws/cloudformation/events.rs',
+        'rust/crates/rules/src/aws/cloudformation/intrinsics.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters/decimal.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters/pattern.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters/tests.rs',
+        'rust/crates/rules/src/aws/cloudformation/plan.rs',
+        'rust/crates/rules/src/aws/cloudformation/query.rs',
+        'rust/crates/rules/src/aws/cloudformation/resolve.rs',
+        'rust/crates/rules/src/aws/cloudformation/s3.rs',
+        'rust/crates/rules/src/aws/cloudformation/tests.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'S3MultipartState' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['S3MultipartState'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/aws/src/s3/config.rs',
+        'rust/crates/aws/src/s3/public_access.rs',
+        'rust/crates/aws/src/s3/state.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/s3.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/rules/src/aws/cloudformation/s3.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNNativeIAMTransaction' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNNativeIAMTransaction'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/rules/src/aws/cloudformation/plan.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNParameterRuleAdmission' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNParameterRuleAdmission'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/events.rs',
+        'rust/crates/aws/src/cloudformation/events/tests.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/s3.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/cloudformation/yaml.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions/links.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions/predicates.rs',
+        'rust/crates/rules/src/aws/cloudformation/conditions/tests.rs',
+        'rust/crates/rules/src/aws/cloudformation/declarations.rs',
+        'rust/crates/rules/src/aws/cloudformation/dependencies.rs',
+        'rust/crates/rules/src/aws/cloudformation/events.rs',
+        'rust/crates/rules/src/aws/cloudformation/intrinsics.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters/decimal.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters/pattern.rs',
+        'rust/crates/rules/src/aws/cloudformation/parameters/tests.rs',
+        'rust/crates/rules/src/aws/cloudformation/plan.rs',
+        'rust/crates/rules/src/aws/cloudformation/query.rs',
+        'rust/crates/rules/src/aws/cloudformation/resolve.rs',
+        'rust/crates/rules/src/aws/cloudformation/s3.rs',
+        'rust/crates/rules/src/aws/cloudformation/tests.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNWAFBinding' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNWAFBinding'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/rules/src/aws/cloudformation/plan.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNCallbackLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNCallbackLifecycle'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/rules/src/aws/cloudformation/plan.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/iam/roles/mod.rs',
+        'rust/crates/aws/src/iam/roles/xml.rs',
+        'rust/crates/aws/src/shared/sdk/mod.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/rules/src/aws/cloudformation/query.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/shared/sdk.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'DelegatedRoleRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['DelegatedRoleRouting'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/iam/roles/mod.rs',
+        'rust/crates/aws/src/iam/roles/xml.rs',
+        'rust/crates/aws/src/shared/sdk/mod.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/rules/src/aws/cloudformation/query.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/shared/sdk.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNCustomResourceStack' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNCustomResourceStack'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/rules/src/aws/cloudformation/plan.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'StackIngressRevocation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['StackIngressRevocation'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/rules/src/aws/cloudformation/plan.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+
+if 'ObjectStore' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ObjectStore'].update({'rust/crates/rules/src/aws/shared/mod.rs', 'rust/crates/aws/src/cloudformation/pattern.rs', 'rust/crates/rules/src/aws/shared/base64.rs'})
+
+if 'StackOwnership' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['StackOwnership'].update({'rust/crates/rules/src/aws/shared/mod.rs', 'rust/crates/aws/src/cloudformation/pattern.rs', 'rust/crates/rules/src/aws/shared/base64.rs'})
+
+if 'S3Versions' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['S3Versions'].update({'rust/crates/rules/src/aws/shared/mod.rs', 'rust/crates/aws/src/cloudformation/pattern.rs', 'rust/crates/rules/src/aws/shared/base64.rs'})
+
+if 'CFNConditionAdmission' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNConditionAdmission'].update({'rust/crates/rules/src/aws/shared/mod.rs', 'rust/crates/aws/src/cloudformation/pattern.rs', 'rust/crates/rules/src/aws/shared/base64.rs'})
+
+if 'CFNFinalCleanupACK' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNFinalCleanupACK'].update({'rust/crates/rules/src/aws/shared/mod.rs', 'rust/crates/aws/src/cloudformation/pattern.rs', 'rust/crates/rules/src/aws/shared/base64.rs'})
+
+if 'CFNConditionMemoDepth' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNConditionMemoDepth'].update({'rust/crates/rules/src/aws/shared/mod.rs', 'rust/crates/aws/src/cloudformation/pattern.rs', 'rust/crates/rules/src/aws/shared/base64.rs'})
+
+if 'CFNPhysicalResourceACK' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNPhysicalResourceACK'].update({'rust/crates/rules/src/aws/shared/mod.rs', 'rust/crates/aws/src/cloudformation/pattern.rs', 'rust/crates/rules/src/aws/shared/base64.rs'})
+
+if 'CFNEventHistory' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNEventHistory'].update({'rust/crates/rules/src/aws/shared/mod.rs', 'rust/crates/aws/src/cloudformation/pattern.rs', 'rust/crates/rules/src/aws/shared/base64.rs'})
+
+if 'CFNParameterSnapshot' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNParameterSnapshot'].update({'rust/crates/rules/src/aws/shared/mod.rs', 'rust/crates/aws/src/cloudformation/pattern.rs', 'rust/crates/rules/src/aws/shared/base64.rs'})
+
+if 'S3MultipartState' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['S3MultipartState'].update({'rust/crates/rules/src/aws/shared/mod.rs', 'rust/crates/aws/src/cloudformation/pattern.rs', 'rust/crates/rules/src/aws/shared/base64.rs'})
+
+if 'CFNNativeIAMTransaction' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNNativeIAMTransaction'].update({'rust/crates/rules/src/aws/shared/mod.rs', 'rust/crates/aws/src/cloudformation/pattern.rs', 'rust/crates/rules/src/aws/shared/base64.rs'})
+
+if 'CFNParameterRuleAdmission' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNParameterRuleAdmission'].update({'rust/crates/rules/src/aws/shared/mod.rs', 'rust/crates/aws/src/cloudformation/pattern.rs', 'rust/crates/rules/src/aws/shared/base64.rs'})
+
+if 'CFNWAFBinding' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNWAFBinding'].update({'rust/crates/rules/src/aws/shared/mod.rs', 'rust/crates/aws/src/cloudformation/pattern.rs', 'rust/crates/rules/src/aws/shared/base64.rs'})
+
+if 'CFNCallbackLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNCallbackLifecycle'].update({'rust/crates/rules/src/aws/shared/mod.rs', 'rust/crates/aws/src/cloudformation/pattern.rs', 'rust/crates/rules/src/aws/shared/base64.rs'})
+
+if 'CFNCustomResourceStack' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNCustomResourceStack'].update({'rust/crates/rules/src/aws/shared/mod.rs', 'rust/crates/aws/src/cloudformation/pattern.rs', 'rust/crates/rules/src/aws/shared/base64.rs'})
+
+if 'StackIngressRevocation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['StackIngressRevocation'].update({'rust/crates/rules/src/aws/shared/mod.rs', 'rust/crates/aws/src/cloudformation/pattern.rs', 'rust/crates/rules/src/aws/shared/base64.rs'})
+
+# Native IAM generation ownership in CloudFormation transactions.
+if 'StackOwnership' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['StackOwnership'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/iam.rs',
+        'rust/crates/aws/src/cloudformation/iam_compile.rs',
+        'rust/crates/aws/src/cloudformation/iam_compile/role.rs',
+        'rust/crates/aws/src/cloudformation/iam_compile/tests.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/iam/roles/mod.rs',
+        'rust/crates/aws/src/iam/roles/cfn.rs',
+        'rust/crates/aws/src/iam/roles/cfn/fingerprint.rs',
+        'rust/crates/aws/src/iam/roles/cfn/tests.rs',
+        'rust/crates/aws/src/iam/roles/document.rs',
+        'rust/crates/aws/src/iam/roles/profiles.rs',
+        'rust/crates/aws/src/iam/roles/profiles/state.rs',
+        'rust/crates/aws/src/iam/roles/store.rs',
+        'rust/crates/aws/src/iam/roles/store/managed.rs',
+        'rust/crates/aws/src/iam/roles/store/policies.rs',
+    })
+if 'NativeIAMOwnership' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['NativeIAMOwnership'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/iam.rs',
+        'rust/crates/aws/src/cloudformation/iam_compile.rs',
+        'rust/crates/aws/src/cloudformation/iam_compile/role.rs',
+        'rust/crates/aws/src/cloudformation/iam_compile/tests.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/iam/roles/mod.rs',
+        'rust/crates/aws/src/iam/roles/cfn.rs',
+        'rust/crates/aws/src/iam/roles/cfn/fingerprint.rs',
+        'rust/crates/aws/src/iam/roles/cfn/tests.rs',
+        'rust/crates/aws/src/iam/roles/document.rs',
+        'rust/crates/aws/src/iam/roles/profiles.rs',
+        'rust/crates/aws/src/iam/roles/profiles/state.rs',
+        'rust/crates/aws/src/iam/roles/store.rs',
+        'rust/crates/aws/src/iam/roles/store/managed.rs',
+        'rust/crates/aws/src/iam/roles/store/policies.rs',
+    })
+if 'IAMManagedPolicies' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMManagedPolicies'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/iam.rs',
+        'rust/crates/aws/src/cloudformation/iam_compile.rs',
+        'rust/crates/aws/src/cloudformation/iam_compile/role.rs',
+        'rust/crates/aws/src/cloudformation/iam_compile/tests.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/iam/roles/mod.rs',
+        'rust/crates/aws/src/iam/roles/cfn.rs',
+        'rust/crates/aws/src/iam/roles/cfn/fingerprint.rs',
+        'rust/crates/aws/src/iam/roles/cfn/tests.rs',
+        'rust/crates/aws/src/iam/roles/document.rs',
+        'rust/crates/aws/src/iam/roles/profiles.rs',
+        'rust/crates/aws/src/iam/roles/profiles/state.rs',
+        'rust/crates/aws/src/iam/roles/store.rs',
+        'rust/crates/aws/src/iam/roles/store/managed.rs',
+        'rust/crates/aws/src/iam/roles/store/policies.rs',
+    })
+if 'CFNFinalCleanupACK' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNFinalCleanupACK'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/iam.rs',
+        'rust/crates/aws/src/cloudformation/iam_compile.rs',
+        'rust/crates/aws/src/cloudformation/iam_compile/role.rs',
+        'rust/crates/aws/src/cloudformation/iam_compile/tests.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/iam/roles/mod.rs',
+        'rust/crates/aws/src/iam/roles/cfn.rs',
+        'rust/crates/aws/src/iam/roles/cfn/fingerprint.rs',
+        'rust/crates/aws/src/iam/roles/cfn/tests.rs',
+        'rust/crates/aws/src/iam/roles/document.rs',
+        'rust/crates/aws/src/iam/roles/profiles.rs',
+        'rust/crates/aws/src/iam/roles/profiles/state.rs',
+        'rust/crates/aws/src/iam/roles/store.rs',
+        'rust/crates/aws/src/iam/roles/store/managed.rs',
+        'rust/crates/aws/src/iam/roles/store/policies.rs',
+    })
+if 'CFNPhysicalResourceACK' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNPhysicalResourceACK'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/iam.rs',
+        'rust/crates/aws/src/cloudformation/iam_compile.rs',
+        'rust/crates/aws/src/cloudformation/iam_compile/role.rs',
+        'rust/crates/aws/src/cloudformation/iam_compile/tests.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/iam/roles/mod.rs',
+        'rust/crates/aws/src/iam/roles/cfn.rs',
+        'rust/crates/aws/src/iam/roles/cfn/fingerprint.rs',
+        'rust/crates/aws/src/iam/roles/cfn/tests.rs',
+        'rust/crates/aws/src/iam/roles/document.rs',
+        'rust/crates/aws/src/iam/roles/profiles.rs',
+        'rust/crates/aws/src/iam/roles/profiles/state.rs',
+        'rust/crates/aws/src/iam/roles/store.rs',
+        'rust/crates/aws/src/iam/roles/store/managed.rs',
+        'rust/crates/aws/src/iam/roles/store/policies.rs',
+    })
+if 'IAMInstanceProfiles' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMInstanceProfiles'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/iam.rs',
+        'rust/crates/aws/src/cloudformation/iam_compile.rs',
+        'rust/crates/aws/src/cloudformation/iam_compile/role.rs',
+        'rust/crates/aws/src/cloudformation/iam_compile/tests.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/iam/roles/mod.rs',
+        'rust/crates/aws/src/iam/roles/cfn.rs',
+        'rust/crates/aws/src/iam/roles/cfn/fingerprint.rs',
+        'rust/crates/aws/src/iam/roles/cfn/tests.rs',
+        'rust/crates/aws/src/iam/roles/document.rs',
+        'rust/crates/aws/src/iam/roles/profiles.rs',
+        'rust/crates/aws/src/iam/roles/profiles/state.rs',
+        'rust/crates/aws/src/iam/roles/store.rs',
+        'rust/crates/aws/src/iam/roles/store/managed.rs',
+        'rust/crates/aws/src/iam/roles/store/policies.rs',
+    })
+if 'CFNNativeIAMTransaction' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNNativeIAMTransaction'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/iam.rs',
+        'rust/crates/aws/src/cloudformation/iam_compile.rs',
+        'rust/crates/aws/src/cloudformation/iam_compile/role.rs',
+        'rust/crates/aws/src/cloudformation/iam_compile/tests.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/iam/roles/mod.rs',
+        'rust/crates/aws/src/iam/roles/cfn.rs',
+        'rust/crates/aws/src/iam/roles/cfn/fingerprint.rs',
+        'rust/crates/aws/src/iam/roles/cfn/tests.rs',
+        'rust/crates/aws/src/iam/roles/document.rs',
+        'rust/crates/aws/src/iam/roles/profiles.rs',
+        'rust/crates/aws/src/iam/roles/profiles/state.rs',
+        'rust/crates/aws/src/iam/roles/store.rs',
+        'rust/crates/aws/src/iam/roles/store/managed.rs',
+        'rust/crates/aws/src/iam/roles/store/policies.rs',
+    })
+if 'IAMBuiltinPinTransaction' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMBuiltinPinTransaction'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/iam.rs',
+        'rust/crates/aws/src/cloudformation/iam_compile.rs',
+        'rust/crates/aws/src/cloudformation/iam_compile/role.rs',
+        'rust/crates/aws/src/cloudformation/iam_compile/tests.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/iam/roles/mod.rs',
+        'rust/crates/aws/src/iam/roles/cfn.rs',
+        'rust/crates/aws/src/iam/roles/cfn/fingerprint.rs',
+        'rust/crates/aws/src/iam/roles/cfn/tests.rs',
+        'rust/crates/aws/src/iam/roles/document.rs',
+        'rust/crates/aws/src/iam/roles/profiles.rs',
+        'rust/crates/aws/src/iam/roles/profiles/state.rs',
+        'rust/crates/aws/src/iam/roles/store.rs',
+        'rust/crates/aws/src/iam/roles/store/managed.rs',
+        'rust/crates/aws/src/iam/roles/store/policies.rs',
+    })
+if 'IAMConditionEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMConditionEvaluation'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/iam.rs',
+        'rust/crates/aws/src/cloudformation/iam_compile.rs',
+        'rust/crates/aws/src/cloudformation/iam_compile/role.rs',
+        'rust/crates/aws/src/cloudformation/iam_compile/tests.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/iam/roles/mod.rs',
+        'rust/crates/aws/src/iam/roles/cfn.rs',
+        'rust/crates/aws/src/iam/roles/cfn/fingerprint.rs',
+        'rust/crates/aws/src/iam/roles/cfn/tests.rs',
+        'rust/crates/aws/src/iam/roles/document.rs',
+        'rust/crates/aws/src/iam/roles/profiles.rs',
+        'rust/crates/aws/src/iam/roles/profiles/state.rs',
+        'rust/crates/aws/src/iam/roles/store.rs',
+        'rust/crates/aws/src/iam/roles/store/managed.rs',
+        'rust/crates/aws/src/iam/roles/store/policies.rs',
+    })
+
+# CloudWatch Logs and stack resource ownership.
+if 'StackOwnership' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['StackOwnership'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/logs.rs',
+        'rust/crates/aws/src/cloudformation/logs/tests.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/logs/store.rs',
+        'rust/crates/aws/src/logs/store/tests.rs',
+        'rust/crates/rules/src/aws/logs/store.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CloudWatchLogsLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CloudWatchLogsLifecycle'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/logs.rs',
+        'rust/crates/aws/src/cloudformation/logs/tests.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/logs/mod.rs',
+        'rust/crates/aws/src/logs/input.rs',
+        'rust/crates/aws/src/logs/query.rs',
+        'rust/crates/aws/src/logs/query/cursor.rs',
+        'rust/crates/aws/src/logs/query/events.rs',
+        'rust/crates/aws/src/logs/query/tests.rs',
+        'rust/crates/aws/src/logs/store.rs',
+        'rust/crates/aws/src/logs/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/logs/mod.rs',
+        'rust/crates/rules/src/aws/logs/query.rs',
+        'rust/crates/rules/src/aws/logs/store.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNFinalCleanupACK' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNFinalCleanupACK'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/logs.rs',
+        'rust/crates/aws/src/cloudformation/logs/tests.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/logs/store.rs',
+        'rust/crates/aws/src/logs/store/tests.rs',
+        'rust/crates/rules/src/aws/logs/store.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNPhysicalResourceACK' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNPhysicalResourceACK'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/logs.rs',
+        'rust/crates/aws/src/cloudformation/logs/tests.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/logs/store.rs',
+        'rust/crates/aws/src/logs/store/tests.rs',
+        'rust/crates/rules/src/aws/logs/store.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/cloudformation/logs.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/logs/mod.rs',
+        'rust/crates/aws/src/logs/input.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/logs/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+
+if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CatalogResourceLifecycle'].add('rust/crates/aws-catalog/src/kinesisvideo.rs')
+    REQUIRED_SOURCE_SCOPES['CatalogResourceLifecycle'].update({
+        'rust/crates/aws-catalog/src/deadline.rs',
+        'rust/crates/aws-catalog/src/deadline/jobs.rs',
+        'rust/crates/aws-catalog/src/deadline/jobs/template.rs',
+    })
+    REQUIRED_SOURCE_SCOPES['CatalogResourceLifecycle'].add('rust/crates/aws-catalog/src/mediapackage_vod.rs')
+
+# Native Python invocation and bounded capability exchange.
+if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CatalogResourceLifecycle'].update({
+        'rust/crates/python/src/native.rs',
+        'rust/crates/python/src/native/run.rs',
+        'rust/crates/python/src/package.rs',
+        'rust/crates/python/src/package/server.rs',
+        'rust/crates/python/src/package/tests.rs',
+    })
+if 'LambdaLogTailDisclosure' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['LambdaLogTailDisclosure'].update({
+        'rust/crates/python/src/exchange.rs',
+        'rust/crates/python/src/lib.rs',
+        'rust/crates/python/src/native.rs',
+        'rust/crates/python/src/native/run.rs',
+        'rust/crates/python/src/package.rs',
+        'rust/crates/python/src/package/server.rs',
+        'rust/crates/python/src/package/tests.rs',
+        'rust/crates/python/src/wasi.rs',
+    })
+if 'LambdaExecutionRoleBridge' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['LambdaExecutionRoleBridge'].update({
+        'rust/crates/python/src/exchange.rs',
+        'rust/crates/python/src/lib.rs',
+        'rust/crates/python/src/native.rs',
+        'rust/crates/python/src/native/run.rs',
+        'rust/crates/python/src/package.rs',
+        'rust/crates/python/src/package/server.rs',
+        'rust/crates/python/src/package/tests.rs',
+        'rust/crates/python/src/wasi.rs',
+    })
+if 'LambdaSourceEdit' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['LambdaSourceEdit'].update({
+        'rust/crates/python/src/package.rs',
+        'rust/crates/python/src/package/server.rs',
+        'rust/crates/python/src/package/tests.rs',
+    })
+
+# Lambda admission, execution role, logs and native resource state.
+if 'StackOwnership' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['StackOwnership'].update({
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/lambda/deploy.rs',
+        'rust/crates/aws/src/lambda/source.rs',
+        'rust/crates/aws/src/lambda/source/archive.rs',
+        'rust/crates/rules/src/aws/deflate.rs',
+        'rust/crates/aws/src/lambda/source/tests.rs',
+        'rust/crates/aws/src/lambda/source/wire.rs',
+        'rust/crates/aws/src/lambda/store.rs',
+        'rust/crates/aws/src/lambda/store/tests.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'NativeIAMOwnership' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['NativeIAMOwnership'].update({
+        'rust/crates/aws/src/lambda/mod.rs',
+        'rust/crates/aws/src/lambda/bridge.rs',
+        'rust/crates/aws/src/lambda/bridge/bucket.rs',
+        'rust/crates/aws/src/lambda/bridge/object.rs',
+        'rust/crates/aws/src/lambda/bridge/tests.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/policy/sources.rs',
+        'rust/crates/aws/src/lambda/policy/tests.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/aws/src/lambda/url/tests.rs',
+        'rust/crates/aws/src/lambda/url/visit.rs',
+        'rust/crates/aws/src/lambda/url/visit/event.rs',
+        'rust/crates/aws/src/lambda/url/visit/response.rs',
+        'rust/crates/aws/src/lambda/url/visit/tests.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/logs/lambda.rs',
+        'rust/crates/aws/src/shared/sdk/mod.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/lambda/mod.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/logs/lambda.rs',
+        'rust/crates/rules/src/aws/iam/roles/trust.rs',
+        'rust/crates/rules/src/aws/shared/sdk.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CloudWatchLogsLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CloudWatchLogsLifecycle'].update({
+        'rust/crates/aws/src/lambda/mod.rs',
+        'rust/crates/aws/src/lambda/deploy.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/aws/src/lambda/store.rs',
+        'rust/crates/aws/src/lambda/store/tests.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/aws/src/lambda/url/tests.rs',
+        'rust/crates/aws/src/lambda/url/visit.rs',
+        'rust/crates/aws/src/lambda/url/visit/event.rs',
+        'rust/crates/aws/src/lambda/url/visit/response.rs',
+        'rust/crates/aws/src/lambda/url/visit/tests.rs',
+        'rust/crates/aws/src/logs/mod.rs',
+        'rust/crates/aws/src/logs/lambda.rs',
+        'rust/crates/aws/src/logs/store.rs',
+        'rust/crates/rules/src/aws/lambda/mod.rs',
+        'rust/crates/rules/src/aws/logs/mod.rs',
+        'rust/crates/rules/src/aws/logs/lambda.rs',
+        'rust/crates/rules/src/aws/logs/store.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNFinalCleanupACK' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNFinalCleanupACK'].update({
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/lambda/deploy.rs',
+        'rust/crates/aws/src/lambda/source.rs',
+        'rust/crates/aws/src/lambda/source/archive.rs',
+        'rust/crates/rules/src/aws/deflate.rs',
+        'rust/crates/aws/src/lambda/source/tests.rs',
+        'rust/crates/aws/src/lambda/source/wire.rs',
+        'rust/crates/aws/src/lambda/store.rs',
+        'rust/crates/aws/src/lambda/store/tests.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNPhysicalResourceACK' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNPhysicalResourceACK'].update({
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/lambda/deploy.rs',
+        'rust/crates/aws/src/lambda/source.rs',
+        'rust/crates/aws/src/lambda/source/archive.rs',
+        'rust/crates/rules/src/aws/deflate.rs',
+        'rust/crates/aws/src/lambda/source/tests.rs',
+        'rust/crates/aws/src/lambda/source/wire.rs',
+        'rust/crates/aws/src/lambda/store.rs',
+        'rust/crates/aws/src/lambda/store/tests.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'STSSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['STSSessionLifecycle'].update({
+        'rust/crates/aws/src/lambda/mod.rs',
+        'rust/crates/aws/src/lambda/bridge.rs',
+        'rust/crates/aws/src/lambda/bridge/bucket.rs',
+        'rust/crates/aws/src/lambda/bridge/object.rs',
+        'rust/crates/aws/src/lambda/bridge/tests.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/policy/sources.rs',
+        'rust/crates/aws/src/lambda/policy/tests.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/aws/src/lambda/url/tests.rs',
+        'rust/crates/aws/src/lambda/url/visit.rs',
+        'rust/crates/aws/src/lambda/url/visit/event.rs',
+        'rust/crates/aws/src/lambda/url/visit/response.rs',
+        'rust/crates/aws/src/lambda/url/visit/tests.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/logs/lambda.rs',
+        'rust/crates/aws/src/shared/sdk/mod.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/lambda/mod.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/logs/lambda.rs',
+        'rust/crates/rules/src/aws/iam/roles/trust.rs',
+        'rust/crates/rules/src/aws/shared/sdk.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'LambdaLogTailDisclosure' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['LambdaLogTailDisclosure'].update({
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/lambda/mod.rs',
+        'rust/crates/aws/src/lambda/audit.rs',
+        'rust/crates/aws/src/lambda/bridge.rs',
+        'rust/crates/aws/src/lambda/bridge/bucket.rs',
+        'rust/crates/aws/src/lambda/bridge/object.rs',
+        'rust/crates/aws/src/lambda/bridge/tests.rs',
+        'rust/crates/aws/src/lambda/deploy.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/policy/sources.rs',
+        'rust/crates/aws/src/lambda/policy/tests.rs',
+        'rust/crates/aws/src/lambda/source.rs',
+        'rust/crates/aws/src/lambda/source/archive.rs',
+        'rust/crates/rules/src/aws/deflate.rs',
+        'rust/crates/aws/src/lambda/source/tests.rs',
+        'rust/crates/aws/src/lambda/source/wire.rs',
+        'rust/crates/aws/src/lambda/store.rs',
+        'rust/crates/aws/src/lambda/store/tests.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/aws/src/lambda/url/tests.rs',
+        'rust/crates/aws/src/lambda/url/visit.rs',
+        'rust/crates/aws/src/lambda/url/visit/event.rs',
+        'rust/crates/aws/src/lambda/url/visit/response.rs',
+        'rust/crates/aws/src/lambda/url/visit/tests.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/logs/mod.rs',
+        'rust/crates/aws/src/logs/lambda.rs',
+        'rust/crates/aws/src/logs/store.rs',
+        'rust/crates/aws/src/shared/sdk/mod.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/s3/objects.rs',
+        'rust/crates/rules/src/aws/lambda/mod.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/logs/mod.rs',
+        'rust/crates/rules/src/aws/logs/lambda.rs',
+        'rust/crates/rules/src/aws/logs/store.rs',
+        'rust/crates/rules/src/aws/iam/roles/trust.rs',
+        'rust/crates/rules/src/aws/shared/sdk.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'IAMConditionEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMConditionEvaluation'].update({
+        'rust/crates/aws/src/lambda/mod.rs',
+        'rust/crates/aws/src/lambda/bridge.rs',
+        'rust/crates/aws/src/lambda/bridge/bucket.rs',
+        'rust/crates/aws/src/lambda/bridge/object.rs',
+        'rust/crates/aws/src/lambda/bridge/tests.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/policy/sources.rs',
+        'rust/crates/aws/src/lambda/policy/tests.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/aws/src/lambda/url/tests.rs',
+        'rust/crates/aws/src/lambda/url/visit.rs',
+        'rust/crates/aws/src/lambda/url/visit/event.rs',
+        'rust/crates/aws/src/lambda/url/visit/response.rs',
+        'rust/crates/aws/src/lambda/url/visit/tests.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/logs/lambda.rs',
+        'rust/crates/aws/src/shared/sdk/mod.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/lambda/mod.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/logs/lambda.rs',
+        'rust/crates/rules/src/aws/iam/roles/trust.rs',
+        'rust/crates/rules/src/aws/shared/sdk.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'LambdaExecutionRoleBridge' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['LambdaExecutionRoleBridge'].update({
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/lambda/mod.rs',
+        'rust/crates/aws/src/lambda/audit.rs',
+        'rust/crates/aws/src/lambda/bridge.rs',
+        'rust/crates/aws/src/lambda/bridge/bucket.rs',
+        'rust/crates/aws/src/lambda/bridge/object.rs',
+        'rust/crates/aws/src/lambda/bridge/tests.rs',
+        'rust/crates/aws/src/lambda/deploy.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/policy/sources.rs',
+        'rust/crates/aws/src/lambda/policy/tests.rs',
+        'rust/crates/aws/src/lambda/source.rs',
+        'rust/crates/aws/src/lambda/source/archive.rs',
+        'rust/crates/rules/src/aws/deflate.rs',
+        'rust/crates/aws/src/lambda/source/tests.rs',
+        'rust/crates/aws/src/lambda/source/wire.rs',
+        'rust/crates/aws/src/lambda/store.rs',
+        'rust/crates/aws/src/lambda/store/tests.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/aws/src/lambda/url/tests.rs',
+        'rust/crates/aws/src/lambda/url/visit.rs',
+        'rust/crates/aws/src/lambda/url/visit/event.rs',
+        'rust/crates/aws/src/lambda/url/visit/response.rs',
+        'rust/crates/aws/src/lambda/url/visit/tests.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/logs/mod.rs',
+        'rust/crates/aws/src/logs/lambda.rs',
+        'rust/crates/aws/src/logs/store.rs',
+        'rust/crates/aws/src/shared/sdk/mod.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/s3/objects.rs',
+        'rust/crates/rules/src/aws/lambda/mod.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/logs/mod.rs',
+        'rust/crates/rules/src/aws/logs/lambda.rs',
+        'rust/crates/rules/src/aws/logs/store.rs',
+        'rust/crates/rules/src/aws/iam/roles/trust.rs',
+        'rust/crates/rules/src/aws/shared/sdk.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'LambdaSourceEdit' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['LambdaSourceEdit'].update({
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/lambda/mod.rs',
+        'rust/crates/aws/src/lambda/audit.rs',
+        'rust/crates/aws/src/lambda/bridge.rs',
+        'rust/crates/aws/src/lambda/bridge/bucket.rs',
+        'rust/crates/aws/src/lambda/bridge/object.rs',
+        'rust/crates/aws/src/lambda/bridge/tests.rs',
+        'rust/crates/aws/src/lambda/deploy.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/policy/sources.rs',
+        'rust/crates/aws/src/lambda/policy/tests.rs',
+        'rust/crates/aws/src/lambda/source.rs',
+        'rust/crates/aws/src/lambda/source/archive.rs',
+        'rust/crates/rules/src/aws/deflate.rs',
+        'rust/crates/aws/src/lambda/source/tests.rs',
+        'rust/crates/aws/src/lambda/source/wire.rs',
+        'rust/crates/aws/src/lambda/store.rs',
+        'rust/crates/aws/src/lambda/store/tests.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/aws/src/lambda/url/tests.rs',
+        'rust/crates/aws/src/lambda/url/visit.rs',
+        'rust/crates/aws/src/lambda/url/visit/event.rs',
+        'rust/crates/aws/src/lambda/url/visit/response.rs',
+        'rust/crates/aws/src/lambda/url/visit/tests.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/logs/mod.rs',
+        'rust/crates/aws/src/logs/lambda.rs',
+        'rust/crates/aws/src/logs/store.rs',
+        'rust/crates/aws/src/shared/sdk/mod.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/s3/objects.rs',
+        'rust/crates/rules/src/aws/lambda/mod.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/logs/mod.rs',
+        'rust/crates/rules/src/aws/logs/lambda.rs',
+        'rust/crates/rules/src/aws/logs/store.rs',
+        'rust/crates/rules/src/aws/iam/roles/trust.rs',
+        'rust/crates/rules/src/aws/shared/sdk.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/lambda/mod.rs',
+        'rust/crates/aws/src/lambda/bridge.rs',
+        'rust/crates/aws/src/lambda/bridge/bucket.rs',
+        'rust/crates/aws/src/lambda/bridge/object.rs',
+        'rust/crates/aws/src/lambda/bridge/tests.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/policy/sources.rs',
+        'rust/crates/aws/src/lambda/policy/tests.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/aws/src/lambda/url/tests.rs',
+        'rust/crates/aws/src/lambda/url/visit.rs',
+        'rust/crates/aws/src/lambda/url/visit/event.rs',
+        'rust/crates/aws/src/lambda/url/visit/response.rs',
+        'rust/crates/aws/src/lambda/url/visit/tests.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/logs/lambda.rs',
+        'rust/crates/aws/src/shared/sdk/mod.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/lambda/mod.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/logs/lambda.rs',
+        'rust/crates/rules/src/aws/iam/roles/trust.rs',
+        'rust/crates/rules/src/aws/shared/sdk.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'DelegatedRoleRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['DelegatedRoleRouting'].update({
+        'rust/crates/aws/src/lambda/mod.rs',
+        'rust/crates/aws/src/lambda/bridge.rs',
+        'rust/crates/aws/src/lambda/bridge/bucket.rs',
+        'rust/crates/aws/src/lambda/bridge/object.rs',
+        'rust/crates/aws/src/lambda/bridge/tests.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/policy/sources.rs',
+        'rust/crates/aws/src/lambda/policy/tests.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/aws/src/lambda/url/tests.rs',
+        'rust/crates/aws/src/lambda/url/visit.rs',
+        'rust/crates/aws/src/lambda/url/visit/event.rs',
+        'rust/crates/aws/src/lambda/url/visit/response.rs',
+        'rust/crates/aws/src/lambda/url/visit/tests.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/logs/lambda.rs',
+        'rust/crates/aws/src/shared/sdk/mod.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/lambda/mod.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/logs/lambda.rs',
+        'rust/crates/rules/src/aws/iam/roles/trust.rs',
+        'rust/crates/rules/src/aws/shared/sdk.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CloudTrailEventHistory' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CloudTrailEventHistory'].update({
+        'rust/crates/aws/src/lambda/mod.rs',
+        'rust/crates/aws/src/lambda/audit.rs',
+        'rust/crates/aws/src/lambda/deploy.rs',
+        'rust/crates/aws/src/lambda/source.rs',
+        'rust/crates/aws/src/lambda/source/archive.rs',
+        'rust/crates/rules/src/aws/deflate.rs',
+        'rust/crates/aws/src/lambda/source/tests.rs',
+        'rust/crates/aws/src/lambda/source/wire.rs',
+        'rust/crates/aws/src/logs/lambda.rs',
+        'rust/crates/aws/src/ssm/parameters/audit.rs',
+        'rust/crates/rules/src/aws/lambda/mod.rs',
+        'rust/crates/rules/src/aws/logs/lambda.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNCustomResourceStack' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNCustomResourceStack'].update({
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/lambda/deploy.rs',
+        'rust/crates/aws/src/lambda/source.rs',
+        'rust/crates/aws/src/lambda/source/archive.rs',
+        'rust/crates/rules/src/aws/deflate.rs',
+        'rust/crates/aws/src/lambda/source/tests.rs',
+        'rust/crates/aws/src/lambda/source/wire.rs',
+        'rust/crates/aws/src/lambda/store.rs',
+        'rust/crates/aws/src/lambda/store/tests.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CloudWatchLogsLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CloudWatchLogsLifecycle'].add('rust/crates/aws/src/lambda/capabilities.json')
+if 'LambdaLogTailDisclosure' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['LambdaLogTailDisclosure'].add('rust/crates/aws/src/lambda/capabilities.json')
+if 'LambdaExecutionRoleBridge' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['LambdaExecutionRoleBridge'].add('rust/crates/aws/src/lambda/capabilities.json')
+if 'LambdaSourceEdit' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['LambdaSourceEdit'].add('rust/crates/aws/src/lambda/capabilities.json')
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].add('rust/crates/aws/src/lambda/capabilities.json')
+
+# Custom resource callbacks, execution role writes and deferred outputs.
+if 'ObjectStore' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['ObjectStore'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/aws/src/s3/batch.rs',
+        'rust/crates/aws/src/s3/batch/tests.rs',
+        'rust/crates/aws/src/s3/objects.rs',
+        'rust/crates/aws/src/s3/versions.rs',
+        'rust/crates/aws/src/cloudformation/custom_s3.rs',
+        'rust/crates/aws/src/cloudformation/custom_s3/tests.rs',
+        'rust/crates/aws/src/cloudformation/s3.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/lambda/bridge.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'StackOwnership' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['StackOwnership'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/aws/src/s3/batch.rs',
+        'rust/crates/aws/src/s3/batch/tests.rs',
+        'rust/crates/aws/src/s3/objects.rs',
+        'rust/crates/aws/src/s3/versions.rs',
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/callback.rs',
+        'rust/crates/aws/src/cloudformation/callback/exchange.rs',
+        'rust/crates/aws/src/cloudformation/callback/guest.rs',
+        'rust/crates/aws/src/cloudformation/callback/tests.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/custom.rs',
+        'rust/crates/aws/src/cloudformation/custom_s3.rs',
+        'rust/crates/aws/src/cloudformation/custom_s3/tests.rs',
+        'rust/crates/aws/src/cloudformation/driver.rs',
+        'rust/crates/aws/src/cloudformation/driver/request.rs',
+        'rust/crates/aws/src/cloudformation/driver/settle.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/s3.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/lambda/bridge.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/rules/src/aws/cloudformation/custom.rs',
+        'rust/crates/rules/src/aws/cloudformation/declarations.rs',
+        'rust/crates/rules/src/aws/cloudformation/plan.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'S3Versions' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['S3Versions'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/aws/src/s3/batch.rs',
+        'rust/crates/aws/src/s3/batch/tests.rs',
+        'rust/crates/aws/src/s3/objects.rs',
+        'rust/crates/aws/src/s3/versions.rs',
+        'rust/crates/aws/src/cloudformation/custom_s3.rs',
+        'rust/crates/aws/src/cloudformation/custom_s3/tests.rs',
+        'rust/crates/aws/src/cloudformation/s3.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/lambda/bridge.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CloudWatchLogsLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CloudWatchLogsLifecycle'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/callback.rs',
+        'rust/crates/aws/src/cloudformation/callback/exchange.rs',
+        'rust/crates/aws/src/cloudformation/callback/guest.rs',
+        'rust/crates/aws/src/cloudformation/callback/tests.rs',
+        'rust/crates/aws/src/cloudformation/driver.rs',
+        'rust/crates/aws/src/cloudformation/driver/request.rs',
+        'rust/crates/aws/src/cloudformation/driver/settle.rs',
+        'rust/crates/aws/src/lambda/bridge.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNConditionAdmission' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNConditionAdmission'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/custom.rs',
+        'rust/crates/aws/src/cloudformation/custom_s3.rs',
+        'rust/crates/aws/src/cloudformation/custom_s3/tests.rs',
+        'rust/crates/aws/src/cloudformation/driver.rs',
+        'rust/crates/aws/src/cloudformation/driver/request.rs',
+        'rust/crates/aws/src/cloudformation/driver/settle.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/rules/src/aws/cloudformation/custom.rs',
+        'rust/crates/rules/src/aws/cloudformation/plan.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNFinalCleanupACK' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNFinalCleanupACK'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/aws/src/s3/batch.rs',
+        'rust/crates/aws/src/s3/batch/tests.rs',
+        'rust/crates/aws/src/s3/objects.rs',
+        'rust/crates/aws/src/s3/versions.rs',
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/callback.rs',
+        'rust/crates/aws/src/cloudformation/callback/exchange.rs',
+        'rust/crates/aws/src/cloudformation/callback/guest.rs',
+        'rust/crates/aws/src/cloudformation/callback/tests.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/custom.rs',
+        'rust/crates/aws/src/cloudformation/custom_s3.rs',
+        'rust/crates/aws/src/cloudformation/custom_s3/tests.rs',
+        'rust/crates/aws/src/cloudformation/driver.rs',
+        'rust/crates/aws/src/cloudformation/driver/request.rs',
+        'rust/crates/aws/src/cloudformation/driver/settle.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/s3.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/lambda/bridge.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/rules/src/aws/cloudformation/custom.rs',
+        'rust/crates/rules/src/aws/cloudformation/declarations.rs',
+        'rust/crates/rules/src/aws/cloudformation/plan.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNPhysicalResourceACK' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNPhysicalResourceACK'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/aws/src/s3/batch.rs',
+        'rust/crates/aws/src/s3/batch/tests.rs',
+        'rust/crates/aws/src/s3/objects.rs',
+        'rust/crates/aws/src/s3/versions.rs',
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/callback.rs',
+        'rust/crates/aws/src/cloudformation/callback/exchange.rs',
+        'rust/crates/aws/src/cloudformation/callback/guest.rs',
+        'rust/crates/aws/src/cloudformation/callback/tests.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/custom.rs',
+        'rust/crates/aws/src/cloudformation/custom_s3.rs',
+        'rust/crates/aws/src/cloudformation/custom_s3/tests.rs',
+        'rust/crates/aws/src/cloudformation/driver.rs',
+        'rust/crates/aws/src/cloudformation/driver/request.rs',
+        'rust/crates/aws/src/cloudformation/driver/settle.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/s3.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/lambda/bridge.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/rules/src/aws/cloudformation/custom.rs',
+        'rust/crates/rules/src/aws/cloudformation/declarations.rs',
+        'rust/crates/rules/src/aws/cloudformation/plan.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNEventHistory' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNEventHistory'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/custom.rs',
+        'rust/crates/aws/src/cloudformation/custom_s3.rs',
+        'rust/crates/aws/src/cloudformation/custom_s3/tests.rs',
+        'rust/crates/aws/src/cloudformation/driver.rs',
+        'rust/crates/aws/src/cloudformation/driver/request.rs',
+        'rust/crates/aws/src/cloudformation/driver/settle.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/rules/src/aws/cloudformation/custom.rs',
+        'rust/crates/rules/src/aws/cloudformation/plan.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNParameterSnapshot' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNParameterSnapshot'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/custom.rs',
+        'rust/crates/aws/src/cloudformation/custom_s3.rs',
+        'rust/crates/aws/src/cloudformation/custom_s3/tests.rs',
+        'rust/crates/aws/src/cloudformation/driver.rs',
+        'rust/crates/aws/src/cloudformation/driver/request.rs',
+        'rust/crates/aws/src/cloudformation/driver/settle.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/rules/src/aws/cloudformation/custom.rs',
+        'rust/crates/rules/src/aws/cloudformation/plan.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'S3MultipartState' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['S3MultipartState'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/aws/src/s3/batch.rs',
+        'rust/crates/aws/src/s3/batch/tests.rs',
+        'rust/crates/aws/src/s3/objects.rs',
+        'rust/crates/aws/src/s3/versions.rs',
+        'rust/crates/aws/src/cloudformation/custom_s3.rs',
+        'rust/crates/aws/src/cloudformation/custom_s3/tests.rs',
+        'rust/crates/aws/src/cloudformation/s3.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/lambda/bridge.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'LambdaLogTailDisclosure' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['LambdaLogTailDisclosure'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/callback.rs',
+        'rust/crates/aws/src/cloudformation/callback/exchange.rs',
+        'rust/crates/aws/src/cloudformation/callback/guest.rs',
+        'rust/crates/aws/src/cloudformation/callback/tests.rs',
+        'rust/crates/aws/src/cloudformation/driver.rs',
+        'rust/crates/aws/src/cloudformation/driver/request.rs',
+        'rust/crates/aws/src/cloudformation/driver/settle.rs',
+        'rust/crates/aws/src/lambda/bridge.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNNativeIAMTransaction' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNNativeIAMTransaction'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/custom.rs',
+        'rust/crates/aws/src/cloudformation/custom_s3.rs',
+        'rust/crates/aws/src/cloudformation/custom_s3/tests.rs',
+        'rust/crates/aws/src/cloudformation/driver.rs',
+        'rust/crates/aws/src/cloudformation/driver/request.rs',
+        'rust/crates/aws/src/cloudformation/driver/settle.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/rules/src/aws/cloudformation/custom.rs',
+        'rust/crates/rules/src/aws/cloudformation/plan.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'LambdaExecutionRoleBridge' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['LambdaExecutionRoleBridge'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/callback.rs',
+        'rust/crates/aws/src/cloudformation/callback/exchange.rs',
+        'rust/crates/aws/src/cloudformation/callback/guest.rs',
+        'rust/crates/aws/src/cloudformation/callback/tests.rs',
+        'rust/crates/aws/src/cloudformation/driver.rs',
+        'rust/crates/aws/src/cloudformation/driver/request.rs',
+        'rust/crates/aws/src/cloudformation/driver/settle.rs',
+        'rust/crates/aws/src/lambda/bridge.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNCallbackLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNCallbackLifecycle'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/aws/src/s3/batch.rs',
+        'rust/crates/aws/src/s3/batch/tests.rs',
+        'rust/crates/aws/src/s3/objects.rs',
+        'rust/crates/aws/src/s3/versions.rs',
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/callback.rs',
+        'rust/crates/aws/src/cloudformation/callback/exchange.rs',
+        'rust/crates/aws/src/cloudformation/callback/guest.rs',
+        'rust/crates/aws/src/cloudformation/callback/tests.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/custom.rs',
+        'rust/crates/aws/src/cloudformation/custom_s3.rs',
+        'rust/crates/aws/src/cloudformation/custom_s3/tests.rs',
+        'rust/crates/aws/src/cloudformation/driver.rs',
+        'rust/crates/aws/src/cloudformation/driver/request.rs',
+        'rust/crates/aws/src/cloudformation/driver/settle.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/s3.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/lambda/bridge.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/rules/src/aws/cloudformation/custom.rs',
+        'rust/crates/rules/src/aws/cloudformation/declarations.rs',
+        'rust/crates/rules/src/aws/cloudformation/plan.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/callback.rs',
+        'rust/crates/aws/src/cloudformation/callback/exchange.rs',
+        'rust/crates/aws/src/cloudformation/callback/guest.rs',
+        'rust/crates/aws/src/cloudformation/callback/tests.rs',
+        'rust/crates/aws/src/cloudformation/driver.rs',
+        'rust/crates/aws/src/cloudformation/driver/request.rs',
+        'rust/crates/aws/src/cloudformation/driver/settle.rs',
+        'rust/crates/aws/src/lambda/bridge.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNCustomResourceStack' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNCustomResourceStack'].update({
+        'rust/crates/aws/src/s3/mod.rs',
+        'rust/crates/aws/src/s3/batch.rs',
+        'rust/crates/aws/src/s3/batch/tests.rs',
+        'rust/crates/aws/src/s3/objects.rs',
+        'rust/crates/aws/src/s3/versions.rs',
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/callback.rs',
+        'rust/crates/aws/src/cloudformation/callback/exchange.rs',
+        'rust/crates/aws/src/cloudformation/callback/guest.rs',
+        'rust/crates/aws/src/cloudformation/callback/tests.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/custom.rs',
+        'rust/crates/aws/src/cloudformation/custom_s3.rs',
+        'rust/crates/aws/src/cloudformation/custom_s3/tests.rs',
+        'rust/crates/aws/src/cloudformation/driver.rs',
+        'rust/crates/aws/src/cloudformation/driver/request.rs',
+        'rust/crates/aws/src/cloudformation/driver/settle.rs',
+        'rust/crates/aws/src/cloudformation/records.rs',
+        'rust/crates/aws/src/cloudformation/s3.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/lambda/bridge.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        'rust/crates/rules/src/aws/cloudformation/custom.rs',
+        'rust/crates/rules/src/aws/cloudformation/declarations.rs',
+        'rust/crates/rules/src/aws/cloudformation/plan.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+
+# API Gateway REST v1 resources, stage selection, deployed methods and Lambda proxy calls.
+if 'StackOwnership' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['StackOwnership'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/control.rs',
+        'rust/crates/aws/src/apigateway/control/input.rs',
+        'rust/crates/aws/src/apigateway/control/tests.rs',
+        'rust/crates/aws/src/apigateway/routing.rs',
+        'rust/crates/aws/src/apigateway/store.rs',
+        'rust/crates/aws/src/apigateway/store/deployments.rs',
+        'rust/crates/aws/src/apigateway/store/resources.rs',
+        'rust/crates/aws/src/apigateway/store/tests.rs',
+        'rust/crates/rules/src/aws/apigateway/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'RESTDeploymentSnapshot' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['RESTDeploymentSnapshot'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/control.rs',
+        'rust/crates/aws/src/apigateway/control/input.rs',
+        'rust/crates/aws/src/apigateway/control/tests.rs',
+        'rust/crates/aws/src/apigateway/guest.rs',
+        'rust/crates/aws/src/apigateway/routing.rs',
+        'rust/crates/aws/src/apigateway/routing/event.rs',
+        'rust/crates/aws/src/apigateway/routing/response.rs',
+        'rust/crates/aws/src/apigateway/routing/tests.rs',
+        'rust/crates/aws/src/apigateway/store.rs',
+        'rust/crates/aws/src/apigateway/store/deployments.rs',
+        'rust/crates/aws/src/apigateway/store/resources.rs',
+        'rust/crates/aws/src/apigateway/store/tests.rs',
+        'rust/crates/aws/src/cloudformation/callback.rs',
+        'rust/crates/aws/src/cloudformation/callback/exchange.rs',
+        'rust/crates/aws/src/cloudformation/callback/guest.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/apigateway/mod.rs',
+        'rust/crates/rules/src/aws/apigateway/path.rs',
+        'rust/crates/rules/src/aws/apigateway/tests.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'RESTRouteMatching' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['RESTRouteMatching'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/control.rs',
+        'rust/crates/aws/src/apigateway/control/input.rs',
+        'rust/crates/aws/src/apigateway/control/tests.rs',
+        'rust/crates/aws/src/apigateway/guest.rs',
+        'rust/crates/aws/src/apigateway/routing.rs',
+        'rust/crates/aws/src/apigateway/routing/event.rs',
+        'rust/crates/aws/src/apigateway/routing/response.rs',
+        'rust/crates/aws/src/apigateway/routing/tests.rs',
+        'rust/crates/aws/src/apigateway/store.rs',
+        'rust/crates/aws/src/apigateway/store/deployments.rs',
+        'rust/crates/aws/src/apigateway/store/resources.rs',
+        'rust/crates/aws/src/apigateway/store/tests.rs',
+        'rust/crates/aws/src/cloudformation/callback.rs',
+        'rust/crates/aws/src/cloudformation/callback/exchange.rs',
+        'rust/crates/aws/src/cloudformation/callback/guest.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/apigateway/mod.rs',
+        'rust/crates/rules/src/aws/apigateway/path.rs',
+        'rust/crates/rules/src/aws/apigateway/tests.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'RESTProxyEventBoundary' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['RESTProxyEventBoundary'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/control.rs',
+        'rust/crates/aws/src/apigateway/control/input.rs',
+        'rust/crates/aws/src/apigateway/control/tests.rs',
+        'rust/crates/aws/src/apigateway/guest.rs',
+        'rust/crates/aws/src/apigateway/routing.rs',
+        'rust/crates/aws/src/apigateway/routing/event.rs',
+        'rust/crates/aws/src/apigateway/routing/response.rs',
+        'rust/crates/aws/src/apigateway/routing/tests.rs',
+        'rust/crates/aws/src/apigateway/store.rs',
+        'rust/crates/aws/src/apigateway/store/deployments.rs',
+        'rust/crates/aws/src/apigateway/store/resources.rs',
+        'rust/crates/aws/src/apigateway/store/tests.rs',
+        'rust/crates/aws/src/cloudformation/callback.rs',
+        'rust/crates/aws/src/cloudformation/callback/exchange.rs',
+        'rust/crates/aws/src/cloudformation/callback/guest.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/apigateway/mod.rs',
+        'rust/crates/rules/src/aws/apigateway/path.rs',
+        'rust/crates/rules/src/aws/apigateway/tests.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'STSSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['STSSessionLifecycle'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/control.rs',
+        'rust/crates/aws/src/apigateway/control/input.rs',
+        'rust/crates/aws/src/apigateway/control/tests.rs',
+        'rust/crates/aws/src/apigateway/routing.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/apigateway/mod.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'WAFRequestEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['WAFRequestEvaluation'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/control.rs',
+        'rust/crates/aws/src/apigateway/control/input.rs',
+        'rust/crates/aws/src/apigateway/control/tests.rs',
+        'rust/crates/aws/src/apigateway/routing.rs',
+        'rust/crates/aws/src/apigateway/store.rs',
+        'rust/crates/aws/src/apigateway/store/deployments.rs',
+        'rust/crates/aws/src/apigateway/store/resources.rs',
+        'rust/crates/aws/src/apigateway/store/tests.rs',
+        'rust/crates/rules/src/aws/apigateway/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'IAMConditionEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMConditionEvaluation'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/control.rs',
+        'rust/crates/aws/src/apigateway/control/input.rs',
+        'rust/crates/aws/src/apigateway/control/tests.rs',
+        'rust/crates/aws/src/apigateway/routing.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/apigateway/mod.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'LambdaExecutionRoleBridge' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['LambdaExecutionRoleBridge'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/guest.rs',
+        'rust/crates/aws/src/apigateway/routing.rs',
+        'rust/crates/aws/src/apigateway/routing/event.rs',
+        'rust/crates/aws/src/apigateway/routing/response.rs',
+        'rust/crates/aws/src/apigateway/routing/tests.rs',
+        'rust/crates/aws/src/cloudformation/callback.rs',
+        'rust/crates/aws/src/cloudformation/callback/exchange.rs',
+        'rust/crates/aws/src/cloudformation/callback/guest.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/rules/src/aws/apigateway/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNCallbackLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNCallbackLifecycle'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/guest.rs',
+        'rust/crates/aws/src/apigateway/routing.rs',
+        'rust/crates/aws/src/apigateway/routing/event.rs',
+        'rust/crates/aws/src/apigateway/routing/response.rs',
+        'rust/crates/aws/src/apigateway/routing/tests.rs',
+        'rust/crates/aws/src/cloudformation/callback.rs',
+        'rust/crates/aws/src/cloudformation/callback/exchange.rs',
+        'rust/crates/aws/src/cloudformation/callback/guest.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/rules/src/aws/apigateway/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/control.rs',
+        'rust/crates/aws/src/apigateway/control/input.rs',
+        'rust/crates/aws/src/apigateway/control/tests.rs',
+        'rust/crates/aws/src/apigateway/routing.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/apigateway/mod.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'DelegatedRoleRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['DelegatedRoleRouting'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/control.rs',
+        'rust/crates/aws/src/apigateway/control/input.rs',
+        'rust/crates/aws/src/apigateway/control/tests.rs',
+        'rust/crates/aws/src/apigateway/routing.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/apigateway/mod.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'GatewayMethods' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['GatewayMethods'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/control.rs',
+        'rust/crates/aws/src/apigateway/control/input.rs',
+        'rust/crates/aws/src/apigateway/control/tests.rs',
+        'rust/crates/aws/src/apigateway/guest.rs',
+        'rust/crates/aws/src/apigateway/routing.rs',
+        'rust/crates/aws/src/apigateway/routing/event.rs',
+        'rust/crates/aws/src/apigateway/routing/response.rs',
+        'rust/crates/aws/src/apigateway/routing/tests.rs',
+        'rust/crates/aws/src/apigateway/store.rs',
+        'rust/crates/aws/src/apigateway/store/deployments.rs',
+        'rust/crates/aws/src/apigateway/store/resources.rs',
+        'rust/crates/aws/src/apigateway/store/tests.rs',
+        'rust/crates/aws/src/cloudformation/callback.rs',
+        'rust/crates/aws/src/cloudformation/callback/exchange.rs',
+        'rust/crates/aws/src/cloudformation/callback/guest.rs',
+        'rust/crates/aws/src/lambda/invoke.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/apigateway/mod.rs',
+        'rust/crates/rules/src/aws/apigateway/path.rs',
+        'rust/crates/rules/src/aws/apigateway/tests.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+
+# REST routing, proxy deadline and callback cancellation
+for _scope in (
+    'AWSServiceRouting',
+    'CFNCallbackLifecycle',
+    'CloudWatchLogsLifecycle',
+    'GatewayMethods',
+    'LambdaExecutionRoleBridge',
+    'RESTDeploymentSnapshot',
+    'RESTProxyEventBoundary',
+    'RESTRouteMatching',
+    'STSSessionLifecycle',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/Cargo.toml',
+            'rust/crates/aws/src/apigateway/mod.rs',
+            'rust/crates/aws/src/apigateway/guest.rs',
+            'rust/crates/aws/src/lambda/invoke.rs',
+            'rust/crates/aws/src/lambda/invoke/tests.rs',
+            'rust/crates/cli/src/server.rs',
+            'rust/crates/rules/src/aws/apigateway/tests.rs',
+            'rust/crates/simulator/src/ingress.rs',
+            'rust/crates/simulator/src/registry.rs',
+        })
+
+# Stack-owned REST resources, permissions and function URLs.
+if 'StackOwnership' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['StackOwnership'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/api.rs',
+        'rust/crates/aws/src/cloudformation/api/compile.rs',
+        'rust/crates/aws/src/cloudformation/api/fingerprint.rs',
+        'rust/crates/aws/src/cloudformation/api/native.rs',
+        'rust/crates/aws/src/cloudformation/api/tests.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/lambda/mod.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'RESTDeploymentSnapshot' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['RESTDeploymentSnapshot'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/api.rs',
+        'rust/crates/aws/src/cloudformation/api/compile.rs',
+        'rust/crates/aws/src/cloudformation/api/fingerprint.rs',
+        'rust/crates/aws/src/cloudformation/api/native.rs',
+        'rust/crates/aws/src/cloudformation/api/tests.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/lambda/mod.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'RESTRouteMatching' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['RESTRouteMatching'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/api.rs',
+        'rust/crates/aws/src/cloudformation/api/compile.rs',
+        'rust/crates/aws/src/cloudformation/api/fingerprint.rs',
+        'rust/crates/aws/src/cloudformation/api/native.rs',
+        'rust/crates/aws/src/cloudformation/api/tests.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/lambda/mod.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'RESTProxyEventBoundary' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['RESTProxyEventBoundary'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/api.rs',
+        'rust/crates/aws/src/cloudformation/api/compile.rs',
+        'rust/crates/aws/src/cloudformation/api/fingerprint.rs',
+        'rust/crates/aws/src/cloudformation/api/native.rs',
+        'rust/crates/aws/src/cloudformation/api/tests.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/lambda/mod.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNFinalCleanupACK' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNFinalCleanupACK'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/api.rs',
+        'rust/crates/aws/src/cloudformation/api/compile.rs',
+        'rust/crates/aws/src/cloudformation/api/fingerprint.rs',
+        'rust/crates/aws/src/cloudformation/api/native.rs',
+        'rust/crates/aws/src/cloudformation/api/tests.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/lambda/mod.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'STSSessionLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['STSSessionLifecycle'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/api.rs',
+        'rust/crates/aws/src/cloudformation/api/compile.rs',
+        'rust/crates/aws/src/cloudformation/api/fingerprint.rs',
+        'rust/crates/aws/src/cloudformation/api/native.rs',
+        'rust/crates/aws/src/cloudformation/api/tests.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNEventHistory' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNEventHistory'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/api.rs',
+        'rust/crates/aws/src/cloudformation/api/compile.rs',
+        'rust/crates/aws/src/cloudformation/api/fingerprint.rs',
+        'rust/crates/aws/src/cloudformation/api/native.rs',
+        'rust/crates/aws/src/cloudformation/api/tests.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/lambda/mod.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'WAFRequestEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['WAFRequestEvaluation'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/api.rs',
+        'rust/crates/aws/src/cloudformation/api/compile.rs',
+        'rust/crates/aws/src/cloudformation/api/fingerprint.rs',
+        'rust/crates/aws/src/cloudformation/api/native.rs',
+        'rust/crates/aws/src/cloudformation/api/tests.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNNativeIAMTransaction' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNNativeIAMTransaction'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/api.rs',
+        'rust/crates/aws/src/cloudformation/api/compile.rs',
+        'rust/crates/aws/src/cloudformation/api/fingerprint.rs',
+        'rust/crates/aws/src/cloudformation/api/native.rs',
+        'rust/crates/aws/src/cloudformation/api/tests.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/lambda/mod.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'IAMConditionEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMConditionEvaluation'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/api.rs',
+        'rust/crates/aws/src/cloudformation/api/compile.rs',
+        'rust/crates/aws/src/cloudformation/api/fingerprint.rs',
+        'rust/crates/aws/src/cloudformation/api/native.rs',
+        'rust/crates/aws/src/cloudformation/api/tests.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'LambdaExecutionRoleBridge' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['LambdaExecutionRoleBridge'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/api.rs',
+        'rust/crates/aws/src/cloudformation/api/compile.rs',
+        'rust/crates/aws/src/cloudformation/api/fingerprint.rs',
+        'rust/crates/aws/src/cloudformation/api/native.rs',
+        'rust/crates/aws/src/cloudformation/api/tests.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/lambda/mod.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNWAFBinding' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNWAFBinding'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/api.rs',
+        'rust/crates/aws/src/cloudformation/api/compile.rs',
+        'rust/crates/aws/src/cloudformation/api/fingerprint.rs',
+        'rust/crates/aws/src/cloudformation/api/native.rs',
+        'rust/crates/aws/src/cloudformation/api/tests.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/lambda/mod.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNCallbackLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNCallbackLifecycle'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/api.rs',
+        'rust/crates/aws/src/cloudformation/api/compile.rs',
+        'rust/crates/aws/src/cloudformation/api/fingerprint.rs',
+        'rust/crates/aws/src/cloudformation/api/native.rs',
+        'rust/crates/aws/src/cloudformation/api/tests.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/lambda/mod.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/api.rs',
+        'rust/crates/aws/src/cloudformation/api/compile.rs',
+        'rust/crates/aws/src/cloudformation/api/fingerprint.rs',
+        'rust/crates/aws/src/cloudformation/api/native.rs',
+        'rust/crates/aws/src/cloudformation/api/tests.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'DelegatedRoleRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['DelegatedRoleRouting'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/api.rs',
+        'rust/crates/aws/src/cloudformation/api/compile.rs',
+        'rust/crates/aws/src/cloudformation/api/fingerprint.rs',
+        'rust/crates/aws/src/cloudformation/api/native.rs',
+        'rust/crates/aws/src/cloudformation/api/tests.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'CFNCustomResourceStack' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CFNCustomResourceStack'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/api.rs',
+        'rust/crates/aws/src/cloudformation/api/compile.rs',
+        'rust/crates/aws/src/cloudformation/api/fingerprint.rs',
+        'rust/crates/aws/src/cloudformation/api/native.rs',
+        'rust/crates/aws/src/cloudformation/api/tests.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/lambda/mod.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'GatewayMethods' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['GatewayMethods'].update({
+        'rust/crates/aws/src/apigateway/mod.rs',
+        'rust/crates/aws/src/apigateway/capabilities.json',
+        'rust/crates/aws/src/cloudformation/mod.rs',
+        'rust/crates/aws/src/cloudformation/api.rs',
+        'rust/crates/aws/src/cloudformation/api/compile.rs',
+        'rust/crates/aws/src/cloudformation/api/fingerprint.rs',
+        'rust/crates/aws/src/cloudformation/api/native.rs',
+        'rust/crates/aws/src/cloudformation/api/tests.rs',
+        'rust/crates/aws/src/cloudformation/compile.rs',
+        'rust/crates/aws/src/cloudformation/store.rs',
+        'rust/crates/aws/src/lambda/mod.rs',
+        'rust/crates/aws/src/lambda/policy.rs',
+        'rust/crates/aws/src/lambda/url.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+
+# Browser CPython host and worker.
+for _browser_python in (
+    'CatalogResourceLifecycle',
+    'LambdaExecutionRoleBridge',
+    'LambdaLogTailDisclosure',
+    'LambdaSourceEdit',
+):
+    if _browser_python in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_browser_python].update({
+            'rust/crates/browser/python/README.md',
+            'rust/crates/browser/python/loader.mjs',
+            'rust/crates/browser/python/loader.test.mjs',
+            'rust/crates/browser/python/runner.mjs',
+            'rust/crates/browser/python/runner.test.mjs',
+            'rust/crates/browser/python/tests/browser.py',
+            'rust/crates/browser/python/tests/check.mjs',
+            'rust/crates/browser/python/tests/guest.py',
+            'rust/crates/browser/python/wasi.mjs',
+            'rust/crates/python/Cargo.toml',
+            'rust/crates/python/examples/prepare_browser.rs',
+            'rust/crates/python/src/browser.rs',
+            'rust/crates/python/src/browser/platform.rs',
+            'rust/crates/python/src/exchange.rs',
+            'rust/crates/python/src/execution.rs',
+            'rust/crates/python/src/frame.rs',
+            'rust/crates/python/src/lib.rs',
+            'rust/crates/python/src/native/run.rs',
+            'rust/crates/python/src/package.rs',
+            'rust/crates/python/src/pinned.rs',
+            'rust/crates/python/src/tree.rs',
+            'rust/crates/python/src/wasi.rs',
+        })
+
+# Browser SSM profile and frame transfer.
+for _browser_ssm in (
+    'AWSServiceRouting',
+    'BrowserSessions',
+    'CloudTrailEventHistory',
+    'ConsoleHandoff',
+    'IAMConditionEvaluation',
+    'ProviderActor',
+    'ProviderPath',
+    'SSMBatchDeletion',
+    'SSMDocumentState',
+    'SSMDocumentVersionPage',
+    'SSMDurableCommands',
+    'SSMInventorySnapshots',
+    'SSMParameterState',
+    'SSMSecureString',
+    'STSSessionLifecycle',
+):
+    if _browser_ssm in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_browser_ssm].update({
+            'rust/crates/browser/Cargo.toml',
+            'rust/crates/browser/check.mjs',
+            'rust/crates/browser/src/lib.rs',
+            'rust/crates/simulator/Cargo.toml',
+            'rust/crates/simulator/build.rs',
+            'rust/crates/simulator/src/access.rs',
+            'rust/crates/simulator/src/access/handoff.rs',
+            'rust/crates/simulator/src/ingress.rs',
+            'rust/crates/simulator/src/lib.rs',
+            'rust/crates/simulator/src/schema.rs',
+        })
+
+# IAM capabilities.
+for _iam_caps in (
+    'AWSServiceRouting',
+    'CFNNativeIAMTransaction',
+    'CFNWAFBinding',
+    'EC2GuestAttachmentLifecycle',
+    'FirehoseS3Delivery',
+    'IAMAccessKeyMetadata',
+    'IAMBuiltinPinTransaction',
+    'IAMConditionEvaluation',
+    'IAMInstanceProfiles',
+    'IAMManagedPolicies',
+    'NativeIAMOwnership',
+    'STSSessionLifecycle',
+):
+    if _iam_caps in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_iam_caps].update({
+            'rust/crates/aws/src/iam/roles/mod.rs',
+            'rust/crates/aws/src/iam/roles/capabilities.json',
+            'rust/crates/aws/src/iam/roles/tests.rs',
+            'rust/crates/simulator/src/ingress.rs',
+        })
+
 BASE_MODELS.add('SakuraNetworkConsole')
 BASE_INVARIANTS['SakuraNetworkConsole'] = {
     'TypeOK',
@@ -17420,3 +20789,7547 @@ REQUIRED_SOURCE_SCOPES['SakuraNetworkConsole'] = {
     'tools/console/src/sakura-network.mjs',
     'tools/console/test/sakura-network.test.mjs',
 }
+
+# Browser Lambda integration.
+for _worker_lambda in (
+    'AWSServiceRouting',
+    'BrowserSessions',
+    'CatalogResourceLifecycle',
+    'CloudTrailEventHistory',
+    'CloudWatchLogsLifecycle',
+    'ConsoleHandoff',
+    'DelegatedRoleRouting',
+    'IAMConditionEvaluation',
+    'LambdaExecutionRoleBridge',
+    'LambdaLogTailDisclosure',
+    'LambdaSourceEdit',
+    'NativeIAMOwnership',
+    'ProviderActor',
+    'ProviderPath',
+    'SSMParameterState',
+):
+    if _worker_lambda in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_worker_lambda].update({
+            'rust/crates/aws/Cargo.toml',
+            'rust/crates/aws/src/lambda/mod.rs',
+            'rust/crates/aws/src/lambda/bridge.rs',
+            'rust/crates/aws/src/lambda/browser.rs',
+            'rust/crates/aws/src/lambda/browser/tests.rs',
+            'rust/crates/aws/src/lambda/execution.rs',
+            'rust/crates/aws/src/lambda/invoke.rs',
+            'rust/crates/aws/src/lambda/source.rs',
+            'rust/crates/aws/src/lambda/source/archive.rs',
+            'rust/crates/aws/src/lambda/url/visit.rs',
+            'rust/crates/aws/src/lib.rs',
+            'rust/crates/aws/src/shared/schema.rs',
+            'rust/crates/browser/Cargo.toml',
+            'rust/crates/browser/src/lambda.rs',
+            'rust/crates/browser/src/lib.rs',
+            'rust/crates/browser/worker/README.md',
+            'rust/crates/browser/worker/lambda.test.mjs',
+            'rust/crates/browser/worker/profile-check.mjs',
+            'rust/crates/browser/worker/simulator.mjs',
+            'rust/crates/browser/worker/simulator.test.mjs',
+            'rust/crates/python/Cargo.toml',
+            'rust/crates/python/src/execution.rs',
+            'rust/crates/python/src/frame.rs',
+            'rust/crates/python/src/lib.rs',
+            'rust/crates/python/src/names.rs',
+            'rust/crates/python/src/package.rs',
+            'rust/crates/python/src/package/browser.rs',
+            'rust/crates/python/src/package/tests.rs',
+            'rust/crates/python/src/tree.rs',
+            'rust/crates/simulator/Cargo.toml',
+            'rust/crates/simulator/build.rs',
+            'rust/crates/simulator/src/ingress.rs',
+            'rust/crates/simulator/src/ingress/worker.rs',
+            'rust/crates/simulator/src/schema.rs',
+        })
+
+# Browser REST stack exercises the shared permission and cleanup paths.
+for _browser_stack in (
+    'AWSServiceRouting',
+    'BrowserSessions',
+    'LambdaExecutionRoleBridge',
+    'RESTDeploymentSnapshot',
+    'RESTRouteMatching',
+    'RESTProxyEventBoundary',
+    'CFNFinalCleanupACK',
+    'StackOwnership',
+    'NativeIAMOwnership',
+    'GatewayMethods',
+):
+    if _browser_stack in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_browser_stack].add('rust/crates/browser/worker/stack.test.mjs')
+
+# SQS lifecycle
+if 'SQSLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SQSLifecycle'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/shared/schema.rs',
+        'rust/crates/aws/src/sqs/mod.rs',
+        'rust/crates/aws/src/sqs/capabilities.json',
+        'rust/crates/aws/src/sqs/input.rs',
+        'rust/crates/aws/src/sqs/output.rs',
+        'rust/crates/aws/src/sqs/store.rs',
+        'rust/crates/aws/src/sqs/store/batch.rs',
+        'rust/crates/aws/src/sqs/store/messages.rs',
+        'rust/crates/aws/src/sqs/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/sqs/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SQSStorageBudget' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SQSStorageBudget'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/shared/schema.rs',
+        'rust/crates/aws/src/sqs/mod.rs',
+        'rust/crates/aws/src/sqs/capabilities.json',
+        'rust/crates/aws/src/sqs/input.rs',
+        'rust/crates/aws/src/sqs/output.rs',
+        'rust/crates/aws/src/sqs/store.rs',
+        'rust/crates/aws/src/sqs/store/batch.rs',
+        'rust/crates/aws/src/sqs/store/messages.rs',
+        'rust/crates/aws/src/sqs/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/sqs/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SQSConsoleEpoch' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SQSConsoleEpoch'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/sqs/mod.rs',
+        'rust/crates/aws/src/sqs/capabilities.json',
+        'rust/crates/aws/src/sqs/input.rs',
+        'rust/crates/aws/src/sqs/output.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/sqs/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SNSQueueFanout' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SNSQueueFanout'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/shared/schema.rs',
+        'rust/crates/aws/src/sqs/mod.rs',
+        'rust/crates/aws/src/sqs/capabilities.json',
+        'rust/crates/aws/src/sqs/input.rs',
+        'rust/crates/aws/src/sqs/output.rs',
+        'rust/crates/aws/src/sqs/store.rs',
+        'rust/crates/aws/src/sqs/store/batch.rs',
+        'rust/crates/aws/src/sqs/store/messages.rs',
+        'rust/crates/aws/src/sqs/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/sqs/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SQSBatchDeletion' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SQSBatchDeletion'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/shared/schema.rs',
+        'rust/crates/aws/src/sqs/mod.rs',
+        'rust/crates/aws/src/sqs/capabilities.json',
+        'rust/crates/aws/src/sqs/input.rs',
+        'rust/crates/aws/src/sqs/output.rs',
+        'rust/crates/aws/src/sqs/store.rs',
+        'rust/crates/aws/src/sqs/store/batch.rs',
+        'rust/crates/aws/src/sqs/store/messages.rs',
+        'rust/crates/aws/src/sqs/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/sqs/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'IAMConditionEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMConditionEvaluation'].update({
+        'rust/crates/aws/src/sqs/mod.rs',
+        'rust/crates/aws/src/sqs/capabilities.json',
+        'rust/crates/aws/src/sqs/input.rs',
+        'rust/crates/aws/src/sqs/output.rs',
+        'rust/crates/rules/src/aws/sqs/mod.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/sqs/mod.rs',
+        'rust/crates/aws/src/sqs/capabilities.json',
+        'rust/crates/aws/src/sqs/input.rs',
+        'rust/crates/aws/src/sqs/output.rs',
+        'rust/crates/rules/src/aws/sqs/mod.rs',
+    })
+
+# DynamoDB regional admission and generation-bound state.
+if 'DynamoDBLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['DynamoDBLifecycle'].update({
+        'rust/crates/aws/src/dynamodb/mod.rs',
+        'rust/crates/aws/src/dynamodb/capabilities.json',
+        'rust/crates/aws/src/dynamodb/input.rs',
+        'rust/crates/aws/src/dynamodb/store.rs',
+        'rust/crates/aws/src/dynamodb/store/items.rs',
+        'rust/crates/aws/src/dynamodb/store/tests.rs',
+        'rust/crates/aws/src/dynamodb/value.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/shared/schema.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/dynamodb/mod.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/logs/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'DynamoDBAdmission' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['DynamoDBAdmission'].update({
+        'rust/crates/aws/src/dynamodb/mod.rs',
+        'rust/crates/aws/src/dynamodb/capabilities.json',
+        'rust/crates/aws/src/dynamodb/input.rs',
+        'rust/crates/aws/src/dynamodb/store.rs',
+        'rust/crates/aws/src/dynamodb/store/items.rs',
+        'rust/crates/aws/src/dynamodb/store/tests.rs',
+        'rust/crates/aws/src/dynamodb/value.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/shared/schema.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/dynamodb/mod.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/logs/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'DynamoDBConsoleEpoch' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['DynamoDBConsoleEpoch'].update({
+        'rust/crates/aws/src/dynamodb/mod.rs',
+        'rust/crates/aws/src/dynamodb/capabilities.json',
+        'rust/crates/aws/src/dynamodb/input.rs',
+        'rust/crates/aws/src/dynamodb/store.rs',
+        'rust/crates/aws/src/dynamodb/store/items.rs',
+        'rust/crates/aws/src/dynamodb/store/tests.rs',
+        'rust/crates/aws/src/dynamodb/value.rs',
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/shared/schema.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/aws/dynamodb/mod.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/logs/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'IAMConditionEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMConditionEvaluation'].update({
+        'rust/crates/aws/src/dynamodb/mod.rs',
+        'rust/crates/aws/src/dynamodb/capabilities.json',
+        'rust/crates/aws/src/dynamodb/input.rs',
+        'rust/crates/rules/src/aws/dynamodb/mod.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/dynamodb/mod.rs',
+        'rust/crates/aws/src/dynamodb/capabilities.json',
+        'rust/crates/aws/src/dynamodb/input.rs',
+        'rust/crates/rules/src/aws/dynamodb/mod.rs',
+    })
+
+# S2-08 SNS
+if 'SQSLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SQSLifecycle'].update({
+        'rust/crates/aws/src/sns/mod.rs',
+        'rust/crates/aws/src/sns/capabilities.json',
+        'rust/crates/aws/src/sns/input.rs',
+        'rust/crates/aws/src/sns/policy.rs',
+        'rust/crates/aws/src/sns/store/fanout.rs',
+        'rust/crates/rules/src/aws/sns/mod.rs',
+    })
+if 'SQSStorageBudget' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SQSStorageBudget'].update({
+        'rust/crates/aws/src/sns/mod.rs',
+        'rust/crates/aws/src/sns/capabilities.json',
+        'rust/crates/aws/src/sns/input.rs',
+        'rust/crates/aws/src/sns/policy.rs',
+        'rust/crates/aws/src/sns/store/fanout.rs',
+        'rust/crates/rules/src/aws/sns/mod.rs',
+    })
+if 'SNSLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SNSLifecycle'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/shared/schema.rs',
+        'rust/crates/aws/src/sns/mod.rs',
+        'rust/crates/aws/src/sns/capabilities.json',
+        'rust/crates/aws/src/sns/input.rs',
+        'rust/crates/aws/src/sns/policy.rs',
+        'rust/crates/aws/src/sns/store.rs',
+        'rust/crates/aws/src/sns/store/fanout.rs',
+        'rust/crates/aws/src/sns/store/publication.rs',
+        'rust/crates/aws/src/sns/store/subscriptions.rs',
+        'rust/crates/aws/src/sns/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/policy.rs',
+        'rust/crates/rules/src/policy/validate.rs',
+        'rust/crates/rules/src/aws/sns/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SNSAdmission' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SNSAdmission'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/shared/schema.rs',
+        'rust/crates/aws/src/sns/mod.rs',
+        'rust/crates/aws/src/sns/capabilities.json',
+        'rust/crates/aws/src/sns/input.rs',
+        'rust/crates/aws/src/sns/policy.rs',
+        'rust/crates/aws/src/sns/store.rs',
+        'rust/crates/aws/src/sns/store/fanout.rs',
+        'rust/crates/aws/src/sns/store/publication.rs',
+        'rust/crates/aws/src/sns/store/subscriptions.rs',
+        'rust/crates/aws/src/sns/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/policy.rs',
+        'rust/crates/rules/src/policy/validate.rs',
+        'rust/crates/rules/src/aws/sns/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SNSQueueFanout' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SNSQueueFanout'].update({
+        'rust/crates/aws/src/sns/mod.rs',
+        'rust/crates/aws/src/sns/capabilities.json',
+        'rust/crates/aws/src/sns/input.rs',
+        'rust/crates/aws/src/sns/policy.rs',
+        'rust/crates/aws/src/sns/store.rs',
+        'rust/crates/aws/src/sns/store/fanout.rs',
+        'rust/crates/aws/src/sns/store/publication.rs',
+        'rust/crates/aws/src/sns/store/subscriptions.rs',
+        'rust/crates/aws/src/sns/store/tests.rs',
+        'rust/crates/rules/src/policy.rs',
+        'rust/crates/rules/src/policy/validate.rs',
+        'rust/crates/rules/src/aws/sns/mod.rs',
+    })
+if 'IAMConditionEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMConditionEvaluation'].update({
+        'rust/crates/aws/src/sns/mod.rs',
+        'rust/crates/aws/src/sns/capabilities.json',
+        'rust/crates/aws/src/sns/input.rs',
+        'rust/crates/aws/src/sns/policy.rs',
+        'rust/crates/aws/src/sns/store/fanout.rs',
+        'rust/crates/rules/src/aws/sns/mod.rs',
+    })
+if 'SNSSubscriptionReadback' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SNSSubscriptionReadback'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/shared/schema.rs',
+        'rust/crates/aws/src/sns/mod.rs',
+        'rust/crates/aws/src/sns/capabilities.json',
+        'rust/crates/aws/src/sns/input.rs',
+        'rust/crates/aws/src/sns/policy.rs',
+        'rust/crates/aws/src/sns/store.rs',
+        'rust/crates/aws/src/sns/store/fanout.rs',
+        'rust/crates/aws/src/sns/store/publication.rs',
+        'rust/crates/aws/src/sns/store/subscriptions.rs',
+        'rust/crates/aws/src/sns/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/policy.rs',
+        'rust/crates/rules/src/policy/validate.rs',
+        'rust/crates/rules/src/aws/sns/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SNSConsoleResponseAdmission' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SNSConsoleResponseAdmission'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/shared/schema.rs',
+        'rust/crates/aws/src/sns/mod.rs',
+        'rust/crates/aws/src/sns/capabilities.json',
+        'rust/crates/aws/src/sns/input.rs',
+        'rust/crates/aws/src/sns/policy.rs',
+        'rust/crates/aws/src/sns/store.rs',
+        'rust/crates/aws/src/sns/store/fanout.rs',
+        'rust/crates/aws/src/sns/store/publication.rs',
+        'rust/crates/aws/src/sns/store/subscriptions.rs',
+        'rust/crates/aws/src/sns/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/policy.rs',
+        'rust/crates/rules/src/policy/validate.rs',
+        'rust/crates/rules/src/aws/sns/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SNSNotificationPolicyLifetime' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SNSNotificationPolicyLifetime'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/shared/schema.rs',
+        'rust/crates/aws/src/sns/mod.rs',
+        'rust/crates/aws/src/sns/capabilities.json',
+        'rust/crates/aws/src/sns/input.rs',
+        'rust/crates/aws/src/sns/policy.rs',
+        'rust/crates/aws/src/sns/store.rs',
+        'rust/crates/aws/src/sns/store/fanout.rs',
+        'rust/crates/aws/src/sns/store/publication.rs',
+        'rust/crates/aws/src/sns/store/subscriptions.rs',
+        'rust/crates/aws/src/sns/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/policy.rs',
+        'rust/crates/rules/src/policy/validate.rs',
+        'rust/crates/rules/src/aws/sns/mod.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/sns/mod.rs',
+        'rust/crates/aws/src/sns/capabilities.json',
+        'rust/crates/aws/src/sns/input.rs',
+        'rust/crates/aws/src/sns/policy.rs',
+        'rust/crates/aws/src/sns/store/fanout.rs',
+        'rust/crates/rules/src/aws/sns/mod.rs',
+    })
+
+if 'SNSAdmission' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SNSAdmission'].update({
+        'rust/crates/aws/src/shared/unique.rs',
+    })
+
+if 'SNSNotificationPolicyLifetime' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SNSNotificationPolicyLifetime'].update({
+        'rust/crates/aws/src/shared/unique.rs',
+    })
+
+# SimpleDB Query admission, state and CLI cancellation
+if 'IAMConditionEvaluation' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['IAMConditionEvaluation'].update({
+        'rust/crates/aws/src/simpledb/mod.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/rules/src/aws/simpledb/mod.rs',
+    })
+if 'SimpleDBLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SimpleDBLifecycle'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/simpledb/mod.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/aws/src/simpledb/store.rs',
+        'rust/crates/aws/src/simpledb/store/page.rs',
+        'rust/crates/aws/src/simpledb/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/simpledb/mod.rs',
+        'rust/crates/rules/src/aws/simpledb/select.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SimpleDBPageCursor' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SimpleDBPageCursor'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/simpledb/mod.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/aws/src/simpledb/store.rs',
+        'rust/crates/aws/src/simpledb/store/page.rs',
+        'rust/crates/aws/src/simpledb/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/simpledb/mod.rs',
+        'rust/crates/rules/src/aws/simpledb/select.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SimpleDBQueryAdmission' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SimpleDBQueryAdmission'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/simpledb/mod.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/aws/src/simpledb/store.rs',
+        'rust/crates/aws/src/simpledb/store/page.rs',
+        'rust/crates/aws/src/simpledb/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/simpledb/mod.rs',
+        'rust/crates/rules/src/aws/simpledb/select.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SimpleDBDomainMetadata' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SimpleDBDomainMetadata'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/simpledb/mod.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/aws/src/simpledb/store.rs',
+        'rust/crates/aws/src/simpledb/store/page.rs',
+        'rust/crates/aws/src/simpledb/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/simpledb/mod.rs',
+        'rust/crates/rules/src/aws/simpledb/select.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SimpleDBConsoleEpoch' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SimpleDBConsoleEpoch'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/simpledb/mod.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/aws/src/simpledb/store.rs',
+        'rust/crates/aws/src/simpledb/store/page.rs',
+        'rust/crates/aws/src/simpledb/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/simpledb/mod.rs',
+        'rust/crates/rules/src/aws/simpledb/select.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SimpleDBAttributeDelete' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SimpleDBAttributeDelete'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/simpledb/mod.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/aws/src/simpledb/store.rs',
+        'rust/crates/aws/src/simpledb/store/page.rs',
+        'rust/crates/aws/src/simpledb/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/simpledb/mod.rs',
+        'rust/crates/rules/src/aws/simpledb/select.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SimpleDBSelectPage' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SimpleDBSelectPage'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/simpledb/mod.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/aws/src/simpledb/store.rs',
+        'rust/crates/aws/src/simpledb/store/page.rs',
+        'rust/crates/aws/src/simpledb/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/simpledb/mod.rs',
+        'rust/crates/rules/src/aws/simpledb/select.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'SimpleDBSelectConsoleEpoch' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['SimpleDBSelectConsoleEpoch'].update({
+        'rust/crates/aws/src/lib.rs',
+        'rust/crates/aws/src/simpledb/mod.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/aws/src/simpledb/store.rs',
+        'rust/crates/aws/src/simpledb/store/page.rs',
+        'rust/crates/aws/src/simpledb/store/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/rules/src/lib.rs',
+        'rust/crates/rules/src/aws/simpledb/mod.rs',
+        'rust/crates/rules/src/aws/simpledb/select.rs',
+        'rust/crates/simulator/src/ingress.rs',
+    })
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/simpledb/mod.rs',
+        'rust/crates/aws/src/simpledb/capabilities.json',
+        'rust/crates/aws/src/simpledb/input.rs',
+        'rust/crates/rules/src/aws/simpledb/mod.rs',
+    })
+
+# Selected catalog models and exported operation definitions.
+for _scope in (
+    'AWSServiceRouting',
+    'CatalogResourceLifecycle',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws-catalog/Cargo.toml',
+            'rust/crates/aws-catalog/build.rs',
+            'rust/crates/aws-catalog/src/lib.rs',
+            'rust/crates/aws-catalog/src/model.rs',
+            'rust/crates/aws-catalog/src/spec.rs',
+        })
+
+# Catalog protocol and modeled wire values
+for _scope in (
+    'AppConfigDeployments',
+    'CatalogResourceLifecycle',
+    'CodeArtifactPackages',
+    'ControlTowerEnabledControls',
+    'GlacierArchiveJobs',
+    'SavingsPlanPurchase',
+    'SecurityIRCases',
+    'TNBPackageOnboarding',
+    'TrustedAdvisorAuthoredState',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws-catalog/Cargo.toml',
+            'rust/crates/aws-catalog/src/lib.rs',
+            'rust/crates/aws-catalog/src/model.rs',
+            'rust/crates/aws-catalog/src/query.rs',
+            'rust/crates/aws-catalog/src/query/form.rs',
+            'rust/crates/aws-catalog/src/query/tests.rs',
+            'rust/crates/aws-catalog/src/raw.rs',
+            'rust/crates/aws-catalog/src/rest.rs',
+            'rust/crates/aws-catalog/src/rest/date.rs',
+            'rust/crates/aws-catalog/src/rest/input.rs',
+            'rust/crates/aws-catalog/src/rest/tests.rs',
+            'rust/crates/aws-catalog/src/xml.rs',
+            'rust/crates/aws-catalog/src/xml/scalar.rs',
+            'rust/crates/aws-catalog/src/xml/tests.rs',
+        })
+
+# Catalog validation, persistence conversion and output projection
+for _scope in (
+    'AppConfigDeployments',
+    'CatalogResourceLifecycle',
+    'CodeArtifactPackages',
+    'ControlTowerEnabledControls',
+    'GlacierArchiveJobs',
+    'SavingsPlanPurchase',
+    'SecurityIRCases',
+    'TNBPackageOnboarding',
+    'TrustedAdvisorAuthoredState',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws-catalog/Cargo.toml',
+            'rust/crates/aws-catalog/build.rs',
+            'rust/crates/aws-catalog/src/lib.rs',
+            'rust/crates/aws-catalog/src/raw.rs',
+            'rust/crates/aws-catalog/src/raw/encode.rs',
+            'rust/crates/aws-catalog/src/response.rs',
+            'rust/crates/aws-catalog/src/response/render.rs',
+            'rust/crates/aws-catalog/src/response/tests.rs',
+            'rust/crates/aws-catalog/src/rest.rs',
+            'rust/crates/aws-catalog/src/rest/date.rs',
+            'rust/crates/aws-catalog/src/value.rs',
+            'rust/crates/aws-catalog/src/value/pattern.rs',
+            'rust/crates/aws-catalog/src/value/project.rs',
+            'rust/crates/aws-catalog/src/value/project/scalar.rs',
+            'rust/crates/aws-catalog/src/value/project/tests.rs',
+            'rust/crates/aws-catalog/src/value/scalar.rs',
+            'rust/crates/aws-catalog/src/value/scalar/date.rs',
+            'rust/crates/aws-catalog/src/value/scalar/number.rs',
+            'rust/crates/aws-catalog/src/value/scalar/tests.rs',
+            'rust/crates/aws-catalog/src/value/stamp.rs',
+            'rust/crates/aws-catalog/src/value/tests.rs',
+            'rust/crates/aws-catalog/src/xml.rs',
+            'rust/crates/aws-catalog/src/xml/scalar.rs',
+            'rust/generated/catalog-expanded.jsonl',
+            'tools/catalogspec/expanded/main.go',
+        })
+
+# Catalog resource transactions, pagination and idempotency
+for _scope in (
+    'A2IHumanLoops',
+    'ACMCertificates',
+    'ARCSafetyRules',
+    'AWSLicenseManagerAssociations',
+    'AppConfigDeployments',
+    'AppFabricResources',
+    'AppRunnerServiceLifecycle',
+    'AuroraClusterData',
+    'B2BITransformerJob',
+    'BackupRecoveryPoints',
+    'BeanstalkConfigurationTemplates',
+    'BeanstalkEnvironmentDeployments',
+    'BedrockFoundationCatalog',
+    'BudgetUsageThreshold',
+    'CURReportDelivery',
+    'CatalogResourceLifecycle',
+    'Cloud9Memberships',
+    'CloudMapHTTPRegistry',
+    'CloudSearchIndex',
+    'CodeBuildBuildLifecycle',
+    'CodeCommitGitReferences',
+    'ComputeOptimizerEnrollment',
+    'ConductorGroupBilling',
+    'ConductorPricingMembership',
+    'ConnectTaskContacts',
+    'ContinuumPackageDecisions',
+    'DSQLClusterPeering',
+    'DataExchangeAssets',
+    'DataPipelineCopyRun',
+    'DataSyncExecutions',
+    'DataZoneSubscriptions',
+    'DeadlineTaskLifecycle',
+    'DocDBClusterLifecycle',
+    'ECSTaskRevisionLifecycle',
+    'ECSTaskServiceLifecycle',
+    'EVSEnvironments',
+    'ElastiCacheSnapshotLifecycle',
+    'EntityResolutionMatching',
+    'EventBridgeRouting',
+    'FISExperimentFault',
+    'FirehoseS3Delivery',
+    'GameLiftStreamsAssociations',
+    'GlacierArchiveJobs',
+    'GrafanaWorkspacePermissions',
+    'HealthImagingImports',
+    'KendraIndexDocuments',
+    'KinesisStreamRecords',
+    'KinesisVideoRetention',
+    'LaunchWizardDeployments',
+    'LexDialogLifecycle',
+    'LightsailRecords',
+    'M2ApplicationVersions',
+    'MGNInventory',
+    'MQBrokerLifecycle',
+    'MWAAEnvironmentRules',
+    'MacieClassificationJob',
+    'ManagedBlockchainFabric',
+    'ManagedFlinkApplications',
+    'MarketplaceChangeSets',
+    'MediaLiveSchedule',
+    'MediaPackageOrigins',
+    'MemoryDBClusterACL',
+    'MigrationHubTracking',
+    'NetworkSecurityManager',
+    'OdbClusterLifecycle',
+    'OutpostsSiteInventory',
+    'PCSClusterLifecycle',
+    'PCSQueueAssociations',
+    'PersonalizePopularity',
+    'PrivateCALifecycle',
+    'RDSOwnedGenerationFence',
+    'RDSPrivatePostgresTopology',
+    'RedshiftDataStatements',
+    'ResourceExplorerSearch',
+    'ResourceShareInvitations',
+    'SARPolicyAuthorizationTarget',
+    'SESLocalDomainProof',
+    'SESLocalMailbox',
+    'SavingsPlanPurchase',
+    'SecureBrowserAssociations',
+    'SecurityIRCases',
+    'ServerlessRepoVersions',
+    'ServiceCatalogProvisioning',
+    'ServiceQuotaDiscovery',
+    'ServiceQuotaRequests',
+    'SiteWiseAssets',
+    'StandaloneAccountProfile',
+    'ThinClientEnvironments',
+    'TimestreamRecordLifecycle',
+    'UserNotificationsDelivery',
+    'VerifiedPermissionsDecision',
+    'WellArchitectedMilestones',
+    'XRayTraceStore',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws-catalog/Cargo.toml',
+            'rust/crates/aws-catalog/src/lib.rs',
+            'rust/crates/aws-catalog/src/store.rs',
+            'rust/crates/aws-catalog/src/store/page.rs',
+            'rust/crates/aws-catalog/src/store/page/list.rs',
+            'rust/crates/aws-catalog/src/store/page/tests.rs',
+            'rust/crates/aws-catalog/src/store/read.rs',
+            'rust/crates/aws-catalog/src/store/read/tests.rs',
+            'rust/crates/aws-catalog/src/store/replay.rs',
+            'rust/crates/aws-catalog/src/store/replay/tests.rs',
+            'rust/crates/aws-catalog/src/store/write.rs',
+            'rust/crates/aws-catalog/src/store/write/tests.rs',
+        })
+
+# Modules split out of shared ingress, schema and provider sources retain
+# the verification scope of the code from which they originated.
+for _scope in (
+    'ObjectStore',
+    'S3Versions',
+    'S3MultipartState',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws/src/apigateway/service.rs',
+            'rust/crates/aws/src/cloudformation/service.rs',
+            'rust/crates/aws/src/dynamodb/service.rs',
+            'rust/crates/aws/src/iam/service.rs',
+            'rust/crates/aws/src/lambda/service.rs',
+            'rust/crates/aws/src/logs/service.rs',
+            'rust/crates/aws/src/s3/service.rs',
+            'rust/crates/aws/src/simpledb/service.rs',
+            'rust/crates/aws/src/sns/service.rs',
+            'rust/crates/aws/src/sqs/service.rs',
+            'rust/crates/aws/src/ssm/service.rs',
+            'rust/crates/aws/src/sts/service.rs',
+            'rust/crates/rules/src/aws/mod.rs',
+            'rust/crates/rules/src/aws/sts/mod.rs',
+            'rust/crates/simulator/services.rs',
+            'rust/crates/simulator/src/ingress/services.rs',
+        })
+for _scope in (
+    'StackOwnership',
+    'CloudWatchLogsLifecycle',
+    'CFNConditionAdmission',
+    'CFNFinalCleanupACK',
+    'CFNConditionMemoDepth',
+    'CFNPhysicalResourceACK',
+    'CFNEventHistory',
+    'CFNParameterSnapshot',
+    'CFNNativeIAMTransaction',
+    'CFNParameterRuleAdmission',
+    'CFNWAFBinding',
+    'CFNCallbackLifecycle',
+    'Cloud9Memberships',
+    'CFNCustomResourceStack',
+    'StackIngressRevocation',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws/src/apigateway/service.rs',
+            'rust/crates/aws/src/cloudformation/service.rs',
+            'rust/crates/aws/src/dynamodb/service.rs',
+            'rust/crates/aws/src/iam/service.rs',
+            'rust/crates/aws/src/lambda/service.rs',
+            'rust/crates/aws/src/logs/service.rs',
+            'rust/crates/aws/src/s3/service.rs',
+            'rust/crates/aws/src/simpledb/service.rs',
+            'rust/crates/aws/src/sns/service.rs',
+            'rust/crates/aws/src/sqs/service.rs',
+            'rust/crates/aws/src/ssm/service.rs',
+            'rust/crates/aws/src/sts/service.rs',
+            'rust/crates/rules/src/aws/mod.rs',
+            'rust/crates/simulator/services.rs',
+            'rust/crates/simulator/src/ingress/services.rs',
+        })
+for _scope in (
+    'NativeIAMOwnership',
+    'LambdaLogTailDisclosure',
+    'IAMConditionEvaluation',
+    'ParticipantSessionLifecycle',
+    'LambdaExecutionRoleBridge',
+    'LambdaSourceEdit',
+    'DelegatedRoleRouting',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws/src/apigateway/service.rs',
+            'rust/crates/aws/src/cloudformation/service.rs',
+            'rust/crates/aws/src/dynamodb/service.rs',
+            'rust/crates/aws/src/iam/service.rs',
+            'rust/crates/aws/src/lambda/service.rs',
+            'rust/crates/aws/src/logs/service.rs',
+            'rust/crates/aws/src/s3/service.rs',
+            'rust/crates/aws/src/simpledb/service.rs',
+            'rust/crates/aws/src/sns/service.rs',
+            'rust/crates/aws/src/sqs/service.rs',
+            'rust/crates/aws/src/ssm/service.rs',
+            'rust/crates/aws/src/sts/service.rs',
+            'rust/crates/rules/src/aws/sts/mod.rs',
+            'rust/crates/simulator/services.rs',
+            'rust/crates/simulator/src/ingress/services.rs',
+        })
+for _scope in (
+    'RESTDeploymentSnapshot',
+    'SQSLifecycle',
+    'SQSStorageBudget',
+    'BrowserSessions',
+    'ProviderActor',
+    'ProviderPath',
+    'SQSConsoleEpoch',
+    'DynamoDBLifecycle',
+    'DynamoDBAdmission',
+    'RESTRouteMatching',
+    'RESTProxyEventBoundary',
+    'DynamoDBConsoleEpoch',
+    'LandingAccessAdmission',
+    'SNSLifecycle',
+    'SNSAdmission',
+    'WAFRequestEvaluation',
+    'IAMInstanceProfiles',
+    'IAMBuiltinPinTransaction',
+    'SSMDurableCommands',
+    'SNSQueueFanout',
+    'SQSBatchDeletion',
+    'EC2GuestAttachmentLifecycle',
+    'SSMDocumentState',
+    'CanonicalVMComposition',
+    'NativeCommandIssuer',
+    'SimpleDBLifecycle',
+    'SimpleDBPageCursor',
+    'SimpleDBQueryAdmission',
+    'SimpleDBDomainMetadata',
+    'SNSSubscriptionReadback',
+    'SNSConsoleResponseAdmission',
+    'SSMDocumentVersionPage',
+    'SimpleDBConsoleEpoch',
+    'SimpleDBAttributeDelete',
+    'SimpleDBSelectPage',
+    'SimpleDBSelectConsoleEpoch',
+    'SNSNotificationPolicyLifetime',
+    'SSMInventorySnapshots',
+    'FirehoseS3Delivery',
+    'GatewayMethods',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws/src/apigateway/service.rs',
+            'rust/crates/aws/src/cloudformation/service.rs',
+            'rust/crates/aws/src/dynamodb/service.rs',
+            'rust/crates/aws/src/iam/service.rs',
+            'rust/crates/aws/src/lambda/service.rs',
+            'rust/crates/aws/src/logs/service.rs',
+            'rust/crates/aws/src/s3/service.rs',
+            'rust/crates/aws/src/simpledb/service.rs',
+            'rust/crates/aws/src/sns/service.rs',
+            'rust/crates/aws/src/sqs/service.rs',
+            'rust/crates/aws/src/ssm/service.rs',
+            'rust/crates/aws/src/sts/service.rs',
+            'rust/crates/simulator/services.rs',
+            'rust/crates/simulator/src/ingress/services.rs',
+        })
+for _scope in (
+    'SSMParameterState',
+    'ConsoleHandoff',
+    'SSMBatchDeletion',
+    'SSMSecureString',
+    'CloudTrailEventHistory',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws/src/apigateway/service.rs',
+            'rust/crates/aws/src/cloudformation/service.rs',
+            'rust/crates/aws/src/dynamodb/service.rs',
+            'rust/crates/aws/src/iam/service.rs',
+            'rust/crates/aws/src/lambda/service.rs',
+            'rust/crates/aws/src/logs/service.rs',
+            'rust/crates/aws/src/s3/service.rs',
+            'rust/crates/aws/src/shared/audit.rs',
+            'rust/crates/aws/src/shared/mod.rs',
+            'rust/crates/aws/src/shared/wire.rs',
+            'rust/crates/aws/src/simpledb/service.rs',
+            'rust/crates/aws/src/sns/service.rs',
+            'rust/crates/aws/src/sqs/service.rs',
+            'rust/crates/aws/src/ssm/service.rs',
+            'rust/crates/aws/src/sts/service.rs',
+            'rust/crates/simulator/services.rs',
+            'rust/crates/simulator/src/ingress/services.rs',
+        })
+for _scope in (
+    'SecretsVersionLifecycle',
+    'SakuraDiskMetadata',
+    'SakuraServerMetadata',
+    'KMSRoleGrantLifecycle',
+    'KMSScheduledDeletion',
+    'CloudWatchAlarmEvaluation',
+    'KinesisVideoRetention',
+    'MigrationHubTracking',
+    'CloudMapHTTPRegistry',
+    'StandaloneAccountProfile',
+    'OrganizationsMembership',
+    'OrganizationsSCP',
+    'KinesisStreamRecords',
+    'ApplicationScalingWorker',
+    'ApplicationScalingScheduleRecovery',
+    'ConductorGroupBilling',
+    'XRayTraceStore',
+    'EventBridgeRouting',
+    'OutpostsSiteInventory',
+    'GuardDutyFindings',
+    'AuditManagerAssessmentReport',
+    'MemoryDBClusterACL',
+    'FISExperimentFault',
+    'CodeGuruProfilerAggregates',
+    'SiteWiseAssets',
+    'ContinuumPackageDecisions',
+    'DevOpsInvestigations',
+    'ROSAClusters',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/rules/src/aws/mod.rs',
+        })
+for _scope in (
+    'CatalogResourceLifecycle',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/Cargo.lock',
+            'rust/crates/aws/src/apigateway/service.rs',
+            'rust/crates/aws/src/cloudformation/service.rs',
+            'rust/crates/aws/src/dynamodb/service.rs',
+            'rust/crates/aws/src/iam/service.rs',
+            'rust/crates/aws/src/lambda/service.rs',
+            'rust/crates/aws/src/logs/service.rs',
+            'rust/crates/aws/src/s3/service.rs',
+            'rust/crates/aws/src/simpledb/service.rs',
+            'rust/crates/aws/src/sns/service.rs',
+            'rust/crates/aws/src/sqs/service.rs',
+            'rust/crates/aws/src/ssm/service.rs',
+            'rust/crates/aws/src/sts/service.rs',
+            'rust/crates/catalog-business/Cargo.toml',
+            'rust/crates/catalog-compute/Cargo.toml',
+            'rust/crates/catalog-data/Cargo.toml',
+            'rust/crates/catalog-integration/Cargo.toml',
+            'rust/crates/catalog-management/Cargo.toml',
+            'rust/crates/catalog-media/Cargo.toml',
+            'rust/crates/catalog-ml/Cargo.toml',
+            'rust/crates/catalog-network/Cargo.toml',
+            'rust/crates/catalog-security/Cargo.toml',
+            'rust/crates/rules/src/aws/mod.rs',
+            'rust/crates/simulator/services.rs',
+            'rust/crates/simulator/src/ingress/services.rs',
+            'rust/crates/simulator/src/lib.rs',
+        })
+for _scope in (
+    'STSSessionLifecycle',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws/src/apigateway/service.rs',
+            'rust/crates/aws/src/cloudformation/service.rs',
+            'rust/crates/aws/src/dynamodb/service.rs',
+            'rust/crates/aws/src/iam/service.rs',
+            'rust/crates/aws/src/lambda/service.rs',
+            'rust/crates/aws/src/logs/service.rs',
+            'rust/crates/aws/src/s3/service.rs',
+            'rust/crates/aws/src/shared/query.rs',
+            'rust/crates/aws/src/simpledb/service.rs',
+            'rust/crates/aws/src/sns/service.rs',
+            'rust/crates/aws/src/sqs/service.rs',
+            'rust/crates/aws/src/ssm/service.rs',
+            'rust/crates/aws/src/sts/service.rs',
+            'rust/crates/rules/src/aws/sts/mod.rs',
+            'rust/crates/simulator/services.rs',
+            'rust/crates/simulator/src/ingress/services.rs',
+        })
+for _scope in (
+    'StoreConnectionLifetime',
+    'RePostMemberQuestions',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws/src/apigateway/service.rs',
+            'rust/crates/aws/src/cloudformation/service.rs',
+            'rust/crates/aws/src/dynamodb/service.rs',
+            'rust/crates/aws/src/iam/service.rs',
+            'rust/crates/aws/src/lambda/service.rs',
+            'rust/crates/aws/src/logs/service.rs',
+            'rust/crates/aws/src/s3/service.rs',
+            'rust/crates/aws/src/simpledb/service.rs',
+            'rust/crates/aws/src/sns/service.rs',
+            'rust/crates/aws/src/sqs/service.rs',
+            'rust/crates/aws/src/ssm/service.rs',
+            'rust/crates/aws/src/sts/service.rs',
+            'rust/crates/rules/src/aws/mod.rs',
+            'rust/crates/simulator/services.rs',
+        })
+for _scope in (
+    'AWSServiceRouting',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws/src/apigateway/service.rs',
+            'rust/crates/aws/src/cloudformation/service.rs',
+            'rust/crates/aws/src/dynamodb/service.rs',
+            'rust/crates/aws/src/iam/service.rs',
+            'rust/crates/aws/src/lambda/service.rs',
+            'rust/crates/aws/src/logs/service.rs',
+            'rust/crates/aws/src/s3/service.rs',
+            'rust/crates/aws/src/shared/wire.rs',
+            'rust/crates/aws/src/simpledb/service.rs',
+            'rust/crates/aws/src/sns/service.rs',
+            'rust/crates/aws/src/sqs/service.rs',
+            'rust/crates/aws/src/ssm/service.rs',
+            'rust/crates/aws/src/sts/service.rs',
+            'rust/crates/rules/src/aws/sts/mod.rs',
+            'rust/crates/simulator/services.rs',
+            'rust/crates/simulator/src/ingress/services.rs',
+        })
+for _scope in (
+    'IAMAccessKeyMetadata',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws/src/apigateway/service.rs',
+            'rust/crates/aws/src/cloudformation/service.rs',
+            'rust/crates/aws/src/dynamodb/service.rs',
+            'rust/crates/aws/src/iam/service.rs',
+            'rust/crates/aws/src/lambda/service.rs',
+            'rust/crates/aws/src/logs/service.rs',
+            'rust/crates/aws/src/s3/service.rs',
+            'rust/crates/aws/src/shared/audit.rs',
+            'rust/crates/aws/src/simpledb/service.rs',
+            'rust/crates/aws/src/sns/service.rs',
+            'rust/crates/aws/src/sqs/service.rs',
+            'rust/crates/aws/src/ssm/service.rs',
+            'rust/crates/aws/src/sts/service.rs',
+            'rust/crates/simulator/services.rs',
+            'rust/crates/simulator/src/ingress/services.rs',
+        })
+
+# Catalog operation dispatch
+for _scope in (
+    'A2IHumanLoops',
+    'ACMCertificates',
+    'ARCSafetyRules',
+    'AWSLicenseManagerAssociations',
+    'AWSServiceRouting',
+    'AgentCoreRuntimeLifecycle',
+    'AppConfigDeployments',
+    'AppFabricResources',
+    'AppRunnerServiceLifecycle',
+    'AppStreamProvisioning',
+    'AppSyncResolverPath',
+    'ApplicationScalingWorker',
+    'ArtifactDocumentCatalog',
+    'AthenaQueryExecutions',
+    'AuditManagerAssessmentReport',
+    'AuroraClusterData',
+    'B2BITransformerJob',
+    'BackupRecoveryPoints',
+    'BeanstalkEnvironmentDeployments',
+    'BedrockFoundationCatalog',
+    'BraketQuantumTasks',
+    'BudgetUsageThreshold',
+    'CURReportDelivery',
+    'CatalogResourceLifecycle',
+    'ChimeSDKSessions',
+    'CleanRoomsProtectedQuery',
+    'Cloud9Memberships',
+    'CloudControlParameterRequest',
+    'CloudDirectoryGraph',
+    'CloudMapHTTPRegistry',
+    'CloudSearchIndex',
+    'CloudTrailEventHistory',
+    'CloudWANPolicyAttachments',
+    'CodeArtifactPackages',
+    'CodeBuildBuildLifecycle',
+    'CodeCommitGitReferences',
+    'CodeDeployDeployments',
+    'CodeGuruProfilerAggregates',
+    'CodePipelineExecutions',
+    'CodeStarBranchNotificationDelivery',
+    'ComprehendClassification',
+    'ComprehendMedicalJobs',
+    'ComputeOptimizerEnrollment',
+    'ConductorPricingMembership',
+    'ConfigRecording',
+    'ConnectTaskContacts',
+    'ContinuumPackageDecisions',
+    'ControlTowerEnabledControls',
+    'CostExplorerMeasuredQueries',
+    'DMSFullLoadCheckpoint',
+    'DSQLClusterPeering',
+    'DataExchangeAssets',
+    'DataPipelineCopyRun',
+    'DataSyncExecutions',
+    'DataZoneSubscriptions',
+    'DeadlineTaskLifecycle',
+    'DetectiveMembership',
+    'DevOpsGuruInsights',
+    'DeviceFarmDevicePools',
+    'DocDBClusterLifecycle',
+    'ECSTaskServiceLifecycle',
+    'EFSMountTargets',
+    'EKSClusterLifecycle',
+    'EVSEnvironments',
+    'EVSSelfDeployed',
+    'EntityResolutionMatching',
+    'EventBridgeRouting',
+    'FISExperimentFault',
+    'FirehoseS3Delivery',
+    'FirewallManagerShieldPolicy',
+    'FleetWiseVehicles',
+    'ForecastDatasetImports',
+    'FraudDetectorVersions',
+    'GameLiftAnywhereHosting',
+    'GameLiftStreamsAssociations',
+    'GlacierArchiveJobs',
+    'GlobalAcceleratorListeners',
+    'GlueVisualJobRun',
+    'GrafanaWorkspacePermissions',
+    'GreengrassDeployments',
+    'GuardDutyFindings',
+    'HealthEventVisibility',
+    'HealthImagingImports',
+    'IoTCertificateAttachments',
+    'IoTJobExecutions',
+    'IoTWirelessUplinkRouting',
+    'KendraIndexDocuments',
+    'KeyspacesTypeUse',
+    'KinesisStreamRecords',
+    'KinesisVideoRetention',
+    'LaunchWizardDeployments',
+    'LexDialogLifecycle',
+    'LightsailRecords',
+    'LocationGeofenceEvents',
+    'M2ApplicationVersions',
+    'MQBrokerLifecycle',
+    'MacieClassificationJob',
+    'ManagedBlockchainFabric',
+    'ManagedBlockchainProposals',
+    'ManagedFlinkApplications',
+    'MarketplaceAgreements',
+    'MarketplaceChangeSets',
+    'MediaConnectFlows',
+    'MediaLiveSchedule',
+    'MediaPackageOrigins',
+    'MediaTailorSessions',
+    'MemoryDBClusterACL',
+    'MigrationHubTracking',
+    'NeptuneGraphLifecycle',
+    'NetworkSecurityManager',
+    'OdbClusterLifecycle',
+    'OmicsReferenceImport',
+    'OpenSearchDocumentStore',
+    'OrganizationsMembership',
+    'OrganizationsSCP',
+    'PCSClusterLifecycle',
+    'PCSQueueAssociations',
+    'PersonalizePopularity',
+    'PollyLexicons',
+    'PrivateCALifecycle',
+    'PushLocalSink',
+    'QBusinessDocumentIndex',
+    'QuickSightSharing',
+    'RDSOwnedGenerationFence',
+    'RDSPrivatePostgresTopology',
+    'RedshiftDataStatements',
+    'ResilienceHubAppVersions',
+    'ResourceExplorerSearch',
+    'ResourceShareInvitations',
+    'SARPolicyAuthorizationTarget',
+    'SESLocalDomainProof',
+    'SESLocalMailbox',
+    'SMSLocalSink',
+    'SavingsPlanPurchase',
+    'SecureBrowserAssociations',
+    'SecurityHubFindings',
+    'SecurityIRCases',
+    'SecurityLakeSubscribers',
+    'ServerlessRepoVersions',
+    'ServiceCatalogProvisioning',
+    'ServiceQuotaDiscovery',
+    'ServiceQuotaRequests',
+    'ShieldProtectionGroups',
+    'SignerRevocation',
+    'SimpleWorkflowExecution',
+    'SiteWiseAssets',
+    'SocialMessagingLink',
+    'StandaloneAccountProfile',
+    'StorageGatewayAppliance',
+    'TNBPackageOnboarding',
+    'ThinClientEnvironments',
+    'TimestreamRecordLifecycle',
+    'TrustedAdvisorAuthoredState',
+    'UserNotificationsDelivery',
+    'VPCLatticeRequestPath',
+    'VerifiedPermissionsDecision',
+    'WellArchitectedMilestones',
+    'WorkSpacesLifecycle',
+    'XRayTraceStore',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws-catalog/build.rs',
+            'rust/crates/aws-catalog/src/detail.rs',
+            'rust/crates/aws-catalog/src/detail/tests.rs',
+            'rust/crates/aws-catalog/src/dispatch.rs',
+            'rust/crates/aws-catalog/src/dispatch/special.rs',
+            'rust/crates/aws-catalog/src/dispatch/tests.rs',
+            'rust/crates/aws-catalog/src/effective.rs',
+            'rust/crates/aws-catalog/src/effective/tests.rs',
+            'rust/crates/aws-catalog/src/failure.rs',
+            'rust/crates/aws-catalog/src/failure/family.rs',
+            'rust/crates/aws-catalog/src/failure/tests.rs',
+            'rust/crates/aws-catalog/src/form.rs',
+            'rust/crates/aws-catalog/src/form/media.rs',
+            'rust/crates/aws-catalog/src/form/tests.rs',
+            'rust/crates/aws-catalog/src/lib.rs',
+            'rust/crates/aws-catalog/src/model.rs',
+            'rust/crates/aws-catalog/src/query.rs',
+            'rust/crates/aws-catalog/src/query/form.rs',
+            'rust/crates/aws-catalog/src/region.rs',
+            'rust/crates/aws-catalog/src/region/endpoints.rs',
+            'rust/crates/aws-catalog/src/region/tests.rs',
+            'rust/crates/aws-catalog/src/route.rs',
+            'rust/crates/aws-catalog/src/route/bind.rs',
+            'rust/crates/aws-catalog/src/route/tests.rs',
+            'rust/crates/aws-catalog/src/spec.rs',
+            'rust/crates/aws-catalog/src/validate.rs',
+            'rust/crates/aws-catalog/src/validate/tests.rs',
+            'rust/crates/aws-catalog/src/wire.rs',
+            'rust/crates/aws-catalog/src/wire/json.rs',
+            'rust/crates/aws-catalog/src/wire/media.rs',
+            'rust/crates/aws-catalog/src/wire/tests.rs',
+        })
+
+# Catalog resource identity and admission
+for _scope in (
+    'A2IHumanLoops',
+    'ACMCertificates',
+    'ARCSafetyRules',
+    'AWSLicenseManagerAssociations',
+    'AppConfigDeployments',
+    'AppFabricResources',
+    'AppRunnerServiceLifecycle',
+    'AuroraClusterData',
+    'B2BITransformerJob',
+    'BackupRecoveryPoints',
+    'BeanstalkConfigurationTemplates',
+    'BeanstalkEnvironmentDeployments',
+    'BedrockFoundationCatalog',
+    'BudgetUsageThreshold',
+    'CURReportDelivery',
+    'CatalogResourceLifecycle',
+    'Cloud9Memberships',
+    'CloudMapHTTPRegistry',
+    'CloudSearchIndex',
+    'CodeBuildBuildLifecycle',
+    'CodeCommitGitReferences',
+    'ComputeOptimizerEnrollment',
+    'ConductorGroupBilling',
+    'ConductorPricingMembership',
+    'ConnectTaskContacts',
+    'DSQLClusterPeering',
+    'DataExchangeAssets',
+    'DataPipelineCopyRun',
+    'DataSyncExecutions',
+    'DataZoneSubscriptions',
+    'DeadlineTaskLifecycle',
+    'DocDBClusterLifecycle',
+    'ECSTaskRevisionLifecycle',
+    'ECSTaskServiceLifecycle',
+    'EVSEnvironments',
+    'ElastiCacheSnapshotLifecycle',
+    'EntityResolutionMatching',
+    'EventBridgeRouting',
+    'FISExperimentFault',
+    'FirehoseS3Delivery',
+    'GameLiftStreamsAssociations',
+    'GlacierArchiveJobs',
+    'GrafanaWorkspacePermissions',
+    'HealthImagingImports',
+    'KendraIndexDocuments',
+    'KinesisStreamRecords',
+    'KinesisVideoRetention',
+    'LaunchWizardDeployments',
+    'LexDialogLifecycle',
+    'LightsailRecords',
+    'M2ApplicationVersions',
+    'MGNInventory',
+    'MQBrokerLifecycle',
+    'MWAAEnvironmentRules',
+    'MacieClassificationJob',
+    'ManagedBlockchainFabric',
+    'ManagedFlinkApplications',
+    'MarketplaceChangeSets',
+    'MediaLiveSchedule',
+    'MediaPackageOrigins',
+    'MemoryDBClusterACL',
+    'MigrationHubTracking',
+    'NetworkSecurityManager',
+    'OdbClusterLifecycle',
+    'OutpostsSiteInventory',
+    'PCSClusterLifecycle',
+    'PCSQueueAssociations',
+    'PersonalizePopularity',
+    'PrivateCALifecycle',
+    'RDSOwnedGenerationFence',
+    'RDSPrivatePostgresTopology',
+    'RedshiftDataStatements',
+    'ResourceExplorerSearch',
+    'ResourceShareInvitations',
+    'SARPolicyAuthorizationTarget',
+    'SESLocalDomainProof',
+    'SESLocalMailbox',
+    'SavingsPlanPurchase',
+    'SecureBrowserAssociations',
+    'SecurityIRCases',
+    'ServerlessRepoVersions',
+    'ServiceCatalogProvisioning',
+    'ServiceQuotaDiscovery',
+    'ServiceQuotaRequests',
+    'SiteWiseAssets',
+    'StandaloneAccountProfile',
+    'ThinClientEnvironments',
+    'TimestreamRecordLifecycle',
+    'UserNotificationsDelivery',
+    'VerifiedPermissionsDecision',
+    'WellArchitectedMilestones',
+    'XRayTraceStore',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws-catalog/src/authorize.rs',
+            'rust/crates/aws-catalog/src/authorize/compound.rs',
+            'rust/crates/aws-catalog/src/authorize/roles.rs',
+            'rust/crates/aws-catalog/src/authorize/tests.rs',
+            'rust/crates/aws-catalog/src/detail.rs',
+            'rust/crates/aws-catalog/src/detail/tests.rs',
+            'rust/crates/aws-catalog/src/dispatch.rs',
+            'rust/crates/aws-catalog/src/dispatch/tests.rs',
+            'rust/crates/aws-catalog/src/generate.rs',
+            'rust/crates/aws-catalog/src/generate/id.rs',
+            'rust/crates/aws-catalog/src/generate/tests.rs',
+            'rust/crates/aws-catalog/src/lib.rs',
+            'rust/crates/aws-catalog/src/lookup.rs',
+            'rust/crates/aws-catalog/src/lookup/parent.rs',
+            'rust/crates/aws-catalog/src/lookup/tests.rs',
+            'rust/crates/aws-catalog/src/members.rs',
+            'rust/crates/aws-catalog/src/members/tests.rs',
+            'rust/crates/aws-catalog/src/references.rs',
+            'rust/crates/aws-catalog/src/references/tests.rs',
+            'rust/crates/aws-catalog/src/response.rs',
+            'rust/crates/aws-catalog/src/response/render.rs',
+            'rust/crates/aws-catalog/src/store.rs',
+            'rust/crates/aws-catalog/src/store/read.rs',
+            'rust/crates/aws-catalog/src/tags.rs',
+            'rust/crates/aws-catalog/src/tags/tests.rs',
+            'rust/crates/aws-catalog/src/validate.rs',
+            'rust/crates/aws-catalog/src/value.rs',
+        })
+
+# EC2 shared input model
+for _scope in (
+    'CatalogResourceLifecycle',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws-catalog/src/effective.rs',
+            'rust/crates/aws-catalog/src/effective/ec2.rs',
+        })
+
+# Catalog lifecycle and table execution
+for _scope in (
+    'A2IHumanLoops',
+    'ACMCertificates',
+    'ARCSafetyRules',
+    'AWSLicenseManagerAssociations',
+    'AppConfigDeployments',
+    'AppFabricResources',
+    'AppRunnerServiceLifecycle',
+    'AuroraClusterData',
+    'B2BITransformerJob',
+    'BackupRecoveryPoints',
+    'BeanstalkConfigurationTemplates',
+    'BeanstalkEnvironmentDeployments',
+    'BedrockFoundationCatalog',
+    'BudgetUsageThreshold',
+    'CURReportDelivery',
+    'CatalogResourceLifecycle',
+    'Cloud9Memberships',
+    'CloudMapHTTPRegistry',
+    'CloudSearchIndex',
+    'CodeBuildBuildLifecycle',
+    'CodeCommitGitReferences',
+    'ComputeOptimizerEnrollment',
+    'ConductorGroupBilling',
+    'ConductorPricingMembership',
+    'ConnectTaskContacts',
+    'ContinuumPackageDecisions',
+    'DSQLClusterPeering',
+    'DataExchangeAssets',
+    'DataPipelineCopyRun',
+    'DataSyncExecutions',
+    'DataZoneSubscriptions',
+    'DeadlineTaskLifecycle',
+    'DocDBClusterLifecycle',
+    'ECSTaskRevisionLifecycle',
+    'ECSTaskServiceLifecycle',
+    'EVSEnvironments',
+    'ElastiCacheSnapshotLifecycle',
+    'EntityResolutionMatching',
+    'EventBridgeRouting',
+    'FISExperimentFault',
+    'FirehoseS3Delivery',
+    'GameLiftStreamsAssociations',
+    'GlacierArchiveJobs',
+    'GrafanaWorkspacePermissions',
+    'HealthImagingImports',
+    'KendraIndexDocuments',
+    'KinesisStreamRecords',
+    'KinesisVideoRetention',
+    'LaunchWizardDeployments',
+    'LexDialogLifecycle',
+    'LightsailRecords',
+    'M2ApplicationVersions',
+    'MGNInventory',
+    'MQBrokerLifecycle',
+    'MWAAEnvironmentRules',
+    'MacieClassificationJob',
+    'ManagedBlockchainFabric',
+    'ManagedFlinkApplications',
+    'MarketplaceChangeSets',
+    'MediaLiveSchedule',
+    'MediaPackageOrigins',
+    'MemoryDBClusterACL',
+    'MigrationHubTracking',
+    'NetworkSecurityManager',
+    'OdbClusterLifecycle',
+    'OutpostsSiteInventory',
+    'PCSClusterLifecycle',
+    'PCSQueueAssociations',
+    'PersonalizePopularity',
+    'PrivateCALifecycle',
+    'RDSOwnedGenerationFence',
+    'RDSPrivatePostgresTopology',
+    'RedshiftDataStatements',
+    'ResourceExplorerSearch',
+    'ResourceShareInvitations',
+    'SARPolicyAuthorizationTarget',
+    'SESLocalDomainProof',
+    'SESLocalMailbox',
+    'SavingsPlanPurchase',
+    'SecureBrowserAssociations',
+    'SecurityIRCases',
+    'ServerlessRepoVersions',
+    'ServiceCatalogProvisioning',
+    'ServiceQuotaDiscovery',
+    'ServiceQuotaRequests',
+    'SiteWiseAssets',
+    'StandaloneAccountProfile',
+    'ThinClientEnvironments',
+    'TimestreamRecordLifecycle',
+    'UserNotificationsDelivery',
+    'VerifiedPermissionsDecision',
+    'WellArchitectedMilestones',
+    'XRayTraceStore',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws-catalog/src/admit.rs',
+            'rust/crates/aws-catalog/src/admit/tests.rs',
+            'rust/crates/aws-catalog/src/lib.rs',
+            'rust/crates/aws-catalog/src/list.rs',
+            'rust/crates/aws-catalog/src/list/tests.rs',
+            'rust/crates/aws-catalog/src/mutation.rs',
+            'rust/crates/aws-catalog/src/prepare.rs',
+            'rust/crates/aws-catalog/src/prepare/create.rs',
+            'rust/crates/aws-catalog/src/prepare/tests.rs',
+            'rust/crates/aws-catalog/src/project.rs',
+            'rust/crates/aws-catalog/src/project/hooks.rs',
+            'rust/crates/aws-catalog/src/project/tags_output.rs',
+            'rust/crates/aws-catalog/src/project/tests.rs',
+            'rust/crates/aws-catalog/src/remove.rs',
+            'rust/crates/aws-catalog/src/remove/tests.rs',
+            'rust/crates/aws-catalog/src/table.rs',
+            'rust/crates/aws-catalog/src/table/change.rs',
+            'rust/crates/aws-catalog/src/table/tests.rs',
+            'rust/crates/aws-catalog/src/tagging.rs',
+            'rust/crates/aws-catalog/src/tagging/tests.rs',
+            'rust/crates/aws-catalog/src/tagging/visibility.rs',
+        })
+
+# MSK configuration revisions and cluster attachments
+if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CatalogResourceLifecycle'].add('rust/crates/aws-catalog/src/checks/msk.rs')
+
+# RTB Fabric gateway and paired link metadata
+if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CatalogResourceLifecycle'].add('rust/crates/aws-catalog/src/table/rtb.rs')
+
+for _scope in ("CatalogResourceLifecycle", "TimestreamRecordLifecycle"):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            "rust/crates/aws-catalog/src/table/timestream.rs",
+            "rust/crates/aws-catalog/src/table/timestream/records.rs",
+        })
+
+for _scope in ('CatalogResourceLifecycle', 'AthenaQueryExecutions'):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].add('rust/crates/aws-catalog/src/table/athena.rs')
+if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CatalogResourceLifecycle'].update({
+        'rust/crates/aws-catalog/src/table/schemas.rs',
+        'rust/crates/aws-catalog/src/table/schemas/versions.rs',
+    })
+
+for _scope in ('CatalogResourceLifecycle', 'OdbClusterLifecycle'):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws-catalog/src/table/odb.rs',
+            'rust/crates/aws-catalog/src/table/odb/clusters.rs',
+            'rust/crates/aws-catalog/src/table/odb/validation.rs',
+        })
+
+# Authenticated catalog gateway and audit history
+for _scope in (
+    'AWSServiceRouting',
+    'CatalogResourceLifecycle',
+    'CloudTrailEventHistory',
+):
+    if _scope in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_scope].update({
+            'rust/crates/aws-catalog/src/authorize.rs',
+            'rust/crates/aws-catalog/src/describe.rs',
+            'rust/crates/aws-catalog/src/describe/capabilities.rs',
+            'rust/crates/aws-catalog/src/describe/tests.rs',
+            'rust/crates/aws-catalog/src/generate/id.rs',
+            'rust/crates/aws-catalog/src/history.rs',
+            'rust/crates/aws-catalog/src/history/tests.rs',
+            'rust/crates/aws-catalog/src/lib.rs',
+            'rust/crates/aws-catalog/src/mutation.rs',
+            'rust/crates/cli/src/server.rs',
+            'rust/crates/simulator/src/catalog.rs',
+            'rust/crates/simulator/src/ingress.rs',
+            'rust/crates/simulator/src/lib.rs',
+        })
+
+if 'GCPServiceOperations' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['GCPServiceOperations'].update({
+        'rust/crates/gcp/src/cloudscheduler/locations.rs',
+        'rust/crates/gcp/src/cloudscheduler/service.rs',
+        'rust/crates/rules/src/gcp/cloudscheduler/locations.rs',
+        'rust/crates/simulator/tests/gcp_cloudscheduler.rs',
+        'rust/crates/gcp/src/cloudsql/mod.rs',
+        'rust/crates/gcp/src/cloudsql/operations.rs',
+        'rust/crates/gcp/src/cloudsql/service.rs',
+        'rust/crates/rules/src/gcp/cloudsql/flags.rs',
+        'rust/crates/rules/src/gcp/cloudsql/mod.rs',
+        'rust/crates/simulator/build.rs',
+        'rust/crates/simulator/services.rs',
+        'rust/crates/simulator/src/ingress.rs',
+        'rust/crates/simulator/src/ingress/services.rs',
+    })
+
+if 'CodePipelineExecutions' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CodePipelineExecutions'].update({
+        'rust/crates/catalog-integration/src/codeconnections/mod.rs',
+        'rust/crates/catalog-integration/src/codeconnections/service.rs',
+        'rust/crates/catalog-integration/src/codeconnections/tests.rs',
+        'rust/crates/catalog-integration/src/lib.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/cli/src/startup.rs',
+        'rust/crates/cli/src/startup/connections.rs',
+        'rust/crates/rules/src/aws/codeconnections.rs',
+        'rust/crates/simulator/build.rs',
+        'rust/crates/simulator/services.rs',
+        'rust/crates/simulator/src/catalog.rs',
+        'rust/crates/simulator/src/ingress.rs',
+        'rust/crates/simulator/src/ingress/services.rs',
+    })
+
+if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CatalogResourceLifecycle'].update({
+        'rust/crates/catalog-integration/src/codeconnections/mod.rs',
+        'rust/crates/catalog-integration/src/codeconnections/service.rs',
+        'rust/crates/catalog-integration/src/codeconnections/tests.rs',
+        'rust/crates/cli/src/server.rs',
+        'rust/crates/cli/src/startup.rs',
+        'rust/crates/cli/src/startup/connections.rs',
+        'rust/crates/rules/src/aws/codeconnections.rs',
+    })
+
+if 'AppEngineTraffic' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AppEngineTraffic'].update({
+        'rust/crates/gcp/src/appengine/service.rs',
+        'rust/crates/rules/src/gcp/appengine/locations.rs',
+    })
+
+if 'AWSServiceRouting' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['AWSServiceRouting'].update({
+        'rust/crates/aws/src/cloudfront/service.rs',
+        'rust/crates/gcp/src/cloudscheduler/service.rs',
+        'rust/crates/catalog-integration/src/codeconnections/service.rs',
+        'rust/crates/gcp/src/appengine/service.rs',
+        'rust/crates/gcp/src/catalog/service.rs',
+        'rust/crates/gcp/src/telcoautomation/service.rs',
+        'rust/crates/gcp/src/cloudsql/service.rs',
+    })
+
+if 'GCPServiceOperations' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['GCPServiceOperations'].update({
+        'rust/crates/gcp/src/catalog/mod.rs',
+        'rust/crates/gcp/src/catalog/service.rs',
+        'rust/crates/gcp/src/catalog/spec.rs',
+        'rust/crates/gcp/src/catalog/store.rs',
+        'rust/crates/gcp/src/catalog/tests.rs',
+        'rust/crates/rules/src/gcp/catalog/mod.rs',
+        'rust/crates/simulator/tests/gcp_catalog.rs',
+        'rust/crates/gcp/src/cloudsql/patch.rs',
+    })
+
+if 'CatalogResourceLifecycle' in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES['CatalogResourceLifecycle'].add('rust/crates/aws-catalog/src/checks/lattice.rs')
+
+# Native VPC inventory, DNS settings and ownership.
+for _vpc_model in (
+    'AWSServiceRouting',
+    'CatalogResourceLifecycle',
+    'EC2DetachedNetworkACLRules',
+    'EC2DetachedSecurityGroupRules',
+    'EC2InternetGatewayAttachment',
+    'EC2InternetGatewayLifecycle',
+    'EC2LegacyNativeMainRepair',
+    'EC2NativeDefaultRouteLifecycle',
+    'EC2NativeIPv4RouteSet',
+    'EC2NativeNetworkACLAssociation',
+    'EC2NativeRouteAssociationLifecycle',
+    'EC2NativeRouteTableLifecycle',
+    'EC2NativeSubnetLifecycle',
+    'EC2NativeSubnetPublicIPv4',
+    'EC2NativeSubnetTags',
+    'EC2NativeVPCChildren',
+    'EC2NativeVPCDeleteReview',
+    'EC2NativeVPCMainRoute',
+    'EC2NativeVPCTags',
+    'EC2RouteTableInventoryPages',
+    'EC2RouteTableRead',
+    'EC2SecurityGroupRead',
+    'EC2VPCDNSAttributes',
+    'EC2VPCOwnership',
+    'IAMConditionEvaluation',
+):
+    if _vpc_model in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_vpc_model].update({
+            'rust/crates/aws/src/ec2/input.rs',
+            'rust/crates/aws/src/ec2/mod.rs',
+            'rust/crates/aws/src/ec2/selection.rs',
+            'rust/crates/aws/src/ec2/selection/filters.rs',
+            'rust/crates/aws/src/ec2/service.rs',
+            'rust/crates/aws/src/ec2/store.rs',
+            'rust/crates/aws/src/ec2/store/catalog.rs',
+            'rust/crates/aws/src/ec2/store/ownership.rs',
+            'rust/crates/aws/src/ec2/store/tests.rs',
+            'rust/crates/aws/src/ec2/xml.rs',
+        })
+
+# Route 53 public zones and saved answers.
+for _dns_model in (
+    'Route53AtomicBatch',
+    'IAMConditionEvaluation',
+    'AWSServiceRouting',
+    'SESLocalDomainProof',
+):
+    if _dns_model in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_dns_model].update({
+            'rust/crates/aws/src/route53/capabilities.json',
+            'rust/crates/aws/src/route53/dns.rs',
+            'rust/crates/aws/src/route53/input.rs',
+            'rust/crates/aws/src/route53/mod.rs',
+            'rust/crates/aws/src/route53/output.rs',
+            'rust/crates/aws/src/route53/service.rs',
+            'rust/crates/aws/src/route53/store.rs',
+            'rust/crates/aws/src/route53/tests.rs',
+            'rust/crates/aws/src/route53/xml.rs',
+        })
+
+# ELBv2 regional metadata.
+for _elb_control in (
+    'ALBNativePlacement',
+    'AWSServiceRouting',
+    'CatalogResourceLifecycle',
+    'EC2NativeSubnetLifecycle',
+    'EC2SecurityGroupRead',
+    'ELBTargetLifecycle',
+    'IAMConditionEvaluation',
+    'VpcOriginReferenceLifecycle',
+    'WAFRequestEvaluation',
+):
+    if _elb_control in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_elb_control].update({
+            'rust/crates/aws/src/elb/form.rs',
+            'rust/crates/aws/src/elb/form/action.rs',
+            'rust/crates/aws/src/elb/mod.rs',
+            'rust/crates/aws/src/elb/query.rs',
+            'rust/crates/aws/src/elb/query/describe.rs',
+            'rust/crates/aws/src/elb/service.rs',
+            'rust/crates/aws/src/elb/store.rs',
+            'rust/crates/aws/src/elb/store/list.rs',
+            'rust/crates/aws/src/elb/store/placement.rs',
+            'rust/crates/aws/src/elb/store/registration.rs',
+            'rust/crates/aws/src/elb/tags.rs',
+            'rust/crates/aws/src/elb/tests.rs',
+            'rust/crates/aws/src/elb/xml.rs',
+        })
+
+# KMS, Secrets Manager, Support, CodeStar Notifications, CodeCatalyst and the
+# Connect practices. Each model names the files that hold its state.
+for _owner, _files in {
+    'SecretVersionListing': {
+        'rust/crates/aws/src/secretsmanager/list.rs',
+    },
+    'KMSAliasCatalog': {
+        'rust/crates/aws/src/kms/aliases.rs',
+        'rust/crates/aws/src/kms/aliases/page.rs',
+        'rust/crates/aws/src/kms/aliases/tests.rs',
+    },
+    'SecretMetadataUpdate': {
+        'rust/crates/aws/src/secretsmanager/mod.rs',
+        'rust/crates/aws/tests/secrets_metadata.rs',
+    },
+    'SupportCaseLifecycle': {
+        'rust/crates/aws/src/support/files.rs',
+        'rust/crates/aws/src/support/mod.rs',
+        'rust/crates/aws/src/support/read.rs',
+        'rust/crates/aws/src/support/service.rs',
+        'rust/crates/aws/src/support/store.rs',
+        'rust/crates/aws/tests/support_notifications.rs',
+        'rust/crates/rules/src/aws/support/mod.rs',
+    },
+    'KMSRoleGrantLifecycle': {
+        'rust/crates/aws/src/kms/grants.rs',
+        'rust/crates/aws/src/kms/grants/page.rs',
+        'rust/crates/aws/src/kms/grants/tests.rs',
+        'rust/crates/aws/src/kms/grants/token.rs',
+        'rust/crates/aws/src/shared/sdk/mod.rs',
+        'rust/crates/aws/src/shared/sdk/sessions.rs',
+    },
+    'KMSScheduledDeletion': {
+        'rust/crates/aws/src/kms/store/deletion.rs',
+        'rust/crates/aws/src/kms/store/list.rs',
+        'rust/crates/aws/src/kms/store/tests.rs',
+    },
+    'CodeStarBranchNotificationDelivery': {
+        'rust/crates/aws/src/codestar-notifications/list.rs',
+        'rust/crates/aws/src/codestar-notifications/mod.rs',
+        'rust/crates/aws/src/codestar-notifications/service.rs',
+        'rust/crates/aws/src/codestar-notifications/store.rs',
+        'rust/crates/aws/src/codestar-notifications/write.rs',
+        'rust/crates/aws/tests/support_notifications.rs',
+        'rust/crates/rules/src/aws/codestar-notifications/mod.rs',
+    },
+    'CodeCatalystProjects': {
+        'rust/crates/aws/src/codecatalyst/fixture.rs',
+        'rust/crates/aws/src/codecatalyst/http_api.rs',
+        'rust/crates/aws/src/codecatalyst/mod.rs',
+        'rust/crates/aws/src/codecatalyst/service.rs',
+        'rust/crates/aws/src/codecatalyst/store.rs',
+        'rust/crates/aws/src/codecatalyst/tests.rs',
+        'rust/crates/aws/tests/codecatalyst_projects.rs',
+        'rust/crates/cli/src/startup/fixtures.rs',
+        'rust/crates/rules/src/aws/codecatalyst/mod.rs',
+    },
+    'ConnectDecisions': {
+        'rust/crates/aws/src/connect_practice.rs',
+        'rust/crates/aws/src/connect_practice/stock.rs',
+        'rust/crates/aws/tests/connect_practice.rs',
+    },
+    'HealthAppointments': {
+        'rust/crates/aws/src/connect_practice.rs',
+        'rust/crates/aws/tests/connect_practice.rs',
+    },
+}.items():
+    if _owner in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Virtual machine library parts (Issue 1265)
+for _owner, _files in {
+    'GuestCommandLifecycle': {
+        'rust/crates/guest/src/channel.rs',
+        'rust/crates/guest/src/command.rs',
+        'rust/crates/guest/src/command/error.rs',
+        'rust/crates/guest/src/command/lifecycle.rs',
+        'rust/crates/guest/src/command/tests.rs',
+        'rust/crates/guest/src/lib.rs',
+        'rust/crates/guest/src/qga.rs',
+        'rust/crates/guest/src/qga/context.rs',
+        'rust/crates/guest/src/qga/error.rs',
+        'rust/crates/guest/src/qga/protocol.rs',
+        'rust/crates/guest/src/qga/readiness.rs',
+        'rust/crates/guest/src/qga/readiness/tests.rs',
+        'rust/crates/guest/src/qga/tests.rs',
+    },
+    'DurableGuestLease': {
+        'rust/crates/guest/src/lease.rs',
+        'rust/crates/guest/src/lib.rs',
+    },
+    'SSMDurableCommands': {
+        'rust/crates/guest/src/battle/instance/commands.rs',
+        'rust/crates/guest/src/battle/instance/commands/tests.rs',
+        'rust/crates/guest/src/battle/instance/commands/tests/mock.rs',
+        'rust/crates/guest/src/battle/instance/commands/worker.rs',
+        'rust/crates/guest/src/command.rs',
+        'rust/crates/guest/src/command/durable.rs',
+        'rust/crates/guest/src/command/error.rs',
+        'rust/crates/guest/src/command/lifecycle.rs',
+        'rust/crates/guest/src/command/tests.rs',
+        'rust/crates/guest/src/lib.rs',
+    },
+    'NICSessionBookkeeping': {
+        'rust/crates/guest/src/lib.rs',
+        'rust/crates/guest/src/net/sessions.rs',
+        'rust/crates/guest/src/net/sessions/delivery.rs',
+        'rust/crates/guest/src/net/sessions/state.rs',
+        'rust/crates/guest/src/net/sessions/tests.rs',
+    },
+    'ProbeOperationLifecycle': {
+        'rust/crates/guest/src/lib.rs',
+        'rust/crates/guest/src/probe.rs',
+        'rust/crates/guest/src/probe/operation.rs',
+        'rust/crates/guest/src/probe/operation/tests.rs',
+        'rust/crates/guest/src/probe/scope.rs',
+        'rust/crates/guest/src/probe/scope/tests.rs',
+        'rust/crates/guest/src/probe/nic.rs',
+        'rust/crates/guest/src/probe/nic/exchange.rs',
+        'rust/crates/guest/src/probe/nic/stream.rs',
+        'rust/crates/guest/src/probe/nic/tests.rs',
+        'rust/crates/guest/src/probe/wire.rs',
+        'rust/crates/guest/src/probe/wire/tests.rs',
+    },
+    'TCPRouteClassification': {
+        'rust/crates/guest/src/lib.rs',
+        'rust/crates/guest/src/net.rs',
+        'rust/crates/guest/src/net/routes.rs',
+        'rust/crates/guest/src/net/routes/tests.rs',
+    },
+    'FrameCodecLifecycle': {
+        'rust/crates/guest/src/lib.rs',
+        'rust/crates/guest/src/net/frame.rs',
+        'rust/crates/guest/src/net/frame/tests.rs',
+    },
+    'PersistentTransportLifecycle': {
+        'rust/crates/guest/src/lib.rs',
+        'rust/crates/guest/src/probe/observer.rs',
+        'rust/crates/guest/src/probe/observer/tests.rs',
+    },
+    'PacketAdmission': {
+        'rust/crates/guest/src/lib.rs',
+        'rust/crates/guest/src/net.rs',
+        'rust/crates/guest/src/net/packet.rs',
+        'rust/crates/guest/src/net/packet/tests.rs',
+    },
+    'EngineLifecycle': {
+        'rust/Cargo.lock',
+        'rust/Cargo.toml',
+        'rust/crates/guest/Cargo.toml',
+        'rust/crates/guest/src/lib.rs',
+        'rust/crates/guest/src/net.rs',
+        'rust/crates/guest/src/net/tcp.rs',
+        'rust/crates/guest/src/net/tcp/connection.rs',
+        'rust/crates/guest/src/net/tcp/link.rs',
+        'rust/crates/guest/src/net/tcp/tests.rs',
+    },
+    'ARPTrustedReply': {
+        'rust/crates/guest/src/lib.rs',
+        'rust/crates/guest/src/net.rs',
+        'rust/crates/guest/src/net/arp.rs',
+        'rust/crates/guest/src/net/arp/tests.rs',
+    },
+    'PassiveServiceBoundary': {
+        'rust/crates/guest/src/lib.rs',
+        'rust/crates/guest/src/probe/passive.rs',
+        'rust/crates/guest/src/probe/passive/tests.rs',
+    },
+    'HTTPObservationLifecycle': {
+        'rust/crates/guest/src/lib.rs',
+        'rust/crates/guest/src/probe/exchange.rs',
+        'rust/crates/guest/src/probe/exchange/tests.rs',
+        'rust/crates/guest/src/probe/header.rs',
+        'rust/crates/guest/src/probe/header/tests.rs',
+        'rust/crates/guest/src/probe/observer.rs',
+        'rust/crates/guest/src/probe/observer/tests.rs',
+    },
+    'CommandDispatchLifecycle': {
+        'rust/crates/guest/src/lib.rs',
+        'rust/crates/guest/src/probe.rs',
+        'rust/crates/guest/src/probe/command.rs',
+        'rust/crates/guest/src/probe/command/tests.rs',
+    },
+    'OwnedProbeSessionLifecycle': {
+        'rust/crates/guest/src/lib.rs',
+        'rust/crates/guest/src/probe/outcome.rs',
+        'rust/crates/guest/src/probe/outcome/tests.rs',
+        'rust/crates/guest/src/probe/owned.rs',
+        'rust/crates/guest/src/probe/owned/tests.rs',
+        'rust/crates/guest/src/probe/owned/transaction.rs',
+    },
+    'OwnedProbeAttachmentLifecycle': {
+        'rust/crates/guest/src/lib.rs',
+        'rust/crates/guest/src/probe/attachment.rs',
+        'rust/crates/guest/src/probe/attachment/dial.rs',
+        'rust/crates/guest/src/probe/attachment/tests.rs',
+    },
+    'OwnedProbeDispatchPolicy': {
+        'rust/crates/guest/src/lib.rs',
+        'rust/crates/guest/src/net.rs',
+        'rust/crates/guest/src/net/arp.rs',
+        'rust/crates/guest/src/net/arp/tests.rs',
+        'rust/crates/guest/src/probe/owned.rs',
+        'rust/crates/guest/src/probe/owned/tests.rs',
+        'rust/crates/guest/src/probe/owned/transaction.rs',
+    },
+    'EC2GuestAttachmentLifecycle': {
+        'rust/crates/guest/src/battle/instance/nic.rs',
+        'rust/crates/guest/src/battle/instance/nic/tests.rs',
+        'rust/crates/guest/src/lease.rs',
+        'rust/crates/guest/src/lib.rs',
+        'rust/crates/guest/src/probe/attachment.rs',
+        'rust/crates/guest/src/probe/attachment/dial.rs',
+        'rust/crates/guest/src/probe/attachment/tests.rs',
+    },
+    'CanonicalVMComposition': {
+        'rust/crates/guest/src/battle.rs',
+        'rust/crates/guest/src/battle/admission.rs',
+        'rust/crates/guest/src/battle/capabilities.rs',
+        'rust/crates/guest/src/battle/capabilities/registry.rs',
+        'rust/crates/guest/src/battle/capabilities/registry/origin.rs',
+        'rust/crates/guest/src/battle/capabilities/registry/registration.rs',
+        'rust/crates/guest/src/battle/capabilities/registry/tests.rs',
+        'rust/crates/guest/src/battle/capabilities/response.rs',
+        'rust/crates/guest/src/battle/capabilities/response/tests.rs',
+        'rust/crates/guest/src/battle/capabilities/tests.rs',
+        'rust/crates/guest/src/battle/document.rs',
+        'rust/crates/guest/src/battle/instance.rs',
+        'rust/crates/guest/src/battle/instance/backend.rs',
+        'rust/crates/guest/src/battle/instance/backend/lifecycle.rs',
+        'rust/crates/guest/src/battle/instance/backend/provider.rs',
+        'rust/crates/guest/src/battle/instance/backend/tests.rs',
+        'rust/crates/guest/src/battle/instance/backend/tests/mock.rs',
+        'rust/crates/guest/src/battle/instance/fleet.rs',
+        'rust/crates/guest/src/battle/instance/fleet/attempt.rs',
+        'rust/crates/guest/src/battle/instance/fleet/machine.rs',
+        'rust/crates/guest/src/battle/instance/fleet/tests.rs',
+        'rust/crates/guest/src/battle/instance/nic.rs',
+        'rust/crates/guest/src/battle/instance/nic/tests.rs',
+        'rust/crates/guest/src/battle/instance/properties.rs',
+        'rust/crates/guest/src/battle/instance/retirement.rs',
+        'rust/crates/guest/src/battle/instance/retirement/tests.rs',
+        'rust/crates/guest/src/battle/instance/tests.rs',
+        'rust/crates/guest/src/battle/loader.rs',
+        'rust/crates/guest/src/battle/loader/tests.rs',
+        'rust/crates/guest/src/battle/storage.rs',
+        'rust/crates/guest/src/battle/tests.rs',
+        'rust/crates/guest/src/bundle.rs',
+        'rust/crates/guest/src/bundle/archive.rs',
+        'rust/crates/guest/src/bundle/embedded.rs',
+        'rust/crates/guest/src/bundle/manifest.rs',
+        'rust/crates/guest/src/bundle/storage.rs',
+        'rust/crates/guest/src/bundle/tests.rs',
+        'rust/crates/guest/src/process.rs',
+        'rust/crates/guest/src/process/attempt.rs',
+        'rust/crates/guest/src/process/darwin.rs',
+        'rust/crates/guest/src/process/darwin/platform.rs',
+        'rust/crates/guest/src/process/darwin/platform/inherited.rs',
+        'rust/crates/guest/src/process/darwin/protocol.rs',
+        'rust/crates/guest/src/process/darwin/supervisor.rs',
+        'rust/crates/guest/src/process/linux.rs',
+        'rust/crates/guest/src/process/linux/platform.rs',
+        'rust/crates/guest/src/process/linux/tests.rs',
+        'rust/crates/guest/src/process/nic.rs',
+        'rust/crates/guest/src/process/nic/tests.rs',
+        'rust/crates/guest/src/qmp.rs',
+        'rust/crates/guest/src/qmp/error.rs',
+        'rust/crates/guest/src/qmp/protocol.rs',
+        'rust/crates/guest/src/qmp/tests.rs',
+        'rust/crates/guest/src/seed.rs',
+        'rust/crates/guest/src/seed/iso.rs',
+        'rust/crates/guest/src/seed/tests.rs',
+        'rust/crates/guest/src/vm.rs',
+        'rust/crates/guest/src/vm/control.rs',
+        'rust/crates/guest/src/vm/launch.rs',
+        'rust/crates/guest/src/vm/network.rs',
+        'rust/crates/guest/src/vm/nic.rs',
+        'rust/crates/guest/src/vm/prepare.rs',
+        'rust/crates/guest/src/vm/prepare/storage.rs',
+        'rust/crates/guest/src/vm/prepare/tests.rs',
+        'rust/crates/guest/src/vm/recover.rs',
+        'rust/crates/guest/src/vm/recover/storage.rs',
+        'rust/crates/guest/src/vm/recover/tests.rs',
+        'rust/crates/guest/tests/supervisor.rs',
+        'rust/crates/guest/tests/supervisor/darwin.rs',
+    },
+    'ParticipantSessionLifecycle': {
+        'rust/crates/guest/src/battle/instance/sessions.rs',
+        'rust/crates/guest/src/battle/instance/sessions/channel.rs',
+        'rust/crates/guest/src/battle/instance/sessions/tests.rs',
+        'rust/crates/guest/src/channel.rs',
+        'rust/crates/guest/src/lib.rs',
+        'rust/crates/guest/src/session.rs',
+        'rust/crates/guest/src/session/error.rs',
+        'rust/crates/guest/src/session/protocol.rs',
+        'rust/crates/guest/src/session/tests.rs',
+        'rust/crates/guest/src/session/transport.rs',
+        'rust/crates/guest/src/vm/session.rs',
+    },
+    'OwnedClockQualification': {
+        'rust/crates/guest/src/lib.rs',
+        'rust/crates/guest/src/probeclock.rs',
+        'rust/crates/guest/src/probeclock/http.rs',
+        'rust/crates/guest/src/probeclock/platform.rs',
+        'rust/crates/guest/src/probeclock/platform/tests.rs',
+        'rust/crates/guest/src/probeclock/tests.rs',
+    },
+    'MacPreparationAdmission': {
+        'rust/crates/guest/src/hvf.rs',
+        'rust/crates/guest/src/hvf/cli/cli.rs',
+        'rust/crates/guest/src/hvf/cli/main.rs',
+        'rust/crates/guest/src/hvf/cli/tests.rs',
+        'rust/crates/guest/src/hvf/cli/verify.rs',
+        'rust/crates/guest/src/hvf/image.rs',
+        'rust/crates/guest/src/hvf/image/tests.rs',
+        'rust/crates/guest/src/hvf/tests.rs',
+        'rust/crates/guest/src/lib.rs',
+    },
+}.items():
+    if _owner in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# The older Rust port PRs (#1309 to #1407): the modules stand beside their Go counterparts.
+for _owners, _files in (
+    (
+        (
+            'ALBNativePlacement',
+            'AWSServiceRouting',
+            'CFNCallbackLifecycle',
+            'CFNConditionAdmission',
+            'CFNConditionMemoDepth',
+            'CFNCustomResourceStack',
+            'CFNEventHistory',
+            'CFNFinalCleanupACK',
+            'CFNNativeIAMTransaction',
+            'CFNParameterRuleAdmission',
+            'CFNParameterSnapshot',
+            'CFNPhysicalResourceACK',
+            'CFNWAFBinding',
+            'CanonicalVMComposition',
+            'DelegatedRoleRouting',
+            'EC2InternetGatewayAttachment',
+            'EC2InternetGatewayInventoryPages',
+            'EC2InternetGatewayLifecycle',
+            'EC2NativeDefaultRouteLifecycle',
+            'EC2NativeIPv4RouteSet',
+            'EC2NativeRouteAssociationLifecycle',
+            'EC2NativeRouteAssociationReplacement',
+            'EC2NativeRouteTableLifecycle',
+            'EC2NativeSubnetLifecycle',
+            'EC2NativeSubnetTags',
+            'EC2NativeVPCChildren',
+            'EC2NativeVPCDeleteReview',
+            'EC2NativeVPCMainRoute',
+            'EC2NativeVPCTags',
+            'EC2RouteTableInventoryPages',
+            'EC2RouteTableRead',
+            'EC2SecurityGroupRead',
+            'EC2VPCDNSAttributes',
+            'EC2VPCOwnership',
+            'ELBTargetLifecycle',
+            'GatewayMethods',
+            'IAMBuiltinPinTransaction',
+            'IAMConditionEvaluation',
+            'IAMInstanceProfiles',
+            'LambdaExecutionRoleBridge',
+            'LambdaLogTailDisclosure',
+            'LambdaSourceEdit',
+            'RESTProxyEventBoundary',
+            'RESTRouteMatching',
+            'STSSessionLifecycle',
+            'StackIngressRevocation',
+            'VpcOriginReferenceLifecycle',
+            'WAFAssociationAuthorization',
+            'WAFRateLimit',
+            'WAFRequestEvaluation',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/elb.rs',
+            'rust/crates/aws/src/cloudformation/elb/declaration.rs',
+            'rust/crates/aws/src/cloudformation/elb/tests.rs',
+            'rust/crates/aws/src/cloudformation/waf.rs',
+            'rust/crates/aws/src/elb/capabilities.json',
+        ),
+    ),
+    (
+        (
+            'ALBNativePlacement',
+            'AWSServiceRouting',
+            'CFNCallbackLifecycle',
+            'CFNCustomResourceStack',
+            'CFNFinalCleanupACK',
+            'CFNPhysicalResourceACK',
+            'DelegatedRoleRouting',
+            'EC2NativeSubnetLifecycle',
+            'EC2SecurityGroupRead',
+            'ELBTargetLifecycle',
+            'GatewayMethods',
+            'IAMConditionEvaluation',
+            'LambdaExecutionRoleBridge',
+            'LambdaLogTailDisclosure',
+            'LambdaSourceEdit',
+            'RESTProxyEventBoundary',
+            'RESTRouteMatching',
+            'STSSessionLifecycle',
+            'VpcOriginReferenceLifecycle',
+            'WAFRequestEvaluation',
+        ),
+        (
+            'rust/crates/aws/src/elb/codec.rs',
+            'rust/crates/aws/src/elb/health.rs',
+            'rust/crates/aws/src/elb/health/tests.rs',
+            'rust/crates/aws/src/elb/traffic.rs',
+        ),
+    ),
+    (
+        (
+            'ALBNativePlacement',
+            'AWSServiceRouting',
+            'CanonicalVMComposition',
+            'CloudShellEnvironment',
+            'EC2DetachedSecurityGroupRules',
+            'EC2NativeSubnetLifecycle',
+            'EC2NativeVPCChildren',
+            'EC2SecurityGroupRead',
+            'EC2VPCOwnership',
+            'IAMConditionEvaluation',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/aws/src/ec2/security/rules.rs',
+            'rust/crates/aws/src/ec2/security/rules/input.rs',
+            'rust/crates/aws/src/ec2/security/rules/input/form.rs',
+        ),
+    ),
+    (
+        (
+            'ALBNativePlacement',
+            'AWSServiceRouting',
+            'ConsoleHandoff',
+            'DelegatedRoleRouting',
+            'EC2NativeSubnetLifecycle',
+            'EC2SecurityGroupRead',
+            'ELBTargetLifecycle',
+            'IAMConditionEvaluation',
+            'KMSRoleGrantLifecycle',
+            'KMSScheduledDeletion',
+            'LambdaExecutionRoleBridge',
+            'LambdaLogTailDisclosure',
+            'LambdaSourceEdit',
+            'ParticipantSessionLifecycle',
+            'STSSessionLifecycle',
+            'VpcOriginReferenceLifecycle',
+            'WAFRequestEvaluation',
+        ),
+        (
+            'rust/crates/aws/src/shared/sdk/sessions/tests.rs',
+        ),
+    ),
+    (
+        (
+            'ALBNativePlacement',
+            'AWSServiceRouting',
+            'EC2DetachedNetworkACLRules',
+            'EC2DetachedSecurityGroupRules',
+            'EC2InternetGatewayAttachment',
+            'EC2InternetGatewayInventoryPages',
+            'EC2InternetGatewayLifecycle',
+            'EC2NativeDefaultRouteLifecycle',
+            'EC2NativeIPv4RouteSet',
+            'EC2NativeNetworkACLAssociation',
+            'EC2NativeRouteAssociationLifecycle',
+            'EC2NativeRouteAssociationReplacement',
+            'EC2NativeRouteTableLifecycle',
+            'EC2NativeSubnetLifecycle',
+            'EC2NativeSubnetPublicIPv4',
+            'EC2NativeSubnetTags',
+            'EC2NativeVPCChildren',
+            'EC2NativeVPCDeleteReview',
+            'EC2NativeVPCMainRoute',
+            'EC2NativeVPCTags',
+            'EC2RouteTableInventoryPages',
+            'EC2RouteTableRead',
+            'EC2SecurityGroupRead',
+            'EC2VPCDNSAttributes',
+            'EC2VPCOwnership',
+            'EVSSelfDeployed',
+            'IAMConditionEvaluation',
+        ),
+        (
+            'rust/crates/aws/src/ec2/subnet.rs',
+            'rust/crates/aws/src/ec2/subnet/acl.rs',
+        ),
+    ),
+    (
+        (
+            'ALBNativePlacement',
+            'AWSServiceRouting',
+            'EC2DetachedSecurityGroupRules',
+            'EC2NativeSubnetLifecycle',
+            'EC2NativeVPCChildren',
+            'EC2SecurityGroupRead',
+            'IAMConditionEvaluation',
+        ),
+        (
+            'rust/crates/aws/src/ec2/preflight.rs',
+            'rust/crates/aws/src/ec2/preflight/output.rs',
+            'rust/crates/aws/src/ec2/preflight/tests.rs',
+        ),
+    ),
+    (
+        (
+            'ALBNativePlacement',
+            'AWSServiceRouting',
+            'EC2NativeNetworkACLAssociation',
+            'EC2NativeRouteAssociationLifecycle',
+            'EC2NativeSubnetLifecycle',
+            'EC2NativeSubnetPublicIPv4',
+            'EC2NativeSubnetTags',
+            'EC2NativeVPCChildren',
+            'EC2NativeVPCDeleteReview',
+            'EC2NativeVPCMainRoute',
+            'EC2VPCDNSAttributes',
+            'EC2VPCOwnership',
+            'EVSSelfDeployed',
+            'IAMConditionEvaluation',
+        ),
+        (
+            'rust/crates/aws/src/ec2/subnet/catalog_state.rs',
+            'rust/crates/aws/src/ec2/subnet/read.rs',
+            'rust/crates/aws/src/ec2/subnet/tests.rs',
+        ),
+    ),
+    (
+        (
+            'ALBNativePlacement',
+            'AWSServiceRouting',
+            'EC2NativeSubnetLifecycle',
+            'EC2SecurityGroupRead',
+            'ELBTargetLifecycle',
+            'IAMConditionEvaluation',
+            'VpcOriginReferenceLifecycle',
+            'WAFRequestEvaluation',
+        ),
+        (
+            'rust/crates/aws/src/elb/instance.rs',
+        ),
+    ),
+    (
+        (
+            'ALBNativePlacement',
+            'AuroraClusterData',
+            'AutoScalingPlanTargets',
+            'B2BITransformerJob',
+            'CloudShellEnvironment',
+            'CloudWatchAlarmEvaluation',
+            'CloudWatchMetricTransaction',
+            'DocDBClusterLifecycle',
+            'EC2DetachedNetworkACLRules',
+            'EC2DetachedSecurityGroupRules',
+            'EC2InternetGatewayAttachment',
+            'EC2InternetGatewayInventoryPages',
+            'EC2InternetGatewayLifecycle',
+            'EC2LegacyNativeMainRepair',
+            'EC2NativeDefaultRouteLifecycle',
+            'EC2NativeIPv4RouteSet',
+            'EC2NativeNetworkACLAssociation',
+            'EC2NativeRouteAssociationLifecycle',
+            'EC2NativeRouteAssociationReplacement',
+            'EC2NativeRouteTableLifecycle',
+            'EC2NativeSubnetLifecycle',
+            'EC2NativeSubnetPublicIPv4',
+            'EC2NativeSubnetTags',
+            'EC2NativeVPCChildren',
+            'EC2NativeVPCDeleteReview',
+            'EC2NativeVPCMainRoute',
+            'EC2NativeVPCTags',
+            'EC2ReadDiscovery',
+            'EC2RouteTableInventoryPages',
+            'EC2RouteTableRead',
+            'EC2SecurityGroupRead',
+            'EC2VPCDNSAttributes',
+            'EC2VPCOwnership',
+            'ECRTagMutabilitySetting',
+            'ECSTaskRevisionLifecycle',
+            'ELBTargetLifecycle',
+            'ElastiCacheSnapshotLifecycle',
+            'IncidentManagerRecords',
+            'KMSAliasCatalog',
+            'KMSBootstrapTransaction',
+            'KMSRoleGrantLifecycle',
+            'KMSScheduledDeletion',
+            'RDSPrivatePostgresTopology',
+            'RDSStackDatabase',
+            'Route53AtomicBatch',
+            'SESLocalDomainProof',
+            'ScalingPlanConsole',
+            'ServiceQuotaDiscovery',
+            'ServiceQuotaRequestConsole',
+            'ServiceQuotaRequests',
+            'VpcOriginReferenceLifecycle',
+            'WAFAssociationAuthorization',
+            'WAFRateLimit',
+        ),
+        (
+            'rust/crates/simulator/src/ingress.rs',
+        ),
+    ),
+    (
+        (
+            'ALBNativePlacement',
+            'AuroraClusterData',
+            'AutoScalingPlanTargets',
+            'CFNWAFBinding',
+            'CloudWatchAlarmEvaluation',
+            'CloudWatchMetricTransaction',
+            'DlmScheduleEvaluation',
+            'DocDBClusterLifecycle',
+            'EC2NativeSubnetLifecycle',
+            'EC2SecurityGroupRead',
+            'ELBTargetLifecycle',
+            'ElastiCacheSnapshotLifecycle',
+            'GlobalAcceleratorListeners',
+            'KMSAliasCatalog',
+            'RDSStackDatabase',
+            'Route53AtomicBatch',
+            'SESLocalDomainProof',
+            'ScalingPlanConsole',
+            'VpcOriginReferenceLifecycle',
+            'WAFAssociationAuthorization',
+            'WAFRateLimit',
+            'WAFRequestEvaluation',
+        ),
+        (
+            'rust/crates/cli/src/server.rs',
+        ),
+    ),
+    (
+        (
+            'ALBNativePlacement',
+            'AutoScalingPlanTargets',
+            'CFNWAFBinding',
+            'CloudShellEnvironment',
+            'CloudWatchMetricTransaction',
+            'EC2DetachedNetworkACLRules',
+            'EC2DetachedSecurityGroupRules',
+            'EC2InternetGatewayAttachment',
+            'EC2InternetGatewayLifecycle',
+            'EC2NativeDefaultRouteLifecycle',
+            'EC2NativeIPv4RouteSet',
+            'EC2NativeNetworkACLAssociation',
+            'EC2NativeRouteAssociationLifecycle',
+            'EC2NativeRouteTableLifecycle',
+            'EC2NativeSubnetLifecycle',
+            'EC2NativeSubnetPublicIPv4',
+            'EC2NativeSubnetTags',
+            'EC2NativeVPCChildren',
+            'EC2NativeVPCDeleteReview',
+            'EC2NativeVPCMainRoute',
+            'EC2NativeVPCTags',
+            'EC2RouteTableInventoryPages',
+            'EC2RouteTableRead',
+            'EC2SecurityGroupRead',
+            'EC2VPCDNSAttributes',
+            'EC2VPCOwnership',
+            'ELBTargetLifecycle',
+            'IncidentManagerRecords',
+            'KMSAliasCatalog',
+            'KMSBootstrapTransaction',
+            'ParticipantSessionLifecycle',
+            'Route53AtomicBatch',
+            'SESLocalDomainProof',
+            'ScalingPlanConsole',
+            'VpcOriginReferenceLifecycle',
+            'WAFAssociationAuthorization',
+            'WAFRateLimit',
+            'WAFRequestEvaluation',
+        ),
+        (
+            'rust/crates/aws/src/lib.rs',
+        ),
+    ),
+    (
+        (
+            'ALBNativePlacement',
+            'CanonicalVMComposition',
+            'CloudShellEnvironment',
+            'DurableGuestLease',
+            'EC2GuestAttachmentLifecycle',
+            'EC2InternetGatewayInventoryPages',
+            'EC2NativeRouteAssociationReplacement',
+            'EC2ReadDiscovery',
+            'ELBTargetLifecycle',
+            'EVSSelfDeployed',
+            'InstanceMetadataTokens',
+            'NativeCommandIssuer',
+            'OwnedProbeAttachmentLifecycle',
+            'ParticipantSessionLifecycle',
+            'RDSGuestPeerPreflight',
+            'RDSStackDatabase',
+            'StackIngressRevocation',
+            'VpcOriginReferenceLifecycle',
+            'WAFRequestEvaluation',
+        ),
+        (
+            'rust/crates/aws/src/ec2/mod.rs',
+        ),
+    ),
+    (
+        (
+            'ALBNativePlacement',
+            'CanonicalVMComposition',
+            'CloudShellEnvironment',
+            'EC2InternetGatewayInventoryPages',
+            'EC2NativeRouteAssociationReplacement',
+            'EC2ReadDiscovery',
+            'EVSSelfDeployed',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/aws/src/ec2/input.rs',
+        ),
+    ),
+    (
+        (
+            'ALBNativePlacement',
+            'CanonicalVMComposition',
+            'CloudShellEnvironment',
+            'EC2InternetGatewayInventoryPages',
+            'EC2NativeRouteAssociationReplacement',
+            'ELBTargetLifecycle',
+            'EVSSelfDeployed',
+            'StackIngressRevocation',
+            'VpcOriginReferenceLifecycle',
+            'WAFRequestEvaluation',
+        ),
+        (
+            'rust/crates/aws/src/ec2/store.rs',
+        ),
+    ),
+    (
+        (
+            'ALBNativePlacement',
+            'CanonicalVMComposition',
+            'EC2InternetGatewayAttachment',
+            'EC2InternetGatewayInventoryPages',
+            'EC2InternetGatewayLifecycle',
+            'EC2NativeDefaultRouteLifecycle',
+            'EC2NativeIPv4RouteSet',
+            'EC2NativeNetworkACLAssociation',
+            'EC2NativeRouteAssociationLifecycle',
+            'EC2NativeRouteAssociationReplacement',
+            'EC2NativeRouteTableLifecycle',
+            'EC2NativeSubnetLifecycle',
+            'EC2NativeSubnetTags',
+            'EC2NativeVPCChildren',
+            'EC2NativeVPCDeleteReview',
+            'EC2NativeVPCMainRoute',
+            'EC2NativeVPCTags',
+            'EC2RouteTableInventoryPages',
+            'EC2RouteTableRead',
+            'EC2SecurityGroupRead',
+            'EC2VPCDNSAttributes',
+            'EC2VPCOwnership',
+            'ECSTaskRevisionLifecycle',
+            'ELBTargetLifecycle',
+            'LambdaSourceEdit',
+            'RDSStackDatabase',
+            'SSMInventorySnapshots',
+            'VpcOriginReferenceLifecycle',
+            'WAFAssociationAuthorization',
+            'WAFRateLimit',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/mod.rs',
+        ),
+    ),
+    (
+        (
+            'ALBNativePlacement',
+            'CanonicalVMComposition',
+            'EC2InternetGatewayAttachment',
+            'EC2InternetGatewayInventoryPages',
+            'EC2InternetGatewayLifecycle',
+            'EC2NativeDefaultRouteLifecycle',
+            'EC2NativeIPv4RouteSet',
+            'EC2NativeNetworkACLAssociation',
+            'EC2NativeRouteAssociationLifecycle',
+            'EC2NativeRouteAssociationReplacement',
+            'EC2NativeRouteTableLifecycle',
+            'EC2NativeSubnetLifecycle',
+            'EC2NativeSubnetTags',
+            'EC2NativeVPCChildren',
+            'EC2NativeVPCDeleteReview',
+            'EC2NativeVPCMainRoute',
+            'EC2NativeVPCTags',
+            'EC2RouteTableInventoryPages',
+            'EC2RouteTableRead',
+            'EC2SecurityGroupRead',
+            'EC2VPCDNSAttributes',
+            'EC2VPCOwnership',
+            'ECSTaskRevisionLifecycle',
+            'ELBTargetLifecycle',
+            'RDSStackDatabase',
+            'SSMInventorySnapshots',
+            'VpcOriginReferenceLifecycle',
+            'WAFAssociationAuthorization',
+            'WAFRateLimit',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/compile.rs',
+            'rust/crates/aws/src/cloudformation/store.rs',
+        ),
+    ),
+    (
+        (
+            'ALBNativePlacement',
+            'DocDBClusterLifecycle',
+            'EC2NativeSubnetLifecycle',
+            'EC2SecurityGroupRead',
+            'ELBTargetLifecycle',
+            'ElastiCacheSnapshotLifecycle',
+            'KMSAliasCatalog',
+            'KMSBootstrapTransaction',
+            'KMSScheduledDeletion',
+            'VpcOriginReferenceLifecycle',
+            'WAFRequestEvaluation',
+        ),
+        (
+            'rust/crates/aws/src/shared/sdk/mod.rs',
+        ),
+    ),
+    (
+        (
+            'ALBNativePlacement',
+            'DocDBClusterLifecycle',
+            'EC2NativeSubnetLifecycle',
+            'EC2SecurityGroupRead',
+            'ELBTargetLifecycle',
+            'ElastiCacheSnapshotLifecycle',
+            'LambdaExecutionRoleBridge',
+            'LambdaLogTailDisclosure',
+            'LambdaSourceEdit',
+            'VpcOriginReferenceLifecycle',
+            'WAFRequestEvaluation',
+        ),
+        (
+            'rust/crates/aws/src/shared/sdk/sessions.rs',
+        ),
+    ),
+    (
+        (
+            'ALBNativePlacement',
+            'EC2InternetGatewayInventoryPages',
+            'EC2NativeRouteAssociationReplacement',
+            'EVSSelfDeployed',
+        ),
+        (
+            'rust/crates/aws/src/ec2/store/ownership.rs',
+        ),
+    ),
+    (
+        (
+            'ALBNativePlacement',
+            'EC2NativeSubnetLifecycle',
+            'EC2SecurityGroupRead',
+            'ELBTargetLifecycle',
+            'KMSAliasCatalog',
+            'KMSBootstrapTransaction',
+            'KMSRoleGrantLifecycle',
+            'KMSScheduledDeletion',
+            'VpcOriginReferenceLifecycle',
+            'WAFRequestEvaluation',
+        ),
+        (
+            'rust/crates/rules/src/aws/shared/sdk.rs',
+        ),
+    ),
+    (
+        (
+            'ALBNativePlacement',
+            'EC2NativeSubnetLifecycle',
+            'EC2SecurityGroupRead',
+            'ELBTargetLifecycle',
+            'VpcOriginReferenceLifecycle',
+            'WAFRequestEvaluation',
+        ),
+        (
+            'rust/crates/aws/src/lambda/invoke.rs',
+        ),
+    ),
+    (
+        (
+            'ALBNativePlacement',
+            'EVSSelfDeployed',
+        ),
+        (
+            'rust/crates/aws/src/ec2/selection.rs',
+            'rust/crates/aws/src/ec2/selection/filters.rs',
+            'rust/crates/aws/src/ec2/store/catalog.rs',
+        ),
+    ),
+    (
+        (
+            'ARPTrustedReply',
+            'FrameCodecLifecycle',
+            'NICSessionBookkeeping',
+            'OwnedProbeDispatchPolicy',
+            'PacketAdmission',
+        ),
+        (
+            'rust/crates/guest/src/net/routes.rs',
+            'rust/crates/guest/src/net/routes/tests.rs',
+        ),
+    ),
+    (
+        (
+            'ARPTrustedReply',
+            'FrameCodecLifecycle',
+            'NICSessionBookkeeping',
+            'OwnedProbeDispatchPolicy',
+            'TCPRouteClassification',
+        ),
+        (
+            'rust/crates/guest/src/net/packet.rs',
+            'rust/crates/guest/src/net/packet/tests.rs',
+        ),
+    ),
+    (
+        (
+            'ARPTrustedReply',
+            'FrameCodecLifecycle',
+            'OwnedProbeDispatchPolicy',
+            'PacketAdmission',
+            'TCPRouteClassification',
+        ),
+        (
+            'rust/crates/guest/src/net/sessions.rs',
+            'rust/crates/guest/src/net/sessions/delivery.rs',
+            'rust/crates/guest/src/net/sessions/state.rs',
+            'rust/crates/guest/src/net/sessions/tests.rs',
+        ),
+    ),
+    (
+        (
+            'ARPTrustedReply',
+            'NICSessionBookkeeping',
+            'OwnedProbeDispatchPolicy',
+            'PacketAdmission',
+            'TCPRouteClassification',
+        ),
+        (
+            'rust/crates/guest/src/net/frame.rs',
+            'rust/crates/guest/src/net/frame/tests.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+        ),
+        (
+            'rust/crates/aws-catalog/src/checks/service.rs',
+            'rust/crates/aws-catalog/src/checks/translate.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'AuroraClusterData',
+            'B2BITransformerJob',
+            'CodePipelineExecutions',
+            'DocDBClusterLifecycle',
+            'ECRTagMutabilitySetting',
+            'ElastiCacheSnapshotLifecycle',
+            'KMSAliasCatalog',
+            'MemoryDBClusterACL',
+            'RDSPrivatePostgresTopology',
+            'RDSStackDatabase',
+            'STSSessionLifecycle',
+            'ServiceQuotaDiscovery',
+            'ServiceQuotaRequestConsole',
+            'ServiceQuotaRequests',
+        ),
+        (
+            'rust/crates/aws-catalog/src/checks.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'AuroraClusterData',
+            'B2BITransformerJob',
+            'DocDBClusterLifecycle',
+            'KMSAliasCatalog',
+            'RDSPrivatePostgresTopology',
+            'RDSStackDatabase',
+            'ServiceQuotaDiscovery',
+            'ServiceQuotaRequestConsole',
+            'ServiceQuotaRequests',
+        ),
+        (
+            'rust/crates/aws-catalog/src/quota/requests.rs',
+            'rust/crates/simulator/src/catalog/tests.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'AuroraClusterData',
+            'CFNConditionAdmission',
+            'CFNCustomResourceStack',
+            'CFNEventHistory',
+            'CFNFinalCleanupACK',
+            'CFNPhysicalResourceACK',
+            'CanonicalVMComposition',
+            'DocDBClusterLifecycle',
+            'EC2VPCOwnership',
+            'KMSAliasCatalog',
+            'RDSPrivatePostgresTopology',
+            'RDSStackDatabase',
+        ),
+        (
+            'rust/crates/aws-catalog/src/rds/topology.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'AuroraClusterData',
+            'CFNConditionAdmission',
+            'CFNCustomResourceStack',
+            'CFNEventHistory',
+            'CFNFinalCleanupACK',
+            'CFNPhysicalResourceACK',
+            'CanonicalVMComposition',
+            'DocDBClusterLifecycle',
+            'EC2VPCOwnership',
+            'KMSAliasCatalog',
+            'RDSPrivatePostgresTopology',
+            'RDSStackDatabase',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws-catalog/src/rds.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'AuroraClusterData',
+            'DocDBClusterLifecycle',
+            'ElastiCacheSnapshotLifecycle',
+            'KMSAliasCatalog',
+            'RDSPrivatePostgresTopology',
+            'RDSStackDatabase',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws-catalog/src/elasticache/snapshots/tests.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'AuroraClusterData',
+            'DocDBClusterLifecycle',
+            'KMSAliasCatalog',
+            'MemoryDBClusterACL',
+            'RDSPrivatePostgresTopology',
+            'RDSStackDatabase',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws-catalog/src/memorydb/acl/tests.rs',
+            'rust/crates/aws-catalog/src/memorydb/cluster/tests.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'AuroraClusterData',
+            'DocDBClusterLifecycle',
+            'KMSAliasCatalog',
+            'RDSPrivatePostgresTopology',
+            'RDSStackDatabase',
+        ),
+        (
+            'rust/crates/aws-catalog/src/rds/checks.rs',
+            'rust/crates/aws-catalog/src/rds/checks/groups.rs',
+            'rust/crates/aws-catalog/src/rds/clusters.rs',
+            'rust/crates/aws-catalog/src/rds/control.rs',
+            'rust/crates/aws-catalog/src/rds/control/tests.rs',
+            'rust/crates/aws-catalog/src/rds/input.rs',
+            'rust/crates/aws-catalog/src/rds/instance.rs',
+            'rust/crates/aws-catalog/src/rds/instance/input.rs',
+            'rust/crates/aws-catalog/src/rds/instance/protection.rs',
+            'rust/crates/aws-catalog/src/rds/instance/snapshot.rs',
+            'rust/crates/aws-catalog/src/rds/instance/tests.rs',
+            'rust/crates/aws-catalog/src/rds/kms.rs',
+            'rust/crates/aws-catalog/src/rds/snapshots.rs',
+            'rust/crates/aws-catalog/src/rds/snapshots/data.rs',
+            'rust/crates/aws-catalog/src/rds/snapshots/input.rs',
+            'rust/crates/aws-catalog/src/rds/snapshots/tests.rs',
+            'rust/crates/aws-catalog/src/rds/topology/native.rs',
+            'rust/crates/aws-catalog/src/rds/topology/native/network.rs',
+            'rust/crates/aws-catalog/src/rds/topology/tests.rs',
+            'rust/crates/aws-catalog/src/rds/write.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'AuroraClusterData',
+            'DocDBClusterLifecycle',
+            'KMSAliasCatalog',
+            'RDSPrivatePostgresTopology',
+            'RDSStackDatabase',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws-catalog/src/rds/view.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'AutoScalingPlanTargets',
+            'IAMConditionEvaluation',
+            'ScalingPlanConsole',
+        ),
+        (
+            'rust/crates/aws/src/autoscaling-plans/capabilities.json',
+            'rust/crates/aws/src/autoscaling-plans/mod.rs',
+            'rust/crates/aws/src/autoscaling-plans/service.rs',
+            'rust/crates/rules/src/aws/autoscaling-plans/mod.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'B2BITransformerJob',
+            'ServiceQuotaDiscovery',
+            'ServiceQuotaRequestConsole',
+            'ServiceQuotaRequests',
+        ),
+        (
+            'rust/crates/aws-catalog/src/b2bi.rs',
+            'rust/crates/aws-catalog/src/b2bi/x12.rs',
+            'rust/crates/aws-catalog/src/quota.rs',
+            'rust/crates/aws-catalog/src/quota/page.rs',
+            'rust/crates/aws/src/s3/catalog.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'CFNConditionAdmission',
+            'CFNConditionMemoDepth',
+            'CFNCustomResourceStack',
+            'CFNEventHistory',
+            'CFNFinalCleanupACK',
+            'CFNNativeIAMTransaction',
+            'CFNParameterRuleAdmission',
+            'CFNParameterSnapshot',
+            'CFNPhysicalResourceACK',
+            'CFNWAFBinding',
+            'CanonicalVMComposition',
+            'EC2InternetGatewayInventoryPages',
+            'EC2NativeNetworkACLAssociation',
+            'EC2NativeRouteTableLifecycle',
+            'EC2NativeVPCChildren',
+            'EC2RouteTableInventoryPages',
+            'ECSTaskRevisionLifecycle',
+            'IAMBuiltinPinTransaction',
+            'IAMConditionEvaluation',
+            'SSMInventorySnapshots',
+            'STSSessionLifecycle',
+            'VpcOriginReferenceLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/capabilities.json',
+            'rust/crates/aws/src/cloudformation/ecs.rs',
+            'rust/crates/aws/src/cloudformation/ecs/input.rs',
+            'rust/crates/aws/src/cloudformation/ecs/tests.rs',
+            'rust/crates/aws/src/cloudformation/origin.rs',
+            'rust/crates/aws/src/cloudformation/origin/tests.rs',
+            'rust/crates/rules/src/aws/cloudformation/ecs.rs',
+            'rust/crates/rules/src/aws/cloudformation/origin.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'CFNConditionAdmission',
+            'CFNConditionMemoDepth',
+            'CFNCustomResourceStack',
+            'CFNEventHistory',
+            'CFNFinalCleanupACK',
+            'CFNNativeIAMTransaction',
+            'CFNParameterRuleAdmission',
+            'CFNParameterSnapshot',
+            'CFNPhysicalResourceACK',
+            'CFNWAFBinding',
+            'CanonicalVMComposition',
+            'EC2InternetGatewayInventoryPages',
+            'EC2NativeNetworkACLAssociation',
+            'EC2NativeRouteTableLifecycle',
+            'EC2NativeVPCChildren',
+            'EC2RouteTableInventoryPages',
+            'ECSTaskRevisionLifecycle',
+            'IAMBuiltinPinTransaction',
+            'SSMInventorySnapshots',
+            'STSSessionLifecycle',
+            'VpcOriginReferenceLifecycle',
+        ),
+        (
+            'rust/crates/rules/src/policy.rs',
+            'rust/crates/rules/src/policy/validate.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'CFNConditionAdmission',
+            'CFNCustomResourceStack',
+            'CFNEventHistory',
+            'CFNFinalCleanupACK',
+            'CFNPhysicalResourceACK',
+            'CanonicalVMComposition',
+            'EC2VPCOwnership',
+            'KMSAliasCatalog',
+            'RDSStackDatabase',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws-catalog/src/prepare.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'CFNWAFBinding',
+            'DelegatedRoleRouting',
+            'DynamoDBConsoleEpoch',
+            'GatewayMethods',
+            'IAMConditionEvaluation',
+            'RESTProxyEventBoundary',
+            'WAFAssociationAuthorization',
+            'WAFRateLimit',
+            'WAFRequestEvaluation',
+        ),
+        (
+            'rust/crates/aws/src/shared/unique.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'CFNWAFBinding',
+            'DelegatedRoleRouting',
+            'GatewayMethods',
+            'IAMConditionEvaluation',
+            'RESTProxyEventBoundary',
+            'WAFAssociationAuthorization',
+            'WAFRateLimit',
+            'WAFRequestEvaluation',
+        ),
+        (
+            'rust/crates/aws/src/wafv2/capabilities.json',
+            'rust/crates/aws/src/wafv2/fields.rs',
+            'rust/crates/aws/src/wafv2/input.rs',
+            'rust/crates/aws/src/wafv2/mod.rs',
+            'rust/crates/aws/src/wafv2/service.rs',
+            'rust/crates/rules/src/aws/wafv2/mod.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'CanonicalVMComposition',
+            'CloudShellEnvironment',
+            'EC2DetachedNetworkACLRules',
+            'EC2DetachedSecurityGroupRules',
+            'EC2InternetGatewayAttachment',
+            'EC2InternetGatewayInventoryPages',
+            'EC2InternetGatewayLifecycle',
+            'EC2NativeDefaultRouteLifecycle',
+            'EC2NativeIPv4RouteSet',
+            'EC2NativeNetworkACLAssociation',
+            'EC2NativeRouteAssociationLifecycle',
+            'EC2NativeRouteAssociationReplacement',
+            'EC2NativeRouteTableLifecycle',
+            'EC2NativeSubnetLifecycle',
+            'EC2NativeSubnetTags',
+            'EC2NativeVPCChildren',
+            'EC2NativeVPCDeleteReview',
+            'EC2NativeVPCMainRoute',
+            'EC2NativeVPCTags',
+            'EC2ReadDiscovery',
+            'EC2RouteTableInventoryPages',
+            'EC2RouteTableRead',
+            'EC2SecurityGroupRead',
+            'EC2VPCDNSAttributes',
+            'EC2VPCOwnership',
+            'IAMConditionEvaluation',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/aws/src/ec2/capabilities.json',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'CanonicalVMComposition',
+            'CloudShellEnvironment',
+            'EC2DetachedNetworkACLRules',
+            'EC2DetachedSecurityGroupRules',
+            'EC2InternetGatewayAttachment',
+            'EC2InternetGatewayInventoryPages',
+            'EC2InternetGatewayLifecycle',
+            'EC2NativeDefaultRouteLifecycle',
+            'EC2NativeIPv4RouteSet',
+            'EC2NativeNetworkACLAssociation',
+            'EC2NativeRouteAssociationLifecycle',
+            'EC2NativeRouteAssociationReplacement',
+            'EC2NativeRouteTableLifecycle',
+            'EC2NativeSubnetLifecycle',
+            'EC2NativeSubnetTags',
+            'EC2NativeVPCChildren',
+            'EC2NativeVPCDeleteReview',
+            'EC2NativeVPCMainRoute',
+            'EC2NativeVPCTags',
+            'EC2RouteTableInventoryPages',
+            'EC2RouteTableRead',
+            'EC2SecurityGroupRead',
+            'EC2VPCDNSAttributes',
+            'EC2VPCOwnership',
+            'IAMConditionEvaluation',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/aws/src/ec2/security.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'CanonicalVMComposition',
+            'CloudShellEnvironment',
+            'EC2DetachedSecurityGroupRules',
+            'EC2NativeVPCChildren',
+            'EC2SecurityGroupRead',
+            'EC2VPCOwnership',
+            'IAMConditionEvaluation',
+            'StackIngressRevocation',
+        ),
+        (
+            'internal/aws/catalog/models/ec2.json',
+            'rust/crates/aws/src/ec2/security/rules/change.rs',
+            'rust/crates/aws/src/ec2/security/rules/change/catalog.rs',
+            'rust/crates/aws/src/ec2/security/rules/change/stack.rs',
+            'rust/crates/aws/src/ec2/security/rules/change/tests.rs',
+            'rust/crates/aws/src/ec2/security/rules/input/tests.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'CanonicalVMComposition',
+            'DocDBClusterLifecycle',
+            'EC2DetachedSecurityGroupRules',
+            'EC2LegacyNativeMainRepair',
+            'EC2NativeRouteTableLifecycle',
+            'EC2NativeSubnetLifecycle',
+            'EC2NativeVPCChildren',
+            'EC2NativeVPCMainRoute',
+            'EC2VPCDNSAttributes',
+            'ElastiCacheSnapshotLifecycle',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/cli/Cargo.toml',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'CanonicalVMComposition',
+            'EC2DetachedNetworkACLRules',
+            'EC2DetachedSecurityGroupRules',
+            'EC2InternetGatewayAttachment',
+            'EC2InternetGatewayInventoryPages',
+            'EC2InternetGatewayLifecycle',
+            'EC2NativeDefaultRouteLifecycle',
+            'EC2NativeIPv4RouteSet',
+            'EC2NativeNetworkACLAssociation',
+            'EC2NativeRouteAssociationLifecycle',
+            'EC2NativeRouteAssociationReplacement',
+            'EC2NativeRouteTableLifecycle',
+            'EC2NativeSubnetLifecycle',
+            'EC2NativeSubnetTags',
+            'EC2NativeVPCChildren',
+            'EC2NativeVPCDeleteReview',
+            'EC2NativeVPCMainRoute',
+            'EC2NativeVPCTags',
+            'EC2RouteTableInventoryPages',
+            'EC2RouteTableRead',
+            'EC2SecurityGroupRead',
+            'EC2VPCDNSAttributes',
+            'EC2VPCOwnership',
+            'IAMConditionEvaluation',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/vpc.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'CloudWatchAlarmEvaluation',
+            'CloudWatchMetricTransaction',
+            'IAMConditionEvaluation',
+        ),
+        (
+            'rust/crates/aws/src/cloudwatch/capabilities.json',
+            'rust/crates/aws/src/cloudwatch/input.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'CloudWatchAlarmEvaluation',
+            'CloudWatchMetricTransaction',
+            'IAMConditionEvaluation',
+            'IncidentManagerRecords',
+            'SNSLifecycle',
+            'SNSQueueFanout',
+        ),
+        (
+            'rust/crates/aws/src/cloudwatch/mod.rs',
+            'rust/crates/aws/src/cloudwatch/service.rs',
+            'rust/crates/rules/src/aws/cloudwatch/mod.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'CodePipelineExecutions',
+            'ECRTagMutabilitySetting',
+        ),
+        (
+            'rust/crates/aws-catalog/src/connections.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'CodePipelineExecutions',
+            'ECRTagMutabilitySetting',
+            'KMSAliasCatalog',
+            'RDSStackDatabase',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws-catalog/src/table/change.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'CodePipelineExecutions',
+            'ECRTagMutabilitySetting',
+            'KMSAliasCatalog',
+            'RDSStackDatabase',
+            'STSSessionLifecycle',
+            'ServiceQuotaRequestConsole',
+        ),
+        (
+            'rust/crates/aws-catalog/src/table.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'DlmScheduleEvaluation',
+            'ElastiCacheSnapshotLifecycle',
+            'EntraApplicationGrant',
+            'GlobalAcceleratorListeners',
+            'MemoryDBClusterACL',
+        ),
+        (
+            'rust/crates/aws-catalog/src/handover.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'DlmScheduleEvaluation',
+            'EntraApplicationGrant',
+            'GlobalAcceleratorListeners',
+        ),
+        (
+            'rust/crates/aws-catalog/src/cron.rs',
+            'rust/crates/aws-catalog/src/cron/field.rs',
+            'rust/crates/aws-catalog/src/cron/tests.rs',
+            'rust/crates/aws-catalog/src/dispatch/question.rs',
+            'rust/crates/aws-catalog/src/handover/tests.rs',
+            'rust/crates/aws-catalog/src/operator.rs',
+            'rust/crates/aws-catalog/src/operator/files.rs',
+            'rust/crates/aws-catalog/src/operator/tests.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'DocDBClusterLifecycle',
+            'ElastiCacheSnapshotLifecycle',
+            'MemoryDBClusterACL',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/cli/src/ports/runtime.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'DocDBClusterLifecycle',
+            'ElastiCacheSnapshotLifecycle',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws-catalog/src/ports.rs',
+            'rust/crates/aws-catalog/src/ports/tests.rs',
+            'rust/crates/aws/src/shared/sdk/ports.rs',
+            'rust/crates/aws/src/shared/sdk/ports/tests.rs',
+            'rust/crates/cli/src/ports.rs',
+            'rust/crates/cli/src/ports/budget.rs',
+            'rust/crates/cli/src/ports/client.rs',
+            'rust/crates/cli/src/ports/tests.rs',
+            'rust/crates/cli/src/ports/tls.rs',
+            'rust/crates/simulator/src/ingress/ports.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'DocDBClusterLifecycle',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws-catalog/src/docdb.rs',
+            'rust/crates/aws-catalog/src/docdb/aggregate.rs',
+            'rust/crates/aws-catalog/src/docdb/aggregate/expression.rs',
+            'rust/crates/aws-catalog/src/docdb/aggregate/group.rs',
+            'rust/crates/aws-catalog/src/docdb/aggregate/tests.rs',
+            'rust/crates/aws-catalog/src/docdb/bson.rs',
+            'rust/crates/aws-catalog/src/docdb/bson/number.rs',
+            'rust/crates/aws-catalog/src/docdb/bson/order.rs',
+            'rust/crates/aws-catalog/src/docdb/bson/read.rs',
+            'rust/crates/aws-catalog/src/docdb/bson/tests.rs',
+            'rust/crates/aws-catalog/src/docdb/bson/write.rs',
+            'rust/crates/aws-catalog/src/docdb/command.rs',
+            'rust/crates/aws-catalog/src/docdb/cursor.rs',
+            'rust/crates/aws-catalog/src/docdb/ddl.rs',
+            'rust/crates/aws-catalog/src/docdb/ddl/indexes.rs',
+            'rust/crates/aws-catalog/src/docdb/ddl/tests.rs',
+            'rust/crates/aws-catalog/src/docdb/fields.rs',
+            'rust/crates/aws-catalog/src/docdb/frame.rs',
+            'rust/crates/aws-catalog/src/docdb/frame/tests.rs',
+            'rust/crates/aws-catalog/src/docdb/query.rs',
+            'rust/crates/aws-catalog/src/docdb/query/condition.rs',
+            'rust/crates/aws-catalog/src/docdb/query/pattern.rs',
+            'rust/crates/aws-catalog/src/docdb/query/shape.rs',
+            'rust/crates/aws-catalog/src/docdb/query/sort.rs',
+            'rust/crates/aws-catalog/src/docdb/query/tests.rs',
+            'rust/crates/aws-catalog/src/docdb/read.rs',
+            'rust/crates/aws-catalog/src/docdb/store.rs',
+            'rust/crates/aws-catalog/src/docdb/store/index.rs',
+            'rust/crates/aws-catalog/src/docdb/store/write.rs',
+            'rust/crates/aws-catalog/src/docdb/update.rs',
+            'rust/crates/aws-catalog/src/docdb/update/change.rs',
+            'rust/crates/aws-catalog/src/docdb/update/tests.rs',
+            'rust/crates/aws-catalog/src/docdb/write.rs',
+            'rust/crates/aws-catalog/src/docdb/write/change.rs',
+            'rust/crates/aws-catalog/src/docdb/write/select.rs',
+            'rust/crates/aws-catalog/src/docdb/write/tests.rs',
+            'rust/crates/aws-catalog/src/rds/endpoints.rs',
+            'rust/crates/aws/src/shared/sdk/ports/scram.rs',
+            'rust/crates/cli/src/ports/docdb.rs',
+            'rust/crates/simulator/src/ingress/ports/docdb.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'EC2DetachedNetworkACLRules',
+            'EC2DetachedSecurityGroupRules',
+            'EC2InternetGatewayAttachment',
+            'EC2InternetGatewayInventoryPages',
+            'EC2InternetGatewayLifecycle',
+            'EC2LegacyNativeMainRepair',
+            'EC2NativeDefaultRouteLifecycle',
+            'EC2NativeIPv4RouteSet',
+            'EC2NativeNetworkACLAssociation',
+            'EC2NativeRouteAssociationLifecycle',
+            'EC2NativeRouteAssociationReplacement',
+            'EC2NativeRouteTableLifecycle',
+            'EC2NativeSubnetLifecycle',
+            'EC2NativeSubnetTags',
+            'EC2NativeVPCChildren',
+            'EC2NativeVPCDeleteReview',
+            'EC2NativeVPCMainRoute',
+            'EC2NativeVPCTags',
+            'EC2RouteTableInventoryPages',
+            'EC2RouteTableRead',
+            'EC2SecurityGroupRead',
+            'EC2VPCDNSAttributes',
+            'EC2VPCOwnership',
+            'IAMConditionEvaluation',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/vpc/security.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'EC2DetachedNetworkACLRules',
+            'EC2DetachedSecurityGroupRules',
+            'EC2InternetGatewayAttachment',
+            'EC2InternetGatewayInventoryPages',
+            'EC2InternetGatewayLifecycle',
+            'EC2NativeDefaultRouteLifecycle',
+            'EC2NativeIPv4RouteSet',
+            'EC2NativeNetworkACLAssociation',
+            'EC2NativeRouteAssociationLifecycle',
+            'EC2NativeRouteAssociationReplacement',
+            'EC2NativeRouteTableLifecycle',
+            'EC2NativeSubnetLifecycle',
+            'EC2NativeSubnetTags',
+            'EC2NativeVPCChildren',
+            'EC2NativeVPCDeleteReview',
+            'EC2NativeVPCMainRoute',
+            'EC2NativeVPCTags',
+            'EC2ReadDiscovery',
+            'EC2RouteTableInventoryPages',
+            'EC2RouteTableRead',
+            'EC2SecurityGroupRead',
+            'EC2VPCDNSAttributes',
+            'EC2VPCOwnership',
+            'IAMConditionEvaluation',
+        ),
+        (
+            'rust/crates/aws/src/ec2/instances.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'EC2DetachedNetworkACLRules',
+            'EC2DetachedSecurityGroupRules',
+            'EC2InternetGatewayAttachment',
+            'EC2InternetGatewayInventoryPages',
+            'EC2InternetGatewayLifecycle',
+            'EC2NativeDefaultRouteLifecycle',
+            'EC2NativeIPv4RouteSet',
+            'EC2NativeNetworkACLAssociation',
+            'EC2NativeRouteAssociationLifecycle',
+            'EC2NativeRouteAssociationReplacement',
+            'EC2NativeRouteTableLifecycle',
+            'EC2NativeSubnetLifecycle',
+            'EC2NativeSubnetTags',
+            'EC2NativeVPCChildren',
+            'EC2NativeVPCDeleteReview',
+            'EC2NativeVPCMainRoute',
+            'EC2NativeVPCTags',
+            'EC2RouteTableInventoryPages',
+            'EC2RouteTableRead',
+            'EC2SecurityGroupRead',
+            'EC2VPCDNSAttributes',
+            'EC2VPCOwnership',
+            'IAMConditionEvaluation',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/vpc/topology.rs',
+            'rust/crates/aws/src/ec2/acl.rs',
+            'rust/crates/aws/src/ec2/acl/association.rs',
+            'rust/crates/aws/src/ec2/acl/entry.rs',
+            'rust/crates/aws/src/ec2/acl/input.rs',
+            'rust/crates/aws/src/ec2/acl/lifecycle.rs',
+            'rust/crates/aws/src/ec2/acl/tests.rs',
+            'rust/crates/aws/src/ec2/acl/view.rs',
+            'rust/crates/aws/src/ec2/gateway/cloudformation/compile.rs',
+            'rust/crates/aws/src/ec2/security/catalog.rs',
+            'rust/crates/aws/src/ec2/security/discovery.rs',
+            'rust/crates/aws/src/ec2/security/query.rs',
+            'rust/crates/aws/src/ec2/security/storage.rs',
+            'rust/crates/aws/src/ec2/security/tests.rs',
+            'rust/crates/aws/src/ec2/tags.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'EC2DetachedSecurityGroupRules',
+            'EC2InternetGatewayAttachment',
+            'EC2InternetGatewayInventoryPages',
+            'EC2InternetGatewayLifecycle',
+            'EC2LegacyNativeMainRepair',
+            'EC2NativeDefaultRouteLifecycle',
+            'EC2NativeIPv4RouteSet',
+            'EC2NativeRouteAssociationLifecycle',
+            'EC2NativeRouteAssociationReplacement',
+            'EC2NativeRouteTableLifecycle',
+            'EC2NativeSubnetLifecycle',
+            'EC2NativeSubnetTags',
+            'EC2NativeVPCChildren',
+            'EC2NativeVPCDeleteReview',
+            'EC2NativeVPCMainRoute',
+            'EC2NativeVPCTags',
+            'EC2RouteTableInventoryPages',
+            'EC2RouteTableRead',
+            'EC2VPCDNSAttributes',
+            'EC2VPCOwnership',
+            'IAMConditionEvaluation',
+        ),
+        (
+            'rust/crates/aws/src/ec2/routes.rs',
+            'rust/crates/aws/src/ec2/routes/projection.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'EC2InternetGatewayAttachment',
+            'EC2InternetGatewayInventoryPages',
+            'EC2InternetGatewayLifecycle',
+            'EC2NativeDefaultRouteLifecycle',
+            'EC2NativeIPv4RouteSet',
+            'EC2NativeRouteAssociationLifecycle',
+            'EC2NativeRouteAssociationReplacement',
+            'EC2NativeRouteTableLifecycle',
+            'EC2NativeSubnetLifecycle',
+            'EC2NativeSubnetTags',
+            'EC2NativeVPCChildren',
+            'EC2NativeVPCDeleteReview',
+            'EC2NativeVPCMainRoute',
+            'EC2NativeVPCTags',
+            'EC2RouteTableInventoryPages',
+            'EC2RouteTableRead',
+            'EC2VPCDNSAttributes',
+            'EC2VPCOwnership',
+            'IAMConditionEvaluation',
+        ),
+        (
+            'rust/crates/aws/src/ec2/gateway.rs',
+            'rust/crates/aws/src/ec2/gateway/cloudformation.rs',
+            'rust/crates/aws/src/ec2/gateway/cloudformation/permissions.rs',
+            'rust/crates/aws/src/ec2/gateway/inventory.rs',
+            'rust/crates/aws/src/ec2/gateway/page.rs',
+            'rust/crates/aws/src/ec2/routes/association.rs',
+            'rust/crates/aws/src/ec2/routes/association/edge.rs',
+            'rust/crates/aws/src/ec2/routes/association/persistence.rs',
+            'rust/crates/aws/src/ec2/routes/association/tests.rs',
+            'rust/crates/aws/src/ec2/routes/mutation.rs',
+            'rust/crates/aws/src/ec2/routes/mutation/input.rs',
+            'rust/crates/aws/src/ec2/routes/mutation/ipv4.rs',
+            'rust/crates/aws/src/ec2/routes/mutation/ipv4/catalog.rs',
+            'rust/crates/aws/src/ec2/routes/mutation/ipv4/input.rs',
+            'rust/crates/aws/src/ec2/routes/mutation/replay.rs',
+            'rust/crates/aws/src/ec2/routes/mutation/tests.rs',
+            'rust/crates/aws/src/ec2/routes/page.rs',
+            'rust/crates/aws/src/ec2/routes/stack.rs',
+            'rust/crates/aws/src/ec2/routes/stack/tests.rs',
+            'rust/crates/aws/src/ec2/tags/tests.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'EC2InternetGatewayAttachment',
+            'EC2InternetGatewayInventoryPages',
+            'EC2InternetGatewayLifecycle',
+            'EC2NativeDefaultRouteLifecycle',
+            'EC2NativeSubnetLifecycle',
+            'EC2NativeSubnetTags',
+            'EC2NativeVPCChildren',
+            'EC2NativeVPCDeleteReview',
+            'EC2NativeVPCMainRoute',
+            'EC2NativeVPCTags',
+            'EC2VPCDNSAttributes',
+            'EC2VPCOwnership',
+            'IAMConditionEvaluation',
+        ),
+        (
+            'rust/crates/aws/src/ec2/gateway/attachment.rs',
+            'rust/crates/aws/src/ec2/gateway/attachment/routes.rs',
+            'rust/crates/aws/src/ec2/gateway/query.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'EC2NativeRouteTableLifecycle',
+            'EC2NativeVPCChildren',
+            'EC2NativeVPCDeleteReview',
+            'EC2NativeVPCMainRoute',
+            'EC2RouteTableInventoryPages',
+            'EC2RouteTableRead',
+            'EC2VPCDNSAttributes',
+            'EC2VPCOwnership',
+            'IAMConditionEvaluation',
+        ),
+        (
+            'rust/crates/aws/src/ec2/routes/tests.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'EC2NativeSubnetTags',
+            'EC2NativeVPCTags',
+            'IAMConditionEvaluation',
+        ),
+        (
+            'rust/crates/aws/src/ebs/mod.rs',
+            'rust/crates/aws/src/ebs/protection.rs',
+            'rust/crates/aws/src/ebs/tests.rs',
+            'rust/crates/aws/src/ebs/volume.rs',
+            'rust/crates/aws/src/ec2/selection/blocks.rs',
+            'rust/crates/aws/src/ec2/selection/blocks/tests.rs',
+            'rust/crates/aws/src/ec2/selection/blocks/wire.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'ECRTagMutabilitySetting',
+        ),
+        (
+            'rust/crates/cli/src/startup/connections.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'ElastiCacheSnapshotLifecycle',
+            'MemoryDBClusterACL',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws-catalog/src/redis/command.rs',
+            'rust/crates/aws-catalog/src/redis/command/tests.rs',
+            'rust/crates/aws-catalog/src/redis/resp.rs',
+            'rust/crates/cli/src/ports/redis.rs',
+            'rust/crates/simulator/src/ingress/ports/redis.rs',
+            'rust/crates/simulator/src/ingress/ports/redis/tests.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'ElastiCacheSnapshotLifecycle',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws-catalog/src/elasticache.rs',
+            'rust/crates/aws-catalog/src/elasticache/checks.rs',
+            'rust/crates/aws-catalog/src/elasticache/checks/cache.rs',
+            'rust/crates/aws-catalog/src/elasticache/checks/snapshot.rs',
+            'rust/crates/aws-catalog/src/elasticache/checks/tests.rs',
+            'rust/crates/aws-catalog/src/elasticache/checks/user.rs',
+            'rust/crates/aws-catalog/src/elasticache/lifecycle.rs',
+            'rust/crates/aws-catalog/src/elasticache/lifecycle/endpoint.rs',
+            'rust/crates/aws-catalog/src/elasticache/lifecycle/tests.rs',
+            'rust/crates/aws-catalog/src/elasticache/snapshots.rs',
+            'rust/crates/aws-catalog/src/value/scalar.rs',
+            'rust/crates/aws-catalog/src/value/scalar/date.rs',
+            'rust/crates/cli/src/ports/redis/stream.rs',
+            'rust/crates/cli/src/ports/redis/tests.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'KMSAliasCatalog',
+            'KMSBootstrapTransaction',
+            'KMSRoleGrantLifecycle',
+            'KMSScheduledDeletion',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/kms/crypto.rs',
+            'rust/crates/aws/src/kms/input.rs',
+            'rust/crates/aws/src/kms/input/tests.rs',
+            'rust/crates/aws/src/kms/mod.rs',
+            'rust/crates/aws/src/kms/store.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'KMSAliasCatalog',
+            'KMSBootstrapTransaction',
+            'KMSRoleGrantLifecycle',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/kms/store/deletion.rs',
+            'rust/crates/aws/src/kms/store/list.rs',
+            'rust/crates/aws/src/kms/store/tests.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'KMSAliasCatalog',
+            'KMSBootstrapTransaction',
+            'KMSScheduledDeletion',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/kms/grants.rs',
+            'rust/crates/aws/src/kms/grants/page.rs',
+            'rust/crates/aws/src/kms/grants/tests.rs',
+            'rust/crates/aws/src/kms/grants/token.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'KMSAliasCatalog',
+            'RDSStackDatabase',
+        ),
+        (
+            'rust/crates/aws-catalog/src/list.rs',
+            'rust/crates/aws-catalog/src/list/tests.rs',
+            'rust/crates/aws-catalog/src/lookup.rs',
+            'rust/crates/aws-catalog/src/lookup/tests.rs',
+            'rust/crates/aws-catalog/src/prepare/tests.rs',
+            'rust/crates/aws-catalog/src/remove/tests.rs',
+            'rust/crates/aws-catalog/src/tagging/tests.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'KMSAliasCatalog',
+            'RDSStackDatabase',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws-catalog/src/remove.rs',
+            'rust/crates/aws-catalog/src/tagging.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'KMSAliasCatalog',
+            'RDSStackDatabase',
+            'ServiceQuotaRequestConsole',
+        ),
+        (
+            'rust/crates/aws-catalog/src/table/tests.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'KMSBootstrapTransaction',
+            'KMSRoleGrantLifecycle',
+            'KMSScheduledDeletion',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/kms/aliases.rs',
+            'rust/crates/aws/src/kms/aliases/page.rs',
+            'rust/crates/aws/src/kms/aliases/tests.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'MemoryDBClusterACL',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws-catalog/src/memorydb.rs',
+            'rust/crates/aws-catalog/src/memorydb/acl.rs',
+            'rust/crates/aws-catalog/src/memorydb/acl/change.rs',
+            'rust/crates/aws-catalog/src/memorydb/acl/describe.rs',
+            'rust/crates/aws-catalog/src/memorydb/checks.rs',
+            'rust/crates/aws-catalog/src/memorydb/cluster.rs',
+            'rust/crates/aws-catalog/src/memorydb/cluster/document.rs',
+            'rust/crates/aws-catalog/src/memorydb/cluster/validate.rs',
+            'rust/crates/simulator/src/ingress/ports/redis/iam.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws-catalog/src/value.rs',
+        ),
+    ),
+    (
+        (
+            'AppRunnerServiceLifecycle',
+            'AuroraClusterData',
+            'B2BITransformerJob',
+            'DocDBClusterLifecycle',
+            'ECSTaskServiceLifecycle',
+            'EKSClusterLifecycle',
+            'ElastiCacheSnapshotLifecycle',
+            'KMSAliasCatalog',
+            'PCSClusterLifecycle',
+            'RDSPrivatePostgresTopology',
+            'RDSStackDatabase',
+            'STSSessionLifecycle',
+            'ServiceQuotaDiscovery',
+            'ServiceQuotaRequestConsole',
+            'ServiceQuotaRequests',
+        ),
+        (
+            'rust/crates/simulator/src/catalog.rs',
+        ),
+    ),
+    (
+        (
+            'AppRunnerServiceLifecycle',
+            'CFNConditionAdmission',
+            'CFNParameterRuleAdmission',
+            'CFNParameterSnapshot',
+            'CanonicalVMComposition',
+            'CloudShellEnvironment',
+            'DlmScheduleEvaluation',
+            'DocDBClusterLifecycle',
+            'EC2DetachedSecurityGroupRules',
+            'EC2LegacyNativeMainRepair',
+            'EC2NativeRouteTableLifecycle',
+            'EC2NativeSubnetLifecycle',
+            'EC2NativeVPCChildren',
+            'EC2NativeVPCMainRoute',
+            'EC2VPCDNSAttributes',
+            'ECSTaskRevisionLifecycle',
+            'ECSTaskServiceLifecycle',
+            'EKSClusterLifecycle',
+            'ElastiCacheSnapshotLifecycle',
+            'EntraApplicationGrant',
+            'GlobalAcceleratorListeners',
+            'PCSClusterLifecycle',
+            'ParticipantSessionLifecycle',
+            'Route53AtomicBatch',
+            'SESLocalDomainProof',
+        ),
+        (
+            'rust/crates/simulator/src/lib.rs',
+        ),
+    ),
+    (
+        (
+            'AppRunnerServiceLifecycle',
+            'ECSTaskServiceLifecycle',
+            'EKSClusterLifecycle',
+            'PCSClusterLifecycle',
+        ),
+        (
+            'rust/crates/aws-catalog/src/container.rs',
+            'rust/crates/aws-catalog/src/container/logs.rs',
+            'rust/crates/aws-catalog/src/container/stored.rs',
+            'rust/crates/aws-catalog/src/container/tests.rs',
+            'rust/crates/simulator/src/catalog/program.rs',
+            'rust/crates/simulator/src/catalog/program/tests.rs',
+            'rust/crates/simulator/src/catalog/worker.rs',
+        ),
+    ),
+    (
+        (
+            'AuroraClusterData',
+            'CFNConditionAdmission',
+            'CFNCustomResourceStack',
+            'CFNEventHistory',
+            'CFNFinalCleanupACK',
+            'CFNPhysicalResourceACK',
+            'CanonicalVMComposition',
+            'DocDBClusterLifecycle',
+            'EC2VPCOwnership',
+            'RDSStackDatabase',
+        ),
+        (
+            'rust/crates/aws-catalog/src/rds/events.rs',
+            'rust/crates/aws-catalog/src/rds/events/history.rs',
+        ),
+    ),
+    (
+        (
+            'AuroraClusterData',
+            'CodePipelineExecutions',
+            'DocDBClusterLifecycle',
+            'ECRTagMutabilitySetting',
+            'KMSAliasCatalog',
+            'RDSPrivatePostgresTopology',
+            'RDSStackDatabase',
+        ),
+        (
+            'rust/crates/aws-catalog/src/describe/capabilities.rs',
+        ),
+    ),
+    (
+        (
+            'AuroraClusterData',
+            'DocDBClusterLifecycle',
+        ),
+        (
+            'rust/crates/aws-catalog/src/rds/checks/filter.rs',
+            'rust/crates/aws-catalog/src/rds/checks/record.rs',
+            'rust/crates/aws-catalog/src/rds/checks/references.rs',
+            'rust/crates/aws-catalog/src/rds/checks/tests.rs',
+            'rust/crates/aws-catalog/src/rds/clusters/change.rs',
+            'rust/crates/aws-catalog/src/rds/clusters/tests.rs',
+            'rust/crates/aws-catalog/src/rds/events/tests.rs',
+            'rust/crates/aws-catalog/src/rds/parameters.rs',
+            'rust/crates/aws-catalog/src/rds/parameters/tests.rs',
+            'rust/crates/aws-catalog/src/value/stamp.rs',
+        ),
+    ),
+    (
+        (
+            'AuroraClusterData',
+            'DocDBClusterLifecycle',
+            'KMSAliasCatalog',
+            'RDSStackDatabase',
+        ),
+        (
+            'rust/crates/cli/src/startup.rs',
+        ),
+    ),
+    (
+        (
+            'AutoScalingPlanTargets',
+            'CFNWAFBinding',
+            'CloudWatchAlarmEvaluation',
+            'CloudWatchMetricTransaction',
+            'IncidentManagerRecords',
+            'ScalingPlanConsole',
+            'WAFAssociationAuthorization',
+            'WAFRateLimit',
+            'WAFRequestEvaluation',
+        ),
+        (
+            'rust/crates/rules/src/lib.rs',
+        ),
+    ),
+    (
+        (
+            'AutoScalingPlanTargets',
+            'CloudWatchMetricTransaction',
+            'IncidentManagerRecords',
+            'KMSAliasCatalog',
+            'KMSBootstrapTransaction',
+            'STSSessionLifecycle',
+            'ScalingPlanConsole',
+        ),
+        (
+            'rust/crates/aws/src/shared/schema.rs',
+        ),
+    ),
+    (
+        (
+            'AutoScalingPlanTargets',
+            'ScalingPlanConsole',
+        ),
+        (
+            'rust/crates/aws/src/autoscaling-plans/describe.rs',
+            'rust/crates/aws/src/autoscaling-plans/store.rs',
+            'rust/crates/aws/src/autoscaling-plans/tests.rs',
+            'rust/crates/rules/src/aws/autoscaling-plans/instruction.rs',
+        ),
+    ),
+    (
+        (
+            'B2BITransformerJob',
+            'ServiceQuotaDiscovery',
+            'ServiceQuotaRequestConsole',
+            'ServiceQuotaRequests',
+        ),
+        (
+            'rust/crates/aws/src/s3/mod.rs',
+        ),
+    ),
+    (
+        (
+            'CFNCallbackLifecycle',
+            'CFNCustomResourceStack',
+            'CFNFinalCleanupACK',
+            'CFNPhysicalResourceACK',
+            'DelegatedRoleRouting',
+            'GatewayMethods',
+            'LambdaExecutionRoleBridge',
+            'LambdaLogTailDisclosure',
+            'LambdaSourceEdit',
+            'RESTProxyEventBoundary',
+            'RESTRouteMatching',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/elb/mod.rs',
+        ),
+    ),
+    (
+        (
+            'CFNConditionAdmission',
+            'CFNConditionMemoDepth',
+            'CFNEventHistory',
+            'CFNFinalCleanupACK',
+            'CFNParameterRuleAdmission',
+            'CFNParameterSnapshot',
+            'CFNPhysicalResourceACK',
+            'CFNWAFBinding',
+            'WAFAssociationAuthorization',
+            'WAFRateLimit',
+            'WAFRequestEvaluation',
+        ),
+        (
+            'rust/crates/rules/src/aws/base64.rs',
+        ),
+    ),
+    (
+        (
+            'CFNConditionAdmission',
+            'CFNCustomResourceStack',
+            'CFNEventHistory',
+            'CFNFinalCleanupACK',
+            'CFNParameterRuleAdmission',
+            'CFNParameterSnapshot',
+            'CFNPhysicalResourceACK',
+            'CanonicalVMComposition',
+            'EC2VPCOwnership',
+            'ECSTaskRevisionLifecycle',
+            'RDSStackDatabase',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/instance.rs',
+        ),
+    ),
+    (
+        (
+            'CFNConditionAdmission',
+            'CFNCustomResourceStack',
+            'CFNEventHistory',
+            'CFNFinalCleanupACK',
+            'CFNPhysicalResourceACK',
+            'CanonicalVMComposition',
+            'CloudShellEnvironment',
+            'DurableGuestLease',
+            'EC2GuestAttachmentLifecycle',
+            'EC2VPCOwnership',
+            'OwnedProbeAttachmentLifecycle',
+            'ParticipantSessionLifecycle',
+            'RDSStackDatabase',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/aws/Cargo.toml',
+        ),
+    ),
+    (
+        (
+            'CFNConditionAdmission',
+            'CFNCustomResourceStack',
+            'CFNEventHistory',
+            'CFNFinalCleanupACK',
+            'CFNPhysicalResourceACK',
+            'CanonicalVMComposition',
+            'EC2VPCOwnership',
+            'RDSStackDatabase',
+        ),
+        (
+            'rust/crates/aws-catalog/src/prepare/create.rs',
+            'rust/crates/aws-catalog/src/rds/stack.rs',
+            'rust/crates/aws-catalog/src/rds/stack/placement.rs',
+            'rust/crates/aws-catalog/src/rds/stack/tests.rs',
+            'rust/crates/aws-catalog/src/store/write.rs',
+            'rust/crates/aws/src/cloudformation/instance/offline.rs',
+            'rust/crates/aws/src/cloudformation/instance/tests.rs',
+            'rust/crates/aws/src/cloudformation/rds.rs',
+            'rust/crates/aws/src/cloudformation/rds/input.rs',
+            'rust/crates/aws/src/cloudformation/rds/input/tests.rs',
+            'rust/crates/aws/src/cloudformation/rds/tests.rs',
+            'rust/crates/simulator/Cargo.toml',
+        ),
+    ),
+    (
+        (
+            'CFNConditionAdmission',
+            'CFNParameterRuleAdmission',
+            'CFNParameterSnapshot',
+            'CanonicalVMComposition',
+            'ECSTaskRevisionLifecycle',
+        ),
+        (
+            'rust/crates/cli/examples/stack-user-data.rs',
+        ),
+    ),
+    (
+        (
+            'CFNCustomResourceStack',
+            'CFNEventHistory',
+            'CFNFinalCleanupACK',
+            'CFNWAFBinding',
+            'WAFAssociationAuthorization',
+            'WAFRateLimit',
+            'WAFRequestEvaluation',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/waf/compile.rs',
+            'rust/crates/aws/src/cloudformation/waf/tests.rs',
+            'rust/crates/aws/src/wafv2/store.rs',
+            'rust/crates/aws/src/wafv2/store/resources.rs',
+            'rust/crates/aws/src/wafv2/store/tests.rs',
+        ),
+    ),
+    (
+        (
+            'CFNWAFBinding',
+            'WAFAssociationAuthorization',
+            'WAFRateLimit',
+            'WAFRequestEvaluation',
+        ),
+        (
+            'rust/crates/aws/src/wafv2/rate.rs',
+            'rust/crates/rules/src/aws/wafv2/evaluate.rs',
+            'rust/crates/rules/src/aws/wafv2/tests.rs',
+            'rust/crates/rules/src/aws/wafv2/validate.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+        ),
+        (
+            'rust/crates/guest/src/hvf.rs',
+            'rust/crates/guest/src/hvf/cli/cli.rs',
+            'rust/crates/guest/src/hvf/cli/main.rs',
+            'rust/crates/guest/src/hvf/cli/tests.rs',
+            'rust/crates/guest/src/hvf/cli/verify.rs',
+            'rust/crates/guest/src/hvf/image.rs',
+            'rust/crates/guest/src/hvf/image/tests.rs',
+            'rust/crates/guest/src/hvf/tests.rs',
+            'rust/crates/guest/src/probeclock.rs',
+            'rust/crates/guest/src/probeclock/http.rs',
+            'rust/crates/guest/src/probeclock/platform.rs',
+            'rust/crates/guest/src/probeclock/platform/tests.rs',
+            'rust/crates/guest/src/probeclock/tests.rs',
+            'rust/crates/wire/src/local.rs',
+            'rust/crates/wire/src/local/unicode.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'CloudShellEnvironment',
+            'DurableGuestLease',
+        ),
+        (
+            'rust/crates/guest/src/vm/session.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'CloudShellEnvironment',
+            'DurableGuestLease',
+            'EC2GuestAttachmentLifecycle',
+            'InstanceMetadataTokens',
+            'RDSGuestPeerPreflight',
+            'RDSStackDatabase',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/aws/src/ec2/runtime.rs',
+            'rust/crates/aws/src/ec2/runtime/tests.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'CloudShellEnvironment',
+            'DurableGuestLease',
+            'InstanceMetadataTokens',
+            'ParticipantSessionLifecycle',
+            'RDSGuestPeerPreflight',
+            'RDSStackDatabase',
+            'SSMDurableCommands',
+        ),
+        (
+            'rust/crates/guest/src/qga/context.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'CloudShellEnvironment',
+            'DurableGuestLease',
+            'InstanceMetadataTokens',
+            'RDSGuestPeerPreflight',
+            'RDSStackDatabase',
+        ),
+        (
+            'rust/crates/aws/src/ec2/completed.rs',
+            'rust/crates/aws/src/ec2/completed/tests.rs',
+            'rust/crates/aws/src/ec2/completed/tests/fixture.rs',
+            'rust/crates/aws/src/ec2/metadata.rs',
+            'rust/crates/aws/src/ec2/metadata/tests.rs',
+            'rust/crates/aws/src/ec2/vm_journal.rs',
+            'rust/crates/aws/src/ec2/vm_journal/tests.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'CloudShellEnvironment',
+            'EC2DetachedNetworkACLRules',
+            'EC2LegacyNativeMainRepair',
+            'EC2NativeRouteAssociationReplacement',
+            'EC2NativeSubnetLifecycle',
+            'EC2NativeSubnetPublicIPv4',
+            'EC2NativeVPCMainRoute',
+            'EC2VPCDNSAttributes',
+            'EC2VPCOwnership',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/aws/src/ec2/network.rs',
+            'rust/crates/aws/src/ec2/network/actor.rs',
+            'rust/crates/aws/src/ec2/network/database.rs',
+            'rust/crates/aws/src/ec2/network/tests.rs',
+            'rust/crates/aws/src/ec2/network/topology.jsonl',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'CloudShellEnvironment',
+            'ParticipantSessionLifecycle',
+        ),
+        (
+            'rust/crates/guest/src/lease.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'DurableGuestLease',
+            'EC2GuestAttachmentLifecycle',
+            'NativeCommandIssuer',
+            'OwnedProbeAttachmentLifecycle',
+            'ParticipantSessionLifecycle',
+            'SSMDurableCommands',
+            'SSMInventorySnapshots',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/aws/src/ec2/lease.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'DurableGuestLease',
+            'EC2GuestAttachmentLifecycle',
+            'NativeCommandIssuer',
+            'OwnedProbeAttachmentLifecycle',
+            'SSMDurableCommands',
+            'SSMInventorySnapshots',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/aws/src/ec2/lease/database.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'DurableGuestLease',
+            'EC2GuestAttachmentLifecycle',
+            'OwnedProbeAttachmentLifecycle',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/aws/src/ec2/coordinator.rs',
+            'rust/crates/aws/src/ec2/coordinator/capture.rs',
+            'rust/crates/aws/src/ec2/coordinator/journal.rs',
+            'rust/crates/aws/src/ec2/coordinator/tests.rs',
+            'rust/crates/aws/src/ec2/coordinator/tests/mock.rs',
+            'rust/crates/aws/src/ec2/lease/error.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'DurableGuestLease',
+            'EC2GuestAttachmentLifecycle',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/aws/src/ec2/lease/attachment.rs',
+            'rust/crates/aws/src/ec2/lease/tests.rs',
+            'rust/crates/aws/src/iam/roles/profiles/state.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'DurableGuestLease',
+            'NativeCommandIssuer',
+        ),
+        (
+            'rust/crates/guest/src/battle/instance/sessions.rs',
+            'rust/crates/guest/src/battle/instance/sessions/channel.rs',
+            'rust/crates/guest/src/battle/instance/sessions/tests.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'DurableGuestLease',
+            'NativeCommandIssuer',
+            'ParticipantSessionLifecycle',
+        ),
+        (
+            'rust/crates/guest/src/battle/instance/commands.rs',
+            'rust/crates/guest/src/battle/instance/commands/tests.rs',
+            'rust/crates/guest/src/battle/instance/commands/tests/mock.rs',
+            'rust/crates/guest/src/battle/instance/commands/worker.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'DurableGuestLease',
+            'NativeCommandIssuer',
+            'ParticipantSessionLifecycle',
+            'SSMDurableCommands',
+        ),
+        (
+            'rust/crates/aws/src/ec2/command_journal/tests.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'DurableGuestLease',
+            'NativeCommandIssuer',
+            'ParticipantSessionLifecycle',
+            'SSMDurableCommands',
+            'SSMInventorySnapshots',
+        ),
+        (
+            'rust/crates/aws/src/ec2/command_journal.rs',
+            'rust/crates/aws/src/ec2/command_journal/record.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'DurableGuestLease',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/aws/src/iam/roles/mod.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'EC2InternetGatewayInventoryPages',
+            'EC2NativeNetworkACLAssociation',
+            'EC2NativeRouteTableLifecycle',
+            'EC2NativeVPCChildren',
+            'EC2RouteTableInventoryPages',
+            'ECSTaskRevisionLifecycle',
+            'IAMBuiltinPinTransaction',
+            'IAMConditionEvaluation',
+            'SSMInventorySnapshots',
+            'VpcOriginReferenceLifecycle',
+        ),
+        (
+            'rust/crates/rules/src/aws/cloudformation/mod.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'GuestCommandLifecycle',
+            'MacPreparationAdmission',
+            'OwnedClockQualification',
+            'ParticipantSessionLifecycle',
+            'SSMDurableCommands',
+        ),
+        (
+            'rust/crates/guest/Cargo.toml',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'GuestCommandLifecycle',
+            'ParticipantSessionLifecycle',
+        ),
+        (
+            'rust/crates/guest/src/command/durable.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'GuestCommandLifecycle',
+            'SSMDurableCommands',
+        ),
+        (
+            'rust/crates/guest/src/session.rs',
+            'rust/crates/guest/src/session/error.rs',
+            'rust/crates/guest/src/session/protocol.rs',
+            'rust/crates/guest/src/session/tests.rs',
+            'rust/crates/guest/src/session/transport.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'HTTPObservationLifecycle',
+            'OwnedClockQualification',
+            'OwnedProbeAttachmentLifecycle',
+            'OwnedProbeDispatchPolicy',
+            'OwnedProbeSessionLifecycle',
+            'PassiveServiceBoundary',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/guest/src/probe.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'OwnedProbeAttachmentLifecycle',
+            'OwnedProbeDispatchPolicy',
+            'OwnedProbeSessionLifecycle',
+            'ParticipantSessionLifecycle',
+            'SSMDurableCommands',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/guest/src/qga.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'OwnedProbeAttachmentLifecycle',
+            'OwnedProbeDispatchPolicy',
+            'OwnedProbeSessionLifecycle',
+            'PassiveServiceBoundary',
+            'ProbeOperationLifecycle',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/guest/src/probe/exchange/tests.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'OwnedProbeAttachmentLifecycle',
+            'OwnedProbeDispatchPolicy',
+            'OwnedProbeSessionLifecycle',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/guest/src/qga/readiness.rs',
+            'rust/crates/guest/src/qga/readiness/tests.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'OwnedProbeAttachmentLifecycle',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/guest/src/probe/owned.rs',
+            'rust/crates/guest/src/probe/owned/tests.rs',
+            'rust/crates/guest/src/probe/owned/transaction.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'OwnedProbeDispatchPolicy',
+            'OwnedProbeSessionLifecycle',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/guest/src/probe/attachment.rs',
+            'rust/crates/guest/src/probe/attachment/dial.rs',
+            'rust/crates/guest/src/probe/attachment/tests.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'ParticipantSessionLifecycle',
+        ),
+        (
+            'rust/crates/guest/src/command.rs',
+            'rust/crates/guest/src/command/error.rs',
+            'rust/crates/guest/src/command/lifecycle.rs',
+            'rust/crates/guest/src/command/tests.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'ParticipantSessionLifecycle',
+            'SSMDurableCommands',
+        ),
+        (
+            'rust/crates/guest/src/qga/error.rs',
+            'rust/crates/guest/src/qga/protocol.rs',
+            'rust/crates/guest/src/qga/tests.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'SSMDurableCommands',
+        ),
+        (
+            'rust/crates/guest/src/channel.rs',
+        ),
+    ),
+    (
+        (
+            'CloudShellEnvironment',
+        ),
+        (
+            'rust/crates/aws/src/ssm/mod.rs',
+        ),
+    ),
+    (
+        (
+            'CloudShellEnvironment',
+            'DurableGuestLease',
+            'EC2GuestAttachmentLifecycle',
+            'EC2InstanceStackConsole',
+            'InstanceMetadataTokens',
+            'NativeCommandIssuer',
+            'OwnedProbeAttachmentLifecycle',
+            'OwnedProbeDispatchPolicy',
+            'OwnedProbeSessionLifecycle',
+            'ParticipantSessionLifecycle',
+            'RDSGuestPeerPreflight',
+            'RDSStackDatabase',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/guest/src/battle/instance.rs',
+        ),
+    ),
+    (
+        (
+            'CloudShellEnvironment',
+            'DurableGuestLease',
+            'InstanceMetadataTokens',
+            'RDSGuestPeerPreflight',
+            'RDSStackDatabase',
+        ),
+        (
+            'rust/crates/guest/src/battle/instance/backend.rs',
+            'rust/crates/guest/src/battle/instance/backend/lifecycle.rs',
+            'rust/crates/guest/src/battle/instance/backend/provider.rs',
+            'rust/crates/guest/src/battle/instance/backend/tests.rs',
+            'rust/crates/guest/src/battle/instance/backend/tests/mock.rs',
+        ),
+    ),
+    (
+        (
+            'CloudShellEnvironment',
+            'DurableGuestLease',
+            'ParticipantSessionLifecycle',
+        ),
+        (
+            'rust/crates/guest/src/vm.rs',
+            'rust/crates/guest/src/vm/control.rs',
+            'rust/crates/guest/src/vm/launch.rs',
+            'rust/crates/guest/src/vm/network.rs',
+            'rust/crates/guest/src/vm/prepare.rs',
+            'rust/crates/guest/src/vm/prepare/storage.rs',
+            'rust/crates/guest/src/vm/prepare/tests.rs',
+            'rust/crates/guest/src/vm/recover.rs',
+            'rust/crates/guest/src/vm/recover/storage.rs',
+            'rust/crates/guest/src/vm/recover/tests.rs',
+        ),
+    ),
+    (
+        (
+            'CloudShellEnvironment',
+            'ParticipantSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/cloudshell/environment.rs',
+            'rust/crates/aws/src/cloudshell/environment/lifecycle.rs',
+            'rust/crates/aws/src/cloudshell/environment/tests.rs',
+            'rust/crates/aws/src/cloudshell/mod.rs',
+            'rust/crates/aws/src/cloudshell/terminal.rs',
+            'rust/crates/aws/src/cloudshell/terminal/tests.rs',
+            'rust/crates/aws/src/cloudshell/terminal/tests/attach.rs',
+            'rust/crates/aws/src/ssm/channel.rs',
+            'rust/crates/aws/src/ssm/channel/frame.rs',
+            'rust/crates/aws/src/ssm/channel/frames.txt',
+            'rust/crates/aws/src/ssm/channel/opening.rs',
+            'rust/crates/aws/src/ssm/channel/payload.rs',
+            'rust/crates/aws/src/ssm/channel/tests.rs',
+            'rust/crates/simulator/src/cloudshell.rs',
+            'rust/crates/simulator/src/cloudshell/browser_tests.rs',
+            'rust/crates/simulator/src/cloudshell/configured.rs',
+            'rust/crates/simulator/src/cloudshell/tests.rs',
+        ),
+    ),
+    (
+        (
+            'CloudShellEnvironment',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/guest/src/lib.rs',
+        ),
+    ),
+    (
+        (
+            'CloudWatchAlarmEvaluation',
+            'CloudWatchMetricTransaction',
+        ),
+        (
+            'rust/crates/aws/src/cloudwatch/store.rs',
+            'rust/crates/aws/src/cloudwatch/store/document.rs',
+            'rust/crates/aws/src/cloudwatch/store/page.rs',
+            'rust/crates/aws/src/cloudwatch/store/tests.rs',
+            'rust/crates/aws/src/cloudwatch/xml.rs',
+            'rust/crates/rules/src/aws/cloudwatch/alarm_form.rs',
+            'rust/crates/rules/src/aws/cloudwatch/form.rs',
+        ),
+    ),
+    (
+        (
+            'CloudWatchAlarmEvaluation',
+            'CloudWatchMetricTransaction',
+            'IAMConditionEvaluation',
+        ),
+        (
+            'rust/crates/rules/src/aws/logs/mod.rs',
+        ),
+    ),
+    (
+        (
+            'CloudWatchAlarmEvaluation',
+            'CloudWatchMetricTransaction',
+            'IncidentManagerRecords',
+            'SNSLifecycle',
+            'SNSQueueFanout',
+        ),
+        (
+            'rust/crates/aws/src/cloudwatch/incident.rs',
+            'rust/crates/aws/src/cloudwatch/incident/catalog.rs',
+            'rust/crates/aws/src/cloudwatch/incident/contacts.rs',
+            'rust/crates/aws/src/cloudwatch/incident/tests.rs',
+            'rust/crates/aws/src/cloudwatch/store/alarms.rs',
+        ),
+    ),
+    (
+        (
+            'CommandDispatchLifecycle',
+            'HTTPObservationLifecycle',
+            'OwnedClockQualification',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/guest/src/probe/operation.rs',
+            'rust/crates/guest/src/probe/operation/tests.rs',
+            'rust/crates/guest/src/probe/scope.rs',
+            'rust/crates/guest/src/probe/scope/tests.rs',
+            'rust/crates/guest/src/probe/nic.rs',
+            'rust/crates/guest/src/probe/nic/exchange.rs',
+            'rust/crates/guest/src/probe/nic/stream.rs',
+            'rust/crates/guest/src/probe/nic/tests.rs',
+            'rust/crates/guest/src/probe/wire.rs',
+            'rust/crates/guest/src/probe/wire/tests.rs',
+        ),
+    ),
+    (
+        (
+            'CommandDispatchLifecycle',
+            'OwnedClockQualification',
+            'OwnedProbeSessionLifecycle',
+            'PassiveServiceBoundary',
+            'ProbeOperationLifecycle',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/guest/src/probe/observer.rs',
+            'rust/crates/guest/src/probe/observer/tests.rs',
+        ),
+    ),
+    (
+        (
+            'CommandDispatchLifecycle',
+            'OwnedClockQualification',
+            'ProbeOperationLifecycle',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/guest/src/probe/header.rs',
+            'rust/crates/guest/src/probe/header/tests.rs',
+        ),
+    ),
+    (
+        (
+            'DlmScheduleEvaluation',
+            'ECRTagMutabilitySetting',
+            'EntraApplicationGrant',
+            'STSSessionLifecycle',
+            'ServiceQuotaRequestConsole',
+        ),
+        (
+            'rust/crates/aws-catalog/src/lib.rs',
+        ),
+    ),
+    (
+        (
+            'DlmScheduleEvaluation',
+            'EntraApplicationGrant',
+        ),
+        (
+            'rust/crates/aws-catalog/src/dispatch.rs',
+            'rust/crates/aws-catalog/src/form.rs',
+            'rust/crates/aws-catalog/src/route.rs',
+            'rust/crates/aws-catalog/src/spec.rs',
+        ),
+    ),
+    (
+        (
+            'DocDBClusterLifecycle',
+            'ElastiCacheSnapshotLifecycle',
+        ),
+        (
+            'rust/crates/simulator/src/access.rs',
+        ),
+    ),
+    (
+        (
+            'DocDBClusterLifecycle',
+            'ElastiCacheSnapshotLifecycle',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/cli/src/lib.rs',
+        ),
+    ),
+    (
+        (
+            'DurableGuestLease',
+            'NativeCommandIssuer',
+            'SSMDurableCommands',
+        ),
+        (
+            'rust/crates/aws/src/ec2/command_journal/store/tests.rs',
+            'rust/crates/aws/src/ec2/command_journal/store/tests/replay.rs',
+        ),
+    ),
+    (
+        (
+            'DurableGuestLease',
+            'NativeCommandIssuer',
+            'SSMDurableCommands',
+            'SSMInventorySnapshots',
+        ),
+        (
+            'rust/crates/aws/src/ec2/command_journal/store.rs',
+        ),
+    ),
+    (
+        (
+            'DynamoDBConsoleEpoch',
+            'EC2DetachedNetworkACLRules',
+            'EC2DetachedSecurityGroupRules',
+            'EC2InternetGatewayAttachment',
+            'EC2InternetGatewayLifecycle',
+            'EC2LegacyNativeMainRepair',
+            'EC2NativeDefaultRouteLifecycle',
+            'EC2NativeIPv4RouteSet',
+            'EC2NativeNetworkACLAssociation',
+            'EC2NativeRouteAssociationLifecycle',
+            'EC2NativeRouteTableLifecycle',
+            'EC2NativeSubnetLifecycle',
+            'EC2NativeSubnetPublicIPv4',
+            'EC2NativeSubnetTags',
+            'EC2NativeVPCChildren',
+            'EC2NativeVPCDeleteReview',
+            'EC2NativeVPCMainRoute',
+            'EC2NativeVPCTags',
+            'EC2RouteTableInventoryPages',
+            'EC2RouteTableRead',
+            'EC2SecurityGroupRead',
+            'EC2VPCDNSAttributes',
+            'EC2VPCOwnership',
+            'IAMConditionEvaluation',
+        ),
+        (
+            'rust/crates/aws/src/ssm/parameters/wire.rs',
+        ),
+    ),
+    (
+        (
+            'EC2DetachedSecurityGroupRules',
+            'EC2LegacyNativeMainRepair',
+            'EC2NativeRouteTableLifecycle',
+            'EC2NativeSubnetLifecycle',
+            'EC2NativeVPCChildren',
+            'EC2NativeVPCMainRoute',
+            'EC2VPCDNSAttributes',
+        ),
+        (
+            'rust/Cargo.lock',
+            'rust/crates/aws/src/ec2/store/repair.rs',
+            'rust/crates/aws/src/ec2/store/repair/inspect.rs',
+            'rust/crates/aws/src/ec2/store/repair/tests.rs',
+            'rust/crates/cli/src/repair.rs',
+            'rust/crates/cli/src/repair/files.rs',
+        ),
+    ),
+    (
+        (
+            'EC2DetachedSecurityGroupRules',
+            'EC2NativeRouteTableLifecycle',
+            'EC2NativeSubnetLifecycle',
+            'EC2NativeVPCChildren',
+            'EC2NativeVPCMainRoute',
+            'EC2VPCDNSAttributes',
+        ),
+        (
+            'rust/crates/cli/src/main.rs',
+        ),
+    ),
+    (
+        (
+            'EC2GuestAttachmentLifecycle',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/guest/src/battle/instance/fleet.rs',
+            'rust/crates/guest/src/battle/instance/fleet/attempt.rs',
+            'rust/crates/guest/src/battle/instance/fleet/machine.rs',
+            'rust/crates/guest/src/battle/instance/fleet/tests.rs',
+        ),
+    ),
+    (
+        (
+            'EC2InstanceStackConsole',
+        ),
+        (
+            'rust/crates/guest/src/battle/instance/properties.rs',
+            'rust/crates/guest/src/battle/instance/tests.rs',
+        ),
+    ),
+    (
+        (
+            'EC2InstanceStackConsole',
+            'OwnedClockQualification',
+        ),
+        (
+            'rust/crates/guest/src/battle.rs',
+        ),
+    ),
+    (
+        (
+            'EKSClusterLifecycle',
+        ),
+        (
+            'rust/crates/aws-catalog/src/store.rs',
+            'rust/crates/aws-catalog/src/store/read.rs',
+        ),
+    ),
+    (
+        (
+            'ElastiCacheSnapshotLifecycle',
+            'MemoryDBClusterACL',
+        ),
+        (
+            'rust/crates/aws-catalog/src/redis.rs',
+            'rust/crates/aws-catalog/src/redis/access.rs',
+            'rust/crates/aws-catalog/src/redis/access/tests.rs',
+            'rust/crates/aws-catalog/src/redis/collections.rs',
+            'rust/crates/aws-catalog/src/redis/collections/scores.rs',
+            'rust/crates/aws-catalog/src/redis/collections/tests.rs',
+            'rust/crates/aws-catalog/src/redis/keyspace.rs',
+            'rust/crates/aws-catalog/src/redis/login.rs',
+            'rust/crates/aws-catalog/src/redis/login/document.rs',
+            'rust/crates/aws-catalog/src/redis/login/tests.rs',
+            'rust/crates/aws-catalog/src/redis/node.rs',
+            'rust/crates/aws-catalog/src/redis/resp/tests.rs',
+            'rust/crates/aws-catalog/src/redis/session.rs',
+            'rust/crates/aws-catalog/src/redis/session/control.rs',
+            'rust/crates/aws-catalog/src/redis/session/tests.rs',
+            'rust/crates/aws-catalog/src/redis/store.rs',
+            'rust/crates/aws-catalog/src/redis/store/tests.rs',
+            'rust/crates/aws-catalog/src/redis/store/value.rs',
+            'rust/crates/aws-catalog/src/redis/store/watch.rs',
+            'rust/crates/aws-catalog/src/redis/strings.rs',
+        ),
+    ),
+    (
+        (
+            'FrameCodecLifecycle',
+            'NICSessionBookkeeping',
+        ),
+        (
+            'rust/crates/guest/src/net.rs',
+        ),
+    ),
+    (
+        (
+            'FrameCodecLifecycle',
+            'NICSessionBookkeeping',
+            'PacketAdmission',
+            'TCPRouteClassification',
+        ),
+        (
+            'rust/crates/guest/src/net/arp.rs',
+            'rust/crates/guest/src/net/arp/tests.rs',
+        ),
+    ),
+    (
+        (
+            'GuestCommandLifecycle',
+            'ParticipantSessionLifecycle',
+            'SSMDurableCommands',
+        ),
+        (
+            'rust/crates/guest/src/qmp.rs',
+            'rust/crates/guest/src/qmp/tests.rs',
+        ),
+    ),
+    (
+        (
+            'HTTPObservationLifecycle',
+            'OwnedClockQualification',
+            'ProbeOperationLifecycle',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/guest/src/probe/command.rs',
+            'rust/crates/guest/src/probe/command/tests.rs',
+        ),
+    ),
+    (
+        (
+            'HTTPObservationLifecycle',
+            'OwnedProbeSessionLifecycle',
+            'ProbeOperationLifecycle',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/guest/src/probe/passive.rs',
+            'rust/crates/guest/src/probe/passive/tests.rs',
+        ),
+    ),
+    (
+        (
+            'HTTPObservationLifecycle',
+            'PassiveServiceBoundary',
+            'ProbeOperationLifecycle',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/guest/src/probe/outcome.rs',
+            'rust/crates/guest/src/probe/outcome/tests.rs',
+        ),
+    ),
+    (
+        (
+            'KMSAliasCatalog',
+            'RDSStackDatabase',
+        ),
+        (
+            'rust/crates/aws-catalog/src/authorize.rs',
+        ),
+    ),
+    (
+        (
+            'LambdaExecutionRoleBridge',
+            'LambdaLogTailDisclosure',
+            'LambdaSourceEdit',
+        ),
+        (
+            'rust/crates/browser/python/worker.mjs',
+        ),
+    ),
+    (
+        (
+            'MacPreparationAdmission',
+        ),
+        (
+            'rust/crates/guest/src/bundle/storage.rs',
+        ),
+    ),
+    (
+        (
+            'NativeCommandIssuer',
+            'SSMDurableCommands',
+            'SSMInventorySnapshots',
+        ),
+        (
+            'rust/crates/aws/src/ec2/command_journal/store/list.rs',
+            'rust/crates/aws/src/ec2/command_journal/store/list/scope.rs',
+            'rust/crates/aws/src/ec2/command_journal/store/list/tests.rs',
+            'rust/crates/aws/src/ec2/command_journal/store/native.rs',
+            'rust/crates/aws/src/ssm/commands.rs',
+            'rust/crates/aws/src/ssm/commands/tests.rs',
+            'rust/crates/aws/src/ssm/commands/tests/replay.rs',
+            'rust/crates/aws/src/ssm/commands/tests/source.jsonl',
+            'rust/crates/aws/src/ssm/commands/wire.rs',
+            'rust/crates/aws/src/ssm/commands/wire/tests.rs',
+        ),
+    ),
+    (
+        (
+            'OwnedClockQualification',
+        ),
+        (
+            'rust/crates/guest/src/battle/admission.rs',
+            'rust/crates/guest/src/battle/capabilities.rs',
+            'rust/crates/guest/src/battle/capabilities/registry.rs',
+            'rust/crates/guest/src/battle/capabilities/registry/origin.rs',
+            'rust/crates/guest/src/battle/capabilities/registry/registration.rs',
+            'rust/crates/guest/src/battle/capabilities/registry/tests.rs',
+            'rust/crates/guest/src/battle/capabilities/response.rs',
+            'rust/crates/guest/src/battle/capabilities/response/tests.rs',
+            'rust/crates/guest/src/battle/capabilities/tests.rs',
+            'rust/crates/guest/src/battle/document.rs',
+            'rust/crates/guest/src/battle/storage.rs',
+            'rust/crates/guest/src/battle/tests.rs',
+        ),
+    ),
+    (
+        (
+            'OwnedProbeAttachmentLifecycle',
+            'OwnedProbeDispatchPolicy',
+            'OwnedProbeSessionLifecycle',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/guest/src/battle/instance/nic.rs',
+            'rust/crates/guest/src/battle/instance/nic/tests.rs',
+        ),
+    ),
+    (
+        (
+            'OwnedProbeSessionLifecycle',
+            'PassiveServiceBoundary',
+            'ProbeOperationLifecycle',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/guest/src/probe/exchange.rs',
+        ),
+    ),
+    (
+        (
+            'STSSessionLifecycle',
+            'ServiceQuotaRequestConsole',
+        ),
+        (
+            'rust/crates/aws-catalog/Cargo.toml',
+        ),
+    ),
+    (
+        (
+            'WAFAssociationAuthorization',
+            'WAFRateLimit',
+        ),
+        (
+            'rust/crates/aws/src/apigateway/mod.rs',
+        ),
+    ),
+    (
+        (
+            'WAFAssociationAuthorization',
+            'WAFRateLimit',
+            'WAFRequestEvaluation',
+        ),
+        (
+            'rust/crates/rules/src/aws/mod.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# AWS catalog services whose functions stand in the domain crates (#1442 to #1471, #1551)
+for _owners, _files in (
+    (
+        (
+            'StorageGatewayAppliance',
+            'EFSMountTargets',
+        ),
+        (
+            'rust/crates/aws-catalog/src/checks/storage.rs',
+            'rust/crates/aws-catalog/src/table/tests/storage.rs',
+        ),
+    ),
+    (
+        (
+            'CatalogResourceLifecycle',
+        ),
+        (
+            'rust/crates/aws-catalog/src/table/inventory/fsx.rs',
+            'rust/crates/aws-catalog/src/table/inventory/questions.rs',
+        ),
+    ),
+    (
+        (
+            'CatalogResourceLifecycle',
+            'ARCSafetyRules',
+        ),
+        (
+            'rust/crates/aws-catalog/src/table/inventory/recovery.rs',
+            'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
+        ),
+    ),
+    (
+        (
+            'WorkspacesInstancesLifecycle',
+        ),
+        (
+            'rust/crates/aws-catalog/src/table/inventory/workspaces.rs',
+            'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
+        ),
+    ),
+    (
+        (
+            'CatalogResourceLifecycle',
+            'AppSyncResolverPath',
+            'GlobalAcceleratorListeners',
+            'EKSClusterLifecycle',
+            'ComputeOptimizerEnrollment',
+            'XRayTraceStore',
+        ),
+        (
+            'rust/crates/aws-catalog/src/table/inventory.rs',
+            'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+        ),
+        (
+            'rust/crates/aws-catalog/src/attach.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'BedrockRuntimeAdmission',
+        ),
+        (
+            'rust/crates/aws/src/bedrock_runtime/service.rs',
+        ),
+    ),
+    (
+        (
+            'AppRunnerServiceLifecycle',
+        ),
+        (
+            'rust/crates/catalog-compute/src/apprunner/apprunner_config.jsonl',
+            'rust/crates/catalog-compute/src/apprunner/apprunner_lifecycle.jsonl',
+            'rust/crates/catalog-compute/src/apprunner/apprunner_operations.jsonl',
+            'rust/crates/catalog-compute/src/apprunner/mod.rs',
+            'rust/crates/catalog-compute/src/apprunner/serve.rs',
+            'rust/crates/catalog-compute/src/apprunner/service/changes.rs',
+            'rust/crates/catalog-compute/src/apprunner/service/mod.rs',
+            'rust/crates/catalog-compute/src/apprunner/service/operations.rs',
+            'rust/crates/catalog-compute/src/apprunner/tests.rs',
+            'rust/crates/rules/src/aws/apprunner.rs',
+        ),
+    ),
+    (
+        (
+            'AutoScalingCapacity',
+        ),
+        (
+            'rust/crates/catalog-compute/src/autoscaling/group.rs',
+            'rust/crates/catalog-compute/src/autoscaling/group/list.rs',
+            'rust/crates/catalog-compute/src/autoscaling/group/policy.rs',
+            'rust/crates/catalog-compute/src/autoscaling/launch.rs',
+            'rust/crates/catalog-compute/src/autoscaling/mod.rs',
+            'rust/crates/catalog-compute/src/autoscaling/serve.rs',
+            'rust/crates/catalog-compute/tests/autoscaling_config.jsonl',
+            'rust/crates/catalog-compute/tests/autoscaling_config.rs',
+            'rust/crates/catalog-compute/tests/autoscaling_lifecycle.jsonl',
+            'rust/crates/rules/src/aws/autoscaling.rs',
+        ),
+    ),
+    (
+        (
+            'BedrockFoundationCatalog',
+        ),
+        (
+            'rust/crates/aws-catalog/src/bedrock.rs',
+            'rust/crates/aws-catalog/src/bedrock/foundation.rs',
+            'rust/crates/aws-catalog/src/bedrock/tests.rs',
+        ),
+    ),
+    (
+        (
+            'BedrockRuntimeAdmission',
+        ),
+        (
+            'rust/crates/aws/src/bedrock_runtime/failure.rs',
+            'rust/crates/aws/src/bedrock_runtime/gateway.rs',
+            'rust/crates/aws/src/bedrock_runtime/input.rs',
+            'rust/crates/aws/src/bedrock_runtime/mod.rs',
+            'rust/crates/aws/tests/bedrock_runtime.rs',
+            'rust/crates/aws/tests/bedrock_runtime/errors.jsonl',
+            'rust/crates/aws/tests/bedrock_runtime/turns.jsonl',
+            'rust/crates/simulator/tests/bedrock_runtime.rs',
+        ),
+    ),
+    (
+        (
+            'BudgetUsageThreshold',
+        ),
+        (
+            'rust/crates/catalog-management/src/budgets/mod.rs',
+            'rust/crates/catalog-management/src/budgets/notifications.rs',
+            'rust/crates/catalog-management/src/budgets/notifications/actions.rs',
+            'rust/crates/catalog-management/src/budgets/notifications/threshold.rs',
+            'rust/crates/catalog-management/src/budgets/pages.rs',
+            'rust/crates/catalog-management/src/budgets/serve.rs',
+            'rust/crates/catalog-management/tests/budgets_storage.rs',
+        ),
+    ),
+    (
+        (
+            'BudgetUsageThreshold',
+            'CostExplorerMeasuredQueries',
+        ),
+        (
+            'rust/crates/catalog-management/tests/budget_cost_storage.rs',
+        ),
+    ),
+    (
+        (
+            'ChimeSDKSessions',
+        ),
+        (
+            'rust/crates/catalog-business/src/chime_identity.rs',
+        ),
+    ),
+    (
+        (
+            'ConfigRecording',
+        ),
+        (
+            'rust/crates/catalog-management/src/config/management.rs',
+            'rust/crates/catalog-management/src/config/mod.rs',
+            'rust/crates/catalog-management/src/config/queries.rs',
+            'rust/crates/catalog-management/src/config/rules.rs',
+            'rust/crates/catalog-management/src/config/rules/compliance.rs',
+            'rust/crates/catalog-management/src/config/rules/definitions.rs',
+            'rust/crates/catalog-management/src/config/serve.rs',
+            'rust/crates/catalog-management/tests/config/compliance.rs',
+            'rust/crates/catalog-management/tests/config/definitions.rs',
+            'rust/crates/catalog-management/tests/config/management.rs',
+            'rust/crates/catalog-management/tests/config_recording_storage.rs',
+            'rust/crates/rules/src/aws/config/mod.rs',
+        ),
+    ),
+    (
+        (
+            'CostExplorerMeasuredQueries',
+        ),
+        (
+            'rust/crates/catalog-management/src/ce/mod.rs',
+            'rust/crates/catalog-management/src/ce/pages.rs',
+            'rust/crates/catalog-management/src/ce/serve.rs',
+            'rust/crates/catalog-management/src/ce/storage_tests.rs',
+        ),
+    ),
+    (
+        (
+            'ForecastDatasetImports',
+        ),
+        (
+            'rust/crates/catalog-ml/src/forecast/baseline.rs',
+            'rust/crates/catalog-ml/src/forecast/input.rs',
+            'rust/crates/catalog-ml/src/forecast/jobs.rs',
+            'rust/crates/catalog-ml/src/forecast/mod.rs',
+            'rust/crates/catalog-ml/src/forecast/serve.rs',
+            'rust/crates/catalog-ml/src/forecast/statistics.rs',
+            'rust/crates/catalog-ml/src/forecast/tests.rs',
+            'rust/crates/catalog-ml/src/forecast/tests/seasons.rs',
+            'rust/crates/catalog-ml/src/forecast/training.rs',
+        ),
+    ),
+    (
+        (
+            'HealthEventVisibility',
+        ),
+        (
+            'rust/crates/catalog-management/src/health/fixture.rs',
+            'rust/crates/catalog-management/src/health/mod.rs',
+            'rust/crates/catalog-management/src/health/query.rs',
+            'rust/crates/catalog-management/src/health/serve.rs',
+            'rust/crates/catalog-management/tests/health_events.rs',
+        ),
+    ),
+    (
+        (
+            'IncidentManagerRecords',
+        ),
+        (
+            'rust/crates/catalog-management/src/ssm_incidents/mod.rs',
+            'rust/crates/catalog-management/src/ssm_incidents/records.rs',
+        ),
+    ),
+    (
+        (
+            'PersonalizePopularity',
+        ),
+        (
+            'rust/crates/aws-catalog/src/checks/personalize.rs',
+            'rust/crates/aws-catalog/src/personalize.rs',
+        ),
+    ),
+    (
+        (
+            'PollyLexicons',
+        ),
+        (
+            'rust/crates/catalog-ml/src/polly/mod.rs',
+            'rust/crates/catalog-ml/src/polly/pls.rs',
+            'rust/crates/catalog-ml/src/polly/serve.rs',
+            'rust/crates/catalog-ml/src/polly/tests.rs',
+            'rust/crates/catalog-ml/src/polly/voices.rs',
+        ),
+    ),
+    (
+        (
+            'QuickSightSharing',
+        ),
+        (
+            'rust/crates/catalog-business/src/quicksight/dashboard.rs',
+            'rust/crates/catalog-business/src/quicksight/definition.rs',
+            'rust/crates/catalog-business/src/quicksight/metadata.rs',
+            'rust/crates/catalog-business/src/quicksight/mod.rs',
+            'rust/crates/catalog-business/src/quicksight/sharing.rs',
+            'rust/crates/catalog-business/src/quicksight/tests.rs',
+        ),
+    ),
+    (
+        (
+            'RedshiftDataStatements',
+        ),
+        (
+            'rust/crates/catalog-data/src/redshift-data/input.rs',
+            'rust/crates/catalog-data/src/redshift-data/mod.rs',
+            'rust/crates/catalog-data/src/redshift-data/read.rs',
+            'rust/crates/catalog-data/src/redshift-data/tests.rs',
+            'rust/crates/catalog-data/src/redshift-data/write.rs',
+            'rust/crates/rules/src/aws/redshift_data.rs',
+        ),
+    ),
+    (
+        (
+            'ServiceCatalogProvisioning',
+        ),
+        (
+            'rust/crates/catalog-management/src/servicecatalog/access.rs',
+            'rust/crates/catalog-management/src/servicecatalog/artifact.rs',
+            'rust/crates/catalog-management/src/servicecatalog/history.rs',
+            'rust/crates/catalog-management/src/servicecatalog/mod.rs',
+            'rust/crates/catalog-management/src/servicecatalog/portfolio.rs',
+            'rust/crates/catalog-management/src/servicecatalog/product.rs',
+            'rust/crates/catalog-management/src/servicecatalog/serve.rs',
+            'rust/crates/catalog-management/tests/service_catalog.rs',
+        ),
+    ),
+    (
+        (
+            'WellArchitectedMilestones',
+        ),
+        (
+            'rust/crates/catalog-management/src/wellarchitected/milestones.rs',
+            'rust/crates/catalog-management/src/wellarchitected/milestones/lenses.rs',
+            'rust/crates/catalog-management/src/wellarchitected/milestones/review_api.rs',
+            'rust/crates/catalog-management/src/wellarchitected/milestones/versions.rs',
+            'rust/crates/catalog-management/src/wellarchitected/mod.rs',
+            'rust/crates/catalog-management/src/wellarchitected/serve.rs',
+            'rust/crates/catalog-management/tests/wellarchitected/lenses.rs',
+            'rust/crates/catalog-management/tests/wellarchitected_storage.rs',
+            'rust/crates/rules/src/aws/wellarchitected/answer.rs',
+            'rust/crates/rules/src/aws/wellarchitected/mod.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Times of catalog requests and answers
+for _owners, _files in (
+    (
+        (
+            'ConfigRecording',
+            'HealthEventVisibility',
+        ),
+        (
+            'rust/crates/simulator/tests/catalog_times.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Google Cloud services and the shared REST code of Google Cloud and Azure
+for _owners, _files in (
+    (
+        (
+            'AWSServiceRouting',
+            'GCPServiceOperations',
+        ),
+        (
+            'rust/crates/gcp/src/pubsub/service.rs',
+            'rust/crates/gcp/src/storage/service.rs',
+        ),
+    ),
+    (
+        (
+            'AppEngineTraffic',
+        ),
+        (
+            'rust/crates/gcp/src/appengine/mod.rs',
+            'rust/crates/rules/src/gcp/appengine.rs',
+        ),
+    ),
+    (
+        (
+            'CloudDNSAtomicChange',
+            'CloudDNSChildToken',
+        ),
+        (
+            'rust/crates/rules/src/gcp/dns.rs',
+        ),
+    ),
+    (
+        (
+            'CloudTraceObservations',
+        ),
+        (
+            'rust/crates/rules/src/gcp/trace.rs',
+        ),
+    ),
+    (
+        (
+            'GCPErrorReporting',
+        ),
+        (
+            'rust/crates/rules/src/gcp/errorreporting.rs',
+        ),
+    ),
+    (
+        (
+            'GCPServiceOperations',
+        ),
+        (
+            'rust/crates/azure/src/dataplane.rs',
+            'rust/crates/gcp/src/bigquery/mod.rs',
+            'rust/crates/gcp/src/bigquery/datasets.rs',
+            'rust/crates/gcp/src/bigquery/metadata.rs',
+            'rust/crates/gcp/src/bigquery/service.rs',
+            'rust/crates/gcp/tests/bigquery_datasets.rs',
+            'rust/crates/simulator/tests/gcp_bigquery.rs',
+            'rust/crates/gcp/src/cloudfunctions/mod.rs',
+            'rust/crates/gcp/src/cloudscheduler/mod.rs',
+            'rust/crates/gcp/src/cloudtasks/mod.rs',
+            'rust/crates/gcp/src/dataflow/mod.rs',
+            'rust/crates/gcp/src/material.rs',
+            'rust/crates/gcp/src/protowire.rs',
+            'rust/crates/gcp/src/pubsub/filter.rs',
+            'rust/crates/gcp/src/pubsub/messages.rs',
+            'rust/crates/gcp/src/pubsub/mod.rs',
+            'rust/crates/gcp/src/pubsub/ordering.rs',
+            'rust/crates/gcp/src/pubsub/policy.rs',
+            'rust/crates/gcp/src/pubsub/snapshots.rs',
+            'rust/crates/gcp/src/pubsub/waiting.rs',
+            'rust/crates/gcp/src/rest.rs',
+            'rust/crates/gcp/src/retention.rs',
+            'rust/crates/gcp/src/workflows/mod.rs',
+            'rust/crates/gcp/tests/pubsub.rs',
+            'rust/crates/rules/src/azure/dataplane.rs',
+            'rust/crates/rules/src/gcp/bigquery.rs',
+            'rust/crates/rules/src/gcp/bigtable.rs',
+            'rust/crates/rules/src/gcp/cloudfunctions.rs',
+            'rust/crates/rules/src/gcp/cloudscheduler/mod.rs',
+            'rust/crates/rules/src/gcp/cloudtasks/mod.rs',
+            'rust/crates/rules/src/gcp/dataflow.rs',
+            'rust/crates/rules/src/gcp/eventarc.rs',
+            'rust/crates/rules/src/gcp/profiler.rs',
+            'rust/crates/rules/src/gcp/pubsub.rs',
+            'rust/crates/rules/src/gcp/rest.rs',
+            'rust/crates/rules/src/gcp/rest/mask.rs',
+            'rust/crates/rules/src/gcp/retry.rs',
+            'rust/crates/wire/src/google_azure_json.rs',
+            'rust/crates/wire/tests/google_azure.rs',
+        ),
+    ),
+    (
+        (
+            'RegionalLicenseManager',
+        ),
+        (
+            'rust/crates/rules/src/gcp/licensemanager.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Azure Queue, Table and expressions, VMware Cloud and the official emulator's process
+for _owners, _files in (
+    (
+        (
+            'AWSServiceRouting',
+        ),
+        (
+            'rust/crates/cli/src/official.rs',
+            'rust/crates/cli/src/official/tests.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'SupportCaseLifecycle',
+        ),
+        (
+            'rust/crates/cli/src/official/settings.rs',
+        ),
+    ),
+    (
+        (
+            'AzureQueueLifecycle',
+        ),
+        (
+            'rust/crates/rules/src/azure/queue.rs',
+        ),
+    ),
+    (
+        (
+            'AzureQueueLifecycle',
+            'AzureQueueOwnerAccess',
+        ),
+        (
+            'rust/crates/azure/src/queue/mod.rs',
+            'rust/crates/azure/src/queue/service.rs',
+            'rust/crates/azure/src/storage.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# the Google Cloud catalog
+for _owners, _files in (
+    (
+        (
+            'CrossSiteNetworkMutation',
+            'GCPInterconnectLocationDirectory',
+            'GCPServiceOperations',
+        ),
+        (
+            'rust/crates/gcp/src/catalog/hooks/compute.rs',
+            'rust/crates/gcp/src/catalog/hooks/directory.rs',
+            'rust/crates/gcp/src/catalog/hooks/mod.rs',
+            'rust/crates/gcp/src/catalog/operations.rs',
+            'rust/crates/gcp/src/catalog/read.rs',
+            'rust/crates/gcp/src/catalog/write.rs',
+            'rust/crates/rules/src/gcp/catalog/network.rs',
+        ),
+    ),
+    (
+        (
+            'GCPServiceOperations',
+        ),
+        (
+            'rust/crates/gcp/src/catalog/call.rs',
+            'rust/crates/gcp/src/catalog/describe.rs',
+            'rust/crates/gcp/src/catalog/hooks/analytics.rs',
+            'rust/crates/gcp/src/catalog/hooks/developer.rs',
+            'rust/crates/gcp/src/catalog/hooks/lustre.rs',
+            'rust/crates/gcp/src/catalog/hooks/netops.rs',
+            'rust/crates/gcp/src/catalog/hooks/private_connect.rs',
+            'rust/crates/gcp/src/catalog/hooks/storage.rs',
+            'rust/crates/gcp/src/catalog/model.rs',
+            'rust/crates/gcp/src/catalog/reference.rs',
+            'rust/crates/gcp/src/catalog/value.rs',
+            'rust/crates/rules/src/gcp/catalog/lustre.rs',
+            'rust/crates/rules/src/gcp/catalog/psc.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Six Google Cloud services of the Rust build (#1271)
+for _owners, _files in (
+    (
+        (
+            'CloudDNSAtomicChange',
+        ),
+        (
+            'rust/crates/gcp/src/dns/service.rs',
+        ),
+    ),
+    (
+        (
+            'CloudDNSAtomicChange',
+            'CloudDNSChildToken',
+        ),
+        (
+            'rust/crates/gcp/src/dns/mod.rs',
+        ),
+    ),
+    (
+        (
+            'CloudDNSAtomicChange',
+            'CloudDNSChildToken',
+            'CloudTraceObservations',
+            'GCPErrorReporting',
+            'RegionalLicenseManager',
+        ),
+        (
+            'rust/crates/simulator/tests/gcp_services.rs',
+        ),
+    ),
+    (
+        (
+            'CloudDNSAtomicChange',
+            'CloudTraceObservations',
+            'GCPErrorReporting',
+            'RegionalLicenseManager',
+        ),
+        (
+            'rust/crates/gcp/src/front.rs',
+        ),
+    ),
+    (
+        (
+            'CloudTraceObservations',
+        ),
+        (
+            'rust/crates/gcp/src/trace/mod.rs',
+            'rust/crates/gcp/src/trace/service.rs',
+        ),
+    ),
+    (
+        (
+            'CloudTraceObservations',
+            'GCPErrorReporting',
+            'RegionalLicenseManager',
+        ),
+        (
+            'rust/crates/gcp/src/moment.rs',
+        ),
+    ),
+    (
+        (
+            'GCPErrorReporting',
+        ),
+        (
+            'rust/crates/gcp/src/errorreporting/mod.rs',
+            'rust/crates/gcp/src/errorreporting/service.rs',
+        ),
+    ),
+    (
+        (
+            'GCPErrorReporting',
+            'RegionalLicenseManager',
+        ),
+        (
+            'rust/crates/gcp/src/message.rs',
+        ),
+    ),
+    (
+        (
+            'RegionalLicenseManager',
+        ),
+        (
+            'rust/crates/gcp/src/licensemanager/mod.rs',
+            'rust/crates/gcp/src/licensemanager/service.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Azure data services and the synthetic Entra directory in Rust.
+for _owners, _files in (
+    (
+        (
+            'AzureConditionalCRCRead',
+        ),
+        (
+            'rust/crates/azure/src/blob/request.rs',
+            'rust/crates/azure/src/blob/store.rs',
+            'rust/crates/rules/src/azure/blob/read.rs',
+        ),
+    ),
+    (
+        (
+            'AzureConditionalCRCRead',
+            'AzureStructuredReadAdmission',
+        ),
+        (
+            'rust/crates/azure/src/blob/structured.rs',
+        ),
+    ),
+    (
+        (
+            'AzureQueueLifecycle',
+        ),
+        (
+            'rust/crates/azure/src/queue/accounts.rs',
+            'rust/crates/azure/src/queue/store.rs',
+        ),
+    ),
+    (
+        (
+            'AzureQueueLifecycle',
+            'AzureQueueOwnerAccess',
+        ),
+        (
+            'rust/crates/azure/src/queue/body.rs',
+            'rust/crates/azure/src/storage/admit.rs',
+            'rust/crates/azure/src/storage/date.rs',
+            'rust/crates/azure/src/storage/date/parse.rs',
+            'rust/crates/azure/src/storage/scoped.rs',
+            'rust/crates/azure/src/storage/wire.rs',
+        ),
+    ),
+    (
+        (
+            'CloudFrontViewerRouting',
+            'EntraApplicationGrant',
+            'EntraDirectorySAML',
+            'LocalBrowserAdmission',
+            'LocalSAMLManagedSetup',
+            'LocalSAMLSignout',
+            'LocalSSOSyntheticLifecycle',
+            'SSMSecureString',
+        ),
+        (
+            'rust/crates/cli/src/identity.rs',
+        ),
+    ),
+    (
+        (
+            'EntraApplicationGrant',
+        ),
+        (
+            'rust/crates/entra/src/native/graph/consent.rs',
+            'rust/crates/entra/src/native/graph/filter.rs',
+            'rust/crates/entra/src/native/graph/query.rs',
+            'rust/crates/entra/src/native/graph/tenant.rs',
+            'rust/crates/entra/src/native/graph/token.rs',
+            'rust/crates/entra/src/native/graph/users.rs',
+        ),
+    ),
+    (
+        (
+            'EntraApplicationGrant',
+            'EntraDirectorySAML',
+        ),
+        (
+            'rust/crates/cli/src/entra/client.rs',
+            'rust/crates/cli/src/entra/register.rs',
+            'rust/crates/entra/src/native/claims.rs',
+            'rust/crates/entra/src/native/graph/answer.rs',
+            'rust/crates/entra/src/native/graph/applications.rs',
+            'rust/crates/entra/src/native/graph/json.rs',
+            'rust/crates/entra/src/native/graph/principals.rs',
+            'rust/crates/entra/src/native/graph/wire.rs',
+            'rust/crates/rules/src/entra/permissions.rs',
+        ),
+    ),
+    (
+        (
+            'EntraApplicationGrant',
+            'EntraDirectorySAML',
+            'EntraTenantSignIn',
+        ),
+        (
+            'rust/crates/cli/src/entra/graph.rs',
+            'rust/crates/entra/src/native/graph/mod.rs',
+            'rust/crates/entra/src/native/graph/operations.rs',
+            'rust/crates/entra/src/native/graph/store.rs',
+            'rust/crates/entra/src/native/graph/templates.rs',
+            'rust/crates/entra/src/native/graph/tests.rs',
+            'rust/crates/rules/src/entra.rs',
+            'rust/crates/rules/src/entra/directory.rs',
+        ),
+    ),
+    (
+        (
+            'EntraApplicationGrant',
+            'EntraDirectorySAML',
+            'EntraTenantSignIn',
+            'LocalBrowserAdmission',
+            'LocalSAMLSignout',
+            'LocalSSOSyntheticLifecycle',
+        ),
+        (
+            'rust/crates/entra/src/native/mod.rs',
+        ),
+    ),
+    (
+        (
+            'EntraApplicationGrant',
+            'EntraDirectorySAML',
+            'EntraTenantSignIn',
+            'LocalBrowserAdmission',
+            'LocalSSOSyntheticLifecycle',
+        ),
+        (
+            'rust/crates/cli/src/entra.rs',
+        ),
+    ),
+    (
+        (
+            'EntraApplicationGrant',
+            'EntraDirectorySAML',
+            'LocalBrowserAdmission',
+            'LocalSAMLManagedSetup',
+            'LocalSAMLSignout',
+            'LocalSSOSyntheticLifecycle',
+        ),
+        (
+            'rust/crates/cli/src/entra/files.rs',
+            'rust/crates/cli/src/entra/listener.rs',
+            'rust/crates/cli/src/entra/pace.rs',
+            'rust/crates/cli/src/entra/private.rs',
+        ),
+    ),
+    (
+        (
+            'EntraApplicationGrant',
+            'EntraTenantSignIn',
+        ),
+        (
+            'rust/crates/rules/src/entra/address.rs',
+        ),
+    ),
+    (
+        (
+            'EntraDirectorySAML',
+        ),
+        (
+            'rust/crates/cli/src/entra/operations.rs',
+            'rust/crates/entra/src/native/graph/certificates.rs',
+            'rust/crates/entra/src/native/graph/policies.rs',
+            'rust/crates/entra/src/native/signing.rs',
+        ),
+    ),
+    (
+        (
+            'EntraDirectorySAML',
+            'EntraTenantSignIn',
+        ),
+        (
+            'rust/crates/entra/src/native/graph/saml.rs',
+            'rust/crates/entra/src/native/graph/settings.rs',
+        ),
+    ),
+    (
+        (
+            'EntraDirectorySAML',
+            'EntraTenantSignIn',
+            'LocalBrowserAdmission',
+            'LocalSAMLSignout',
+            'LocalSSOSyntheticLifecycle',
+        ),
+        (
+            'rust/crates/entra/src/native/idp/address.rs',
+            'rust/crates/entra/src/native/idp/answer.rs',
+            'rust/crates/entra/src/native/idp/certificate.rs',
+            'rust/crates/entra/src/native/idp/document.rs',
+            'rust/crates/entra/src/native/idp/fixture.rs',
+            'rust/crates/entra/src/native/idp/forms.rs',
+            'rust/crates/entra/src/native/idp/mod.rs',
+            'rust/crates/entra/src/native/idp/moment.rs',
+            'rust/crates/entra/src/native/idp/redirect.rs',
+            'rust/crates/entra/src/native/idp/request.rs',
+            'rust/crates/entra/src/native/idp/secret.rs',
+            'rust/crates/entra/src/native/idp/service_provider.rs',
+            'rust/crates/entra/src/native/idp/sign_in.rs',
+            'rust/crates/entra/src/native/idp/tests.rs',
+            'rust/crates/entra/src/native/idp/web.rs',
+            'rust/crates/entra/src/native/idp/xml/mod.rs',
+            'rust/crates/entra/src/native/idp/xml/names.rs',
+            'rust/crates/entra/src/native/idp/xml/stable.rs',
+            'rust/crates/entra/src/native/idp/xml/tests.rs',
+            'rust/crates/entra/src/native/idp/xml/tokens.rs',
+        ),
+    ),
+    (
+        (
+            'EntraDirectorySAML',
+            'LocalBrowserAdmission',
+            'LocalSSOSyntheticLifecycle',
+        ),
+        (
+            'rust/crates/cli/src/entra/enrollment.rs',
+            'rust/crates/cli/src/entra/saml.rs',
+        ),
+    ),
+    (
+        (
+            'EntraTenantSignIn',
+        ),
+        (
+            'rust/crates/entra/src/native/idp/member.rs',
+            'rust/crates/entra/src/native/idp/message.rs',
+            'rust/crates/entra/src/native/idp/tenant.rs',
+        ),
+    ),
+    (
+        (
+            'EntraTenantSignIn',
+            'LocalSAMLManagedSetup',
+        ),
+        (
+            'rust/crates/entra/src/native/idp/page/address.html',
+            'rust/crates/entra/src/native/idp/page/code.html',
+            'rust/crates/entra/src/native/idp/page/frame.html',
+            'rust/crates/entra/src/native/idp/page/mod.rs',
+            'rust/crates/entra/src/native/idp/page/settings.html',
+            'rust/crates/entra/src/native/idp/page/step.html',
+            'rust/crates/entra/src/native/idp/page/style.css',
+        ),
+    ),
+    (
+        (
+            'EntraVerificationFixture',
+        ),
+        (
+            'rust/crates/cli/src/entra/fixture.rs',
+            'rust/crates/entra/src/native/verification.rs',
+        ),
+    ),
+    (
+        (
+            'LocalSAMLSignout',
+        ),
+        (
+            'rust/crates/entra/src/native/idp/sign_out.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Batch inventory, job state and operation metadata (#1271)
+for _owner in ('CatalogResourceLifecycle', 'GCPServiceOperations'):
+    if _owner in REQUIRED_SOURCE_SCOPES:
+        REQUIRED_SOURCE_SCOPES[_owner].update({
+            'rust/crates/gcp/src/batch/http_api.rs',
+            'rust/crates/gcp/src/batch/service.rs',
+            'rust/crates/simulator/tests/gcp_batch.rs',
+            'rust/crates/gcp/src/batch/mod.rs',
+            'rust/crates/gcp/src/batch/tests.rs',
+            'rust/crates/gcp/src/batch/withdraw.rs',
+        })
+
+# Bigtable, Dataflow and Workflows of the Rust build (#1271)
+for _owners, _files in (
+    (
+        (
+            'GCPServiceOperations',
+        ),
+        (
+            'rust/crates/gcp/src/bigtable/admin.rs',
+            'rust/crates/gcp/src/bigtable/data.rs',
+            'rust/crates/gcp/src/bigtable/mod.rs',
+            'rust/crates/gcp/src/bigtable/pattern.rs',
+            'rust/crates/gcp/src/bigtable/service.rs',
+            'rust/crates/gcp/src/bigtable/store.rs',
+            'rust/crates/gcp/src/bigtable/tests.rs',
+            'rust/crates/gcp/src/bigtable/wire.rs',
+            'rust/crates/gcp/src/dataflow/jobs.rs',
+            'rust/crates/gcp/src/dataflow/service.rs',
+            'rust/crates/gcp/src/dataflow/worker.rs',
+            'rust/crates/gcp/src/jobs.rs',
+            'rust/crates/gcp/src/storage/source.rs',
+            'rust/crates/gcp/tests/dataflow.rs',
+            'rust/crates/rules/src/gcp/bigtable/admin.rs',
+            'rust/crates/rules/src/gcp/bigtable/filter.rs',
+            'rust/crates/rules/src/gcp/bigtable/row.rs',
+            'rust/crates/rules/src/gcp/bigtable/table.rs',
+            'rust/crates/rules/src/gcp/bigtable/tests.rs',
+            'rust/crates/rules/src/gcp/dataflow/wordcount.rs',
+            'rust/crates/rules/src/gcp/re2.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Earth Engine and Media CDN in Rust
+for _owners, _files in (
+    (
+        (
+            'GCPServiceOperations',
+        ),
+        (
+            'rust/crates/gcp/src/earthengine/assets.rs',
+            'rust/crates/gcp/src/earthengine/imports.rs',
+            'rust/crates/simulator/tests/gcp_earthengine.rs',
+            'rust/crates/gcp/src/mediacdn/store.rs',
+            'rust/crates/simulator/tests/gcp_mediacdn.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# App Engine: the whole service
+for _owners, _files in (
+    (
+        (
+            'AppEngineTraffic',
+        ),
+        (
+            'rust/crates/gcp/src/appengine/admin.rs',
+            'rust/crates/gcp/src/appengine/apps.rs',
+            'rust/crates/gcp/src/appengine/appspot.rs',
+            'rust/crates/gcp/src/appengine/deploy.rs',
+            'rust/crates/gcp/src/appengine/firewall.rs',
+            'rust/crates/gcp/src/appengine/internal.rs',
+            'rust/crates/gcp/src/appengine/model.rs',
+            'rust/crates/gcp/src/appengine/serve.rs',
+            'rust/crates/gcp/src/appengine/services.rs',
+            'rust/crates/gcp/src/appengine/store.rs',
+            'rust/crates/gcp/src/appengine/target.rs',
+            'rust/crates/gcp/src/appengine/versions.rs',
+            'rust/crates/gcp/src/dataplane.rs',
+            'rust/crates/gcp/src/text.rs',
+            'rust/crates/rules/src/gcp/appengine/firewall.rs',
+            'rust/crates/rules/src/gcp/appengine/source.rs',
+            'rust/crates/rules/src/gcp/appengine/traffic.rs',
+            'rust/crates/simulator/tests/gcp_appengine.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# BigQuery: the reader of statements
+for _owners, _files in (
+    (
+        (
+            'GCPServiceOperations',
+        ),
+        (
+            'rust/crates/gcp/src/bigquery/parse.rs',
+            'rust/crates/gcp/src/bigquery/value.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Machines that run: EC2 instances, their commands and terminals.
+for _owners, _files in (
+    (
+        (
+            'AWSServiceRouting',
+            'DelegatedRoleRouting',
+            'IAMConditionEvaluation',
+            'ParticipantSessionLifecycle',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/rules/src/aws/s3/sdk/endpoint.rs',
+        ),
+    ),
+    (
+        (
+            'CFNPhysicalResourceACK',
+            'CanonicalVMComposition',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/machines.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+        ),
+        (
+            'rust/crates/guest/src/qga/boot.rs',
+            'rust/crates/simulator/src/vm.rs',
+            'rust/crates/wire/src/private.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'CloudShellEnvironment',
+            'DurableGuestLease',
+            'ParticipantSessionLifecycle',
+        ),
+        (
+            'rust/crates/guest/src/vm/recover/exit.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'DurableGuestLease',
+        ),
+        (
+            'rust/crates/aws/src/ec2/machine.rs',
+            'rust/crates/aws/src/ec2/machine/qemu.rs',
+            'rust/crates/aws/src/ec2/machine/receipt.rs',
+            'rust/crates/aws/src/ec2/machine/stacks.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'InstanceMetadataTokens',
+        ),
+        (
+            'rust/crates/simulator/src/ingress/guest.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'NativeCommandIssuer',
+            'SSMDurableCommands',
+        ),
+        (
+            'rust/crates/aws/src/ec2/machine/commands.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'OwnedProbeSessionLifecycle',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/aws/src/ec2/machine/card.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/shared/sdk/instances.rs',
+        ),
+    ),
+    (
+        (
+            'ConsoleHandoff',
+            'ParticipantSessionLifecycle',
+        ),
+        (
+            'rust/crates/simulator/src/access/terminal/bound.rs',
+        ),
+    ),
+    (
+        (
+            'ParticipantSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/ec2/machine/terminals.rs',
+            'rust/crates/aws/src/ssm/sessions.rs',
+            'rust/crates/aws/src/ssm/sessions/tests.rs',
+            'rust/crates/rules/src/aws/ssm/session.rs',
+            'rust/crates/simulator/src/vm/terminal.rs',
+            'rust/crates/simulator/src/vm/terminal/page.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# The web ports of a machine, and the way of a load balancer to them.
+for _owners, _files in (
+    (
+        (
+            'CanonicalVMComposition',
+            'ELBTargetLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/ec2/web.rs',
+            'rust/crates/rules/src/aws/ec2/mod.rs',
+            'rust/crates/rules/src/aws/ec2/web.rs',
+            'rust/crates/wire/src/outbound.rs',
+        ),
+    ),
+    (
+        (
+            'ELBTargetLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/elb/traffic/tests.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# The database of a stack in its machine, and a port that closes while it runs.
+for _owners, _files in (
+    (
+        (
+            'CFNCustomResourceStack',
+            'RDSStackDatabase',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/driver/tests.rs',
+        ),
+    ),
+    (
+        (
+            'CFNEventHistory',
+            'CanonicalVMComposition',
+            'RDSStackDatabase',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/rds/engine.rs',
+        ),
+    ),
+    (
+        (
+            'CanonicalVMComposition',
+            'RDSStackDatabase',
+        ),
+        (
+            'rust/crates/aws/src/ec2/machine/engine.rs',
+        ),
+    ),
+    (
+        (
+            'RDSStackDatabase',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/driver/settle.rs',
+        ),
+    ),
+    (
+        (
+            'RDSStackDatabase',
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/aws/src/cloudformation/machines.rs',
+        ),
+    ),
+    (
+        (
+            'StackIngressRevocation',
+        ),
+        (
+            'rust/crates/aws/src/ec2/machine/stacks.rs',
+            'rust/crates/aws/src/ec2/service.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Shells of the AWS CLI and CloudShell on machines of the Rust program.
+for _owners, _files in (
+    (
+        (
+            'CloudShellEnvironment',
+        ),
+        (
+            'rust/crates/aws/src/ec2/machine.rs',
+            'rust/crates/aws/src/ec2/machine/shells.rs',
+            'rust/crates/aws/src/ec2/machine/shells/setup.sh',
+            'rust/crates/simulator/src/vm/shell.rs',
+            'rust/crates/simulator/src/vm/terminal/page.rs',
+        ),
+    ),
+    (
+        (
+            'ParticipantSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/ssm/sessions/native.rs',
+            'rust/crates/simulator/src/vm/terminal/plugin.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Processes that an earlier run left, on Linux and macOS.
+for _owners, _files in (
+    (
+        (
+            'CanonicalVMComposition',
+            'CloudShellEnvironment',
+            'DurableGuestLease',
+            'ParticipantSessionLifecycle',
+        ),
+        (
+            'rust/crates/guest/src/vm/recover/exit/darwin.rs',
+            'rust/crates/guest/src/vm/recover/exit/linux.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# The services of the AWS catalog that had no operation in Rust: IoT, FleetWise, TwinMaker and 21 more.
+for _owners, _files in (
+    (
+        (
+            'AWSServiceRouting',
+        ),
+        (
+            'rust/crates/aws-catalog/src/agent_records.rs',
+            'rust/crates/aws-catalog/src/control.rs',
+            'rust/crates/aws-catalog/src/csv.rs',
+            'rust/crates/aws-catalog/src/deliver.rs',
+            'rust/crates/aws-catalog/src/deliver/events.rs',
+            'rust/crates/aws-catalog/src/guest.rs',
+            'rust/crates/aws-catalog/src/inference.rs',
+            'rust/crates/aws-catalog/src/lookup/supplied.rs',
+            'rust/crates/aws-catalog/src/traffic.rs',
+            'rust/crates/simulator/src/catalog/deliver.rs',
+            'rust/crates/simulator/src/catalog/guest.rs',
+            'rust/crates/simulator/src/catalog/role.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'IoTCertificateAttachments',
+        ),
+        (
+            'rust/crates/cli/src/mqtt.rs',
+            'rust/crates/simulator/src/ingress/iot.rs',
+            'rust/crates/simulator/src/ingress/mqtt.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'KeyspacesTypeUse',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/cli/src/ports/keyspaces.rs',
+            'rust/crates/simulator/src/ingress/ports/keyspaces.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/shared/deliver.rs',
+            'rust/crates/aws/src/shared/sdk/mqtt.rs',
+        ),
+    ),
+    (
+        (
+            'AgentCoreRuntimeLifecycle',
+        ),
+        (
+            'rust/crates/catalog-ml/src/agentcore/code.rs',
+            'rust/crates/catalog-ml/src/agentcore/config.rs',
+            'rust/crates/catalog-ml/src/agentcore/endpoints.rs',
+            'rust/crates/catalog-ml/src/agentcore/invoke.rs',
+            'rust/crates/catalog-ml/src/agentcore/mod.rs',
+            'rust/crates/catalog-ml/src/agentcore/runtimes.rs',
+            'rust/crates/catalog-ml/src/agentcore/sessions.rs',
+            'rust/crates/catalog-ml/src/agentcore/state.rs',
+            'rust/crates/catalog-ml/src/agentcore/tags.rs',
+            'rust/crates/catalog-ml/src/agentcore/tests.rs',
+            'rust/crates/catalog-ml/src/agentcore/tokens.rs',
+        ),
+    ),
+    (
+        (
+            'AuroraClusterData',
+        ),
+        (
+            'rust/crates/catalog-data/src/rds_data/engine.rs',
+            'rust/crates/catalog-data/src/rds_data/mod.rs',
+            'rust/crates/catalog-data/src/rds_data/parse.rs',
+            'rust/crates/catalog-data/src/rds_data/store.rs',
+            'rust/crates/catalog-data/src/rds_data/tests.rs',
+        ),
+    ),
+    (
+        (
+            'CURReportDelivery',
+        ),
+        (
+            'rust/crates/catalog-management/src/cur/delivery.rs',
+            'rust/crates/catalog-management/src/cur/mod.rs',
+            'rust/crates/catalog-management/src/cur/report.rs',
+            'rust/crates/catalog-management/src/cur/tests.rs',
+        ),
+    ),
+    (
+        (
+            'ContinuumPackageDecisions',
+        ),
+        (
+            'rust/crates/aws-catalog/src/python_package.rs',
+            'rust/crates/catalog-management/src/continuum/decisions.rs',
+            'rust/crates/catalog-management/src/continuum/mod.rs',
+            'rust/crates/catalog-management/src/continuum/packages.rs',
+            'rust/crates/catalog-management/src/continuum/policies.rs',
+            'rust/crates/catalog-management/src/continuum/rules.rs',
+            'rust/crates/catalog-management/src/continuum/stored.rs',
+            'rust/crates/catalog-management/src/continuum/supplied.rs',
+            'rust/crates/catalog-management/src/continuum/tests.rs',
+        ),
+    ),
+    (
+        (
+            'CostExplorerMeasuredQueries',
+        ),
+        (
+            'rust/crates/catalog-management/src/ce/retained.rs',
+        ),
+    ),
+    (
+        (
+            'DSQLClusterPeering',
+        ),
+        (
+            'rust/crates/catalog-data/src/dsql/cluster.rs',
+            'rust/crates/catalog-data/src/dsql/lifecycle.rs',
+            'rust/crates/catalog-data/src/dsql/mod.rs',
+            'rust/crates/catalog-data/src/dsql/policy.rs',
+            'rust/crates/catalog-data/src/dsql/tests.rs',
+        ),
+    ),
+    (
+        (
+            'DataExchangeAssets',
+        ),
+        (
+            'rust/crates/catalog-data/src/dataexchange/assets.rs',
+            'rust/crates/catalog-data/src/dataexchange/jobs.rs',
+            'rust/crates/catalog-data/src/dataexchange/mod.rs',
+            'rust/crates/catalog-data/src/dataexchange/request.rs',
+            'rust/crates/catalog-data/src/dataexchange/transfer.rs',
+        ),
+    ),
+    (
+        (
+            'DevOpsInvestigations',
+        ),
+        (
+            'rust/crates/catalog-management/src/devops_agent/assets.rs',
+            'rust/crates/catalog-management/src/devops_agent/files.rs',
+            'rust/crates/catalog-management/src/devops_agent/frontmatter.rs',
+            'rust/crates/catalog-management/src/devops_agent/investigations.rs',
+            'rust/crates/catalog-management/src/devops_agent/mod.rs',
+            'rust/crates/catalog-management/src/devops_agent/tasks.rs',
+            'rust/crates/catalog-management/src/devops_agent/tests.rs',
+            'rust/crates/catalog-management/src/devops_agent/triggers.rs',
+            'rust/crates/catalog-management/src/devops_agent/types.rs',
+            'rust/crates/catalog-management/src/devops_agent/upload.rs',
+        ),
+    ),
+    (
+        (
+            'DevOpsInvestigations',
+            'QBusinessDocumentIndex',
+        ),
+        (
+            'rust/crates/simulator/src/inference.rs',
+            'rust/crates/simulator/tests/inference.rs',
+        ),
+    ),
+    (
+        (
+            'FleetWiseVehicles',
+        ),
+        (
+            'rust/crates/catalog-network/src/iotfleetwise/campaigns.rs',
+            'rust/crates/catalog-network/src/iotfleetwise/condition.rs',
+            'rust/crates/catalog-network/src/iotfleetwise/decoders.rs',
+            'rust/crates/catalog-network/src/iotfleetwise/delivery.rs',
+            'rust/crates/catalog-network/src/iotfleetwise/mod.rs',
+            'rust/crates/catalog-network/src/iotfleetwise/models.rs',
+            'rust/crates/catalog-network/src/iotfleetwise/nodes.rs',
+            'rust/crates/catalog-network/src/iotfleetwise/telemetry.rs',
+            'rust/crates/catalog-network/src/iotfleetwise/vehicles.rs',
+        ),
+    ),
+    (
+        (
+            'GlacierArchiveJobs',
+        ),
+        (
+            'rust/crates/catalog-data/src/glacier/archives.rs',
+            'rust/crates/catalog-data/src/glacier/job.rs',
+            'rust/crates/catalog-data/src/glacier/jobs.rs',
+            'rust/crates/catalog-data/src/glacier/mod.rs',
+            'rust/crates/catalog-data/src/glacier/output.rs',
+            'rust/crates/catalog-data/src/glacier/tree.rs',
+        ),
+    ),
+    (
+        (
+            'IncidentManagerRecords',
+        ),
+        (
+            'rust/crates/catalog-management/src/ssm_contacts/engage.rs',
+            'rust/crates/catalog-management/src/ssm_contacts/mod.rs',
+            'rust/crates/catalog-management/src/ssm_contacts/plan.rs',
+            'rust/crates/catalog-management/src/ssm_contacts/reads.rs',
+            'rust/crates/catalog-management/src/ssm_contacts/sink.rs',
+            'rust/crates/catalog-management/src/ssm_contacts/tests.rs',
+            'rust/crates/catalog-management/src/ssm_incidents/filter.rs',
+            'rust/crates/catalog-management/src/ssm_incidents/open.rs',
+            'rust/crates/catalog-management/src/ssm_incidents/related.rs',
+            'rust/crates/catalog-management/src/ssm_incidents/sets.rs',
+            'rust/crates/catalog-management/src/ssm_incidents/sink.rs',
+            'rust/crates/catalog-management/src/ssm_incidents/timeline.rs',
+            'rust/crates/catalog-management/tests/incidents.rs',
+        ),
+    ),
+    (
+        (
+            'IoTCertificateAttachments',
+        ),
+        (
+            'rust/crates/catalog-network/src/iot/audit/checks.rs',
+            'rust/crates/catalog-network/src/iot/audit/findings.rs',
+            'rust/crates/catalog-network/src/iot/audit/mod.rs',
+            'rust/crates/catalog-network/src/iot/audit/policies.rs',
+            'rust/crates/catalog-network/src/iot/audit/settings.rs',
+            'rust/crates/catalog-network/src/iot/audit/tests.rs',
+            'rust/crates/catalog-network/src/iot/certificates.rs',
+            'rust/crates/catalog-network/src/iot/data.rs',
+            'rust/crates/catalog-network/src/iot/detect/criteria.rs',
+            'rust/crates/catalog-network/src/iot/detect/mod.rs',
+            'rust/crates/catalog-network/src/iot/detect/report.rs',
+            'rust/crates/catalog-network/src/iot/detect/tests.rs',
+            'rust/crates/catalog-network/src/iot/groups.rs',
+            'rust/crates/catalog-network/src/iot/message.rs',
+            'rust/crates/catalog-network/src/iot/mod.rs',
+            'rust/crates/catalog-network/src/iot/mqtt/broker.rs',
+            'rust/crates/catalog-network/src/iot/mqtt/mod.rs',
+            'rust/crates/catalog-network/src/iot/mqtt/opening.rs',
+            'rust/crates/catalog-network/src/iot/mqtt/packet.rs',
+            'rust/crates/catalog-network/src/iot/mqtt/session.rs',
+            'rust/crates/catalog-network/src/iot/mqtt/tests.rs',
+            'rust/crates/catalog-network/src/iot/principals.rs',
+            'rust/crates/catalog-network/src/iot/registry.rs',
+            'rust/crates/catalog-network/src/iot/rules/actions.rs',
+            'rust/crates/catalog-network/src/iot/rules/mod.rs',
+            'rust/crates/catalog-network/src/iot/rules/queue.rs',
+            'rust/crates/catalog-network/src/iot/rules/run.rs',
+            'rust/crates/catalog-network/src/iot/rules/sql/eval.rs',
+            'rust/crates/catalog-network/src/iot/rules/sql/functions.rs',
+            'rust/crates/catalog-network/src/iot/rules/sql/json.rs',
+            'rust/crates/catalog-network/src/iot/rules/sql/mod.rs',
+            'rust/crates/catalog-network/src/iot/rules/sql/number.rs',
+            'rust/crates/catalog-network/src/iot/rules/sql/parse.rs',
+            'rust/crates/catalog-network/src/iot/rules/sql/tests.rs',
+            'rust/crates/catalog-network/src/iot/targets.rs',
+            'rust/crates/catalog-network/src/iot/x509/der.rs',
+            'rust/crates/catalog-network/src/iot/x509/extension.rs',
+            'rust/crates/catalog-network/src/iot/x509/mod.rs',
+            'rust/crates/catalog-network/src/iot/x509/names.rs',
+            'rust/crates/catalog-network/src/iot/x509/pem.rs',
+            'rust/crates/catalog-network/src/iot/x509/tests.rs',
+        ),
+    ),
+    (
+        (
+            'IoTJobExecutions',
+        ),
+        (
+            'rust/crates/catalog-network/src/iot/jobs/control.rs',
+            'rust/crates/catalog-network/src/iot/jobs/device.rs',
+            'rust/crates/catalog-network/src/iot/jobs/executions.rs',
+            'rust/crates/catalog-network/src/iot/jobs/mod.rs',
+            'rust/crates/catalog-network/src/iot/jobs/store.rs',
+            'rust/crates/catalog-network/src/iot/jobs/validate.rs',
+        ),
+    ),
+    (
+        (
+            'KeyspacesTypeUse',
+        ),
+        (
+            'rust/crates/catalog-data/src/keyspaces/checks.rs',
+            'rust/crates/catalog-data/src/keyspaces/control.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/change.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/clock.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/encoding.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/frame.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/lexer.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/login.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/mod.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/number.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/parse.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/parse/schema.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/plan.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/read.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/record.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/schema.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/session.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/span.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/statement.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/store.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/system.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/table.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/tests.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/types.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/value.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/view.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/wire.rs',
+            'rust/crates/catalog-data/src/keyspaces/cql/work.rs',
+            'rust/crates/catalog-data/src/keyspaces/mod.rs',
+            'rust/crates/catalog-data/src/keyspaces/names.rs',
+            'rust/crates/catalog-data/src/keyspaces/uses.rs',
+        ),
+    ),
+    (
+        (
+            'LightsailRecords',
+        ),
+        (
+            'rust/crates/catalog-compute/src/lightsail/mod.rs',
+            'rust/crates/catalog-compute/src/lightsail/offers.rs',
+            'rust/crates/catalog-compute/src/lightsail/rows.rs',
+            'rust/crates/catalog-compute/src/lightsail/rules.rs',
+            'rust/crates/catalog-compute/src/lightsail/tests.rs',
+            'rust/crates/catalog-compute/src/lightsail/view.rs',
+        ),
+    ),
+    (
+        (
+            'MQBrokerLifecycle',
+        ),
+        (
+            'rust/crates/catalog-data/src/mq/broker.rs',
+            'rust/crates/catalog-data/src/mq/config.rs',
+            'rust/crates/catalog-data/src/mq/data.rs',
+            'rust/crates/catalog-data/src/mq/mod.rs',
+            'rust/crates/catalog-data/src/mq/replay.rs',
+            'rust/crates/catalog-data/src/mq/rules.rs',
+            'rust/crates/catalog-data/src/mq/tests.rs',
+            'rust/crates/catalog-data/src/mq/user.rs',
+            'rust/crates/catalog-data/src/mq/xml.rs',
+            'rust/crates/catalog-data/src/mq/xml/names.rs',
+        ),
+    ),
+    (
+        (
+            'OutpostsSiteInventory',
+        ),
+        (
+            'rust/crates/catalog-compute/src/outposts/list.rs',
+            'rust/crates/catalog-compute/src/outposts/mod.rs',
+            'rust/crates/catalog-compute/src/outposts/tests.rs',
+        ),
+    ),
+    (
+        (
+            'PersonalizePopularity',
+        ),
+        (
+            'rust/crates/catalog-ml/src/personalize/campaigns.rs',
+            'rust/crates/catalog-ml/src/personalize/imports.rs',
+            'rust/crates/catalog-ml/src/personalize/interactions.rs',
+            'rust/crates/catalog-ml/src/personalize/mod.rs',
+            'rust/crates/catalog-ml/src/personalize/runtime.rs',
+            'rust/crates/catalog-ml/src/personalize/versions.rs',
+        ),
+    ),
+    (
+        (
+            'QBusinessDocumentIndex',
+        ),
+        (
+            'rust/crates/catalog-business/src/qbusiness/attributes.rs',
+            'rust/crates/catalog-business/src/qbusiness/chat.rs',
+            'rust/crates/catalog-business/src/qbusiness/documents.rs',
+            'rust/crates/catalog-business/src/qbusiness/metadata.rs',
+            'rust/crates/catalog-business/src/qbusiness/mod.rs',
+            'rust/crates/catalog-business/src/qbusiness/search.rs',
+            'rust/crates/catalog-business/src/qbusiness/settings.rs',
+            'rust/crates/catalog-business/src/qbusiness/sources.rs',
+            'rust/crates/catalog-business/src/qbusiness/words.rs',
+        ),
+    ),
+    (
+        (
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/simulator/src/access/lasting.rs',
+        ),
+    ),
+    (
+        (
+            'TimestreamRecordLifecycle',
+        ),
+        (
+            'rust/crates/catalog-data/src/timestream/mod.rs',
+            'rust/crates/catalog-data/src/timestream/plan.rs',
+            'rust/crates/catalog-data/src/timestream/query.rs',
+            'rust/crates/catalog-data/src/timestream/snapshot.rs',
+        ),
+    ),
+    (
+        (
+            'TwinMakerEntityGraph',
+        ),
+        (
+            'rust/crates/catalog-network/src/iottwinmaker/components.rs',
+            'rust/crates/catalog-network/src/iottwinmaker/entities.rs',
+            'rust/crates/catalog-network/src/iottwinmaker/mod.rs',
+            'rust/crates/catalog-network/src/iottwinmaker/properties.rs',
+            'rust/crates/catalog-network/src/iottwinmaker/schema.rs',
+            'rust/crates/catalog-network/src/iottwinmaker/types.rs',
+            'rust/crates/catalog-network/src/iottwinmaker/values.rs',
+        ),
+    ),
+    (
+        (
+            'WorkMailMailboxes',
+        ),
+        (
+            'rust/crates/catalog-business/src/workmail/mod.rs',
+            'rust/crates/catalog-business/src/workmail/rules.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# CodeBuild, CodePipeline and stack preparation in Rust
+for _owners, _files in (
+    (
+        (
+            'AWSServiceRouting',
+        ),
+        (
+            'rust/crates/rules/src/aws/shared/sdk/routes.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'CodeBuildBuildLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/logs/build.rs',
+            'rust/crates/aws/src/shared/worker.rs',
+            'rust/crates/catalog-compute/src/codebuild/admit.rs',
+            'rust/crates/catalog-compute/src/codebuild/build.rs',
+            'rust/crates/catalog-compute/src/codebuild/buildspec.rs',
+            'rust/crates/catalog-compute/src/codebuild/change.rs',
+            'rust/crates/catalog-compute/src/codebuild/container/course.rs',
+            'rust/crates/catalog-compute/src/codebuild/container/line.rs',
+            'rust/crates/catalog-compute/src/codebuild/container/mod.rs',
+            'rust/crates/catalog-compute/src/codebuild/container/pattern.rs',
+            'rust/crates/catalog-compute/src/codebuild/container/settle.rs',
+            'rust/crates/catalog-compute/src/codebuild/container/spec.rs',
+            'rust/crates/catalog-compute/src/codebuild/container/store.rs',
+            'rust/crates/catalog-compute/src/codebuild/container/tests.rs',
+            'rust/crates/catalog-compute/src/codebuild/container/yaml.rs',
+            'rust/crates/catalog-compute/src/codebuild/download.rs',
+            'rust/crates/catalog-compute/src/codebuild/finish.rs',
+            'rust/crates/catalog-compute/src/codebuild/logs.rs',
+            'rust/crates/catalog-compute/src/codebuild/mod.rs',
+            'rust/crates/catalog-compute/src/codebuild/plan.rs',
+            'rust/crates/catalog-compute/src/codebuild/ports.rs',
+            'rust/crates/catalog-compute/src/codebuild/project.rs',
+            'rust/crates/catalog-compute/src/codebuild/read.rs',
+            'rust/crates/catalog-compute/src/codebuild/settings.rs',
+            'rust/crates/catalog-compute/src/codebuild/source.rs',
+            'rust/crates/catalog-compute/src/codebuild/start.rs',
+            'rust/crates/catalog-compute/src/codebuild/tar.rs',
+            'rust/crates/catalog-compute/src/codebuild/worker.rs',
+            'rust/crates/cli/src/server/builds.rs',
+            'rust/crates/cli/src/server/containers.rs',
+            'rust/crates/rules/src/aws/codebuild/command.rs',
+            'rust/crates/rules/src/aws/codebuild/mod.rs',
+            'rust/crates/rules/src/aws/codebuild/source.rs',
+            'rust/crates/simulator/src/ingress/builds.rs',
+            'rust/crates/simulator/src/ingress/builds/calls.rs',
+            'rust/crates/simulator/src/ingress/builds/channel.rs',
+            'rust/crates/simulator/src/ingress/builds/channel/tests.rs',
+            'rust/crates/simulator/src/ingress/builds/worker.rs',
+            'rust/crates/simulator/src/ingress/containers.rs',
+            'rust/crates/simulator/src/ingress/containers/tests.rs',
+            'rust/crates/workload/src/access.rs',
+            'rust/crates/workload/src/agent/carry.rs',
+            'rust/crates/workload/src/agent/frame.rs',
+            'rust/crates/workload/src/agent/mod.rs',
+            'rust/crates/workload/src/browser.rs',
+            'rust/crates/workload/src/builds.rs',
+            'rust/crates/workload/src/certificate.rs',
+            'rust/crates/workload/src/codebuild.rs',
+            'rust/crates/workload/src/engine.rs',
+            'rust/crates/workload/src/failure.rs',
+            'rust/crates/workload/src/front.rs',
+            'rust/crates/workload/src/host/files.rs',
+            'rust/crates/workload/src/host/mod.rs',
+            'rust/crates/workload/src/host/places.rs',
+            'rust/crates/workload/src/images.rs',
+            'rust/crates/workload/src/log.rs',
+            'rust/crates/workload/src/names.rs',
+            'rust/crates/workload/src/proxy.rs',
+            'rust/crates/workload/src/routes.rs',
+            'rust/crates/workload/src/run/artifacts.rs',
+            'rust/crates/workload/src/run/mod.rs',
+            'rust/crates/workload/src/run/prepare.rs',
+            'rust/crates/workload/src/run/script.rs',
+            'rust/crates/workload/src/run/source.rs',
+            'rust/crates/workload/src/service.rs',
+            'rust/crates/workload/src/sign.rs',
+            'rust/crates/workload/src/tests/fake.rs',
+            'rust/crates/workload/src/tests/harbour.rs',
+            'rust/crates/workload/src/tests/mod.rs',
+            'rust/crates/workload/src/tests/real.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'CodeBuildBuildLifecycle',
+            'StackPreparation',
+        ),
+        (
+            'rust/crates/workload/src/tasks/mod.rs',
+            'rust/crates/workload/src/tasks/rules.rs',
+            'rust/crates/workload/src/tasks/tests.rs',
+        ),
+    ),
+    (
+        (
+            'CodePipelineExecutions',
+        ),
+        (
+            'rust/crates/aws/src/s3/pipeline.rs',
+            'rust/crates/catalog-integration/src/codepipeline/action.rs',
+            'rust/crates/catalog-integration/src/codepipeline/advance.rs',
+            'rust/crates/catalog-integration/src/codepipeline/build.rs',
+            'rust/crates/catalog-integration/src/codepipeline/check.rs',
+            'rust/crates/catalog-integration/src/codepipeline/events.rs',
+            'rust/crates/catalog-integration/src/codepipeline/execution.rs',
+            'rust/crates/catalog-integration/src/codepipeline/job.rs',
+            'rust/crates/catalog-integration/src/codepipeline/json.rs',
+            'rust/crates/catalog-integration/src/codepipeline/lists.rs',
+            'rust/crates/catalog-integration/src/codepipeline/mod.rs',
+            'rust/crates/catalog-integration/src/codepipeline/notices.rs',
+            'rust/crates/catalog-integration/src/codepipeline/plan.rs',
+            'rust/crates/catalog-integration/src/codepipeline/plan/build.rs',
+            'rust/crates/catalog-integration/src/codepipeline/plan/references.rs',
+            'rust/crates/catalog-integration/src/codepipeline/plan/triggers.rs',
+            'rust/crates/catalog-integration/src/codepipeline/serve.rs',
+            'rust/crates/catalog-integration/src/codepipeline/source.rs',
+            'rust/crates/catalog-integration/src/codepipeline/tests.rs',
+            'rust/crates/catalog-integration/src/codepipeline/tests/bay.rs',
+            'rust/crates/catalog-integration/src/codepipeline/watch.rs',
+            'rust/crates/catalog-integration/src/codepipeline/work.rs',
+            'rust/crates/catalog-integration/src/repositories/git.rs',
+            'rust/crates/catalog-integration/src/repositories/git/tests.rs',
+            'rust/crates/catalog-integration/src/repositories/mod.rs',
+            'rust/crates/cli/src/server/pipelines.rs',
+            'rust/crates/rules/src/aws/codepipeline/flow.rs',
+            'rust/crates/rules/src/aws/codepipeline/mod.rs',
+            'rust/crates/rules/src/aws/codepipeline/notice.rs',
+            'rust/crates/rules/src/aws/codepipeline/refs.rs',
+            'rust/crates/simulator/src/catalog/pipelines.rs',
+            'rust/crates/simulator/src/catalog/pipelines/beside.rs',
+            'rust/crates/simulator/src/ingress/pipelines.rs',
+        ),
+    ),
+    (
+        (
+            'GatewayMethods',
+            'StackPreparation',
+        ),
+        (
+            'rust/crates/hybrid/src/provision/api_method.rs',
+            'rust/crates/hybrid/src/provision/api_resource.rs',
+            'rust/crates/hybrid/src/provision/custom.rs',
+            'rust/crates/hybrid/src/provision/gateway_responses.rs',
+            'rust/crates/hybrid/src/provision/gateway_stages.rs',
+            'rust/crates/hybrid/src/provision/method_responses.rs',
+            'rust/crates/hybrid/src/provision/template.rs',
+        ),
+    ),
+    (
+        (
+            'StackPreparation',
+        ),
+        (
+            'rust/crates/hybrid/src/provision/adapt.rs',
+            'rust/crates/hybrid/src/provision/build_project.rs',
+            'rust/crates/hybrid/src/provision/constant.rs',
+            'rust/crates/hybrid/src/provision/deployment/files.rs',
+            'rust/crates/hybrid/src/provision/deployment/filter.rs',
+            'rust/crates/hybrid/src/provision/deployment/headers.rs',
+            'rust/crates/hybrid/src/provision/deployment/markers.rs',
+            'rust/crates/hybrid/src/provision/deployment/mod.rs',
+            'rust/crates/hybrid/src/provision/deployment/path.rs',
+            'rust/crates/hybrid/src/provision/deployment/properties.rs',
+            'rust/crates/hybrid/src/provision/document.rs',
+            'rust/crates/hybrid/src/provision/error.rs',
+            'rust/crates/hybrid/src/provision/foreign.rs',
+            'rust/crates/hybrid/src/provision/function_image.rs',
+            'rust/crates/hybrid/src/provision/idle_layer.rs',
+            'rust/crates/hybrid/src/provision/json.rs',
+            'rust/crates/hybrid/src/provision/layers.rs',
+            'rust/crates/hybrid/src/provision/mod.rs',
+            'rust/crates/hybrid/src/provision/python.rs',
+            'rust/crates/hybrid/src/provision/reads.rs',
+            'rust/crates/hybrid/src/provision/record_name.rs',
+            'rust/crates/hybrid/src/provision/render.rs',
+            'rust/crates/hybrid/src/provision/seal.rs',
+            'rust/crates/hybrid/src/provision/senders.rs',
+            'rust/crates/hybrid/src/provision/state_machine.rs',
+            'rust/crates/hybrid/src/provision/subject.rs',
+            'rust/crates/hybrid/src/provision/succeed.rs',
+            'rust/crates/hybrid/src/provision/table_index.rs',
+            'rust/crates/hybrid/src/provision/tags.rs',
+            'rust/crates/hybrid/src/provision/tests.rs',
+            'rust/crates/hybrid/src/provision/tests/stack.yaml',
+            'rust/crates/hybrid/src/provision/types.rs',
+            'rust/crates/hybrid/src/provision/value.rs',
+            'rust/crates/hybrid/src/provision/values.rs',
+            'rust/crates/hybrid/src/provision/web_acl.rs',
+            'rust/crates/hybrid/src/provision/yaml/comments.rs',
+            'rust/crates/hybrid/src/provision/yaml/mod.rs',
+            'rust/crates/hybrid/src/provision/yaml/node.rs',
+            'rust/crates/hybrid/src/provision/yaml/parser.rs',
+            'rust/crates/hybrid/src/provision/yaml/parser/flow.rs',
+            'rust/crates/hybrid/src/provision/yaml/reader.rs',
+            'rust/crates/hybrid/src/provision/yaml/resolve.rs',
+            'rust/crates/hybrid/src/provision/yaml/scalars.rs',
+            'rust/crates/hybrid/src/provision/yaml/scanner.rs',
+            'rust/crates/hybrid/src/provision/yaml/scanner/keys.rs',
+            'rust/crates/hybrid/src/provision/yaml/tags.rs',
+            'rust/crates/hybrid/src/provision/zip.rs',
+            'rust/crates/hybrid/src/provision/zip/read.rs',
+            'rust/crates/hybrid/src/provision/zip/write.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Shells of the AWS CLI and CloudShell on machines of the Rust program.
+for _owners, _files in (
+    (
+        (
+            'CloudShellEnvironment',
+        ),
+        (
+            'rust/crates/aws/src/ec2/machine.rs',
+            'rust/crates/aws/src/ec2/machine/shells.rs',
+            'rust/crates/aws/src/ec2/machine/shells/setup.sh',
+            'rust/crates/simulator/src/vm/shell.rs',
+            'rust/crates/simulator/src/vm/terminal/page.rs',
+        ),
+    ),
+    (
+        (
+            'ParticipantSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/ssm/sessions/native.rs',
+            'rust/crates/simulator/src/vm/terminal/plugin.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Processes that an earlier run left, on Linux and macOS.
+for _owners, _files in (
+    (
+        (
+            'CanonicalVMComposition',
+            'CloudShellEnvironment',
+            'DurableGuestLease',
+            'ParticipantSessionLifecycle',
+        ),
+        (
+            'rust/crates/guest/src/vm/recover/exit/darwin.rs',
+            'rust/crates/guest/src/vm/recover/exit/linux.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Use beside the official AWS Emulator in Rust
+for _owners, _files in (
+    (
+        (
+            'AWSDelegationPolicy',
+            'AWSServiceRouting',
+        ),
+        (
+            'rust/crates/hybrid/src/routes.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+        ),
+        (
+            'rust/crates/cli/src/server/beside.rs',
+            'rust/crates/cli/src/server/beside/stated.rs',
+            'rust/crates/cli/src/server/beside/threads.rs',
+            'rust/crates/cli/src/server/companion.rs',
+            'rust/crates/cli/src/server/companion/engine.rs',
+            'rust/crates/cli/src/server/companion/memory.rs',
+            'rust/crates/cli/src/server/companion/tests.rs',
+            'rust/crates/hybrid/src/browser/entra.rs',
+            'rust/crates/hybrid/src/builds.rs',
+            'rust/crates/hybrid/src/builds/documents.rs',
+            'rust/crates/hybrid/src/builds/logs.rs',
+            'rust/crates/hybrid/src/builds/projects.rs',
+            'rust/crates/hybrid/src/builds/roles.rs',
+            'rust/crates/hybrid/src/builds/sources.rs',
+            'rust/crates/hybrid/src/clock.rs',
+            'rust/crates/hybrid/src/failure.rs',
+            'rust/crates/hybrid/src/form.rs',
+            'rust/crates/hybrid/src/gate.rs',
+            'rust/crates/hybrid/src/ports.rs',
+            'rust/crates/hybrid/src/progress.rs',
+            'rust/crates/hybrid/src/progress/stacks.rs',
+            'rust/crates/hybrid/src/public_layers.rs',
+            'rust/crates/hybrid/src/public_layers/download.rs',
+            'rust/crates/hybrid/src/public_layers/tests.rs',
+            'rust/crates/hybrid/src/serve.rs',
+            'rust/crates/hybrid/src/sign.rs',
+            'rust/crates/hybrid/src/stacks.rs',
+            'rust/crates/hybrid/src/start.rs',
+            'rust/crates/hybrid/src/support.rs',
+            'rust/crates/hybrid/src/support/account.rs',
+            'rust/crates/hybrid/src/support/files.rs',
+            'rust/crates/hybrid/src/support/kept.rs',
+            'rust/crates/hybrid/src/support/restore.rs',
+            'rust/crates/hybrid/src/support/setting.rs',
+            'rust/crates/hybrid/src/support/tests.rs',
+            'rust/crates/simulator/src/ingress/beside.rs',
+            'rust/crates/simulator/src/ingress/delegation.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'CloudFrontViewerRouting',
+        ),
+        (
+            'rust/crates/hybrid/src/browser/names.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'CloudFrontViewerRouting',
+            'LocalBrowserAdmission',
+        ),
+        (
+            'rust/crates/hybrid/src/browser/account.rs',
+            'rust/crates/hybrid/src/browser/addresses.rs',
+            'rust/crates/hybrid/src/browser/below.rs',
+            'rust/crates/hybrid/src/browser/inventory.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'CodeBuildBuildLifecycle',
+        ),
+        (
+            'rust/crates/hybrid/src/builds/places.rs',
+            'rust/crates/hybrid/src/builds/routes.rs',
+            'rust/crates/hybrid/src/builds/worker.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'CodeBuildBuildLifecycle',
+            'StackPreparation',
+        ),
+        (
+            'rust/crates/hybrid/src/builds/tasks.rs',
+            'rust/crates/hybrid/src/registry.rs',
+            'rust/crates/hybrid/src/registry/body.rs',
+            'rust/crates/hybrid/src/registry/image.rs',
+            'rust/crates/hybrid/src/registry/layers.rs',
+            'rust/crates/hybrid/src/registry/path.rs',
+            'rust/crates/hybrid/src/registry/tests.rs',
+            'rust/crates/hybrid/src/registry/translate.rs',
+            'rust/crates/hybrid/src/registry/upload.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'DelegatedRoleRouting',
+        ),
+        (
+            'rust/crates/hybrid/src/emulator.rs',
+            'rust/crates/hybrid/src/emulator/client.rs',
+            'rust/crates/hybrid/src/emulator/keys.rs',
+            'rust/crates/hybrid/src/forward.rs',
+            'rust/crates/hybrid/src/forward/admit.rs',
+            'rust/crates/hybrid/src/forward/objects.rs',
+            'rust/crates/hybrid/src/forward/operator.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'DelegatedRoleRouting',
+            'StackPreparation',
+        ),
+        (
+            'rust/crates/hybrid/src/zones.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'GatewayMethods',
+            'StackPreparation',
+        ),
+        (
+            'rust/crates/hybrid/src/prepare.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'RoutedStackOwnership',
+        ),
+        (
+            'rust/crates/hybrid/src/resources.rs',
+            'rust/crates/hybrid/src/resources/call.rs',
+            'rust/crates/hybrid/src/resources/identity.rs',
+            'rust/crates/hybrid/src/resources/listing.rs',
+            'rust/crates/hybrid/src/resources/services.rs',
+            'rust/crates/hybrid/src/resources/single.rs',
+        ),
+    ),
+    (
+        (
+            'AWSServiceRouting',
+            'StackPreparation',
+        ),
+        (
+            'rust/crates/hybrid/src/functions/client.rs',
+            'rust/crates/hybrid/src/functions/egress.rs',
+            'rust/crates/hybrid/src/functions/entra.rs',
+            'rust/crates/hybrid/src/functions/hosts.rs',
+            'rust/crates/hybrid/src/functions/message.rs',
+            'rust/crates/hybrid/src/functions/outside.rs',
+            'rust/crates/hybrid/src/roles/calls.rs',
+            'rust/crates/hybrid/src/roles/owned.rs',
+        ),
+    ),
+    (
+        (
+            'CloudFrontViewerRouting',
+        ),
+        (
+            'rust/crates/hybrid/src/browser/distribution.rs',
+            'rust/crates/hybrid/src/browser/viewers.rs',
+            'rust/crates/hybrid/src/browser/waf.rs',
+        ),
+    ),
+    (
+        (
+            'CloudFrontViewerRouting',
+            'FederatedPoolSignIn',
+            'LocalBrowserAdmission',
+        ),
+        (
+            'rust/crates/hybrid/src/browser.rs',
+            'rust/crates/hybrid/src/browser/files.rs',
+            'rust/crates/hybrid/src/browser/outside.rs',
+            'rust/crates/hybrid/src/browser/publish.rs',
+            'rust/crates/hybrid/src/browser/receipts.rs',
+            'rust/crates/hybrid/src/browser/route.rs',
+            'rust/crates/hybrid/src/browser/site.rs',
+            'rust/crates/hybrid/src/browser/sniff.rs',
+            'rust/crates/hybrid/src/browser/target.rs',
+        ),
+    ),
+    (
+        (
+            'CodePipelineExecutions',
+        ),
+        (
+            'rust/crates/hybrid/src/channel/notification_rule.rs',
+            'rust/crates/hybrid/src/channel/pipeline.rs',
+            'rust/crates/hybrid/src/channel/pipeline/declaration.rs',
+            'rust/crates/hybrid/src/pipelines.rs',
+            'rust/crates/hybrid/src/pipelines/events.rs',
+            'rust/crates/hybrid/src/pipelines/objects.rs',
+        ),
+    ),
+    (
+        (
+            'DelegatedRoleRouting',
+        ),
+        (
+            'rust/crates/hybrid/src/forward/role.rs',
+            'rust/crates/hybrid/src/functions/names.rs',
+            'rust/crates/hybrid/src/grants.rs',
+            'rust/crates/hybrid/src/roles.rs',
+            'rust/crates/hybrid/src/roles/grants.rs',
+            'rust/crates/hybrid/src/roles/repeat.rs',
+            'rust/crates/hybrid/src/roles/repeat/allows.rs',
+            'rust/crates/hybrid/src/roles/repeat/log_groups.rs',
+            'rust/crates/hybrid/src/roles/repeat/members.rs',
+            'rust/crates/hybrid/src/roles/repeat/refusal.rs',
+            'rust/crates/hybrid/src/roles/repeat/resource.rs',
+            'rust/crates/hybrid/src/roles/repeat/tags.rs',
+        ),
+    ),
+    (
+        (
+            'DelegatedRoleRouting',
+            'StackPreparation',
+        ),
+        (
+            'rust/crates/hybrid/src/prepare/policies.rs',
+            'rust/crates/hybrid/src/roles/conditions.rs',
+            'rust/crates/hybrid/src/roles/conditions/names.rs',
+            'rust/crates/hybrid/src/roles/conditions/operations.rs',
+            'rust/crates/hybrid/src/roles/conditions/requests.rs',
+            'rust/crates/hybrid/src/roles/conditions/settle.rs',
+            'rust/crates/hybrid/src/roles/conditions/stack.rs',
+            'rust/crates/hybrid/src/roles/conditions/statement.rs',
+            'rust/crates/hybrid/src/roles/conditions/tests.rs',
+            'rust/crates/hybrid/src/roles/conditions/verbs.rs',
+            'rust/crates/hybrid/src/roles/conditions/view.rs',
+            'rust/crates/hybrid/src/roles/context.rs',
+            'rust/crates/hybrid/src/roles/policies.rs',
+            'rust/crates/hybrid/src/roles/policy.rs',
+            'rust/crates/hybrid/src/roles/read.rs',
+            'rust/crates/hybrid/src/roles/stand_in.rs',
+            'rust/crates/hybrid/src/roles/stand_in/caller.rs',
+            'rust/crates/hybrid/src/roles/stand_in/change.rs',
+            'rust/crates/hybrid/src/roles/stand_in/form.rs',
+            'rust/crates/hybrid/src/roles/stand_in/judge.rs',
+            'rust/crates/hybrid/src/roles/stand_in/leftovers.rs',
+            'rust/crates/hybrid/src/roles/stand_in/stack.rs',
+            'rust/crates/hybrid/src/roles/topics.rs',
+        ),
+    ),
+    (
+        (
+            'FederatedPoolSignIn',
+        ),
+        (
+            'rust/crates/hybrid/src/signin.rs',
+            'rust/crates/hybrid/src/signin/address.rs',
+            'rust/crates/hybrid/src/signin/binding.rs',
+            'rust/crates/hybrid/src/signin/claims.rs',
+            'rust/crates/hybrid/src/signin/code.rs',
+            'rust/crates/hybrid/src/signin/import.rs',
+            'rust/crates/hybrid/src/signin/import_role.rs',
+            'rust/crates/hybrid/src/signin/links.rs',
+            'rust/crates/hybrid/src/signin/metadata.rs',
+            'rust/crates/hybrid/src/signin/mfa.rs',
+            'rust/crates/hybrid/src/signin/page.rs',
+            'rust/crates/hybrid/src/signin/pools.rs',
+            'rust/crates/hybrid/src/signin/saml.rs',
+            'rust/crates/hybrid/src/signin/service.rs',
+            'rust/crates/hybrid/src/signin/session.rs',
+            'rust/crates/hybrid/src/signin/triggers.rs',
+            'rust/crates/hybrid/src/signin/trust.rs',
+            'rust/crates/hybrid/src/signin/users.rs',
+            'rust/crates/hybrid/src/signin/xml.rs',
+        ),
+    ),
+    (
+        (
+            'FederatedPoolSignIn',
+            'GatewayMethods',
+            'StackPreparation',
+        ),
+        (
+            'rust/crates/hybrid/src/channel.rs',
+            'rust/crates/hybrid/src/channel/queue.rs',
+            'rust/crates/hybrid/src/channel/request.rs',
+            'rust/crates/hybrid/src/channel/types.rs',
+            'rust/crates/hybrid/src/channel/work.rs',
+            'rust/crates/hybrid/src/channel/worker.rs',
+        ),
+    ),
+    (
+        (
+            'FederatedPoolSignIn',
+            'StackPreparation',
+        ),
+        (
+            'rust/crates/hybrid/src/channel/domain.rs',
+        ),
+    ),
+    (
+        (
+            'GatewayMethods',
+        ),
+        (
+            'rust/crates/hybrid/src/channel/gateway.rs',
+            'rust/crates/hybrid/src/channel/gateway/change.rs',
+            'rust/crates/hybrid/src/channel/gateway/deployments.rs',
+            'rust/crates/hybrid/src/channel/gateway/method.rs',
+            'rust/crates/hybrid/src/channel/gateway/responses.rs',
+        ),
+    ),
+    (
+        (
+            'RoutedStackOwnership',
+        ),
+        (
+            'rust/crates/hybrid/src/channel/web_acl_logging.rs',
+        ),
+    ),
+    (
+        (
+            'StackPreparation',
+        ),
+        (
+            'rust/crates/hybrid/src/channel/asks.rs',
+            'rust/crates/hybrid/src/channel/crew.rs',
+            'rust/crates/hybrid/src/channel/deployment.rs',
+            'rust/crates/hybrid/src/channel/deployment/bucket.rs',
+            'rust/crates/hybrid/src/channel/deployment/files.rs',
+            'rust/crates/hybrid/src/channel/deployment/invalidation.rs',
+            'rust/crates/hybrid/src/channel/function_url.rs',
+            'rust/crates/hybrid/src/channel/policies.rs',
+            'rust/crates/hybrid/src/channel/pool.rs',
+            'rust/crates/hybrid/src/channel/read.rs',
+            'rust/crates/hybrid/src/channel/starter.rs',
+            'rust/crates/hybrid/src/channel/table_indexes.rs',
+            'rust/crates/hybrid/src/channel/target_tags.rs',
+            'rust/crates/hybrid/src/channel/web_acl.rs',
+            'rust/crates/hybrid/src/functions.rs',
+            'rust/crates/hybrid/src/functions/command.rs',
+            'rust/crates/hybrid/src/functions/containers.rs',
+            'rust/crates/hybrid/src/functions/crew.rs',
+            'rust/crates/hybrid/src/functions/engine.rs',
+            'rust/crates/hybrid/src/functions/environment.rs',
+            'rust/crates/hybrid/src/functions/events.rs',
+            'rust/crates/hybrid/src/functions/fault.rs',
+            'rust/crates/hybrid/src/functions/hosted.rs',
+            'rust/crates/hybrid/src/functions/image_update.rs',
+            'rust/crates/hybrid/src/functions/pool.rs',
+            'rust/crates/hybrid/src/functions/prepare.rs',
+            'rust/crates/hybrid/src/functions/runtime.rs',
+            'rust/crates/hybrid/src/prepare/catalog.rs',
+            'rust/crates/hybrid/src/prepare/input.rs',
+            'rust/crates/hybrid/src/prepare/layers.rs',
+            'rust/crates/hybrid/src/prepare/render.rs',
+            'rust/crates/hybrid/src/prepare/restore.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# The options that the Rust program does not have yet
+for _owners, _files in (
+    (
+        (
+            'AWSServiceRouting',
+            'DelegatedRoleRouting',
+        ),
+        (
+            'rust/crates/cli/src/unported.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# ECR repositories of CloudFormation stacks
+for _owners, _files in (
+    (
+        (
+            'RDSStackDatabase',
+        ),
+        (
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# The images of Amazon ECR in Rust
+for _owners, _files in (
+    (
+        (
+            'ECRTagMutabilitySetting',
+        ),
+        (
+            'rust/crates/catalog-integration/src/ecr/setting.rs',
+            'rust/crates/catalog-integration/src/ecr/setting/tests.rs',
+            'rust/crates/rules/src/aws/ecr.rs',
+            'rust/crates/simulator/src/ingress/images/setting.rs',
+            'rust/crates/simulator/src/ingress/images/setting/tests.rs',
+        ),
+    ),
+    (
+        (
+            'STSSessionLifecycle',
+        ),
+        (
+            'rust/crates/aws/src/shared/sdk/sessions/registry.rs',
+            'rust/crates/aws/src/shared/sdk/sessions/registry/tests.rs',
+            'rust/crates/simulator/src/ingress/images.rs',
+            'rust/crates/simulator/src/ingress/images/tests.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)
+
+# Azure ARM replaces the resource-group and workspace-only provider; its
+# resource lifecycle remains bound to the existing catalog model.
+if "CatalogResourceLifecycle" in REQUIRED_SOURCE_SCOPES:
+    REQUIRED_SOURCE_SCOPES["CatalogResourceLifecycle"].update({
+        'rust/crates/azure/src/arm/call.rs',
+        'rust/crates/azure/src/arm/deployments.rs',
+        'rust/crates/azure/src/arm/describe.rs',
+        'rust/crates/azure/src/arm/elements.rs',
+        'rust/crates/azure/src/arm/hooks/balancer.rs',
+        'rust/crates/azure/src/arm/hooks/bastion.rs',
+        'rust/crates/azure/src/arm/hooks/core.rs',
+        'rust/crates/azure/src/arm/hooks/dns.rs',
+        'rust/crates/azure/src/arm/hooks/firewall.rs',
+        'rust/crates/azure/src/arm/hooks/gateway.rs',
+        'rust/crates/azure/src/arm/hooks/mod.rs',
+        'rust/crates/azure/src/arm/hooks/network.rs',
+        'rust/crates/azure/src/arm/hooks/platform.rs',
+        'rust/crates/azure/src/arm/hooks/private_link.rs',
+        'rust/crates/azure/src/arm/hooks/storage.rs',
+        'rust/crates/azure/src/arm/hooks/vpn.rs',
+        'rust/crates/azure/src/arm/mod.rs',
+        'rust/crates/azure/src/arm/model.rs',
+        'rust/crates/azure/src/arm/read.rs',
+        'rust/crates/azure/src/arm/records.rs',
+        'rust/crates/azure/src/arm/related.rs',
+        'rust/crates/azure/src/arm/service.rs',
+        'rust/crates/azure/src/arm/spec.rs',
+        'rust/crates/azure/src/arm/store.rs',
+        'rust/crates/azure/src/arm/template.rs',
+        'rust/crates/azure/src/arm/template/functions.rs',
+        'rust/crates/azure/src/arm/tests.rs',
+        'rust/crates/azure/src/arm/value.rs',
+        'rust/crates/azure/src/arm/whatif.rs',
+        'rust/crates/azure/src/arm/write.rs',
+        'rust/crates/rules/src/azure/balancer.rs',
+        'rust/crates/rules/src/azure/dns.rs',
+        'rust/crates/rules/src/azure/expression/networks.rs',
+        'rust/crates/rules/src/azure/expression/uri.rs',
+        'rust/crates/rules/src/azure/gateway.rs',
+        'rust/crates/rules/src/azure/network.rs',
+        'rust/crates/rules/src/azure/private_link.rs',
+        'rust/crates/rules/src/azure/template.rs',
+        'rust/crates/rules/src/azure/vpn.rs',
+        'rust/generated/azure-catalog/bindings.json',
+        'tools/azurecatalogspec/README.md',
+        'tools/azurecatalogspec/main.go',
+        'tools/azurecatalogspec/main_test.go',
+    })
+
+# Bedrock Runtime and Claude Platform on AWS through a local model, and Quick Sight data sets, in Rust
+for _owners, _files in (
+    (
+        (
+            'AWSServiceRouting',
+            'BedrockRuntimeAdmission',
+            'ClaudePlatformFiles',
+        ),
+        (
+            'rust/crates/aws/src/claudeplatform/service.rs',
+        ),
+    ),
+    (
+        (
+            'BedrockRuntimeAdmission',
+        ),
+        (
+            'rust/crates/aws/src/bedrock_runtime/apple.rs',
+            'rust/crates/aws/src/bedrock_runtime/ollama.rs',
+            'rust/crates/aws/src/bedrock_runtime/runtime.rs',
+            'rust/crates/rules/src/aws/bedrock_runtime.rs',
+        ),
+    ),
+    (
+        (
+            'BedrockRuntimeAdmission',
+            'ClaudePlatformFiles',
+        ),
+        (
+            'rust/crates/aws/src/claudeplatform/gateway.rs',
+            'rust/crates/aws/src/claudeplatform/models.rs',
+            'rust/crates/aws/src/claudeplatform/request.rs',
+        ),
+    ),
+    (
+        (
+            'ClaudePlatformFiles',
+        ),
+        (
+            'rust/crates/aws/src/claudeplatform/files.rs',
+            'rust/crates/aws/src/claudeplatform/form.rs',
+            'rust/crates/aws/src/claudeplatform/mod.rs',
+            'rust/crates/aws/src/claudeplatform/sniff.rs',
+            'rust/crates/aws/src/claudeplatform/tests.rs',
+            'rust/crates/aws/src/claudeplatform/workspaces.rs',
+        ),
+    ),
+    (
+        (
+            'QuickSightSharing',
+        ),
+        (
+            'rust/crates/catalog-business/src/quicksight/datasets.rs',
+            'rust/crates/catalog-business/src/quicksight/delimited.rs',
+            'rust/crates/catalog-business/src/quicksight/manifest.rs',
+        ),
+    ),
+):
+    for _owner in _owners:
+        if _owner in REQUIRED_SOURCE_SCOPES:
+            REQUIRED_SOURCE_SCOPES[_owner].update(_files)

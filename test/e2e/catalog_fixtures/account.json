@@ -9,8 +9,10 @@
   {"op": "get_account_information", "args": {}, "expect": {"AccountId": "000000000000"}, "save": {"originalName": "AccountName"}},
   {"op": "put_account_name", "args": {"AccountName": "Catalog fixture team"}},
   {"op": "get_contact_information", "args": {}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "put_contact_information", "args": {"ContactInformation": {"AddressLine1": "1 Example Street", "CompanyName": "Example Team", "City": "Seattle", "CountryCode": "US", "FullName": "Fixture Primary", "PhoneNumber": "+1 206 555 0100", "PostalCode": "98101"}}},
+  {"op": "get_contact_information", "args": {}, "expect": {"ContactInformation.CompanyName": "Example Team"}},
   {"op": "put_contact_information", "args": {"ContactInformation": {"AddressLine1": "1 Example Street", "City": "Seattle", "CountryCode": "US", "FullName": "Fixture Primary", "PhoneNumber": "+1 206 555 0100", "PostalCode": "98101"}}},
-  {"op": "get_contact_information", "args": {}, "expect": {"ContactInformation.FullName": "Fixture Primary"}},
+  {"op": "get_contact_information", "args": {}, "expect": {"ContactInformation.FullName": "Fixture Primary", "ContactInformation#count": 6}},
   {"op": "get_primary_email", "args": {"AccountId": "000000000000"}, "error": "UnknownOperationException", "status": 501},
   {"op": "get_alternate_contact", "args": {"AlternateContactType": "BILLING"}, "error": "ResourceNotFoundException", "status": 404}
  ],

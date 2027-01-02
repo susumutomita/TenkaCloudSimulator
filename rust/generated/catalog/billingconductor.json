@@ -1,0 +1,44 @@
+{
+  "Bounds": [
+    "Customer pricing plans link to the actual stored rules in this simulator. Plan Size and AssociatedPricingPlanCount reflect current memberships; earlier standalone rules retain zero associations. Current UTC month only, up to 30 rules per plan; no AWS-managed plans. Standard billing groups use actual enrolled Organizations accounts and a customer pricing plan. Current-month flat fees and credits refer to explicitly enrolled accounts; a report combines eligible daily S3 observations from successful CUR publication, at most one GLOBAL markup or discount, and those account charges. Reports contain local synthetic USD amounts.",
+    "ListPricingRules lists every stored rule and refuses BillingPeriod and Filters. ListTagsForResource is not implemented because its official HTTP 204 response cannot carry the Tags body, so tags are written by CreatePricingRule, TagResource and UntagResource only."
+  ],
+  "Global": true,
+  "IAMPrefix": "billingconductor",
+  "Issues": [
+    281
+  ],
+  "Model": "billingconductor",
+  "Ops": [
+    {"Accept":["BillingPeriodRange"],"Kind":"create","Name":"CreateCustomLineItem","Resource":"customLineItem"},
+    {"Kind":"delete","Lookup":"Arn","Name":"DeleteCustomLineItem","Resource":"customLineItem"},
+    {"Kind":"list","ListRequiresWildcard":true,"Name":"ListCustomLineItems","Resource":"customLineItem"},
+    {"Handle":"billingconductor.GetBillingGroupCostReport.handle","Kind":"query","Name":"GetBillingGroupCostReport"},
+    {"Handle":"billingconductor.ListBillingGroupCostReports.handle","Kind":"query","Name":"ListBillingGroupCostReports"},
+    {"Accept":["AccountGrouping"],"Check":"billingconductor.CreateBillingGroup.check","Kind":"create","Name":"CreateBillingGroup","Resource":"billingGroup"},
+    {"CheckDelete":"billingconductor.DeleteBillingGroup.checkDelete","Kind":"delete","Lookup":"Arn","Name":"DeleteBillingGroup","Resource":"billingGroup"},
+    {"Kind":"list","ListRequiresWildcard":true,"Name":"ListBillingGroups","Resource":"billingGroup"},
+    {"Handle":"billingconductor.ListAccountAssociations.handle","Kind":"query","Name":"ListAccountAssociations"},
+    {"Accept":["PricingRuleArns"],"Kind":"create","Name":"CreatePricingPlan","Resource":"pricingPlan"},
+    {"Fields":["Name","Description"],"Kind":"update","Lookup":"Arn","Name":"UpdatePricingPlan","Resource":"pricingPlan"},
+    {"CheckDelete":"billingconductor.DeletePricingPlan.checkDelete","Kind":"delete","Lookup":"Arn","Name":"DeletePricingPlan","Resource":"pricingPlan"},
+    {"Kind":"list","ListRequiresWildcard":true,"Name":"ListPricingPlans","Resource":"pricingPlan"},
+    {"Handle":"billingconductor.AssociatePricingRules.handle","Kind":"update","Lookup":"Arn","Name":"AssociatePricingRules","Resource":"pricingPlan"},
+    {"Handle":"billingconductor.DisassociatePricingRules.handle","Kind":"update","Lookup":"Arn","Name":"DisassociatePricingRules","Resource":"pricingPlan"},
+    {"Handle":"billingconductor.ListPricingRulesAssociatedToPricingPlan.handle","Kind":"read","Lookup":"PricingPlanArn","Name":"ListPricingRulesAssociatedToPricingPlan","Resource":"pricingPlan"},
+    {"Handle":"billingconductor.ListPricingPlansAssociatedWithPricingRule.handle","Kind":"read","Lookup":"PricingRuleArn","Name":"ListPricingPlansAssociatedWithPricingRule","Resource":"pricingRule"},
+    {"Check":"billingconductor.CreatePricingRule.check","Kind":"create","Name":"CreatePricingRule","Resource":"pricingRule"},
+    {"Kind":"list","Name":"ListPricingRules","Resource":"pricingRule"},
+    {"Check":"billingconductor.UpdatePricingRule.check","Fields":["Name","Description","Type","ModifierPercentage","Tiering"],"Kind":"update","Lookup":"Arn","Merged":"billingconductor.UpdatePricingRule.merged","Name":"UpdatePricingRule","Resource":"pricingRule"},
+    {"CheckDelete":"billingconductor.DeletePricingRule.checkDelete","Kind":"delete","Lookup":"Arn","Name":"DeletePricingRule","Resource":"pricingRule"},
+    {"Kind":"tag","Lookup":"ResourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"ResourceArn","Name":"UntagResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:billingconductor::{account}:customlineitem/{id}","ARNMember":"Arn","ID":"alnum:10","Kind":"customLineItem","Limit":256,"NameMember":"Name","Shape":"CustomLineItemListElement","Unique":true},
+    {"ARN":"arn:{partition}:billingconductor::{account}:billinggroup/{id}","ARNMember":"Arn","ID":"alnum:10","Kind":"billingGroup","Limit":100,"NameMember":"Name","Shape":"BillingGroupListElement","Unique":true},
+    {"ARN":"arn:{partition}:billingconductor::{account}:pricingplan/{id}","ARNMember":"Arn","Generate":{"Size":0},"ID":"alnum:10","Kind":"pricingPlan","Limit":100,"NameMember":"Name","Shape":"PricingPlanListElement","Unique":true},
+    {"ARN":"arn:{partition}:billingconductor::{account}:pricingrule/{id}","ARNMember":"Arn","Generate":{"AssociatedPricingPlanCount":0},"ID":"alnum:10","Kind":"pricingRule","Limit":100,"NameMember":"Name","Shape":"PricingRuleListElement","Unique":true}
+  ],
+  "Title": "AWS Billing Conductor"
+}

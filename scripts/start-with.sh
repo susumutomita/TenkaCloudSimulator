@@ -6,6 +6,7 @@
 #
 # It updates and builds this checkout and then runs the command in the directory
 # in which you are. The command finds the simulator in TENKA_SIMULATOR and PATH.
+# START_WITH_RUST=1 builds the Rust program in rust/ instead of the Go program.
 set -eu
 
 fail() { printf '%s\n' "start-with: $*" >&2; exit 1; }
@@ -16,8 +17,17 @@ main() {
     [ $# -gt 0 ] || fail 'name the command that starts your application, such as: start-with.sh make local'
     repo=$(CDPATH= cd "$(dirname "$0")/.." && pwd -P)
     binary=$repo/dist/tenkacloud-simulator
-    go_command=${GO:-go}
-    command -v "$go_command" >/dev/null 2>&1 || fail 'Go is required to build the simulator. Install Go 1.26 or set GO=/path/to/go.'
+    case ${START_WITH_RUST:-0} in
+        0)
+            compile=compile_go go_command=${GO:-go}
+            command -v "$go_command" >/dev/null 2>&1 || fail 'Go is required to build the simulator. Install Go 1.26 or set GO=/path/to/go.'
+            ;;
+        1)
+            compile=compile_rust cargo_command=${CARGO:-cargo}
+            command -v "$cargo_command" >/dev/null 2>&1 || fail 'Rust is required to build the simulator. Install it with rustup or set CARGO=/path/to/cargo.'
+            ;;
+        *) fail 'START_WITH_RUST is 1 for the Rust program or 0 for the Go program.' ;;
+    esac
     update
     build
     engine
@@ -48,10 +58,20 @@ build() {
     trap 'exit 130' INT
     trap 'exit 143' TERM
     note "Building $(git -C "$repo" log -1 --format='%h of %cs' 2>/dev/null || echo 'the current source')…"
-    (cd "$repo" && GOOS= GOARCH= CGO_ENABLED=0 "$go_command" build -trimpath -ldflags='-s -w' -o "$staged" ./cmd/simulator) ||
+    "$compile" "$staged" ||
         fail 'the build failed, so your application was not started.'
     mv -f "$staged" "$binary"
     trap - 0 INT TERM
+}
+
+compile_go() {
+    (cd "$repo" && GOOS= GOARCH= CGO_ENABLED=0 "$go_command" build -trimpath -ldflags='-s -w' -o "$1" ./cmd/simulator)
+}
+
+# The directory of the workspace selects the compiler that rust-toolchain.toml names.
+compile_rust() {
+    (cd "$repo/rust" && "$cargo_command" build --locked --release --package tenkacloud-simulator --target-dir "$repo/rust/target") &&
+        cp "$repo/rust/target/release/tenkacloud-simulator" "$1" && chmod 755 "$1"
 }
 
 # The emulator, functions and builds share the memory of the container engine.

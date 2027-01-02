@@ -1,0 +1,42 @@
+{
+  "Bounds": [
+    "The simulator has no face, label or person model and recognizes nothing. DetectLabels with IMAGE_PROPERTIES is computed from the pixels of a PNG or JPEG image with the simulator's own arithmetic, for at most 8388608 pixels; SimplifiedColor, Foreground and Background are left out. GENERAL_LABELS and every face operation answer only for files whose SHA-256 the operator declared with synthetic data through POST /_simulator/v1/rekognition/media; any other file is refused with InvalidParameterException, never answered as empty.",
+    "IndexFaces stores declared faces, at most 1000 in a collection; FaceCount counts them and DeleteCollection deletes them. Similarity is 100 times the cosine of the declared vectors, 0 when it is negative. QualityFilter accepts only NONE and AUTO, which filter nothing. S3Object.Version is refused. ListFaces and ListCollections return at most 100 items a page. No user is created or associated, so UserCount stays 0 and ListFaces refuses UserId.",
+    "StartFaceSearch searches the declared persons of a video in the local S3 store, which is never decoded. The job is SUCCEEDED, or FAILED above 500 face matches, when the request returns; results are kept 7 days and for the newest 50 jobs. NotificationChannel is refused.",
+    "Projects are stored CREATED with no datasets and no project versions, so no Custom Labels or adapter model is ever trained, started or run; AutoUpdate is accepted only for CONTENT_MODERATION. Project ARNs end in the fixed number 1 instead of a creation timestamp, so re-creating a deleted project name reuses its ARN. DescribeProjects refuses Features.",
+    "Every other operation returns UnknownOperationException with HTTP 501: moderation, text, celebrities, protective equipment, users, the other video analyses, Face Liveness, datasets, project versions and project policies, and also stream processors and media analysis jobs, which AWS closed to new customers on April 30, 2026."
+  ],
+  "IAMPrefix": "rekognition",
+  "Issues": [
+    181
+  ],
+  "Model": "rekognition",
+  "Ops": [
+    {"Kind":"create","Name":"CreateCollection","Resource":"collection"},
+    {"Kind":"read","Lookup":"CollectionId","Name":"DescribeCollection","Resource":"collection"},
+    {"Kind":"delete","Lookup":"CollectionId","Name":"DeleteCollection","Resource":"collection","Set":{"StatusCode":200}},
+    {"Described":true,"Handle":"rekognition.ListCollections.handle","Kind":"list","ListRequiresWildcard":true,"ListValue":"CollectionId","Name":"ListCollections","Resource":"collection"},
+    {"BodyLimit":7056042,"Handle":"rekognition.IndexFaces.handle","Kind":"native","Name":"IndexFaces"},
+    {"Accept":["FaceIds"],"AuthorizeParent":true,"Described":true,"Handle":"rekognition.ListFaces.handle","Keep":"rekognition.ListFaces.keep","Kind":"list","Name":"ListFaces","Parent":"CollectionId","Resource":"face"},
+    {"Handle":"rekognition.DeleteFaces.handle","Kind":"native","Name":"DeleteFaces"},
+    {"Handle":"rekognition.SearchFaces.handle","Kind":"native","Name":"SearchFaces"},
+    {"BodyLimit":7056042,"Handle":"rekognition.SearchFacesByImage.handle","Kind":"native","Name":"SearchFacesByImage"},
+    {"BodyLimit":14112084,"Handle":"rekognition.CompareFaces.handle","Kind":"native","Name":"CompareFaces"},
+    {"BodyLimit":7056042,"Handle":"rekognition.DetectFaces.handle","Kind":"native","Name":"DetectFaces"},
+    {"BodyLimit":7056042,"Handle":"rekognition.DetectLabels.handle","Kind":"native","Name":"DetectLabels"},
+    {"Handle":"rekognition.StartFaceSearch.handle","Kind":"native","Name":"StartFaceSearch"},
+    {"Handle":"rekognition.GetFaceSearch.handle","Kind":"native","Name":"GetFaceSearch"},
+    {"Check":"rekognition.CreateProject.check","Kind":"create","Name":"CreateProject","Resource":"project"},
+    {"Kind":"list","Name":"DescribeProjects","Names":"ProjectNames","Resource":"project"},
+    {"Kind":"delete","Lookup":"ProjectArn","Name":"DeleteProject","Resource":"project","Set":{"Status":"DELETING"}},
+    {"Check":"rekognition.TagResource.check","Kind":"tag","Lookup":"ResourceArn","Name":"TagResource"},
+    {"Check":"rekognition.UntagResource.check","Kind":"untag","Lookup":"ResourceArn","Name":"UntagResource"},
+    {"Check":"rekognition.ListTagsForResource.check","Kind":"list-tags","Lookup":"ResourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:rekognition:{region}:{account}:collection/{name}","ARNMember":"CollectionArn","Cascade":true,"Generate":{"CollectionARN":"$arn","CreationTimestamp":"$now","FaceCount":0,"FaceModelVersion":"7.0","StatusCode":200,"UserCount":0},"ID":"name","Kind":"collection","Limit":100,"NameMember":"CollectionId","Shape":"CreateCollectionRequest","Unique":true},
+    {"ARN":"arn:{partition}:rekognition:{region}:{account}:project/{name}/1","ARNMember":"ProjectArn","Generate":{"CreationTimestamp":"$now","Datasets":[],"Feature":"CUSTOM_LABELS","Status":"CREATED"},"ID":"name","Kind":"project","Limit":100,"NameMember":"ProjectName","Shape":"CreateProjectRequest","Summary":"ProjectDescription","Unique":true},
+    {"ARN":"arn:{partition}:rekognition:{region}:{account}:collection/{parent}/face/{id}","ID":"uuid","IDMember":"FaceId","Kind":"face","Limit":1000,"Parent":"collection","Shape":"Face"}
+  ],
+  "Title": "Amazon Rekognition"
+}

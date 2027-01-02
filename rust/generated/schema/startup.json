@@ -1,0 +1,162 @@
+{
+  "combinations": 128,
+  "creation_order": [
+    {
+      "file": "default.sql",
+      "statements": 3
+    },
+    {
+      "file": "sakura.sql",
+      "statements": 26
+    },
+    {
+      "file": "default.sql",
+      "statements": 720
+    },
+    {
+      "file": "cost-explorer.sql",
+      "statements": 1
+    },
+    {
+      "file": "default.sql",
+      "statements": 246
+    },
+    {
+      "file": "license-manager.sql",
+      "statements": 9
+    },
+    {
+      "file": "telco-automation.sql",
+      "statements": 4
+    },
+    {
+      "file": "default.sql",
+      "statements": 57
+    },
+    {
+      "file": "rosa.sql",
+      "statements": 2
+    },
+    {
+      "file": "vmware-cloud.sql",
+      "statements": 3
+    },
+    {
+      "file": "repostspace.sql",
+      "statements": 3
+    },
+    {
+      "file": "default.sql",
+      "statements": 1
+    }
+  ],
+  "options": {
+    "cost-explorer": {
+      "args": [
+        "--ce-s3-microusd-per-byte-day",
+        "1"
+      ],
+      "tables": [
+        "aws_ce_observations"
+      ]
+    },
+    "license-manager": {
+      "args": [
+        "--enable-license-manager"
+      ],
+      "tables": [
+        "gcp_lm_configurations",
+        "gcp_lm_hidden_operations",
+        "gcp_lm_operations",
+        "gcp_lm_products",
+        "gcp_lm_projects",
+        "gcp_lm_requests"
+      ]
+    },
+    "repostspace": {
+      "args": [
+        "--repostspace-member",
+        "alice=user-1"
+      ],
+      "tables": [
+        "aws_repost_member_ids",
+        "aws_repost_questions"
+      ]
+    },
+    "rosa": {
+      "args": [
+        "--rosa-owner",
+        "learner"
+      ],
+      "tables": [
+        "rosa_clusters",
+        "rosa_scope"
+      ]
+    },
+    "sakura": {
+      "args": [
+        "--enable-sakura-disks",
+        "--sakura-owner",
+        "simulator-admin",
+        "--sakura-project",
+        "local-project",
+        "--sakura-environment",
+        "local-env",
+        "--sakura-zone",
+        "is1a"
+      ],
+      "tables": [
+        "sakura_apprun_applications",
+        "sakura_apprun_user",
+        "sakura_apprun_versions",
+        "sakura_attachments",
+        "sakura_disk_labels",
+        "sakura_disk_scope",
+        "sakura_disks",
+        "sakura_links",
+        "sakura_os_accounts",
+        "sakura_os_buckets",
+        "sakura_os_controls",
+        "sakura_os_keys",
+        "sakura_os_objects",
+        "sakura_os_parts",
+        "sakura_os_permissions",
+        "sakura_os_retired",
+        "sakura_os_uploads",
+        "sakura_resources",
+        "sakura_server_labels",
+        "sakura_server_scope",
+        "sakura_servers"
+      ]
+    },
+    "telco-automation": {
+      "args": [
+        "--enable-telco-automation"
+      ],
+      "tables": [
+        "gcp_telco_blueprints",
+        "gcp_telco_projects",
+        "gcp_telco_revisions"
+      ]
+    },
+    "vmware-cloud": {
+      "args": [
+        "--vmware-cloud-owner",
+        "learner"
+      ],
+      "tables": [
+        "vmware_cloud_organization",
+        "vmware_cloud_sddcs",
+        "vmware_cloud_tasks"
+      ]
+    }
+  },
+  "pragmas": {
+    "application_id": "0",
+    "auto_vacuum": "0",
+    "encoding": "UTF-8",
+    "journal_mode": "delete",
+    "page_size": "4096",
+    "user_version": "1"
+  }
+}

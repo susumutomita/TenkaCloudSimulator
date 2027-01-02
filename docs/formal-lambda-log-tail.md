@@ -14,6 +14,13 @@ Event remain unsupported. `capturedSize` uses three classes: empty, within the
 `internal/workload/python/runtime.go`. It does not verify actual bytes, suffix
 selection, SDK/result-frame filtering, base64, UTF-8, or the legacy Logs prefix.
 
+The native Rust prototype in `rust/crates/python` separates each invocation's
+streams in `wasi.rs`. Only `native.rs` can extract the result frame. The
+`Response` in `lib.rs` carries the function value and error flag, with no log
+field. The immutable library in `tree.rs` never stores invocation output.
+The Lambda response and its log-tail admission and truncation remain in Go
+until the provider integration in S2-05.
+
 `Display` abstracts the alive/current invocation-revision check in `lambda.jsx`.
 `ChangeEpoch` represents a new request, event/checkbox edit, tab change, or
 configuration-response application that clears the prior invocation.

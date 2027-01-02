@@ -1,0 +1,52 @@
+[package]
+name = "tenka-sim-hybrid"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["hybrid"] }
+
+# A host without an emulator prepares no stacks.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+base64.workspace = true
+constant_time_eq = "0.4"
+crc32fast = "1.5.6"
+flate2.workspace = true
+hmac = "0.13"
+memchr = "2"
+regex.workspace = true
+anyhow.workspace = true
+http = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+percent-encoding = "2"
+roxmltree = "0.20"
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.11"
+tar = { version = "0.4.47", default-features = false }
+tempfile.workspace = true
+time = { workspace = true, features = ["formatting", "macros"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "process", "time", "sync", "io-util"] }
+tokio-openssl = "0.6.5"
+tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", default-features = false }
+tenka-sim-catalog-compute = { version = "0.1.0", path = "../catalog-compute" }
+tenka-sim-catalog-integration = { version = "0.1.0", path = "../catalog-integration" }
+tenka-sim-core = { version = "0.1.0", path = "../core" }
+tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["aws"] }
+tenka-sim-wire = { version = "0.1.0", path = "../wire" }
+tenka-sim-workload = { version = "0.1.0", path = "../workload" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+openssl = "0.10.83"
+
+[target.'cfg(not(any(target_os = "macos", target_family = "wasm")))'.dependencies]
+openssl = { version = "0.10.83", features = ["vendored"] }

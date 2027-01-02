@@ -1,0 +1,30 @@
+{
+  "Bounds": [
+    "ImportTerminology reads the inline CSV or TSV file (UNI directionality only; TMX and MULTI are refused): the header row names the source and target languages and each further row is one term. Only the derived properties are stored, so GetTerminology returns no TerminologyDataLocation, and re-importing replaces only the supplied properties. Terms are never applied to a translation.",
+    "Parallel data stays CREATING: the ParallelDataConfig S3 file is never read, so no record is imported and no language codes or counts are reported; UpdateParallelData returns UnknownOperationException with HTTP 501.",
+    "TranslateText, TranslateDocument, batch translation jobs and ListLanguages return UnknownOperationException with HTTP 501."
+  ],
+  "IAMPrefix": "translate",
+  "Issues": [
+    185
+  ],
+  "Model": "translate",
+  "Ops": [
+    {"Check":"translate.ImportTerminology.check","Kind":"put","Lookup":"Name","Name":"ImportTerminology","Resource":"terminology","Touch":["LastUpdatedAt"]},
+    {"Accept":["TerminologyDataFormat"],"Kind":"read","Lookup":"Name","Name":"GetTerminology","Resource":"terminology"},
+    {"Kind":"list","Name":"ListTerminologies","Resource":"terminology"},
+    {"Kind":"delete","Lookup":"Name","Name":"DeleteTerminology","Resource":"terminology"},
+    {"Check":"translate.CreateParallelData.check","Kind":"create","Name":"CreateParallelData","Resource":"parallelData"},
+    {"Kind":"read","Lookup":"Name","Name":"GetParallelData","Resource":"parallelData"},
+    {"Kind":"list","Name":"ListParallelData","Resource":"parallelData"},
+    {"Kind":"delete","Lookup":"Name","Name":"DeleteParallelData","Resource":"parallelData","Set":{"Status":"DELETING"}},
+    {"Kind":"tag","Lookup":"ResourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"ResourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"ResourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:translate:{region}:{account}:terminology/{name}/LATEST","ARNMember":"Arn","Generate":{"CreatedAt":"$now"},"ID":"name","Kind":"terminology","Limit":100,"NameMember":"Name","Shape":"TerminologyProperties","Unique":true},
+    {"ARN":"arn:{partition}:translate:{region}:{account}:parallel-data/{name}","ARNMember":"Arn","Generate":{"CreatedAt":"$now","LastUpdatedAt":"$now","Status":"CREATING"},"ID":"name","Kind":"parallelData","Limit":100,"NameMember":"Name","Shape":"ParallelDataProperties","Unique":true}
+  ],
+  "Title": "Amazon Translate"
+}

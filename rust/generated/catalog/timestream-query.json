@@ -1,0 +1,15 @@
+{
+  "Bounds": [
+    "Query supports SELECT of time, measure_name, measure_value::DOUBLE/BIGINT/BOOLEAN/VARCHAR and dimension names FROM a database.table, optional measure_name equality, ORDER BY time ASC/DESC and LIMIT. Result pages are scoped to the local table generation, region and principal. Unsupported SQL and Query Insights are rejected. No InfluxDB or remote execution."
+  ],
+  "IAMPrefix": "timestream",
+  "Issues": [
+    131
+  ],
+  "Model": "timestream-query",
+  "Ops": [
+    {"Action":"Select","Handle":"timestream-query.Query.handle","Kind":"native","Name":"Query"},
+    {"Handle":"timestream-query.DescribeEndpoints.handle","Kind":"native","Name":"DescribeEndpoints"}
+  ],
+  "Title": "Amazon Timestream for LiveAnalytics Query"
+}

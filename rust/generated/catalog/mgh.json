@@ -1,0 +1,33 @@
+{
+  "Bounds": [
+    "Import local server and application membership from a same-Region native S3 CSV using the bounded Application Discovery Service. Migration Hub accepts the stored server IDs for task associations and the stored application IDs for application notifications. Metadata operations do not run a discovery agent or migrate a workload.",
+    "Task history records successful notifications and expires list cursors after 24 hours. Stream deletion removes its tasks, history and discovered-resource associations. Existing task state remains readable, and past notifications are not fabricated. Application state is explicitly reported; before the first report an imported application is NOT_STARTED with no last-updated timestamp.",
+    "The shared inventory and application workflow uses us-east-1 as the local home Region. Existing independent stream and task records remain regional. Local limits are 100 streams, 200 tasks per stream, 100 associations per task and 1000 reported updates per task. DryRun returns the modeled permission result without mutation; no migration tool, agent, VM, subtool or AWS account is contacted."
+  ],
+  "IAMPrefix": "mgh",
+  "Issues": [
+    232
+  ],
+  "Model": "mgh",
+  "Ops": [
+    {"Kind":"create","Name":"CreateProgressUpdateStream","Resource":"progressUpdateStream"},
+    {"Kind":"list","Name":"ListProgressUpdateStreams","Resource":"progressUpdateStream"},
+    {"Kind":"delete","Lookup":"ProgressUpdateStreamName","Name":"DeleteProgressUpdateStream","Resource":"progressUpdateStream"},
+    {"Kind":"create","Name":"ImportMigrationTask","Parent":"ProgressUpdateStream","Resource":"migrationTask"},
+    {"Kind":"read","Lookup":"MigrationTaskName","Name":"DescribeMigrationTask","Parent":"ProgressUpdateStream","Resource":"migrationTask"},
+    {"Handle":"mgh.NotifyMigrationTaskState.handle","Kind":"update","Lookup":"MigrationTaskName","Name":"NotifyMigrationTaskState","Parent":"ProgressUpdateStream","Resource":"migrationTask"},
+    {"Handle":"mgh.ListMigrationTasks.handle","Kind":"list","Name":"ListMigrationTasks"},
+    {"Handle":"mgh.ListMigrationTaskUpdates.handle","Kind":"list","Lookup":"MigrationTaskName","Name":"ListMigrationTaskUpdates","Parent":"ProgressUpdateStream","Resource":"migrationTask"},
+    {"Handle":"mgh.AssociateDiscoveredResource.handle","Kind":"put","Lookup":"MigrationTaskName","Name":"AssociateDiscoveredResource","Parent":"ProgressUpdateStream","Resource":"migrationTask"},
+    {"Handle":"mgh.ListDiscoveredResources.handle","Kind":"list","Lookup":"MigrationTaskName","Name":"ListDiscoveredResources","Parent":"ProgressUpdateStream","Resource":"migrationTask"},
+    {"Handle":"mgh.DisassociateDiscoveredResource.handle","Kind":"delete","Lookup":"MigrationTaskName","Name":"DisassociateDiscoveredResource","Parent":"ProgressUpdateStream","Resource":"migrationTask"},
+    {"Handle":"mgh.NotifyApplicationState.handle","Kind":"update","Lookup":"ApplicationId","Name":"NotifyApplicationState"},
+    {"Handle":"mgh.DescribeApplicationState.handle","Kind":"read","Lookup":"ApplicationId","Name":"DescribeApplicationState"},
+    {"Handle":"mgh.ListApplicationStates.handle","Kind":"list","Name":"ListApplicationStates"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:mgh:{region}:{account}:progressUpdateStream/{name}","Cascade":true,"ID":"name","Kind":"progressUpdateStream","Limit":100,"NameMember":"ProgressUpdateStreamName","Shape":"ProgressUpdateStreamSummary","Unique":true},
+    {"ARN":"arn:{partition}:mgh:{region}:{account}:progressUpdateStream/{parentName}/migrationTask/{name}","Generate":{"ProgressUpdateStream":"$parentName","UpdateDateTime":"$now"},"ID":"name","Kind":"migrationTask","Limit":200,"NameMember":"MigrationTaskName","Parent":"progressUpdateStream","Shape":"MigrationTask","Unique":true}
+  ],
+  "Title": "AWS Migration Hub"
+}

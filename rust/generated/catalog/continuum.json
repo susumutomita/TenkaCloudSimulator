@@ -1,0 +1,44 @@
+{
+  "Bounds": [
+    "Only AWS Continuum for software supply chain is served. It is a preview release of AWS and can change; the operations follow botocore 1.45.8. Every other operation of AWS Continuum (environments, code scans, findings, issues and patches, penetration tests, integrations, collectors, private connections, target domains) answers HTTP 501 UnknownOperationException.",
+    "The simulator has no vulnerability, malware or KEV data and contacts nothing. MALICIOUS, KEV and INSPECTOR_SEVERITY are read only from the file that the operator names with --continuum-package-file. A package that the file does not name has no information: only PACKAGE_IDENTITY rules can match it, ALLOW does not mean that it is safe, and GetVulnerability answers ResourceNotFoundException for an ID that the file does not have. The response header X-Simulator-Package-Records of CreatePackageDecision, also for a repeated client token, and of GetPackageDecision says how many records of the file covered the package when it was evaluated.",
+    "A decision evaluates every rule of the malicious-package baseline and of the customer policy, and takes out only the rules that an active exception names for that package. The strongest remaining mode decides: ENFORCE denies, AUDIT reports DENY as the evaluated action and allows, and an unsuppressed baseline match gives the reason MALICIOUS_PACKAGE. The evidence keeps a suppressed match beside the exception that suppressed it. A decision never changes after later changes of policies, exceptions or the file.",
+    "Package URLs of the types cargo, gem, golang, maven, npm, nuget and pypi with a version are evaluated; qualifiers and subpaths are ignored. Any other package URL, and a name or version that does not have the form of its ecosystem, is refused with ValidationException; for gem and maven only the characters of a version are checked. Names are compared exactly, except that pypi names are normalized (PEP 503), nuget and golang names have no case, and a maven name is group:artifact. Two spellings of one version are the same version; for gem and maven version is compared as text. A pypi version without a local version also matches its local versions, as in PEP 440: 2.0.0 matches 2.0.0+cpu. canonicalPurl is the package URL as it was sent. versionRange compares by the order of PEP 440 for pypi, where \u003c4.0 matches 4.0rc1, and of Semantic Versioning for cargo, golang, npm and nuget; for gem and maven it is refused, because the simulator does not order their versions.",
+    "Quotas as documented: one customer policy per Region, 5 rules, 20 conditions in a rule, 10 active exceptions per rule, an expiry up to 365 days after creation, 50 tags. The simulator keeps at most 1,000 exceptions per Region, with the expired ones: a new one then takes the place of the one that expired first. It keeps per Region the newest 10,000 decisions within 32 MiB; older decisions are removed, and their client tokens with them. Expired exceptions and decisions are deleted after 45 days. Request rates are not limited.",
+    "A client token is recognized for one hour. CreatePackageDecision requires one, as AWS documents, and answers another package URL with the same token with ValidationException; the other creates answer ConflictException.",
+    "A rule that has an active exception cannot be changed, as AWS documents; that the error is ConflictException is the simulator's choice, and so is that NOT_EQUALS matches a package whose severity is UNTRIAGED. The managed policy's name malicious-package-baseline, its description and managedBy continuum.amazonaws.com are the simulator's.",
+    "The preview is available in US East (N. Virginia), US West (Oregon) and Europe (Frankfurt). The simulator serves us-east-1 and us-west-2 and refuses its other Regions with ValidationException. The hosts of the five decision operations start with data-, so an SDK client that uses the simulator endpoint needs inject_host_prefix=False.",
+    "Creating a policy or exception with tags also needs continuum:TagResource, as the service authorization reference says; the user guide says that it does not. IAM condition keys such as aws:RequestTag are not evaluated."
+  ],
+  "IAMPrefix": "continuum",
+  "Issues": [
+    267
+  ],
+  "Model": "continuum",
+  "Ops": [
+    {"Check":"continuum.CreateSupplyChainPolicy.check","Described":true,"Handle":"continuum.CreateSupplyChainPolicy.handle","Kind":"create","Name":"CreateSupplyChainPolicy","Resource":"policy"},
+    {"Described":true,"Handle":"continuum.GetSupplyChainPolicy.handle","Kind":"read","Lookup":"id","Name":"GetSupplyChainPolicy","Resource":"policy"},
+    {"Described":true,"Fixed":{"policyType":"CUSTOMER_MANAGED"},"Handle":"continuum.ListSupplyChainPolicies.handle","Kind":"list","Name":"ListSupplyChainPolicies","Resource":"policy"},
+    {"Check":"continuum.UpdateSupplyChainPolicy.check","Described":true,"Handle":"continuum.UpdateSupplyChainPolicy.handle","Kind":"update","Lookup":"id","Name":"UpdateSupplyChainPolicy","Resource":"policy"},
+    {"Described":true,"Handle":"continuum.DeleteSupplyChainPolicy.handle","Kind":"delete","Lookup":"id","Name":"DeleteSupplyChainPolicy","Resource":"policy"},
+    {"Check":"continuum.CreateSupplyChainPolicyException.check","Described":true,"Handle":"continuum.CreateSupplyChainPolicyException.handle","Kind":"create","Name":"CreateSupplyChainPolicyException","Resource":"exception"},
+    {"Described":true,"Handle":"continuum.GetSupplyChainPolicyException.handle","Kind":"read","Lookup":"id","Name":"GetSupplyChainPolicyException","Resource":"exception"},
+    {"Described":true,"Handle":"continuum.ListSupplyChainPolicyExceptions.handle","Kind":"list","Name":"ListSupplyChainPolicyExceptions","Resource":"exception"},
+    {"Check":"continuum.UpdateSupplyChainPolicyException.check","Described":true,"Handle":"continuum.UpdateSupplyChainPolicyException.handle","Kind":"update","Lookup":"id","Name":"UpdateSupplyChainPolicyException","Resource":"exception"},
+    {"Described":true,"Handle":"continuum.DeleteSupplyChainPolicyException.handle","Kind":"delete","Lookup":"id","Name":"DeleteSupplyChainPolicyException","Resource":"exception"},
+    {"Handle":"continuum.GetSupplyChainManagedPolicy.handle","Kind":"native","Name":"GetSupplyChainManagedPolicy"},
+    {"Check":"continuum.CreatePackageDecision.check","Handle":"continuum.CreatePackageDecision.handle","Kind":"native","Name":"CreatePackageDecision"},
+    {"Handle":"continuum.GetPackageDecision.handle","Kind":"native","Name":"GetPackageDecision"},
+    {"Handle":"continuum.ListPackageDecisions.handle","Kind":"native","Name":"ListPackageDecisions"},
+    {"Handle":"continuum.ListDecisionEvidence.handle","Kind":"native","Name":"ListDecisionEvidence"},
+    {"Handle":"continuum.GetVulnerability.handle","Kind":"native","Name":"GetVulnerability"},
+    {"Kind":"tag","Lookup":"resourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"resourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"resourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:continuum:{region}:{account}:supply-chain-policy/{id}","ARNMember":"arn","ID":"alnum:26","IDMember":"id","Kind":"policy","Limit":1,"NameMember":"name","Shape":"GetSupplyChainPolicyResponse","Summary":"PolicySummary"},
+    {"ARN":"arn:{partition}:continuum:{region}:{account}:supply-chain-policy-exception/{id}","ARNMember":"arn","Gone":"continuum.Resources.exception.gone","ID":"alnum:26","IDMember":"id","Kind":"exception","Limit":1000,"NameMember":"name","Shape":"GetSupplyChainPolicyExceptionResponse","Summary":"PolicyExceptionSummary"}
+  ],
+  "Title": "AWS Continuum"
+}

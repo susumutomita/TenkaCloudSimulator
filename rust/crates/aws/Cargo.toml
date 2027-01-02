@@ -1,0 +1,69 @@
+[package]
+name = "tenka-sim-aws"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+barbacane-libinjection = { workspace = true, optional = true }
+tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", optional = true, default-features = false, features = ["service-rds"] }
+regex = { version = "1", default-features = false, features = ["unicode"] }
+serde.workspace = true
+serde_json = { workspace = true, features = ["unbounded_depth", "float_roundtrip"] }
+base64.workspace = true
+flate2.workspace = true
+aes-gcm = { version = "0.11.1", default-features = false, features = ["aes","alloc"] }
+hmac = "0.13"
+constant_time_eq = "0.4"
+sha2 = "0.11"
+md-5 = "0.10.6"
+sha1 = "0.10.7"
+crc32fast = "1.5.6"
+httpdate = "1.0.4"
+http = "1"
+roxmltree = "0.20"
+percent-encoding = "2"
+form_urlencoded = "1"
+tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["aws"] }
+rusqlite.workspace = true
+tenka-sim-core = { version = "0.1.0", path = "../core" }
+tenka-sim-wire = { version = "0.1.0", path = "../wire" }
+time = { workspace = true, features = ["formatting","macros"] }
+yaml-rust2 = { version = "=0.13.2", default-features = false }
+[build-dependencies]
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[features]
+default = ["dynamodb"]
+# Only DynamoDB decodes beyond serde_json's default after its own depth check.
+dynamodb = ["serde_json/unbounded_depth", "tenka-sim-rules/dynamodb"]
+browser-stack = ["python"]
+stack-rds = ["dep:tenka-sim-aws-catalog"]
+stack-ecr = ["dep:tenka-sim-aws-catalog", "tenka-sim-aws-catalog?/service-ecr"]
+python = ["dep:tenka-sim-python", "dep:barbacane-libinjection"]
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+tenka-sim-python = { version = "0.1.0", path = "../python", optional = true, features = ["browser-package"] }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+tenka-sim-python = { version = "0.1.0", path = "../python", optional = true }
+tokio = { version = "1", features = ["macros", "net", "process", "io-util", "rt", "time"] }
+
+[target.'cfg(any(target_os = "linux",target_os = "macos"))'.dependencies]
+anyhow.workspace = true
+tenka-sim-guest = { version = "0.1.0", path = "../guest" }
+tokio = { version = "1", features = ["time", "rt", "sync"] }
+
+[target.'cfg(any(target_os = "linux",target_os = "macos"))'.dev-dependencies]
+tokio = { version = "1", features = ["rt", "macros", "test-util"] }

@@ -2,6 +2,197 @@
 
 委譲先の CloudFormation でロールがスタックを変更する際、`iam.policy-conditions` が有効なら変更操作自体の `aws:RequestedRegion` を署名対象リージョンで評価する。対象の操作と元のリソース範囲を維持し、判定できない拒否条件があれば操作の許可を追加しない。子リソースの評価とは分離する。
 
+RDS の Query API ではインスタンスとクラスタの設定、スナップショット、パラメーターグループ、イベントを扱えます。認証付きのループバックで `--rds-private-postgres-topology` を指定すると、明示的に非公開とした単体の PostgreSQL の配置を EC2 の保存情報と照合します。この設定だけでは PostgreSQL は起動しません。Rust 版 CLI の Aurora SQL Data API は未対応です。
+
+Rust 版 CLI では CloudFormation から `AWS::RDS::DBSubnetGroup` を作成・削除できます。同じスタック内の VPC に、2 つ以上のアベイラビリティーゾーンにまたがるサブネットを宣言してください。DB インスタンスには同じスタックの EC2 インスタンスが必要で、その仮想マシンが PostgreSQL 15 を動かします（[スタックのデータベース](../aws-rds.md#a-database-in-a-cloudformation-stack)）。
+
+EC2 の起動スクリプトをオフラインで取り出すには、`rust/` で `cargo run --locked -p tenkacloud-simulator --example stack-user-data -- STACK TEMPLATE [Parameter=Value ...]` を実行します。公開 AMI のパラメーターはローカルで解決し、復号した UserData を実行せずに標準出力に書きます。
+
+認証付きのループバックでは、DocumentDB クラスタとそのインスタンスが利用可能になると、クラスタの接続先に MongoDB クライアントから TLS で接続できます。演習用のアクセスキー ID とシークレットを使い、接続先のローカル CA で証明書を検証してください。接続には対象クラスタの `rds:ModifyDBCluster` 権限が必要です。エンジンが 8.0.2 より古い場合は `retryWrites=false` を指定します。
+
+認証を有効にしてループバックで起動した Rust 版 CLI では、`GET /_simulator/v1/local-ports` でポート一覧、`GET /_simulator/v1/local-ports/ca.pem` で公開 CA 証明書を取得できます。Redis または Valkey を使う ElastiCache のクラスターとレプリケーショングループ、および MemoryDB クラスターには、一覧のポートから Redis クライアントで接続できます。ElastiCache と open-access の MemoryDB ではパスワードにシミュレーターのトークンを指定します。独自の ACL を使う MemoryDB では IAM ユーザー名と署名付きの接続トークンを指定します。TLS 接続ではこの接続に限ってローカル CA を指定します。
+
+運営者の PATH に Git がある場合、`--code-connection demo=https://example.invalid` を指定すると、作成時または再起動時に GitHub 接続 `demo` が AVAILABLE になります。この処理ではリポジトリを取得しません。
+
+Rust 版のネイティブ CLI は、設定済みの所有者（`--cloud-storage-owner`）とプロジェクト（`--gcp-project`、`--gcp-project-number`）に、Google Cloud と Azure の次の部分も提供します。それぞれ Cargo の feature で選びます。Google Cloud のサービスを外したビルドは、その要求に 501 を返します。
+
+- `gcp-storage`: `/_simulator/providers/gcp/storage/v1` でバケットとオブジェクトの11操作に対応します。アップロードは `media`、`multipart`、`resumable` で、1オブジェクト 1 MiB までです。バッチ要求、Google の認証情報、IAM には対応しません。
+- `gcp-pubsub`: トピック、サブスクリプション、スナップショットの18操作（publish、pull、acknowledge、seek を含む）に対応します。ラベルは拒否します。Go 版と違い、トピックとスナップショットの変更、サブスクリプションの切り離し、トピックごとのサブスクリプションとスナップショットの一覧には対応しません。
+- `gcp-catalog`: [Google Cloud サービスカタログ](../gcp-catalog.md)の43 API、確認済みの790操作のすべてに対応します。AlloyDB、BigLake、Dataplex、Cloud Logging、Secure Web Proxy などです。応答、上限、権限は Go 版と同じです。API が持つ範囲で `etag`、`requestId`、`validateOnly`、`updateMask`、ページ、オペレーションを使えます。保存するのは設定だけで、データベース、ジョブ、ネットワークは動きません。
+- `gcp-trace`、`gcp-errorreporting`、`gcp-dns`、`gcp-profiler`: [Cloud Trace](../gcp-trace.md) v1、[Error Reporting](../gcp-error-reporting.md)（元のログを含む）、Cloud DNS v1、[Cloud Profiler](../gcp-profiler.md) のうち、Go 版が提供する操作のすべてに対応します。
+- `gcp-licensemanager`: `--enable-license-manager` で一度起動すると、[License Manager](../gcp-license-manager.md) の8操作に対応します。製品は `office-2021` と、`--license-manager-product` で指定したものです。
+- `gcp-universalledger`: `--universal-ledger-operator-key-file` で一度起動すると、[Universal Ledger](../gcp-universal-ledger.md) の7メソッドに対応します。取引の種類、署名の検証、上限は Go 版と同じで、保存済みの台帳は両方の版で読めます。
+- `gcp-firebasestorage`: `--enable-firebase-storage` で一度起動すると、[Firebase Storage](../gcp-firebase-storage.md) の4操作に対応します。
+- `gcp-earthengine`: [Earth Engine](../gcp-earth-engine.md) のうち、Go 版が提供する13操作と22アルゴリズムのすべてに対応します。画像は `gcp-storage` の GeoTIFF から読み込みます。統計値とピクセルのバイト列は Go 版と同じです。
+- `gcp-mediacdn`: [Media CDN](../gcp-media-cdn.md) のサービス、オリジン、キーセットの16操作と、ローカルの配信パスに対応します。配信はルート、署名付き要求、範囲指定、キャッシュを扱い、キャッシュは再起動で空になります。
+- `gcp-kms`: Go 版が提供する [Cloud KMS](../gcp-kms.md) の24操作のすべてに対応します。計算には Go の標準ライブラリの代わりに OpenSSL を使います。鍵と暗号文は、どちらの版で作ったものも、もう一方で使えます。
+- `gcp-secretmanager`: [Secret Manager と Parameter Manager](../gcp-secret-manager.md) の24操作と11操作に対応します。鍵の材料と秘密の値は、Go 版と同じように、状態ファイルに暗号化せずに置きます。
+- `gcp-privateca`: Go 版が提供する [Certificate Authority Service](../gcp-certificate-authority-service.md) の30操作のすべてに対応します。計算には Go の標準ライブラリの代わりに OpenSSL を使います。どちらの版で作った認証局も、もう一方で署名を続けられます。DER として正しくない署名要求を断る文だけは、Go 版と違います。
+- `gcp-batch` は構成済みの所有者に、保存済み [Batch](../gcp-batch.md) ジョブとタスクの一覧・詳細、操作履歴の照会を提供します。実行中のタスクがない場合、待機中のジョブは取消・削除、終了済みのジョブは削除できます。状態と操作履歴を同じトランザクションで保存します。ジョブ応答には保存したスクリプト本文を含め、環境変数など未対応の設定がある場合は該当ジョブまたは一覧ページ全体を 501 にします。作成とワーカーが必要な変更は 501 とし、スケジュールや実行は行いません。
+- `gcp-bigquery` は、構成済みプロジェクトの所有者向けに [BigQuery](../gcp-bigquery.md) のデータセットとテーブルのメタデータを SQLite に保存します。それぞれ `insert`、`get`、`list`、`patch`、`delete` に対応し、説明、ラベル、互換性のあるスキーマを更新できます。行操作、クエリ、ジョブ、行を含むテーブルの削除は未対応です。
+- `gcp-bigtable`: [Bigtable](../gcp-bigtable.md) のうち、Go 版が提供する30操作のすべてに対応します。Admin API v2 はインスタンス、クラスタ、アプリプロファイル、テーブル、ガベージコレクションの規則を持つ列ファミリー、`dropRowRange`、オペレーションを扱います。Data API v2 はフィルタ付きの行の読み取り、行キーの標本、`checkAndMutateRow` と `readModifyWriteRow` を含む行の変更を扱います。
+- `gcp-dataflow`: [Dataflow](../gcp-dataflow.md) v1b3 のうち、Go 版が提供する15操作のすべてに対応します。従来型テンプレート Word_Count のジョブは、Cloud Storage のオブジェクトの単語を実際に数え、結果を Cloud Storage に書きます。プログラムの停止で途切れたジョブは、次の起動のあとにもう一度実行します。
+- `gcp-workflows`: [Workflows](../gcp-workflows.md) と Workflow Executions のうち、Go 版が提供する17操作のすべてに対応します。ワークフローは標準ライブラリ、再試行、並列ステップ、待機を含めて実際に動き、再起動のあとも続きから進みます。ワークフローからの HTTP 要求、コネクタ、コールバックには対応しません。Dataflow と Workflows は WebAssembly 版には入りません。
+- `azure-resource-groups`: リソースグループの一覧、取得、作成、タグ付け、削除に対応します。削除できるのは空のグループだけです。リソースが残るグループには Rust 版は 501 を返します。Go 版は中のリソースも削除します。
+- `azure-queue`: `/_simulator/providers/azure-queue/tenkacloudlocal` で Queue Storage の8操作に対応します。キューの作成と削除、メッセージの登録、取得、確認、更新、削除、全消去です。キューのメタデータと一覧には対応しません。
+- `azure-table`: `/_simulator/providers/azure-table/tenkacloudlocal` で Table Storage の10操作に対応します。テーブルの作成、一覧、削除と、エンティティの登録、取得、検索、更新、結合、削除を扱います。絞り込み、ページ、ETag、100件までの変更セットも使えます。
+- `azure-blob`: `/_simulator/providers/azure/tenkacloudlocal` で [Azure Blob Storage](../azure-blob.md) のコンテナーと Blob の9操作に対応します。条件付き要求、範囲指定、MD5 と CRC64、接頭辞と続きの印による一覧、削除を扱います。
+- `azure-appconfig`: [Azure App Configuration](../azure-app-configuration.md) の14操作すべてに対応します。キーと値、ラベル、ロック、変更履歴、スナップショットを扱います。
+- `azure-keyvault`: [Azure Key Vault](../azure-key-vault.md) のシークレットとソフトウェア鍵の28操作に対応します。値は暗号化せずに保存するので、ダミーの値だけを使ってください。
+
+Azure のこれらのサービスはシミュレーターのトークンで使います。共有キーと SAS には対応しません。追加の StorageV2 アカウントには、Azure ARM と Blob、Queue の各機能が必要です。
+
+Linux と macOS の Rust 版は、合成 Microsoft Entra のコマンド [`entra-graph`](../azure-entra-graph.md)、[`entra-saml`](../azure-entra-local-saml.md#run-with-an-existing-service-provider)、[`entra-verification-fixture`](../azure-entra-verification-fixture.md) も動かします。`local-sso` と `local-saml-setup` には Go 版が要ります。
+
+Rust 版のネイティブ CLI は、Cargo の feature `vmware-cloud` と `--vmware-cloud-owner` により、[VMware Cloud on AWS](../vmware-cloud-on-aws.md) の17操作とトークンの交換を Go 版と同じように提供します。SDDC、クラスター、ホストは設定として保存するだけで、ESXi も vSphere も動きません。
+
+Rust 版のネイティブ CLI で `gcp-cloudscheduler` を有効にすると、設定済みプロジェクトの所有者が Cloud Scheduler v1 の地域一覧（`projects.locations.list`）と個別取得（`projects.locations.get`）を利用できます。`GET /_simulator/providers/gcp/cloudscheduler/v1/projects/{project}/locations` で一覧を取得し、末尾に `/{locationId}` を付けると1地域を取得できます。対象は `asia-northeast1`、`europe-west1`、`us-central1`、`us-east1`、`us-west1` です。一覧は ID 順で、`pageSize`（上限500件）と `pageToken` に対応します。ジョブの管理・実行とコンソールからの利用は未対応です。
+
+Rust 版では `/_simulator/v1/capabilities` の `services.catalog.enabledOperations` と `services.catalog.unavailableOperations` に、実行対象と未対応の操作をサービス別に示します。未対応の処理が必要な要求には HTTP 501 を返します。SDK の資料には未対応の操作も掲載しています。
+
+AWS を有効にしたネイティブ Rust 版は、次のサービスで Go 版と同じ操作をすべて扱います。リンク先の説明は両方に当てはまります。
+
+- [AWS IoT Core](../aws-iot-core.md)：`iot` と `iot-data`。`/mqtt` の WebSocket で MQTT 3.1.1 に接続でき、トピックルールとそのアクション、`iot-jobs-data` を含む [Device Management](../aws-iot-device-management.md)、[Device Defender](../aws-iot-device-defender.md) も使えます。ルールから AWS IoT Wireless の機器へはまだ送れません。
+- [AWS IoT FleetWise](../aws-iot-fleetwise.md)（運営者が渡すテレメトリーを含む）と [AWS IoT TwinMaker](../aws-iot-twinmaker.md)。
+- [AWS DevOps Agent](../aws-devops-agent.md)、[Incident Manager](../aws-incident-manager.md)（`ssm-incidents` と `ssm-contacts`）、`--continuum-package-file` を使う [AWS Continuum](../aws-continuum.md)。
+- [Cost and Usage Reports](../cost-usage-reports.md)（S3 への配信を含む）とごみ箱（`rbin`）。
+- [Amazon WorkMail](../aws-workmail.md) と [Amazon Q Business](../aws-qbusiness.md)。チャットには、手元のバックエンドと、説明にある `--bedrock-model` が必要です。バックエンド、時間の上限、同時に動かす数は Bedrock Runtime と共通です。
+- [Amazon Lightsail](../aws-lightsail.md) と [AWS Outposts](../aws-outposts.md) の記録。
+- [Amazon MQ](../aws-mq.md)、CQL のポートを持つ [Amazon Keyspaces](../aws-keyspaces.md)、[S3 Glacier](../aws-glacier.md)、[Aurora DSQL](../aws-aurora-dsql.md)、[Aurora](../aws-aurora.md) の RDS Data API、[AWS Data Exchange](../aws-data-exchange.md)、Timestream のクエリー。
+- FHIR のエンドポイントを持つ [AWS HealthLake](../aws-healthlake.md)、[Amazon Personalize](../aws-personalize.md)、固定版の Python インタープリターでエージェントを動かす [Bedrock AgentCore](../aws-bedrock-agentcore.md)。
+
+AWS を有効にしたネイティブ Rust 版は、MediaTailor のソースロケーションを保存します。`CreateSourceLocation` と `UpdateSourceLocation` はセグメント配信設定名の重複を拒否します。ソースと既定の配信先の URL は `http://` または `https://` で始めます。個別のセグメント配信先には `/` で始まるパスも使えます。作成時は `aws:` で始まるタグキーを拒否します。設定は `DescribeSourceLocation` と `ListSourceLocations` で確認できます。指定 URL への接続や再生セッションの提供は行いません。
+
+AWS を有効にした Rust CLI は、Network Manager の既存のグローバルネットワークで `CreateDevice`、`UpdateDevice`、`GetDevices` によるデバイス情報の作成・更新・一覧取得に対応する。`SiteId` を指定したサイトへの配置は拒否し、実機への接続は行わない。
+
+AWS を有効にしたネイティブ Rust 版は、IVS Chat のルーム、ログ設定、タグを管理します。`CreateRoom` と `CreateLoggingConfiguration` でタグを付けるには `ivschat:TagResource` の許可も必要です。作成時または `UpdateLoggingConfiguration` で出力先を指定する場合は、S3、CloudWatch Logs、Firehose から1つだけ選びます。タグキーの先頭に `aws:` は使えず、キーと値に制御文字は使えません。チャット接続、トークン発行、ログ転送には対応しません。
+
+AWS を有効にしたネイティブ Rust 版では、AWS App Mesh の設定をローカルに保存します。メッシュは `CreateMesh`、`DescribeMesh`、`ListMeshes`、`DeleteMesh`、配下の仮想サービスは `CreateVirtualService`、`DescribeVirtualService`、`ListVirtualServices`、`UpdateVirtualService`、`DeleteVirtualService` で管理できます。仮想サービスの作成・更新で `spec.provider` に null 以外を指定すると `BadRequestException` を返します。DNS 名前解決、Envoy への設定配信、トラフィック転送は行いません。
+
+AWS を有効にしたネイティブ Rust 版は、MediaPackage v2 のチャネルグループ、チャネル、タグを管理します。`CreateChannel` の既定入力は HLS です。作成時と `UpdateChannel` による更新時に設定を検査し、変更後に `MQCSInputSwitching` または `PublishMQCS` が有効になる場合は CMAF 入力を要求します。設定だけを保存し、取り込み URL やオリジンエンドポイントの発行、映像の配信は行いません。
+
+Rust 版のネイティブ CLI で `gcp-telcoautomation` を有効にし、起動ごとに `--enable-telco-automation` を指定すると、設定済みプロジェクトの所有者がコンソールセッション外で公開ブループリントを読み取れます。対象地域は `us-central1` と `europe-west1` です。`GET /_simulator/providers/gcp/telcoautomation/v1/projects/{project}/locations/{location}/publicBlueprints` で一覧を取得し（`ListPublicBlueprints`）、末尾に `/local-example` を付けて個別に取得します（`GetPublicBlueprint`）。Rust 版はこの2操作のみ対応し、編集・承認・リビジョン操作には対応していません。
+
+Rust の AWS カタログでは IVS RealTime の設定16操作を扱う。CreateEncoderConfiguration、CreateStorageConfiguration、CreateStage、TagResource は予約済みタグと制御文字を検査し、CreateStage は参加者トークンの要求を拒否する。共通処理は各設定の取得・一覧・削除と UpdateStage、UntagResource、ListTagsForResource を担う。リージョンごとに各種類を最大20件保存する。S3 へのアクセス、トークン発行、メディア用エンドポイントの提供、配信、録画は行わない。取り込み設定、公開鍵、参加者とその複製、セッション、合成処理は未対応。
+
+AWS を有効にした Rust CLI は Amazon MSK の公開 56 操作のうち 12 操作に対応します。プロビジョンドクラスターとカスタム設定の作成・取得・一覧・削除、設定リビジョン 1 の取得、クラスターのタグの追加・削除・一覧です。同じアカウントとリージョンで Kafka バージョンが適合する設定を作成時に関連付けられます。参照中の設定は削除できません。クラスターは `CREATING` のままで、ブローカー起動、ネットワークインターフェイス作成、メッセージ送受信は行いません。Serverless、V2、更新操作は未対応です。
+
+AWS を有効にした Rust CLI は、RTB Fabric の公開 27 操作のうち、両ゲートウェイの管理 10 操作、リンクの管理 7 操作、タグの管理 3 操作に対応します。リンクの両側を同じトランザクションで作成・承認・拒否・削除し、タグ、属性、ログ設定は各側で別々に保持します。未回答の要求は 7 日経過後の参照時に `FAILED` となります。ゲートウェイはリンクを削除してから削除します。入札リクエストの転送、ネットワークインターフェイスの作成、外部リンク、モジュールフローには対応しません。
+
+Rust CLI の Timestream Write はデータベースとテーブルの作成・詳細取得・一覧・更新・削除、TagResource、UntagResource、ListTagsForResource の管理13操作と WriteRecords の計14操作を扱う。ListTables は DatabaseName が必須。WriteRecords は単一測定値のレコードをローカルに保存する。上限は1回100件、テーブル128件、チーム1024件。同じ型でより大きいバージョンを指定すると上書きする。WriteRecords と UpdateTable は期限切れを除去し、UpdateTable は同じトランザクションで残ったレコードの期限を再計算する。保持期間の既定値はメモリ6時間、磁気ストア73000日。KMS と磁気ストア書き込みの設定はローカル保存のみで、KMS 呼び出し、外部配信、DescribeEndpoints、クエリ、バッチロードは未対応。署名付き SDK は未検証。
+
+Rust CLI の Athena はワークグループとデータカタログの作成・取得・一覧・更新・削除、TagResource、UntagResource、ListTagsForResource の計13操作を扱う。ワークグループの更新は状態と説明に限る。過去45日以内の実行履歴が残るワークグループの削除には RecursiveDeleteOption が必要。カタログのパラメータと出力先はローカル設定として保存する。フェデレーテッドカタログ、外部リソースの作成、クエリ実行・結果取得・実行履歴一覧、外部ストレージへの接続は未対応。署名付き SDK は未検証。
+
+Rust CLI の EventBridge Schemas はカスタムレジストリ、スキーマ、版、タグの管理16操作を扱う。JSON オブジェクトをローカル保存し、OpenApi3 では openapi が 3.x であることを確認する。内容または型が変わったときだけ新版を作る。現行版を削除すると残った最新の版に戻り、削除済み番号は再利用しない。SearchSchemas は名称・説明・現行の内容にすべての検索語を含むものを返す。上限はリージョンごとにレジストリ10件、レジストリごとにスキーマ100件、スキーマごとに100版、保存文書ごとにメタデータ込み64 KiB。AWS 提供レジストリ、イベント検証、検出、コードバインディング、エクスポート、リソースポリシーは未対応。署名付き SDK は未検証。
+
+Rust CLI の Oracle Database@AWS（ODB）はローカルの設定管理21操作を扱う。ODB ネットワークと Exadata 基盤の作成・取得・一覧・更新・削除、VM クラスタと Autonomous VM クラスタの作成・取得・一覧・削除、タグ管理3操作が対象。クラスタは同一リージョンのネットワークと基盤を参照し、比較可能なゾーン名・ID の一致を確認する。上限はリージョン・種別ごとに10件。OCI 基盤、データベース、リスナー、ネットワーク接続は作成せず、状態は FAILED と表示する。クラスタ更新、マネージドサービスへのアクセス、ピアリング、オンボーディングは未対応。署名付き SDK は未検証。
+
+ネイティブ Rust CLI で AWS Amplify を有効にすると、リージョンごとのアプリとブランチの設定を SQLite に保存します。アプリとブランチの作成、取得、一覧、更新、削除とタグの追加・削除・一覧に対応します。上限はリージョンごとにアプリ25件、アプリごとにブランチ50件です。アプリを削除する前にブランチをすべて削除してください。`CreateApp` と `CreateBranch` は自動ブランチ作成設定も含めて `basicAuthCredentials` の指定と `enableBasicAuth=true` を `BadRequestException` で拒否します。リポジトリへの接続、ビルド、デプロイ、ホスティング、ドメインの作成は行いません。
+
+Rust 版の BCM Data Exports は定義をローカルに保存し、CreateExport、GetExport、ListExports、UpdateExport、DeleteExport、TagResource、UntagResource、ListTagsForResource に対応する。UpdateExport は定義全体を置き換え、省略した Description を削除し、一覧の ExportName を更新する。Export 内の ExportArn は指定先と一致する必要がある。クエリは先頭の SELECT と後続の語の有無を確認し、文字列として保存する。クエリ実行、定期更新、S3 通信は行わない。GetExecution、ListExecutions、GetTable、ListTables は未対応。
+
+Rust 版の AWS Resource Groups は CreateGroup、GetGroup、UpdateGroup、DeleteGroup、ListGroups、Tag、Untag、GetTags に対応する。名前または ARN は Group で指定する。GetGroupQuery と UpdateGroupQuery は作成時に保存した TAG_FILTERS_1_0 の照会条件を取得・置換する。対象は AWS::ECR::Repository のタグキーと値各1個の完全一致に限る。ListGroupResources は未接続で、所属リポジトリは返さない。その他の照会種別、明示的な所属変更、検索、サービス設定、タグ同期は未対応。
+
+Rust 版の AWS B2B Data Interchange はプロファイル、取引機能、変換設定、取引先の作成・取得・一覧・更新・削除と、ARN によるタグの追加・削除・一覧に対応する。取引先の作成には取引機能が1件以上必要で、更新時に capabilities を省略すると既存の関連付けを保持する。マッピングと S3 の場所は設定として保存し、参照先にはアクセスしない。変換ジョブの実行・取得、マッピングの生成、変換・マッピング・構文解析のテストは未対応。
+
+Rust 版の EventBridge はカスタムイベントバスの CreateEventBus、DescribeEventBus、ListEventBuses、UpdateEventBus、DeleteEventBus に対応する。既存ルールは DescribeRule、ListRules、EnableRule、DisableRule で保存状態を取得・変更できる。TagResource、UntagResource、ListTagsForResource の対象はバスとルールに限る。DeleteRule は Go 版のターゲット表を削除と同じトランザクションで読み、宛先がないと確認できた場合に限り既存ルールを削除する。CreateArchive と UpdateArchive は任意指定のパターンを検査して定義を保存し、DescribeArchive、ListArchives、DeleteArchive で取得・一覧・削除できる。イベントは収集しない。デフォルトバス、ルールの作成、ターゲット操作、パターン試験、イベント送信は未対応。状態変更でルールは実行しない。
+
+Rust 版の Resilience Hub は復旧目標の CreateResiliencyPolicy、DescribeResiliencyPolicy、ListResiliencyPolicies、UpdateResiliencyPolicy を扱う。policy を指定する場合は Software、Hardware、AZ の目標をすべて含める。説明のみ変更した場合は既存の目標を保持する。削除、独立したタグ操作、アプリ管理、評価は未対応。
+
+Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件と、`/_simulator/providers/gcp/sqladmin/v1` で Cloud SQL Admin v1 の9操作を扱います。`--code-connection name=https://example.invalid` は複数指定でき、指定した名前の GitHub 接続をローカルで利用可能にします。外部接続は行わず、トークンファイルの指定には対応しません。
+
+標準のネイティブ Rust CLI は `azure-arm` を有効にし、`/_simulator/providers/azure-arm` でレビュー済み Azure Resource Manager カタログの構成記録を扱います。認証済みのローカルサブスクリプション所有者のみが、指定の API バージョンでリソースグループ、Log Analytics ワークスペース、ARM テンプレートなどの対応する操作を実行できます。ローカルの StorageV2 アカウントと既定サービスの設定は ARM に保存します。コンテナーとキューは Blob・Queue の保存処理を共有し、作成・削除を同じ SQLite トランザクションで確定します。実ネットワーク、実ワークロード、秘密情報、実 Azure 呼び出しはありません。対応操作は実行中の機能一覧および [Azure ARM カタログ](../azure-catalog.md) を確認してください。
+
+移植中の Rust 版では、ネイティブビルドで `console` と対象のプロバイダーを有効にすると、認証後に参照専用の JSON を取得できます。`GET /_simulator/v1/catalog/aws` には `aws`、`GET /_simulator/v1/catalog/gcp` には `gcp`、`GET /_simulator/v1/catalog/azure` には `azure` が必要です。カタログは Go 版の API を説明しており、掲載された操作の中には Rust 版で未実装のものがあります。実行可能な範囲は対象ビルドの `GET /_simulator/v1/capabilities` と [移植の検証結果](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) で確認してください。 認証後、登録済みの経路に GET 以外のメソッドでアクセスすると 405 を返します。このカタログの処理は wasm32 では登録しません。
+
+標準のネイティブ Rust CLI の `sakura` は、`--enable-sakura-disks` と環境・プロジェクト・ゾーン・所有者の設定がそろった場合に設備とプランを読み取ります。コンソール外の認証済み所有者に限り、[公開のローカル目印](../sakura.md)も必要です。`/_simulator/providers/sakura/cloud/zone/{zone}/api/cloud/1.1` 配下の `region`、`zone`、`product/disk`、`product/server` は GET で一覧、末尾に `/{id}` を付けて詳細を取得できます。`sakuraDirectory` に掲載する8操作です。検索はパーセント符号化した JSON でページ、フィールド条件、ID・Name 順（ゾーンでは Region.ID 順も可）、Include・Exclude を指定でき、上限は100項目・8192バイトです。継続接続での生 JSON、比較演算子、ディスクやサーバーの実体、VM 実行は未対応です。
+
+Rust 版のネイティブ CLI で `gcp-appengine` を有効にすると、[App Engine](../gcp-appengine.md) Admin v1 の Go 版と同じ22操作に対応し、デプロイした Python 3.12 のバージョンを、トラフィックの配分とファイアウォールを通して実行します。デプロイ元を読むため `gcp-storage` も有効になります。Go 版は App Engine 専用の Python 実行環境を持ちますが、Rust 版は Python を使うすべてのサービスで実行環境を共有します。
+
+AWS を有効にしたネイティブ Rust 版は、認証後の `GET /_simulator/v1/capabilities` の `services.iam` に IAM の 35 操作と組み込み管理ポリシーを表示する。アクセスキーはメタデータのみで、認証には使えない。
+
+ネイティブ Rust 版の AWS Account Management は、単独アカウントの7操作に対応する。`GetAccountInformation` と `PutAccountName`、`GetContactInformation` と `PutContactInformation` はチーム DB の既存の `aws_account_profile` をリージョン間で共有する。作成日時が不明な旧 DB では日時を省く。主連絡先が未設定なら `ResourceNotFoundException` を返し、更新時は省略した任意項目を含めて全体を置き換える。`PutAlternateContact`、`GetAlternateContact`、`DeleteAlternateContact` は BILLING、OPERATIONS、SECURITY ごとに1件ずつ保存する。アカウント ARN と種類別の旧 ARN の既存の認可判定を使い、明示的な拒否を優先する。組織用の `AccountId` 指定、プライマリメール操作、リージョン管理には対応せず、通知や電話も行わない。
+
+ネイティブ Rust 版の MediaConvert はオンデマンドキュー、ジョブテンプレート、プリセットをリージョン別に SQLite に保存し、作成・取得・一覧・更新・削除に対応する。既定のシステムキュー Default は読み取り専用。キューの件数はローカルの未処理レコードから集計する。テンプレートは既存キューの ARN を参照でき、テンプレートとプリセットの一覧は Category で絞り込める。GetJob は保存済みジョブのメタデータを ID で取得する。タグ、予約キュー、ポリシー操作、ジョブの投入・一覧・検索・キャンセル、メディア変換は未対応。
+
+ネイティブ Rust 版の CodeGuru Profiler はグループ設定とタグをリージョン別に SQLite に保存する。グループは作成・取得・一覧・更新・削除に対応する。ListProfilingGroups は includeDescription の指定にかかわらず名前と詳細の両方を返す。取得・一覧・更新では保存済みのエージェント時刻があれば応答に含める。エージェントは実行せず、ConfigureAgent、PostAgentProfile、ListProfileTimes、GetProfile は未対応。
+
+ネイティブ Rust 版の Amazon IVS 低遅延 API は、再生制限ポリシーの作成・取得・一覧・更新・削除、録画設定の作成・取得・一覧・削除、タグの追加・削除・一覧をローカル SQLite で扱う。GetChannel、BatchGetChannel、ListChannels は既存チャンネルの参照に限る。録画先はバケット名のみを保存し、S3 には接続しない。実録画・配信、チャンネルの作成・変更・削除、キー管理、ストリームセッションは未対応。IVS RealTime は別サービスである。
+
+AWS を有効にしたネイティブ Rust 版は、次の個別サービスを Go 版と同じ保存形式で扱う。AWS KMS は対称鍵、エイリアス、権限付与、削除予約の17操作。鍵を読むロールは署名付きの DescribeKey を使える。削除予約の期限が停止中に過ぎた鍵は、起動時に消す。Secrets Manager はシークレット、版、ステージの9操作。AWS Support はケース、連絡、添付の7操作で、受け付ける署名は `TCSIM` で始まるローカルの鍵と us-east-1 の組だけとする。CodeCatalyst は `--codecatalyst-fixture` でチームのデータベースに1回だけ取り込んだスペースとプロジェクトの11操作。認証された本人と選ばれた本人が両方ともローカルの運営者のときだけ答える。CodeStar Notifications は、保存済みのルールの一覧と削除の2操作だけで、作成、更新、詳細は CodeCommit が Rust 版に入るまで HTTP 501 を返す。Support と CodeCatalyst の画面は、認証を有効にし、範囲を限った画面のセッションではないときだけ案内する。
+
+Rust 版の Amazon Chime SDK Identity はアプリインスタンスの作成・取得・一覧・更新・削除と、配下の利用者の作成・取得・一覧・削除を提供する。既存のチーム DB でリージョンごとに最大25インスタンス、各インスタンスに最大10万件の利用者を保存する。作成時のメタデータは UTF-8 で1,024バイトまで。同じ利用者作成要求を再送すると同じ ARN を返し、親を削除すると配下の利用者も削除する。利用者一覧は作成順で最大50件ずつ返す。サインイン、メッセージ送信、利用者の更新や期限設定、作成時のタグ、管理者、ボット、プッシュ通知先には対応しない。
+
+AWS を有効にしたネイティブ Rust 版は Route 53 REST/XML 2013-04-01 の CreateHostedZone、GetHostedZone、ListHostedZones、DeleteHostedZone、ChangeResourceRecordSets、ListResourceRecordSets、GetChange、TestDNSAnswer に対応する。公開ゾーンをローカル SQLite に保存し、変更は一括で最大 100 件、一覧は値ごとに ResourceRecord を返す。TestDNSAnswer は保存済みレコードだけを参照する。プライベートゾーン、外部 DNS、実際の委任、署名付き SDK セッション、CloudFormation 連携は未対応。
+
+Rust の AWS カタログは Kinesis Video Streams の設定14操作に対応する。CreateStream、DescribeStream、ListStreams、UpdateStream、UpdateDataRetention、DeleteStream は SQLite 上のメタデータを扱う。同名再作成時の ARN 再利用を防ぐため、作成時刻のミリ秒値をストリームと同じトランザクションで保存する。更新時は現在のバージョンを照合し、保持期間は 0〜87,600 時間の設定値として扱う。CreateSignalingChannel、DescribeSignalingChannel、ListSignalingChannels、UpdateSignalingChannel、DeleteSignalingChannel は SINGLE_MASTER の設定を扱う。各種類はリージョンごとに最大50件で、TagResource、UntagResource、ListTagsForResource を共用する。GetDataEndpoint、メディアの送受信、断片の保存、シグナリング接続は未対応。
+
+AWS を有効にしたネイティブ Rust 版の DynamoDB は AWS JSON 1.0 の `POST /` と `X-Amz-Target: DynamoDB_20120810.<操作名>` を使います。認証後の機能一覧の `services.dynamodb` に次の 7 操作を掲載します。`CreateTable`, `ListTables`, `DescribeTable`, `DeleteTable`, `PutItem`, `GetItem`, `DeleteItem`。各テーブルはパーティションキーと任意のソートキーを持ち、セカンダリインデックスには対応しません。条件式はパーティションキーに対する `attribute_exists` と `attribute_not_exists` に限ります。ローカル上限は 100 テーブル、1 テーブル 10,000 項目、1 項目 400 KiB です。
+
+Rust の AWS カタログは Deadline Cloud のレンダリング設定を SQLite に保存する。ファーム、キュー、フリート、ストレージプロファイル、上限、予算の作成・取得・一覧・更新・削除と、ファーム、キュー、フリートの TagResource、UntagResource、ListTagsForResource の計33操作を扱う。キューとフリートでロールを指定する場合は既存の iam:PassRole 判定を使う。フリートの更新時は保存済みの値と合わせてワーカー数の範囲を検査する。予算や上限による実行制御は行わない。
+
+Rust 版はこのほか、`CreateJob`、`GetJob`、`ListJobs`、`UpdateJob` とステップ・タスクの取得、一覧、更新の計10操作を扱う。ジョブ単位の既存の認可判定を使い、ジョブ、ステップ、タスクのメタデータを SQLite の `aws_deadline_metadata` にジョブごとに保存する。旧形式の独立した1ステップ・1タスクの記録も読み取れる。保持期間は120日で、キュー削除時には連動して削除する。
+
+- テンプレートは最大64 KiB の JSON 形式の `jobtemplate-2023-09` に限る。ジョブパラメーターは最大50個の `STRING` に対応する。指定値または既定値は Unicode スカラー値で1〜1,024文字とし、NUL と波括弧を含めない。ジョブ名の `{{Param.Shot}}` はパラメーター `Shot` の値に置換し、置換後の名前にも下記の制限を適用する。
+- ステップ数は1〜200。依存先は先に宣言したステップに限る。各ステップは既定で1タスクを持つ。タスクパラメーターには、非負整数の両端を含む昇順の `INT` 範囲を1つ指定できる。`1-3` なら3タスクを生成する。1ジョブの上限は合計10,000タスク。
+- 優先度とタスクの状態を更新できる。独立タスクの初期状態は `READY` で、`UpdateTask` で明示した `PENDING` は保持する。依存タスクは `PENDING` で始まり、依存先がすべて成功すると `READY` になる。一時停止、取消、再投入、失敗・成功の指定に対応する。ジョブが `FAILED`、`CANCELED`、`SUCCEEDED`、`SUSPENDED`、`NOT_COMPATIBLE` のいずれかならアーカイブできる。未完了の `READY` ジョブのアーカイブやアーカイブ後の更新は `ConflictException`（HTTP 409、`STATUS_CONFLICT`）で拒否する。
+- ジョブ・ステップ・タスクの一覧は1ページのみ。件数が `maxResults` または100件を超える要求には対応しない。Go 版で使える YAML、後から宣言するステップへの依存、ページ分割は Rust 版では使えない。ほかのテンプレート版、添付、既存ジョブの複製も対象外。Rust 版は必須の `onRun.command` が空白だけでないことを検査し、コマンドを保存も実行もしない。両版ともワーカーの確保やレンダリングは行わない。
+
+Deadline の静的なジョブ名は1〜128文字、ステップ名は1〜64文字で、Unicode スカラー値を数える。ASCII の英数字・空白・ピリオド・アンダースコア・ハイフン、漢字・ひらがな・カタカナの文字、長音符「ー」と記号 `・、。（）「」『』【】［］` を許可する。例としてジョブ「月次・集計」のステップ「集計（東京）」を保存できる。制御文字やその他の記号には対応しない。
+
+Rust 版の AppStream は `CreateStack`、`DescribeStacks`、`UpdateStack` でローカルのスタック情報を保存・参照・更新する。作成時と `TagResource` では入れ子の文字列とタグキーを保存前に検査する。Rust 版の `DeleteStack` は引き続き HTTP 501 を返す。ストリーミングは開始しない。
+
+Rust 版の Rekognition は `CreateProject` でプロジェクト情報を保存する。Go 版と同じく `AutoUpdate` を指定する場合は、無効化する場合も `Feature=CONTENT_MODERATION` が必要になる。作成時に学習や画像処理は行わない。
+
+Rust 版の WorkSpaces Secure Browser（`workspaces-web`）はローカルのポータル情報の作成・取得・一覧・更新に対応する。取得・更新には完全なポータル ARN が必要。ブラウザーセッションは開始しない。認証設定、カスタマー管理キーによる暗号化、ポータル削除は対象外。
+
+Rust 版の AWS Telco Network Builder（`tnb`）は空の関数パッケージとネットワークパッケージの作成・取得・一覧に対応する。作成時にはメタデータを保存し、オンボーディング状態は `CREATED` になる。内容のアップロードやネットワークインスタンスの起動は行わない。
+
+Rust 版の CodeCommit は、リポジトリの作成・取得・一覧・削除、説明の変更、タグの追加・一覧・削除を扱う。`CreateRepository` は名前の末尾が小文字の `.git` なら `InvalidRepositoryNameException` で拒否する。Go 版のファイル、コミット、ブランチ操作はこの Rust 版の対応範囲に含まれない。
+
+AWS を有効にしたネイティブ Rust 版の SimpleDB は `us-east-1` で Query/XML 2009-04-15 を使います。認証後の機能一覧の `services.simpledb` にドメインの作成、一覧、削除、メタデータ取得、属性の取得、書き込み、削除と Select の 8 操作を掲載します。
+
+AWS を有効にしたネイティブ Rust 版の Elastic Load Balancing v2（ELBv2）は、Query/XML の 8 操作に対応します。`X-Simulator-Service: elasticloadbalancing` を指定し、`Version=2015-12-01` と `Action` をフォーム形式で `POST /` に送ります。
+
+- ターゲットグループの操作は `CreateTargetGroup`、`DescribeTargetGroups`、`ModifyTargetGroup`、`DeleteTargetGroup` です。新規作成は `TargetType=lambda` に限ります。
+- タグの操作は `AddTags`、`RemoveTags`、`DescribeTags` です。
+- `DescribeLoadBalancers` で保存済みのロードバランサーを一覧できます。
+
+設定はリージョンごとに SQLite に保存します。CLI は `/_elb/{region}/{名前}/{ポート}/{パス}` への要求を、登録した Lambda 関数か、同じスタックの仮想マシンへ渡し、定期的なヘルスチェックも行います。署名付き SDK セッションには対応していません。
+
+Rust の AWS カタログは MediaPackage VOD のグループと暗号化を伴わないパッケージ設定を SQLite に保存する。各リソースの作成、取得、一覧、削除と共通の TagResource、UntagResource、ListTagsForResource の計11操作を扱う。リージョンごとに最大10グループ、各グループに最大10設定を保存できる。グループの削除前に配下の設定を削除する。Authorization 指定、UpdatePackagingGroup、アセット、ログ設定、メディア処理、配信には対応しない。
+
+ネイティブ Rust 版の Amazon Forecast はデータセットの定義とグループ構成を SQLite に保存する。各リソースの作成・取得・一覧・削除と UpdateDatasetGroup の計9操作を扱う。構成の置換時はグループと指定した全データセットの権限を確認する。同じリージョン・ドメインで種類ごとに1件、合計3件まで登録できる。作成時のタグ指定に加え、データセットとグループのタグを追加・削除できる。
+
+既存のデータセットインポートジョブ、予測器、予測は保存済みメタデータの取得と一覧に対応する。一覧はリージョン単位で、フィルターとページ送りを使える。タグ一覧はこれら3種類とデータセット、グループで利用できる。以上の計18操作を扱う。ジョブ・予測器・予測の作成と削除、実データのインポート、暗号化、学習、推論は未対応。
+
+ネイティブ Rust 版の Amazon Fraud Detector はエンティティ種別、ラベル、結果、EVENT 変数、リストのメタデータをリージョン別に保存する。最初の3種類は同名の再登録時に未指定の説明を保持し、タグを統合する。変数とリストの設定は作成・更新・一覧・削除できる。タグの追加・削除・一覧に対応する。イベント種別は取り込み無効かつ EventBridge 転送なしの定義だけを保存・一覧・削除できる。更新時は既存の変数とラベルへの参照を保持する。ディテクターは既存レコードの一覧に限る。リスト要素、イベント取り込み、ディテクター設定、ルール、モデル操作、予測には対応しない。
+
+ブラウザーの `tenka-sim-browser` を `aws-ssm` だけでビルドすると、認証後の `GET /_simulator/v1/capabilities` に SSM だけが現れる。状態はメモリー上に置き、パラメーターは String と StringList を扱う。大きな文書には `tenka_reserve` でヘッダー込み最大 17 MiB の要求領域を確保し、`tenka_send` を一度呼ぶ。メモリー拡張後はビューを取り直し、次の要求の前に `tenka_reply` の応答をコピーする。
+
+ブラウザーの構成は `tenka-sim-browser` の Cargo metadata にある `tenka.browser` から選ぶ。ローカルの feature 依存をたどり、各構成のサービスと必要なサービスの和集合を認証後の機能一覧と照合する。Python の遅延読み込みは `lazyPython` のある構成だけで行う。
+
+ブラウザー版の `aws-lambda` は、Simulator と同じ専用 Worker で初回呼び出し時に Python を読み込む。実行中に SQLite の借用を保持せず、SSM の呼び出しごとに実行ロールの現在の権限を確認する。同期実行中は Worker が新しいメッセージを処理できないため、処理系内で期限を確認する。JSPI や共有メモリーは不要。
+
+ブラウザー版の `aws-cloudformation` は `aws-lambda` に CloudFormation と API Gateway を追加する。配備前に全リソースの型を検査し、対象外の型を含む場合はその型を返す。スタックとステージは同一 Worker の SQLite で管理する。ステージの呼び出しは保存済みのデプロイ、関数の許可と実行ロールを照合し、関数の制限時間と REST の 29 秒の短い方を適用する。ページの表示は呼び出し側が担当する。
+
+Python を有効にしたネイティブの Rust 版では、256 KiB までの ZIP から Lambda 関数を作成し、同期呼び出しやバッファ形式の関数 URL で実行できます。対応する S3 と SSM の操作には、関数のリージョンで保存済みの実行ロールを使います。CloudFormation でも `AWS::Lambda::Function` を作成できます。
+
+Python を有効にしたネイティブの Rust 版では API Gateway の REST API も利用できます。ステージにデプロイすると Lambda プロキシを呼び出せます。ルートの変更は再デプロイ後に反映されます。
+
+Rust 版の CloudFormation Query API では、`ValidateTemplate`、`CreateStack`、`DescribeStacks`、`DescribeStackEvents`、`GetTemplate`、`DeleteStack` を使えます。JSON または YAML を `TemplateBody` で直接送ってください。この版では `TemplateURL` を解決できません。スタックで作成できるリソースは `AWS::S3::Bucket`、`AWS::SSM::Parameter`、`AWS::IAM::Role`、`AWS::IAM::InstanceProfile`、`AWS::IAM::ManagedPolicy`、`AWS::Logs::LogGroup` です。`--battle-runtime-config` を指定すると、`AWS::EC2::Instance` 1 台とそのネットワークも作成できます。インスタンスは仮想マシンとして起動してユーザーデータを実行し、Run Command、コンソールのターミナル、イベントの capability API から使えます。開いている Web ポートは `/_ec2/{region}/{instance-id}/{port}/{path}` で応答し、同じスタックの Application Load Balancer からもつながります。同じスタックの `AWS::RDS::DBInstance` の PostgreSQL は、その仮想マシンの中で動きます。CloudShell と、AWS CLI の `aws ssm start-session` でシェルを開けます。ロールは、このインスタンスの[カスタムインベントリ](../ssm-custom-inventory.md)を保存できます。CloudShell はスタックにも VPC にも属さない別の仮想マシンで動き、参加者のロールの認証情報を使います。認証情報はサインイン、仮想マシン、ロールセッションのどれかが終わると無効になります。IAM リソースには `CAPABILITY_IAM` または `CAPABILITY_NAMED_IAM` が必要です。IAM の名前を指定する場合は `CAPABILITY_NAMED_IAM` を使ってください。参加者トークンだけでは、スタックの詳細、イベント、テンプレートを取得できません。署名を検証した SDK 要求にも各操作の権限が必要です。 Query の本文上限は 1 MiB です。予約済みのローカル SDK 認証情報を使った署名付き要求には、先に認証処理の 256 KiB 制限が適用されます。 ネイティブ CLI は `AWS::CloudFormation::CustomResource` と `Custom::*` の作成・削除時にローカルの Lambda 関数を呼び出し、再起動時に未完了のスタックの処理を再開します。
+
+Python を有効にしたネイティブの Rust 版は、スタックの作成と削除で次の CloudFormation リソースにも対応します。`UpdateStack` は未対応です。
+
+- `AWS::ApiGateway::RestApi` は `EndpointConfiguration.Types` に `["REGIONAL"]` を明示します。経路には `AWS::ApiGateway::Resource` と `AWS::ApiGateway::Method` を使います。メソッドは `AuthorizationType: NONE`、API キー不要、Lambda の `AWS_PROXY` 統合に限り、`IntegrationHttpMethod` は `POST` です。メソッドを作成してから `AWS::ApiGateway::Deployment` を作成し、`AWS::ApiGateway::Stage` でその配備を指定します。
+- `AWS::Lambda::Function` には Python 3.12 のソースを直接記述します。API Gateway からの呼び出しには `AWS::Lambda::Permission` でローカルの `SourceArn` を限定して `lambda:InvokeFunction` を許可します。`AWS::Lambda::Url` は修飾子のないローカル関数を対象とし、`AuthType: NONE` とバッファリングした応答だけに対応します。公開するには URL の呼び出し許可と、URL 経由に限定した関数の呼び出し許可が両方必要です。
+
+ネイティブ Rust 版の SNS は Query/XML 2010-03-31 の `POST /` を 1 MiB まで受け付けます。`X-Simulator-Service: sns` またはローカル SDK の署名スコープで SNS を指定します。認証後の機能一覧の `services.sns` にトピック、購読、発行の 11 操作を掲載します。ローカルの Standard SQS キューには、呼び出し元が全宛先の `sqs:SendMessage` 権限を持つときに同一トランザクションで配信します。HTTP と HTTPS の購読は記録のみで、外部へ送信しません。FIFO 発行には対応しません。
+
+AWS を有効にしたネイティブ Rust 版の SQS は Standard キューに対応します。AWS JSON 1.0 の `POST /` で `X-Amz-Target: AmazonSQS.<操作名>` を指定します。認証後の `GET /_simulator/v1/capabilities` の `services.sqs` に次の 10 操作を掲載します。`CreateQueue`, `ListQueues`, `GetQueueUrl`, `DeleteQueue`, `SendMessage`, `ReceiveMessage`, `DeleteMessage`, `DeleteMessageBatch`, `ChangeMessageVisibility`, `GetQueueAttributes`。ローカル上限はキュー 1,000 個、リクエスト 320 KiB、メッセージ 256 KiB、一括削除 10 件です。FIFO キューと Query プロトコルには対応しません。
+
+Rust 版の CloudWatch Logs では、AWS JSON 1.1 で `X-Amz-Target` の先頭に `Logs_20140328.` を指定します。ロググループとストリームの作成・一覧取得・削除、ログイベントの書き込みと取得、ロググループの保持期間の設定と解除ができます。
+
 [ローカル CUR](../cost-usage-reports.md) は、S3 の現行オブジェクトサイズを集計し、定義と配信世代、圧縮 CSV、manifest を同じ SQLite トランザクションで確定する。ネイティブ IAM の呼び出し時点の権限で入力と出力を照合する。
 
 [Cost Explorer](../cost-explorer.md) は演習用単価を指定した場合に、同じトランザクションで S3 の現行バイト数とタグを測定する。保存済みのタグが S3 の検証に失敗した場合はレポートと測定値の更新を取り消し、直前の世代を保持する。各日の最後の実測値が日別費用を決め、直近の異なる2秒の実測値から日別予測の平均を求める。
@@ -35,6 +226,8 @@ IAM ロールのアクセス許可の境界は、管理ポリシーへの参照�
 AWS IAM Identity Center は、インスタンス、許可セット、アカウント割り当て、その作成・削除リクエストをチームごとの SQLite に保存する。割り当て先はシミュレーターのアカウントだけで、リクエストはエンジン時刻で固定 2 秒間 IN_PROGRESS となり、読み取り時に SUCCEEDED と判定する。ID ストア、IAM ロール、ポータル、SSO トークンは作らないため、割り当ては記録にとどまる。[操作と制限](../aws-iam-identity-center.md)
 
 AWS AppConfig は、ホスト型の設定バージョンと展開をチームごとの SQLite に保存する。展開の状態、進捗率、イベントログは保存せず、開始時刻と開始時にコピーした戦略をエンジンの時計で評価して読み出しごとに導出する。バックグラウンド処理はなく、再起動しても結果は変わらない。環境ごとに進行中の展開は 1 件で、環境の State は最新の展開から導く。検証は draft-4 の部分集合のみで、LAMBDA 検証、外部の LocationUri、EXPONENTIAL 戦略、拡張機能、データプレーン（GetLatestConfiguration）は実装せず明示的に拒否する。[仕様と制限](../aws-appconfig.md)
+
+Rust 版 CLI の AWS カタログは、展開戦略の定義を作成・取得・一覧表示・更新できます。作成には `ReplicateTo=NONE` を指定します。SSM ドキュメントへの複製は拒否します。戦略の削除と設定の展開は未対応です。
 
 AWS Account Management は、チームごとの SQLite に単一のアカウント名と主要連絡先を保存する。代替連絡先は既存の種類別レコードを引き継ぎ、組織メンバーのアカウントを扱わない。[保存と認可の仕様](../aws-account-management.md)
 
@@ -134,6 +327,8 @@ AWS End User Messaging Social は、Meta の埋め込みサインアップの代
 
 AWS CodePipeline は、パイプライン宣言とその過去バージョン、実行、ステージへの進入、アクション実行をチームごとの SQLite にリージョン別に保存する。StartPipelineExecution が実行するのは、Amazon S3 ソース、GitHub 接続のソース、AWS CodeBuild、Extract を false にした Amazon S3 デプロイ、手動承認だけで構成された SUPERSEDED または QUEUED モードの宣言に限り、それ以外は ValidationException で拒否して何も記録しない。S3 アクションはリクエストのトランザクション内で、パイプラインのロール（ローカル IAM に存在し codepipeline.amazonaws.com を信頼するもの）のポリシーを評価したうえで、ローカル S3 のオブジェクトをアーティファクトバケット経由でデプロイ先へコピーする。承認のタイムアウト（既定 7 日）はそのパイプラインへの次のリクエストがエンジンの時計と比較して確定する。GitHub 接続のソースはトランザクションの外で読み、ブランチとタグを 10 秒ごとに比べて、変わればパイプラインを開始する。onFailure の RETRY は失敗したステージを 1 回だけ自動で再試行する。状態の変化は同じトランザクションで記録し、コミット後に EventBridge のイベントと通知として送る。ステージ遷移の無効化、手動のリトライ、ロールバック、ジョブワーカー、Webhook の API、カスタムアクションは HTTP 501 のままである。詳細は docs/aws-codepipeline.md。
 
+AWS を有効にしたネイティブ Rust 版も、CodePipeline の同じ操作に対応する。AWS Emulator と併用すると、そのスタックが持つパイプラインを実行し、ビルドを始め、状態の変化に一致する EventBridge のルールの関数とトピックを呼ぶ。併用しないときは、状態の変化を記録するだけで送らない。
+
 Amazon Athena は、ワークグループとデータカタログの設定に加えて、クエリ実行（StartQueryExecution、GetQueryExecution、StopQueryExecution、GetQueryResults、ListQueryExecutions）をチームごとの SQLite にリージョン別に保存する。実行できるのはシミュレーター同梱の組み込みテーブル SimulatorLocal.demo.sales に対する SELECT の限定サブセットだけで、組み込み SQLite が評価する。管理されたクエリ結果を有効にしたワークグループだけが対象で、S3 の出力先、Glue、フェデレーションカタログ、KMS 暗号化、サブセット外の SQL は InvalidRequestException で拒否する。実行状態は保存した送信時刻・取消時刻とエンジンの時計から読み取りごとに算出し、バックグラウンド処理は持たない。結果は完了から 24 時間、履歴は 45 日で読めなくなる。詳細と未検証事項は docs/aws-athena.md に記載する。
 
 AWS Config は、リージョンごとに 1 つのカスタマー管理レコーダー、配信チャネル、設定項目、マネージドルール REQUIRED_TAGS とその評価結果をチームごとの SQLite に保存する。バックグラウンド処理は持たず、レコーダーの稼働中に記録状態を読み書きする AWS Config リクエストの書き込みトランザクション内で記録パスを実行し、カタログに保存された 8 種類のリソース（ACM 証明書、Athena ワークグループ、CloudTrail 証跡、CodeBuild プロジェクト、EventBridge イベントバス、RDS DB サブネットグループ、Redshift のパラメータグループとサブネットグループ）の作成・変更・削除を、そのリクエストのエンジン時刻を取得時刻とする設定項目として記録する。2 回のパスの間の変更は後のパス時点の状態にまとめられる。`configuration` は所有サービスが保存している JSON 文書であり、AWS Config のリソーススキーマではない。配信チャネルは開始の前提条件として保存するだけで、S3 や SNS への配信は行わない。ルールは REQUIRED_TAGS のみ作成でき、カスタム Lambda ルール、カスタムポリシールール、その他のマネージドルールは `InvalidParameterValueException` で拒否する。評価は各ライブリソースの最後に記録された設定項目のタグに対して行う。DAILY 記録、サービスリンクレコーダー、適合パック、修復、アグリゲーター、高度なクエリの実行は未対応で、未バインドの操作は HTTP 501 を返す。操作ごとの認可、エラー、制限は [docs/aws-config.md](../aws-config.md) に記載する。
@@ -166,6 +361,8 @@ Amazon MQ は、ブローカーの設定とライフサイクルだけをチー�
 
 AWS IoT SiteWise は、アセットモデル、アセット、アセットの関連付け、アセットプロパティ値をチームごとの SQLite に保存する。モデルとアセットの状態は保存せず、読み取り時のエンジン時計から CREATING を経て ACTIVE と評価する。BatchPutAssetPropertyValue はエントリごとに認可し、[-7 日, +10 分] の時刻範囲、データ型、品質、同一時刻の上書き、文書化された 1 秒あたりの上限を検査して保存し、GetAssetPropertyValue と GetAssetPropertyValueHistory は保存した値から答える。変換やメトリクスの数式、複合モデル、外部 ID、プロパティエイリアス、集計、他の AWS サービスへの転送は提供せず拒否する。[仕様](../aws-iot-sitewise.md)
 
+AWS を有効にしたネイティブ Rust 版では、`CreateGateway`、`DescribeGateway`、`ListGateways` で IoT SiteWise のゲートウェイ設定を保存・取得・一覧表示できます。`gatewayPlatform` には `greengrass`、`greengrassV2`、`siemensIE` のうち 1 種類だけを指定します。実機への接続、ゲートウェイ機能の設定同期、ゲートウェイ経由のデータ取り込みは行いません。
+
 Amazon MemoryDB は、クラスター、ACL、ユーザー、サブネットグループ、パラメータグループをチームごとの SQLite に保存する。クラスターと ACL の状態は保存せず、読み取り時のエンジン時計から creating、updating、modifying を経て available または active と評価する。アカウントの default ユーザーと変更できない open-access ACL はコードから提供し、保存しない。ノード数の上限、エンジンのアップグレード経路、TLS を無効にしたクラスターは open-access ACL を使う規則は公式文書に従う。クラスターは[ローカルポート](../local-ports.md)で Redis クライアントに応答し、1 つのノードが全スロットを持つクラスターモードで動く。open-access ACL のクラスターはシミュレーターの資格情報、それ以外は IAM 認証トークンでサインインし、どちらも `memorydb:Connect` を求める。ユーザーのアクセス文字列はコマンドごとに評価し、評価できない規則を持つユーザーのサインインは断る。Redis OSS や Valkey のエンジンは動かさず、スナップショット、マルチリージョンクラスター、KMS、SNS 通知は拒否する。[仕様](../aws-memorydb.md)
 
 Amazon Lightsail は、インスタンス、ブロックストレージのディスク、静的 IP と、それらのアタッチをチームごとの SQLite に記録する。仮想マシンは起動しない。作成または開始したインスタンスは `pending` のまま `running` にならず、操作レコードは `Started` のまま理由を示す。停止すると `stopped` になる。テーブルの制約は、ほかの状態と二重のアタッチを受け付けない。起動以外の変更は即座に完了し、`Succeeded` の操作レコードを返す。ブループリントとバンドルは AWS CLI リファレンスの例にある各 3 件に固定する。再起動、ポート、キーペア、スナップショットなど他の操作は HTTP 501 を返す。Issue #104 のうち、ワークロードの実行は満たさない。静的 IP は文書用ブロック 203.0.113.0/24 から払い出し、ルーティングされない。リージョンごとに分離され、起動時に行は書き込まない。[仕様と制限](../aws-lightsail.md)
@@ -192,6 +389,8 @@ AWS Global Accelerator は、AWS と同じく全操作を us-west-2 で署名さ
 
 Amazon VPC Lattice は、サービスネットワーク、サービス、リスナー、サービスおよび VPC の関連付け、認証ポリシーをリージョンごとの SQLite に保存する。関連付けは対象が存在するときだけ作成でき、関連付けが残る間はサービスネットワークとサービスを削除できない。ローカルの 1 リクエストは `/_vpc-lattice/{リージョン}/{VPC ID}/{サービスのドメイン名}/{ポート}/{パス}` で受け、VPC の関連付けとサービスの関連付けで解決し、認証タイプが AWS_IAM のときは呼び出し元のアイデンティティポリシー、サービスネットワーク、サービスの順に `vpc-lattice-svcs:Invoke` を評価し、HTTP リスナーの既定アクションに従い、固定レスポンス（404 または 500）を返すか、LAMBDA ターゲットグループに登録したネイティブの Lambda 関数を、関数自身のリソースポリシーが許可するときだけ実行してその応答を返す。評価できない Condition や NotPrincipal などを含むポリシーは保存時に拒否する。Lambda 以外のターゲットへの転送は拒否し、リスナールール、TLS 終端、実ネットワーク、DNS ゾーンは作らず、それらの操作は 501 で拒否する。詳細は [docs/aws-vpc-lattice.md](../aws-vpc-lattice.md) を参照。
 
+AWS を有効にしたネイティブ Rust 版では、`CreateServiceNetwork`、`GetServiceNetwork`、`ListServiceNetworks` で VPC Lattice のサービスネットワーク設定を保存・取得・一覧表示できます。名前はリージョン内で一意とし、上限はリージョンごとに 50 件です。設定を作成してもサービスや VPC の関連付け、リスナーの作成、通信の転送は行いません。
+
 AWS RTB Fabric は、リクエスターゲートウェイ、レスポンダーゲートウェイと、その間のリンクをリージョンごとの SQLite に保存する。リンクは同じリンク ID の行を両方のゲートウェイの下に 1 つずつ持ち（ARN、タグ、属性、ログ設定は片側ずつ）、作成、承認、拒否、削除は両方の行を 1 つのトランザクションで変える。ローカルの入札リクエストは `POST /_rtbfabric/{リージョン}/{リクエスターゲートウェイ ID}/link/{リンク ID}/{パス}` で受け、ACTIVE のリンクだけを通し、レスポンダーゲートウェイのドメイン名がローカルの Application Load Balancer の DNS 名であるときに、そのリスナーの固定レスポンスまたは登録済みの Lambda 関数の応答を返す。公式 API のレスポンダーは Lambda 関数を直接指定できないため、この経路だけを提供する。応答の制限時間は公式の 1.5 秒で、超えると 408、届けられないときは 503 を返す。呼び出しごとの Python インタープリターの起動はシミュレーター側の負荷なので制限時間に含めず、関数がイベントを受け取ってから数える。サービス認可リファレンスに入札リクエストのアクションはないので IAM は評価しない。モジュール、外部リンク、HTTPS とマネージドエンドポイントへの転送は行わない。詳細は [docs/aws-rtb-fabric.md](../aws-rtb-fabric.md) を参照。
 
 AWS PrivateLink は、EC2 の API の一部としてカタログが提供する。VPC エンドポイントサービス、許可されたプリンシパル、インターフェイスエンドポイントをリージョンごとの SQLite に保存する。接続の状態はエンドポイントの行だけが持ち、承認、拒否、接続の一覧は同じ行を読み書きする。サービスの前提はローカルの Network Load Balancer で、対象にできるのは同じ VPC の Application Load Balancer 1 つだけである。サービスが使うロードバランサーと、エンドポイントが使うサブネットとセキュリティグループは、外部キーで削除を防ぐ。ローカルの 1 リクエストは `/_privatelink/{リージョン}/{VPC エンドポイント ID}/{ポート}/{パス}` で受け、`available` のエンドポイントだけを通して、既存のロードバランサーの経路でターゲットに届ける。新しいポートは開かず、ネットワークインターフェイスと DNS は作らない。詳細は [AWS PrivateLink](../aws-privatelink.md) を参照。
@@ -216,7 +415,7 @@ AWS IoT TwinMaker は、ワークスペースとシーンに加えて、コン�
 Amazon WorkSpaces Secure Browser は、ポータル・ユーザー設定・ネットワーク設定・ブラウザー設定・IP アクセス設定を制御プレーンのメタデータとしてチームごとの SQLite に保存する。ブラウザーセッション・ストリーミングインスタンス・VPC 内のネットワークインターフェイス・IAM Identity Center アプリケーションは作らず、ポータルは常に Incomplete のままで、セッション系操作は HTTP 501 を返す。AssociateUserSettings・AssociateNetworkSettings はポータルと設定の双方に関連を 1 トランザクションで記録し、1 つの設定を複数ポータルで共有できる。ポータルが別の設定を持つ状態での関連付け、関連中の設定の削除は ConflictException で拒否し、設定のないポータルの解除は ResourceNotFoundException を返す（AWS の挙動は API リファレンスに記載がなく未確認）。DeletePortal は同じトランザクションで設定側の関連を解除する。認可はサービス認可リファレンスどおり、関連付けではポータルと設定の両 ARN、解除ではポータル ARN だけを読み取り前に評価し、タグ付き作成では TagResource も評価する。ネットワーク設定は書き込みトランザクション内でネイティブ EC2 の VPC・サブネット（2 つ以上のアベイラビリティーゾーン）・セキュリティグループと照合するが、その後の EC2 側の削除は追跡しない。カスタマー管理キーは暗号化しないため拒否し、ユーザー設定・ネットワーク設定の更新トークンは作成トークンと同じ 24 時間で照合と削除を行う。有限モデル SecureBrowserAssociations は拒否時の無変更・双方向の関連の一致・使用中の設定の削除拒否・ポータル削除時の解放・リージョン分離を検査するが、実装の証明ではない。詳細は [docs/aws-workspaces-web.md](../aws-workspaces-web.md)。
 
 
-Amazon Quick Sight は、既存の汎用フォルダー・名前空間に加えて、データソース・データセット・SPICE インジェスト・グループ・分析・ダッシュボード（バージョンと公開バージョン）・ダッシュボード権限をチームごとの SQLite の専用テーブルでネイティブに扱う。データソースは Type S3 のマニフェスト位置だけを受け付け、データセットは STRING 列の S3Source 表 1 つを SPICE に取り込む。インジェストはリクエスト内で同じ Region のネイティブ S3 からマニフェストと CSV/TSV ファイルを読み、呼び出し元の s3:GetObject を評価したうえで、列数が合う行を数えて COMPLETED または FAILED（公式の ErrorInfo 種別）を記録する。行の値は保持せず、可視化やクエリは実行しない。分析とダッシュボードは Definition を公式シェイプで検証し、宣言したデータセットの存在、quicksight:PassDataSet、DataSetIdentifier と ColumnName の参照を確認して保存する。UpdateDashboard は新しいバージョンを公開せずに追加し、UpdateDashboardPublishedVersion で公開する。ダッシュボードは default 名前空間のグループにだけ共有でき、SearchDashboards は保存された付与から結果を返す。手動更新の 24 時間 32 回、名前空間あたり 10,000 グループ、列数・列名・フィールド長は公式記載の上限、その他の上限（1 リージョン 100 件、16 ファイル・1 MiB など）はシミュレーター独自の選択で、確認できなかった公式規則（閲覧者・所有者のアクション一覧など）は docs/aws-quicksight.md に列挙している。有限モデル QuickSightSharing は拒否時の無変更・既存グループへの付与・検索と付与の一致・公開バージョンの存在・失敗インジェストの行数保持・読み取り後に変わったソースの取り込み拒否を検査するが、実装の証明ではない。
+Amazon Quick Sight は、既存の汎用フォルダー・名前空間に加えて、データソース・データセット・SPICE インジェスト・グループ・分析・ダッシュボード（バージョンと公開バージョン）・ダッシュボード権限をチームごとの SQLite の専用テーブルでネイティブに扱う。データソースは Type S3 のマニフェスト位置だけを受け付け、データセットは STRING 列の S3Source 表 1 つを SPICE に取り込む。インジェストはリクエスト内で同じ Region のネイティブ S3 からマニフェストと CSV/TSV ファイルを読み、呼び出し元の s3:GetObject を評価したうえで、列数が合う行を数えて COMPLETED または FAILED（公式の ErrorInfo 種別）を記録する。行の値は保持せず、可視化やクエリは実行しない。分析とダッシュボードは Definition を公式シェイプで検証し、宣言したデータセットの存在、quicksight:PassDataSet、DataSetIdentifier と ColumnName の参照を確認して保存する。UpdateDashboard は新しいバージョンを公開せずに追加し、UpdateDashboardPublishedVersion で公開する。ダッシュボードは default 名前空間のグループにだけ共有でき、SearchDashboards は保存された付与から結果を返す。手動更新の 24 時間 32 回、名前空間あたり 10,000 グループ、列数・列名・フィールド長は公式記載の上限、その他の上限（1 リージョン 100 件、16 ファイル・1 MiB など）はシミュレーター独自の選択で、確認できなかった公式規則（閲覧者・所有者のアクション一覧など）は docs/aws-quicksight.md に列挙している。Rust 版も既存の47操作を登録し、ローカルS3の読み取りと保存を1つのトランザクションで行うため、更新が競合で失われる経路は発生しない。有限モデル QuickSightSharing は拒否時の無変更・既存グループへの付与・検索と付与の一致・公開バージョンの存在・失敗インジェストの行数保持・読み取り後に変わったソースの取り込み拒否を検査するが、実装の証明ではない。
 
 AWS Data Pipeline は、Default・S3DataNode 二つ・CopyActivity 一つだけの定義を検証し、有効化するとローカル S3 の一つのテキストオブジェクトを同じ Region の別キーへコピーする。パイプライン、定義、実行履歴はチームごとの SQLite に保存し、プロセスの外へは何も送らない。コピーは有効化の 2 秒後に、そのパイプラインを読む最初の操作がエンジンの時計で評価して SQLite の同一トランザクションで実行し、バックグラウンドの処理は持たない。実行はパイプラインのロール（datapipeline.amazonaws.com を信頼するネイティブ IAM ロール）自身の s3:GetObject と s3:PutObject の許可で行い、権限・ロール・入力・Region・容量のどれかが満たされない実行は出力を変えずに FAILED となる。定義の保存と有効化では、呼び出し主体が定義の role に対して iam:PassRole を持つことを書き込みの前に確認する（Developer Guide に基づくこのシミュレーターの解釈）。コピーが拒否された実行は SQLite のセーブポイントを巻き戻し、出力オブジェクトを一切変えない。タスクランナー、EC2/EMR、スケジュール、パラメーター、タグは InvalidRequestException または検証エラーで拒否し、公式のその他の操作は HTTP 501 UnknownOperationException で拒否する。
 
@@ -293,6 +492,8 @@ Amazon S3 Glacier は、ボールトのアーカイブ本体と取り出しジ�
 
 [AWS Elemental MediaLive](../aws-medialive.md) はエンコーダーを持たないため、変換が要らないチャネルだけを実行する。Dolby Digital（AC-3）と Dolby Digital Plus（E-AC-3）の音声を、公式の PassThroughSettings のとおりフレームを変えずに、自分の S3 の MPEG-TS か HLS、または自分の MediaPackage の配信エンドポイントから、自分の S3 の音声だけの HLS へ渡す。映像、AAC、字幕、ほかの出力グループなど変換が要る設定は、StartChannel が設定のパス付きで断る。外への通信はない。チャネルの State だけを正とし、1 本の背景処理が 1 秒ごとに進め、入力の切り替えを実時間で行い、読み書きと削除のたびにチャネルのロールの信頼と権限を評価する。再起動の後は RECOVERING から、その時のスケジュールの入力で始め直す。開始の直後にプロセスが 3 回落ちたチャネルは IDLE に戻す。ファイルの大きさ、フレーム数、プレイリスト、書き込みの回数に上限を置く。プル型入力（URL_PULL、MP4_FILE、TS_FILE、RTMP_PULL）をソース数から入力クラスを決めて保存し、チャネルへのアタッチを書き込みトランザクション内で検証する（入力は同一リージョンで 1 チャネルのみ、STANDARD チャネルは STANDARD 入力のみ、1 チャネル最大 20 入力）。入力の State と AttachedChannels はチャネルの変更と同じトランザクションで書き換える。チャネルのスケジュールは専用テーブルに保存し、BatchUpdateSchedule の削除と作成を 1 トランザクションで適用する。アクション名の一意性、フォローチェーンの参照、入力切り替え先のアタッチメント、最大 1500 アクションを検証する。入力の切り替え以外のアクションは保存だけで、それを含むチャネルは開始できない。CreateChannel と UpdateChannel は RoleArn への iam:PassRole を（RoleArn の無い UpdateChannel は保存済みのロールを消す）、タグ付きの作成は medialive:CreateTags を、スケジュール操作はチャネル ARN への自身のアクションを状態を読む前に評価し、拒否は ForbiddenException を返す。映像と AAC は動かない。エンコーダー、プッシュ型入力、ほかの出力グループは持たず、RestartChannelPipelines と UpdateChannelClass は HTTP 501 を返す。
 
+AWS を有効にしたネイティブ Rust 版では、`CreateNetwork`、`DescribeNetwork`、`ListNetworks` で MediaLive のネットワーク設定を保存・取得・一覧表示できます。IP プールと経路の範囲は IPv4 CIDR 形式で指定します。設定はクラスターと関連付けず `IDLE` で保存します。実際のネットワークインターフェース設定、経路の追加、メディア配信は行いません。
+
 [Amazon Connect Health](../aws-connect-health.md) のネイティブ API はドメイン、購読、ドメインのタグを保存する。臨床の 11 操作（コーディング、患者の要約、聞き取り、データセット、フィードバック）は選んだ操作の表に入れないため、エンジンが本文を解釈せずに HTTP 501 で断り、診療の文は SQLite にもログにも残らない。ドメインの上限 10 はアカウント単位なので、作成と同じトランザクションで全リージョンの行を数える。購読の操作は、公式の認可表に合わせてドメインと購読の両方の ARN で判定する。
 
 運営者が自分のアカウントで「予約の練習」を開始すると、AWS プロバイダーは既存ドメインの ARN を外部キーに、架空の利用者 2 人と 3 枠の予約表を作る。コンソールと Scalar は同じローカル JSON API を使う。予約の照会・登録・変更・取消と通訳依頼の記録には、現在の版を指定する。SQLite の同一トランザクションで版を照合し、予約枠、最新 20 件の履歴、次の版を保存する。通訳依頼はスタッフ対応が必要と記録するだけで、外部への連絡はしない。練習を終了すると予約表と履歴だけが消え、ドメインの削除時にも外部キー制約で消える。購読や参加者の IAM 権限では練習を操作できない。音声、本人確認、電子カルテ、診療情報、推論は扱わない。
@@ -319,6 +520,8 @@ AWS の各サービスをどちらのエミュレーターが担当するかは�
 
 AWS Emulator との併用に要る準備は、利用側の起動スクリプトではなく Tenka が受け持つ。`--aws-emulator-dir` だけを指定した場合は、バイナリに同梱した既定のポリシーで担当を決める。既定のポリシーは、確認に使った AWS Emulator のリビジョンとともに Tenka のリリースごとに管理する。エミュレーターは版を答えないため、起動時に版の一致は確かめない。`--aws-support-dir` を指定した場合に限り、公開 Lambda レイヤーと、ビルドと関数のコンテナイメージを用意する。レイヤーは、版と SHA-256 を固定した目録に従って PyPI の公開パッケージから最初の利用時に組み立てる。イメージは、ベースイメージをダイジェストで固定した Dockerfile から最初の起動時にビルドする。同梱しないのは、バイナリを単独で配布できる大きさに保ち、使わない人に取得をさせないためである。本体が外部のクラウドを呼び出さない原則は変わらず、取得先は公開パッケージの配布元だけで、利用者のデータは送らない。[仕様](../aws-service-routing.md#start-next-to-an-aws-emulator)
 
+ネイティブ Rust 版も `--aws-emulator-dir` と `--aws-route` を持ち、既定の担当は Go 版と同じである。`--aws-delegation-policy` と `github-app serve` はまだない。`--help` には、その版で使えるものだけを表示する。Go 版との比較には AWS Emulator の代役を使っており、公式の AWS Emulator の隣ではまだ動かしていない。
+
 AWS Emulator に委譲した [ZIP 形式の Lambda 関数](../aws-service-routing.md#zip-functions-in-the-aws-emulator) は、コンテナエンジンを指定しても委譲先で実行する。実行環境ごとのメモリー消費と接続先を利用者が意図せず変えないため、コンテナ実行はイメージ形式の関数に限る。Node.js の互換レイヤーは、実行環境にある `Buffer` の `UInt` メソッドに対応する `Uint` の別名を補う。
 
 同じディレクトリに、AWS のアカウントでは一度だけ行う設定も残す。対象は、運営者が登録した Systems Manager のパラメーターと Shield Advanced の契約に限る。変更が成功するたびに AWS Emulator から読み直した内容を AES-256-GCM で暗号化して保存し、次の起動時に、利用者の要求より先に登録し直す。要求が待つのは、AWS Emulator が応答を始めてから 20 秒までとし、エミュレーター側の障害で登録できない設定は、その後も登録を試み続ける。AWS Emulator だけを再起動すると設定が失われるため、ロールが保存済みの設定を変えるときは、先にその設定を登録し直す。こうすると、存在しない場合だけ作る要求が、運営者の値を置き換えることはない。値は画面にもログにも出さない。設定がなくても起動し、使った時点で AWS と同じエラーを返す。スタックや関数が作ったパラメーターは、作った側が作り直すため残さない。運営者がスタックのパラメーターを上書きした場合も残さず、その旨をログに出す。先に登録すると、スタックが同じ名前を作れないためである。
@@ -334,6 +537,8 @@ AWS Emulator に委譲した [ZIP 形式の Lambda 関数](../aws-service-routin
 AWS Emulator の CloudFormation が作成したプロジェクトには、明示指定の `--aws-route codebuild=tenka --aws-route codebuild.projects=aws-emulator --aws-route iam=aws-emulator` を使う。プロジェクトと IAM は AWS Emulator が管理し、実行とビルド履歴は Tenka が管理する。組み込みコマンドはどちらのプロジェクトでも通常のバイナリで実行できる。ソースを保管する S3 は独立して選べる。新規実行時に署名付きでプロジェクトを取得し、ロールの信頼と権限を確認する。履歴は ARN と作成時刻で世代を区別する。取得失敗時には別のストアに切り替えない。
 
 [AWS CodeBuild](../aws-codebuild.md) は `NO_SOURCE` の限定コマンドを内蔵の時計で評価する。`--aws-route codebuild=tenka` を指定すると、ローカル IAM ロールの信頼関係と `s3:GetObject` の許可を検証した上で、設定した S3 から ZIP を取得できる。展開はメモリ内だけで行い、履歴には判定結果を保存する。Go バイナリはホストのコマンドやコンテナを起動しない。通常起動ではランタイムが必要なビルドは失敗する。
+
+AWS を有効にしたネイティブ Rust 版も、Linux と macOS で CodeBuild の同じ操作に対応し、AWS Emulator と併用したときのコンテナでのビルドも行う。
 
 ビルドごとに指定された環境変数の値は履歴に追加しない。例外として、運営者が起動時に `--codebuild-history-env` で指定した合成の識別子だけを、検証後に個々のビルドに記録できる。プロジェクトの設定には反映しない。
 
@@ -358,6 +563,8 @@ S3 を AWS Emulator に委譲している場合、`--codebuild-allow-action s3:G
 AWS IoT Device Management は、iot モデルのモノと静的モノグループのメンバーシップ、SNAPSHOT ジョブ、ターゲットごとに 1 つのジョブ実行をチームごとの SQLite の専用テーブルにリージョン別に保存し、デバイス側は AWS IoT Jobs データプレーン（iot-jobs-data）の GetPendingJobExecutions、StartNextPendingJobExecution、DescribeJobExecution、UpdateJobExecution で実行を進める。メンバーシップと実行はモノとグループの行 ID に結び付け、同名で作り直したモノやグループには引き継がない。ジョブはキャンセルされない限り IN_PROGRESS で、保留中の実行がなくなると読み取り時に COMPLETED と評価する。デバイスが設定できる状態遷移は公式の状態表に従い（QUEUED から IN_PROGRESS、IN_PROGRESS から IN_PROGRESS、SUCCEEDED、FAILED、REJECTED）、終端状態の実行は変更しない。CancelJob と CancelJobExecution は IN_PROGRESS の実行を force 指定時だけキャンセルし、DeleteJob は即座に削除するため DELETION_IN_PROGRESS は報告しない。ターゲット 100 件とモノあたり 10 グループは公式クォータ、リージョンあたり 10000 実行と 32 MiB はシミュレーターの選択である。CONTINUOUS ジョブ、S3 のジョブドキュメント、タイマー、ロールアウト、中止、再試行、スケジュール、名前空間、テンプレート、動的グループは拒否または HTTP 501 とし、MQTT 通知は送らない。認可はサービス認可リファレンスが挙げるリソース（ジョブ、モノ、モノグループ）ごとに読み取りより前に評価する。[仕様](../aws-iot-device-management.md)
 
 Amazon Connect は、インスタンスと配下のレコードに加えて、Flow language のフローとタスクコンタクトを扱う。フローは共有カタログ行に保存し、PUBLISHED（Status 省略時を含む）と UpdateContactFlowContent では内容を検証してから公開する。実行できるアクションは UpdateContactAttributes、Compare、UpdateContactTargetQueue、TransferContactToQueue、DisconnectParticipant に限り、遷移が戻るフローは拒否する。StartTaskContact はフロー ARN と新しいコンタクト ARN の認可後、1 つの書込トランザクション内でフローを 1 回だけ実行し、キューの MaxContacts に空きがあればタスクをキューに入れ、それ以外は CONTACT_FLOW_DISCONNECT で終了させる。コンタクトは専用テーブルにインスタンス ARN への外部キー付きで保存し、StopContact は API、7 日後の読み取り時には EXPIRED として終了を評価する（バックグラウンド処理はない）。24 か月を過ぎたコンタクトは見えなくなり、次の開始時に削除する。電話、チャット、エージェント、ルーティングは持たない。[仕様](../aws-connect.md)
+
+Rust 版の AWS カタログは us-west-2 の DeleteProject に対応します。進行中の run があれば削除を拒否し、端末待ちの run は作成から5分で終了と判定します。プロジェクト削除時に配下のプール、アップロード、run も削除します。端末上での実行は行いません。
 
 [AWS Device Farm](../aws-devicefarm.md) は、AWS と同じく us-west-2 で署名された要求だけを受け付け（他リージョンは ArgumentException で拒否する）、プロジェクトとデバイスプールをチームの SQLite にカタログ行として保存する。デバイスプールは自身の ARN だけで参照し、ルールは属性ごとに公式モデルが記載する演算子だけを受け付ける。CreateUpload はシミュレーター自身の URL を返し、トークンと権限のある PUT で受け取ったファイルを保存して、アーカイブ内の名前とテスト仕様の骨組みだけを検査し、SUCCEEDED か FAILED にする。デバイスフリートを持たないため、プールのルールは評価せず、実行は PENDING_DEVICE で待った後に COMPLETED／ERRORED で終わり（StopRun なら STOPPED）、テストの成功は決して報告しない。DeleteProject は有効な実行があれば拒否し、なければプール、アップロードとそのファイル、実行をタグとともに同じトランザクションで削除する。
 
@@ -422,7 +629,7 @@ Coreは問題ID/採点を知らない。SSM・stack/ownershipのschemaはAWS lay
 
 Lambda定義/ZIP/region/role/environment/revisionはAWS layerのprovider-owned SQLite tableに保存する。native APIのIAM・PassRoleを評価した後、provider-neutralなinternal/workload/pythonへコード/event/contextと明示したbounded capability・固定module FSを渡す。固定CPython/WASI・選択stdlib・原文rightsを埋め込み、よく使うstdlibはprocessごとに1回、同じinterpreterでbytecodeにして読み取り専用で渡す。host filesystem/environment/process/socketは渡さない。guest memory/時間/出力量/同時実行を制限する。限定inline Lambda CFNを同じ保存処理へ接続する。関数内SDKは保存role/regionに固定したnative SSM/S3 subsetのみ。問題固有のhandlerや任意HTTP proxyはない。[制限](../lambda.md)。
 
-`internal/inference`はprovider中立の有界テキスト生成を持つ。cloud protocol、IAM、問題ID、採点を知らない。AWS layerのBedrock Runtimeが`bedrock:InvokeModel`を評価し、Anthropic Messages/Converseの本文を厳密に検証してから、operatorが対応付けたbackend model名だけを渡す。Ollama adapterは設定されたnumeric loopback `host:port`だけへproxy・redirect・名前解決なしで接続し、同時実行・期限・入出力サイズを制限する。無効・未対応付け・停止中のbackendは明示エラーで、別backendや合成応答へ切り替えない。promptと応答はSQLite・logへ保存しない。Apple Foundation Modelsは任意の別ビルドSwift helper（Apple silicon/macOS 27+）をoperatorが絶対pathで指定した場合だけ使用する。標準Go buildはhelper/Swiftに依存しない。availability失敗やtoken上限で終了を確認できない応答は明示エラーとする。[範囲](../bedrock-runtime.md)。Bedrock の ListFoundationModels は認可後に設定済みの `local.<name>` の ID とリクエストリージョンの ARN を返す。GetFoundationModel は個別の ARN に対して認可する。モデルの一覧と詳細は SDK、Console、Scalar で共有し、モデルの存在確認や推論のためにバックエンドへ接続しない。Claude Platform on AWS の `POST /v1/messages` は Bedrock Runtime とは別の推論の入口で、`aws-external-anthropic:CreateInference` を評価し、operator が `--claude-platform-model` で対応付けた Claude のモデル ID だけを、Bedrock Runtime と同じ backend・同時実行数・期限で処理する。`bedrock:InvokeModel` の Deny はこの入口に効かない。起動時の表示、モデルの `display_name`、応答ヘッダー `X-Simulator-Inference` が、手元のモデルが答えたことを示す。
+`internal/inference`はprovider中立の有界テキスト生成を持つ。cloud protocol、IAM、問題ID、採点を知らない。AWS layerのBedrock Runtimeが`bedrock:InvokeModel`を評価し、Anthropic Messages/Converseの本文を厳密に検証してから、operatorが対応付けたbackend model名だけを渡す。Ollama adapterは設定されたnumeric loopback `host:port`だけへproxy・redirect・名前解決なしで接続し、同時実行・期限・入出力サイズを制限する。無効・未対応付け・停止中のbackendは明示エラーで、別backendや合成応答へ切り替えない。promptと応答はSQLite・logへ保存しない。Apple Foundation Modelsは任意の別ビルドSwift helper（Apple silicon/macOS 27+）をoperatorが絶対pathで指定した場合だけ使用する。標準Go buildはhelper/Swiftに依存しない。availability失敗やtoken上限で終了を確認できない応答は明示エラーとする。[範囲](../bedrock-runtime.md)。Bedrock の ListFoundationModels は認可後に設定済みの `local.<name>` の ID とリクエストリージョンの ARN を返す。GetFoundationModel は個別の ARN に対して認可する。モデルの一覧と詳細は SDK、Console、Scalar で共有し、モデルの存在確認や推論のためにバックエンドへ接続しない。Claude Platform on AWS の `POST /v1/messages` は Bedrock Runtime とは別の推論の入口で、`aws-external-anthropic:CreateInference` を評価し、operator が `--claude-platform-model` で対応付けた Claude のモデル ID だけを、Bedrock Runtime と同じ backend・同時実行数・期限で処理する。`bedrock:InvokeModel` の Deny はこの入口に効かない。起動時の表示、モデルの `display_name`、応答ヘッダー `X-Simulator-Inference` が、手元のモデルが答えたことを示す。 Rust版では `aws-bedrock-runtime` と `aws-claude-platform` の別サービスで既存の明示的なローカルモデル設定を共用し、既定無効・クラウドへのフォールバックなしを維持する。
 
 Consoleは公式Cloudscape/Reactを開発時にbundleし、fonts/assets/licensesを埋め込む。独自模倣CSSではない。UI/SDK/Scalarはいずれも実HTTPを通り同一SQLite状態を使う。AWSのREST形式の参照は、署名のない要求の宛先を決める`X-Simulator-Service`と、同じパスの操作を分ける固定の問い合わせ値を、必須の既定値として埋める。AWS、Google Cloud、Azureの各カタログのOpenAPI文書は生成ファイルとして持たず、動作中のエンジンから最初の読み取り時に作る。実行時Node/npm、CDN、クラウドproxy不要。UIは実AWS全機能と同一ではない。[比較](../console.md)。
 
@@ -789,6 +996,10 @@ CFNの[native IAM role/profile構成](../cloudformation-iam-profiles.md)はactiv
 
 ### Amazon ECR
 
+Rust 版の AWS カタログでは、`DeleteRepository` の認可後、削除と同じトランザクション内で対象の ARN に属するイメージを確認します。イメージが残っていて `force` が未指定または `false` の場合は `RepositoryNotEmptyException` を返し、リポジトリを保持します。`force: true` の場合は既存の外部キーとトリガーで関連レコードを削除します。
+
+Rust 版は、`GetAuthorizationToken`、`ListImages`、`DescribeImages`、`BatchGetImage`、`BatchDeleteImage` と、`docker push` と `docker pull` が使うレジストリのプロトコル（`/v2/`）を Go 版と同じ答えと同じ保存形式で提供します。パスワードは署名した要求にだけ発行し、発行したリージョンで 12 時間有効です。要求のたびに、ロールがその時点で持つ権限を確認します。レジストリは `Host` が `<account>.dkr.ecr.<region>.amazonaws.com` の要求に応答します。公開リスナーが応答するのは `--unsafe-no-auth` のときだけです。Rust 版の仮想マシン向けのリスナーは、レジストリへの要求をまだ扱いません。そのため、仮想マシンの中からは使えません。1 つの要求に複数のバイト範囲がある場合、Rust 版はレイヤー全体を返します。コンソールのタグの上書き設定（`/_simulator/v1/ecr/tag-mutability`）は、Go 版と同じく、ログインを使うループバックのリスナーだけが提供します。
+
 CloudFormation の `AWS::ECR::Repository` と ECR API は同じリポジトリを使う。`Ref` は名前を返し、`Fn::GetAtt` で `Arn` と `RepositoryUri` を取得できる。`RepositoryName` を省くとスタックが名前を付ける。ほかに `Tags`、`ImageTagMutability`、`ImageScanningConfiguration.ScanOnPush`（設定の保存のみ）、`EmptyOnDelete` を受け付ける。イメージが残っている場合、スタックの削除には `EmptyOnDelete` が `true` であること、API の `DeleteRepository` には `force` が `true` であることが必要になる。
 
 [Battle バンドル](../../test/battle/README.md)を新しい `offline_web.py` で作り直し、AWS CLI と Docker が使える仮想マシンを起動する。次の例では東京リージョンに `team/app` を作っておき、仮想マシン内にある `app:v1` を送る。`uri` はスタックから取得した `RepositoryUri` に合わせる。
@@ -1019,6 +1230,8 @@ Amazon FSx のファイルシステム、ボリューム、バックアップは
 
 AWS Elemental MediaConnect のフロー、ソース、出力は、AWS カタログの共有テーブルの行として保存する。ソースと出力はフローの ID を親に持ち、DeleteFlow はフローと子をひとつのトランザクションで削除する。フローは STANDBY で作られる。メディアを運ぶ実装はないため、保存する状態は STANDBY と ERROR だけで、ACTIVE にはしない。StartFlow は、公式の例のとおり開始時点の状態 STARTING を応答し、フローを ERROR にする。DescribeFlow は ERROR のフローの Messages.Errors に理由を返す。StopFlow は STOPPING を応答して STANDBY に戻す。DeleteFlow は、公式の説明のとおり STANDBY のフローだけを削除する。受信アドレス、送信アドレス、リスナーアドレス、接続相手のアドレスは割り当てず、ソースの健全性を示すメトリクスやイベントも出さない。暗号化、エンタイトルメント、メディアストリーム、VPC インターフェイス、NDI、ルーター連携の値は BadRequestException で拒否する。認可はサービス認可リファレンスの依存アクション（CreateFlow の AddFlowSources、AddFlowOutputs、TagResource、DeleteFlow の RemoveFlowSource、RemoveFlowOutput）を含めて書き込みの前に評価する。
 
+AWS を有効にしたネイティブ Rust 版では、`CreateGateway`、`DescribeGateway`、`ListGateways` で MediaConnect ゲートウェイの設定を保存・取得・一覧表示できます。送信先とネットワークの範囲は IPv4 CIDR 形式で指定します。保存済みの `ACTIVE` は設定上の状態です。実機の登録、ブリッジの接続、メディアの送受信は行いません。
+
 ### MediaConvert の音声ジョブ
 
 AWS Elemental MediaConvert のジョブは、AWS カタログの共有テーブルの行として保存する。終わっていないジョブは `aws_mediaconvert_work` にも行を持つ。この行は、作成時に検査した設定から作った計画（入力、出力の場所、形式、ロール）を持つので、後からプリセットやテンプレートを変えてもジョブは変わらない。常駐ループは、PAUSED でないキューのジョブを優先度と投入順で 1 件ずつ実行する。入力の読み取り、変換、出力の書き込みを分け、変換中はトランザクションを持たない。出力オブジェクト、ジョブの終了、作業行の削除はひとつのトランザクションで確定する。そのため、停止で中断したジョブは何も書かずに再起動後にやり直し（3 回まで）、実行中に取り消したジョブも何も書かない。S3 の読み書きはジョブの Role の権限だけで行い、実行のたびに判定する。変換は Go の標準ライブラリだけで行う PCM WAV から WAV への変換に限る。ビット深度の削減とモノラル化は 1 回だけ最近接の偶数に丸め、ディザは加えない。それ以外のコーデック、コンテナ、設定は CreateJob が名前を挙げて拒否し、入力に原因がある失敗は公式の ErrorCode を付けて ERROR で終える。詳細は [AWS Elemental MediaConvert](../aws-mediaconvert.md) を参照。
@@ -1076,3 +1289,25 @@ and records the role generation in the same transaction. With delegated IAM,
 native creation, replay and deletion of these attachments fail before writing.
 Delegated CloudFormation retains its own resource operations. The policy
 does not install a runtime layer or execute the Lambda Insights extension.
+
+### Rust 版の AWS カタログ: 5 サービスの保存メタデータ
+
+Rust 版の AWS カタログでは次のメタデータを SQLite で扱う。
+
+- Amazon Location は場所インデックス、経路計算設定、トラッカー、ジオフェンスコレクションを作成・更新する。DescribeGeofenceCollection は対象の保存行と件数を同じトランザクションで読む。トラッカーとコレクションで KMS や EventBridge の指定を含む書き込みは HTTP 501 を返す。追跡、場所検索、経路計算は行わない。
+- DataZone は既存ドメインのプロジェクトを作成・更新し、アセットタイプ、アセット、購読要求の参照が残る間は削除を拒否する。
+- MediaLive のチャネル詳細と一覧、Image Builder のレシピ・パイプライン・インフラストラクチャ設定の一覧、CodeGuru Reviewer のリポジトリ関連付け一覧は保存済みの行から返す。配信、ビルド、コードレビューを開始しない。
+
+上の Go 版の各サービスの説明と区別する。Rust 版は以下の 5 サービスでカタログの 32 操作を新たに登録し、ローカルの設定・記録を既存の検証、保存、読み出しの経路で扱う。サービス全体の互換性や実行系の対応を意味しない。
+
+- **Macie:** 許可リストと検出結果フィルターの設定をカタログ記録で扱う。合成データの許可リストの保存、取得、一覧、削除を比較した。カスタムデータ識別子の作成は未対応で、その後の取得・一覧・削除の一致は未確認。フィルターの各操作と分類ジョブの参照は今回未測定。分類ジョブの実行、S3 オブジェクトの走査、検出結果の処理は今回の範囲外。
+- **Resource Explorer:** インデックスとビュー（デフォルトビューの関連付けを含む）の設定、取得、一覧、削除を扱う。対応リソースタイプの一覧は未対応。ストアをまたぐリソースの探索、Search と ListResources は今回未測定。
+- **Security Incident Response:** メンバーシップの設定、自己管理ケースの保存、状態の記録、終了と取消を扱う。通知先の追加・変更を伴わない架空の自己管理ケースで比較した。AWS 対応者、通知送信、添付、インシデント対応の自動実行は今回の範囲外。
+- **Amazon Connect:** インスタンス、営業時間、キュー、クイックコネクト、エージェント状態の設定、対象を限定した取得、更新、一覧、片付けを扱う。タグ 3 操作は未対応。コンタクトフローとタスクコンタクトの実行、実際の通話、チャット、ルーティングは今回の範囲外。
+- **CodeArtifact:** ドメインとリポジトリの設定、説明、一覧、タグ、片付けを扱う。パッケージ実体の公開・取得・処理、パッケージマネージャー用エンドポイント、認証トークン、アップストリーム・外部リポジトリは今回の範囲外。
+
+Go 版との比較は、ループバック上の合成メタデータの通常操作と再起動後の読み出し、片付けに限定した。登録済みでも未測定の操作は互換性確認済みとは扱わない。Rust 版自体の `GET /_simulator/v1/capabilities` が返す登録一覧と区別する。
+
+### Go 版と Rust 版の配布
+
+[配布候補](../releases.md#asset-contract)は同じコミットから作り、既存の Go 版と別名の Rust 版を個別に SHA-256 で照合する。Linux と macOS の amd64、arm64 それぞれで両方の起動に成功してから、従来どおりメンテナーの承認を待つ。呼び出し側は実行ファイルごとに状態の保存先を分ける。

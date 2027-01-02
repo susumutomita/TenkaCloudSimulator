@@ -1,0 +1,22 @@
+{
+  "Bounds": [
+    "Media insights pipeline configurations are stored records: no media is captured, concatenated, transcribed or analyzed, no pipeline runs, and no Kinesis Video Stream pool exists. Media pipelines of every kind, Kinesis Video Stream pools, speaker search and voice tone analysis tasks return UnknownOperationException with HTTP 501.",
+    "The elements (processors and sinks), the alert configuration and the access role ARN are stored without being evaluated or resolved. A configuration is identified by its unique name, its generated ID or its ARN (media-insights-pipeline-configuration/name, as inferred). The tag operations are not bound here: all Amazon Chime SDK models share the same tag routes and the engine serves them from the voice model only, so CreateMediaInsightsPipelineConfiguration refuses Tags. At most 25 configurations per Region exist as a simulator limit."
+  ],
+  "IAMPrefix": "chime",
+  "Issues": [
+    90
+  ],
+  "Model": "chime-sdk-media-pipelines",
+  "Ops": [
+    {"Check":"chime-sdk-media-pipelines.CreateMediaInsightsPipelineConfiguration.check","Kind":"create","Name":"CreateMediaInsightsPipelineConfiguration","Resource":"insightsConfiguration"},
+    {"Kind":"read","Lookup":"Identifier","Name":"GetMediaInsightsPipelineConfiguration","Resource":"insightsConfiguration"},
+    {"Kind":"list","Name":"ListMediaInsightsPipelineConfigurations","Resource":"insightsConfiguration"},
+    {"Fields":["ResourceAccessRoleArn","RealTimeAlertConfiguration","Elements"],"Kind":"update","Lookup":"Identifier","Name":"UpdateMediaInsightsPipelineConfiguration","Resource":"insightsConfiguration","Touch":["UpdatedTimestamp"]},
+    {"Kind":"delete","Lookup":"Identifier","Name":"DeleteMediaInsightsPipelineConfiguration","Resource":"insightsConfiguration"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:chime:{region}:{account}:media-insights-pipeline-configuration/{name}","ARNMember":"MediaInsightsPipelineConfigurationArn","Generate":{"CreatedTimestamp":"$now","UpdatedTimestamp":"$now"},"ID":"uuid","IDMember":"MediaInsightsPipelineConfigurationId","Kind":"insightsConfiguration","Limit":25,"NameMember":"MediaInsightsPipelineConfigurationName","Shape":"MediaInsightsPipelineConfiguration","Summary":"MediaInsightsPipelineConfigurationSummary","Unique":true}
+  ],
+  "Title": "Amazon Chime SDK Media Pipelines"
+}

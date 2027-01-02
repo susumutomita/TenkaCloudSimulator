@@ -1,0 +1,30 @@
+{
+  "Bounds": [
+    "EC2 environments are stored metadata: no EC2 instance, AMI, security group or IDE is launched, connected or stopped, so instanceType, imageId, subnetId and automaticStopTimeMinutes are validated and accepted but not used, as AWS never returns them.",
+    "ownerArn is required because the simulator does not resolve the calling identity's ARN; clientRequestToken, dryRun and managed credentials actions are refused, and only the documented Amazon Linux 2, Amazon Linux 2023 and Ubuntu 22.04 images are accepted.",
+    "Members are stored per environment (up to 100 shared members). To invite a member or record an assumed-role owner, specify a currently issued local STS session ARN of a live native IAM role. The member ID persists after credential expiration or restart. The environment owner cannot be changed. Legacy unverified owners support filtered collaborator listings; queries including an unverified owner are refused. DescribeEnvironmentMemberships requires environmentId. Browser IDE, shell, last-access times, condition keys and DescribeEnvironmentStatus are unavailable."
+  ],
+  "IAMPrefix": "cloud9",
+  "Issues": [
+    133
+  ],
+  "Model": "cloud9",
+  "Ops": [
+    {"Accept":["instanceType","imageId","subnetId","automaticStopTimeMinutes"],"Check":"cloud9.CreateEnvironmentEC2.check","Kind":"create","Name":"CreateEnvironmentEC2","Resource":"environment"},
+    {"Kind":"list","Name":"DescribeEnvironments","Names":"environmentIds","Resource":"environment"},
+    {"Kind":"list","ListValue":"id","Name":"ListEnvironments","Resource":"environment"},
+    {"Handle":"cloud9.CreateEnvironmentMembership.handle","Kind":"create","Name":"CreateEnvironmentMembership","Resource":"environment"},
+    {"Handle":"cloud9.UpdateEnvironmentMembership.handle","Kind":"update","Lookup":"environmentId","Name":"UpdateEnvironmentMembership","Resource":"environment"},
+    {"Handle":"cloud9.DeleteEnvironmentMembership.handle","Kind":"delete","Lookup":"environmentId","Name":"DeleteEnvironmentMembership","Resource":"environment"},
+    {"Handle":"cloud9.DescribeEnvironmentMemberships.handle","Kind":"list","Name":"DescribeEnvironmentMemberships","Resource":"environment"},
+    {"Fields":["name","description"],"Kind":"update","Lookup":"environmentId","Name":"UpdateEnvironment","Resource":"environment"},
+    {"Kind":"delete","Lookup":"environmentId","Name":"DeleteEnvironment","Resource":"environment"},
+    {"Kind":"tag","Lookup":"ResourceARN","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"ResourceARN","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"ResourceARN","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:cloud9:{region}:{account}:environment:{id}","ARNMember":"arn","Generate":{"connectionType":"CONNECT_SSH","environmentId":"$id","lifecycle":{"status":"CREATED"},"type":"ec2"},"ID":"hex:32","IDMember":"id","Kind":"environment","Limit":25,"NameMember":"name","Shape":"Environment"}
+  ],
+  "Title": "AWS Cloud9"
+}

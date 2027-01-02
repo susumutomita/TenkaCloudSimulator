@@ -1,0 +1,38 @@
+{
+  "Bounds": [
+    "Voice Connectors, Voice Connector groups and SIP media applications are stored records: no call is placed, received or routed, no SIP signaling or media exists, and no Lambda function is invoked. A Voice Connector reports no OutboundHostName. Phone numbers and orders, SIP rules (which name a claimed number or a host name), proxy sessions, the termination, origination, streaming, logging and emergency calling settings of a Voice Connector, voice profiles and domains, speaker search and voice tone tasks, and the global settings return UnknownOperationException with HTTP 501.",
+    "A Voice Connector defaults to AwsRegion us-east-1 and NetworkType IPV4_ONLY; the Voice Connector IDs named by a group (priority 1 to 99 as modeled) and the Lambda ARN of a SIP media application endpoint (exactly one, as modeled) are stored without being resolved. Counts per Region (50 Voice Connectors, 50 groups and 25 SIP media applications) are simulator limits, and the ID and ARN forms (vc/, vcg/ and sma/) are inferred.",
+    "All Amazon Chime SDK models sign as chime and share the POST /tags?operation=tag-resource, POST /tags?operation=untag-resource and GET /tags routes, which the engine cannot tell apart by model. Only this model binds the tag operations, so it applies to Voice Connectors and SIP media applications by ARN and must be registered before the other chime models; the identity, media pipelines, meetings and messaging models refuse Tags on creation, so a meeting, channel or app instance user carries no tag."
+  ],
+  "IAMPrefix": "chime",
+  "Issues": [
+    90
+  ],
+  "Model": "chime-sdk-voice",
+  "Ops": [
+    {"Kind":"create","Name":"CreateVoiceConnector","Resource":"voiceConnector"},
+    {"Kind":"read","Lookup":"VoiceConnectorId","Name":"GetVoiceConnector","Resource":"voiceConnector"},
+    {"Kind":"list","Name":"ListVoiceConnectors","Resource":"voiceConnector"},
+    {"Fields":["Name","RequireEncryption"],"Kind":"update","Lookup":"VoiceConnectorId","Name":"UpdateVoiceConnector","Resource":"voiceConnector","Touch":["UpdatedTimestamp"]},
+    {"Kind":"delete","Lookup":"VoiceConnectorId","Name":"DeleteVoiceConnector","Resource":"voiceConnector"},
+    {"Kind":"create","Name":"CreateVoiceConnectorGroup","Resource":"voiceConnectorGroup"},
+    {"Kind":"read","Lookup":"VoiceConnectorGroupId","Name":"GetVoiceConnectorGroup","Resource":"voiceConnectorGroup"},
+    {"Kind":"list","Name":"ListVoiceConnectorGroups","Resource":"voiceConnectorGroup"},
+    {"Fields":["Name","VoiceConnectorItems"],"Kind":"update","Lookup":"VoiceConnectorGroupId","Name":"UpdateVoiceConnectorGroup","Resource":"voiceConnectorGroup","Touch":["UpdatedTimestamp"]},
+    {"Kind":"delete","Lookup":"VoiceConnectorGroupId","Name":"DeleteVoiceConnectorGroup","Resource":"voiceConnectorGroup"},
+    {"Kind":"create","Name":"CreateSipMediaApplication","Resource":"sipMediaApplication"},
+    {"Kind":"read","Lookup":"SipMediaApplicationId","Name":"GetSipMediaApplication","Resource":"sipMediaApplication"},
+    {"Kind":"list","Name":"ListSipMediaApplications","Resource":"sipMediaApplication"},
+    {"Fields":["Name","Endpoints"],"Kind":"update","Lookup":"SipMediaApplicationId","Name":"UpdateSipMediaApplication","Resource":"sipMediaApplication","Touch":["UpdatedTimestamp"]},
+    {"Kind":"delete","Lookup":"SipMediaApplicationId","Name":"DeleteSipMediaApplication","Resource":"sipMediaApplication"},
+    {"Kind":"tag","Lookup":"ResourceARN","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"ResourceARN","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"ResourceARN","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:chime:{region}:{account}:vc/{id}","ARNMember":"VoiceConnectorArn","Generate":{"AwsRegion":"us-east-1","CreatedTimestamp":"$now","NetworkType":"IPV4_ONLY","UpdatedTimestamp":"$now"},"ID":"alnum:22","IDMember":"VoiceConnectorId","Kind":"voiceConnector","Limit":50,"Shape":"VoiceConnector"},
+    {"ARN":"arn:{partition}:chime:{region}:{account}:vcg/{id}","ARNMember":"VoiceConnectorGroupArn","Generate":{"CreatedTimestamp":"$now","UpdatedTimestamp":"$now","VoiceConnectorItems":[]},"ID":"uuid","IDMember":"VoiceConnectorGroupId","Kind":"voiceConnectorGroup","Limit":50,"Shape":"VoiceConnectorGroup"},
+    {"ARN":"arn:{partition}:chime:{region}:{account}:sma/{id}","ARNMember":"SipMediaApplicationArn","Generate":{"CreatedTimestamp":"$now","UpdatedTimestamp":"$now"},"ID":"uuid","IDMember":"SipMediaApplicationId","Kind":"sipMediaApplication","Limit":25,"Shape":"SipMediaApplication"}
+  ],
+  "Title": "Amazon Chime SDK Voice"
+}

@@ -1,0 +1,34 @@
+{
+  "Bounds": [
+    "WriteRecords saves bounded single-measure records in the table memory window, returns indexed rejections and accepts higher versions. The separate native Query API reads the same records. DescribeEndpoints returns the current numeric loopback listener. No magnetic-store delivery, external KMS or InfluxDB engine is provided.",
+    "Tables keep the documented default retention of 6 hours in the memory store and 73000 days in the magnetic store unless RetentionProperties is given; magnetic store rejected-data locations in S3 are stored but never written. KMS keys are stored without contacting KMS, and the Timestream managed key is not reported when KmsKeyId is omitted.",
+    "Database TableCount is not reported. A database with tables cannot be deleted, and ListTables requires DatabaseName instead of listing every table of the Region."
+  ],
+  "IAMPrefix": "timestream",
+  "Issues": [
+    131
+  ],
+  "Model": "timestream-write",
+  "Ops": [
+    {"Handle":"timestream-write.WriteRecords.handle","Kind":"native","Name":"WriteRecords"},
+    {"Handle":"timestream-write.DescribeEndpoints.handle","Kind":"native","Name":"DescribeEndpoints"},
+    {"Kind":"create","Name":"CreateDatabase","Resource":"database"},
+    {"Kind":"read","Lookup":"DatabaseName","Name":"DescribeDatabase","Resource":"database"},
+    {"Kind":"list","Name":"ListDatabases","Resource":"database"},
+    {"Fields":["KmsKeyId"],"Kind":"update","Lookup":"DatabaseName","Name":"UpdateDatabase","Resource":"database","Touch":["LastUpdatedTime"]},
+    {"Kind":"delete","Lookup":"DatabaseName","Name":"DeleteDatabase","Resource":"database"},
+    {"Kind":"create","Name":"CreateTable","Parent":"DatabaseName","Resource":"table"},
+    {"Kind":"read","Lookup":"TableName","Name":"DescribeTable","Parent":"DatabaseName","Resource":"table"},
+    {"Check":"timestream-write.ListTables.check","Kind":"list","Name":"ListTables","Parent":"DatabaseName","Resource":"table"},
+    {"Fields":["RetentionProperties","MagneticStoreWriteProperties","Schema"],"Kind":"update","Lookup":"TableName","Name":"UpdateTable","Parent":"DatabaseName","Resource":"table","Touch":["LastUpdatedTime"]},
+    {"Kind":"delete","Lookup":"TableName","Name":"DeleteTable","Parent":"DatabaseName","Resource":"table"},
+    {"Kind":"tag","Lookup":"ResourceARN","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"ResourceARN","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"ResourceARN","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:timestream:{region}:{account}:database/{name}","ARNMember":"Arn","Generate":{"CreationTime":"$now","LastUpdatedTime":"$now"},"ID":"name","Kind":"database","Limit":50,"NameMember":"DatabaseName","Shape":"Database","Unique":true},
+    {"ARN":"arn:{partition}:timestream:{region}:{account}:database/{parentName}/table/{name}","ARNMember":"Arn","Generate":{"CreationTime":"$now","DatabaseName":"$parentName","LastUpdatedTime":"$now","RetentionProperties":{"MagneticStoreRetentionPeriodInDays":73000,"MemoryStoreRetentionPeriodInHours":6},"TableStatus":"ACTIVE"},"ID":"name","Kind":"table","Limit":100,"NameMember":"TableName","Parent":"database","ParentMember":"DatabaseName","Shape":"Table","Unique":true}
+  ],
+  "Title": "Amazon Timestream for LiveAnalytics"
+}

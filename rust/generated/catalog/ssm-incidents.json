@@ -1,0 +1,48 @@
+{
+  "Bounds": [
+    "An incident starts with StartIncident, with a matched EventBridge rule whose target is the response plan, or with a CloudWatch alarm that names the plan in AlarmActions and goes into ALARM. It is built from the response plan's incident template, with title and impact overridable and the template's incidentTags applied. An open incident with the same dedupeString absorbs a new start; without a template string an alarm or a rule uses its own ARN within the response plan, so it has one open incident of each plan at a time, and a caller's incident gets its own ID. One PutEvents request, one step of a pipe and one evaluation of alarms make at most 50 starts, a limit of the simulator; the rest is refused with that reason. triggerDetails is taken from callers unless its source begins with aws., and only source and triggerArn are kept.",
+    "The start engages the contacts and escalation plans of the response plan (ssm-contacts), in one transaction with the incident. A contact that cannot be engaged, because it was deleted or its Region holds too many engagements, does not stop the incident; the timeline says so in an event of the simulator's own type Simulator Engagement Start Failure. The caller of StartIncident also needs ssm-contacts:StartEngagement on each. The start and every UpdateIncidentRecord that changes a member are published to the SNS topics of the chat channel and the notification targets, if the topic policy lets ssm-incidents.amazonaws.com publish; the message body is a JSON format of the simulator, and an attempt that failed stays with its reason, the newest 100 per incident, at GET /_simulator/v1/incident-manager/sink/\u003cregion\u003e/messages for the team operator. SNS keeps text messages and email in the simulator, and no operation says that a person was reached.",
+    "The simulator has no Systems Manager Automation and no OpsCenter: a runbook in the actions of a plan is stored and not run, which the timeline of each incident says, an incident has no automationExecutions, and no OpsItem is created. PagerDuty integrations and PagerDuty related items are refused because they contact an external system.",
+    "The replication set is the prerequisite of StartIncident, which answers ResourceNotFoundException without one: an account has one set of at most three simulator Regions, it is ACTIVE at once (CREATING, DELETING and FAILED are never observed), its KMS key IDs are recorded but encrypt nothing and are not checked against KMS, and the Regions are labels because every Region shares one local store. Deleting the set deletes all Incident Manager data, contacts included, unless deletion protection is on; deleting the final Region with UpdateReplicationSet is refused, and a Region cannot be deleted until 24 hours after it was added, on the engine clock.",
+    "UpdateIncidentRecord changes title, summary, impact, chat channel SNS targets, notification targets and status; RESOLVED sets resolvedTime from the engine clock and reopening a resolved incident is refused. The timeline holds the events that callers write as Custom Event or Note and the events that the service records: the start, each update, a runbook that was not run and a contact that was not engaged. A service event cannot be updated or deleted, except the start, which has the type Custom Event as in the AWS CLI examples. An incident holds at most 1000 events and 50 related items; a full timeline records no further service event.",
+    "Resource policies and incident findings need Resource Access Manager, CodeDeploy and CloudFormation and return UnknownOperationException with HTTP 501. The quota of 200 incidents per response plan and month is not enforced. Pages hold at most 100 items by default, client tokens replay only the create operations (a token is kept with the record it created, so a deduplicated start stores none), and deleting a response plan or an incident record that does not exist succeeds as the official operations document no not-found error. As the service authorization reference lists, tags on CreateResponsePlan or CreateReplicationSet and incidentTemplateTags on UpdateResponsePlan also need ssm-incidents:TagResource, and an Automation role in a response plan's actions needs iam:PassRole; the role is stored, never assumed."
+  ],
+  "Global": true,
+  "IAMPrefix": "ssm-incidents",
+  "Issues": [
+    211
+  ],
+  "Model": "ssm-incidents",
+  "Ops": [
+    {"Check":"ssm-incidents.CreateResponsePlan.check","Kind":"create","Name":"CreateResponsePlan","Resource":"responsePlan"},
+    {"Kind":"read","Lookup":"arn","Name":"GetResponsePlan","Resource":"responsePlan"},
+    {"Kind":"list","Name":"ListResponsePlans","Resource":"responsePlan"},
+    {"Accept":["clientToken","incidentTemplateDedupeString","incidentTemplateImpact","incidentTemplateNotificationTargets","incidentTemplateSummary","incidentTemplateTags","incidentTemplateTitle"],"Check":"ssm-incidents.UpdateResponsePlan.check","Fields":["displayName","chatChannel","engagements","actions"],"Kind":"update","Lookup":"arn","Name":"UpdateResponsePlan","Record":"ssm-incidents.UpdateResponsePlan.record","Resource":"responsePlan"},
+    {"IdempotentDelete":true,"Kind":"delete","Lookup":"arn","Name":"DeleteResponsePlan","Resource":"responsePlan"},
+    {"Check":"ssm-incidents.TagResource.check","Kind":"tag","Lookup":"resourceArn","Name":"TagResource"},
+    {"Check":"ssm-incidents.UntagResource.check","Kind":"untag","Lookup":"resourceArn","Name":"UntagResource"},
+    {"Check":"ssm-incidents.ListTagsForResource.check","Kind":"list-tags","Lookup":"resourceArn","Name":"ListTagsForResource"},
+    {"Handle":"ssm-incidents.CreateReplicationSet.handle","Kind":"native","Name":"CreateReplicationSet"},
+    {"Handle":"ssm-incidents.GetReplicationSet.handle","Kind":"native","Name":"GetReplicationSet"},
+    {"Handle":"ssm-incidents.ListReplicationSets.handle","Kind":"native","Name":"ListReplicationSets"},
+    {"Handle":"ssm-incidents.UpdateReplicationSet.handle","Kind":"native","Name":"UpdateReplicationSet"},
+    {"Handle":"ssm-incidents.UpdateDeletionProtection.handle","Kind":"native","Name":"UpdateDeletionProtection"},
+    {"Handle":"ssm-incidents.DeleteReplicationSet.handle","Kind":"native","Name":"DeleteReplicationSet"},
+    {"Check":"ssm-incidents.StartIncident.check","Handle":"ssm-incidents.StartIncident.handle","Kind":"native","Name":"StartIncident"},
+    {"Handle":"ssm-incidents.GetIncidentRecord.handle","Kind":"native","Name":"GetIncidentRecord"},
+    {"Handle":"ssm-incidents.ListIncidentRecords.handle","Kind":"native","Name":"ListIncidentRecords"},
+    {"Handle":"ssm-incidents.UpdateIncidentRecord.handle","Kind":"native","Name":"UpdateIncidentRecord"},
+    {"Handle":"ssm-incidents.DeleteIncidentRecord.handle","Kind":"native","Name":"DeleteIncidentRecord"},
+    {"Handle":"ssm-incidents.CreateTimelineEvent.handle","Kind":"native","Name":"CreateTimelineEvent"},
+    {"Handle":"ssm-incidents.GetTimelineEvent.handle","Kind":"native","Name":"GetTimelineEvent"},
+    {"Handle":"ssm-incidents.ListTimelineEvents.handle","Kind":"native","Name":"ListTimelineEvents"},
+    {"Handle":"ssm-incidents.UpdateTimelineEvent.handle","Kind":"native","Name":"UpdateTimelineEvent"},
+    {"Handle":"ssm-incidents.DeleteTimelineEvent.handle","Kind":"native","Name":"DeleteTimelineEvent"},
+    {"Handle":"ssm-incidents.UpdateRelatedItems.handle","Kind":"native","Name":"UpdateRelatedItems"},
+    {"Handle":"ssm-incidents.ListRelatedItems.handle","Kind":"native","Name":"ListRelatedItems"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:ssm-incidents::{account}:response-plan/{name}","ARNMember":"arn","ID":"name","Kind":"responsePlan","Limit":100,"NameMember":"name","Shape":"GetResponsePlanOutput","Summary":"ResponsePlanSummary","TagOnCreate":"TagResource","Unique":true}
+  ],
+  "Title": "AWS Systems Manager Incident Manager"
+}

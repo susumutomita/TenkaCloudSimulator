@@ -1,0 +1,50 @@
+{
+  "Bounds": [
+    "AssociateAdminAccount, GetAdminAccount and DisassociateAdminAccount keep one default administrator for the team account in every Region. AssociateAdminAccount needs a local AWS Organizations organization and accepts only its management account 000000000000, the one account local callers act as: an active member account is refused with InvalidOperationException because no local caller is in it, any other account ID with InvalidInputException, and a repeated association with InvalidOperationException. The API reference says the administrator must be a member account of the organization; whether AWS refuses the management account was not checked. RoleStatus is READY at once. PutAdminAccount, administrative scopes and the lists of administrators and member accounts are not served.",
+    "An association belongs to the organization it was made in: after that organization is deleted GetAdminAccount and DisassociateAdminAccount report ResourceNotFoundException, and the next AssociateAdminAccount removes the policies left from it. DisassociateAdminAccount deletes every policy of the account in all Regions and leaves Shield Advanced protections in place.",
+    "PutPolicy, GetPolicy, ListPolicies and DeletePolicy serve SHIELD_ADVANCED policies whose ResourceType is AWS::ElasticLoadBalancingV2::LoadBalancer (the Application Load Balancers of the Region) or AWS::CloudFront::Distribution (us-east-1 only). Refused with InvalidInputException before anything is stored: every other policy type and resource type, ResourceTypeList, ResourceTags, ResourceSetIds, PolicyOption, ORG_UNIT scope keys, DeleteUnusedFMManagedResources true, PolicyStatus OUT_OF_ADMIN_SCOPE and any ManagedServiceData other than a SHIELD_ADVANCED object with automaticResponseStatus IGNORED and both web ACL options false. An IncludeMap or ExcludeMap naming more than 200 accounts and a 51st policy in a Region report LimitExceededException.",
+    "Policy operations need the default administrator, otherwise InvalidOperationException (ListComplianceStatus, which does not model it, reports ResourceNotFoundException). PutPolicy also needs an active local Shield Advanced subscription, otherwise InvalidOperationException. An update sends PolicyId with the current PolicyUpdateToken; another token is refused with InvalidInputException, and TagList adds to the stored tags. The error codes AWS uses for these three refusals were not checked. Policy names need not be unique. ListPolicies pages by MaxResults with a simulator default of 100, and reports an unknown NextToken, like an out-of-range MaxResults, as ValidationException.",
+    "With RemediationEnabled true, PutPolicy creates a Shield Advanced protection named FMManagedShieldProtection-\u003cPolicyId\u003e (a simulator name) for each in-scope local resource that has none, in the transaction that stores the policy, up to the Shield Advanced quota of 1,000 protected resources per type. Nothing runs later: a resource created afterwards stays noncompliant until the next PutPolicy. No web ACL is created or associated, no member account is subscribed to Shield Advanced, and DeletePolicy removes only the policy, whatever DeleteAllPolicyResources says.",
+    "ListComplianceStatus and GetComplianceDetail evaluate on every read, against the engine clock and without AWS Config: a local resource is a violator with RESOURCE_MISSING_SHIELD_PROTECTION when no Shield Advanced protection names it, and every in-scope resource is one, with an AWSSHIELD_ADVANCED entry in IssueInfoMap, while the subscription is not in force. Only the account 000000000000 holds resources, so it is the only account reported, and only while it is in the policy scope: outside the scope ListComplianceStatus is empty, and GetComplianceDetail reports ResourceNotFoundException then and for any other account. ListComplianceStatus never returns a NextToken, and refuses one that is sent with ValidationException. ResourceId is the resource ARN (unverified against AWS), Violators holds at most 100 entries, and ExpiredAt is never returned.",
+    "Applications lists, protocols lists and resource sets are configuration metadata that no policy uses, held to the documented quotas of 10 lists of each kind and 20 resource sets per Region, 50 applications per list and 5 protocols per list (LimitExceededException beyond them). PutAppsList, PutProtocolsList and PutResourceSet only create new resources: ListId, Id, update tokens, previous list versions and ResourceSetStatus are refused, so delete and recreate a list or resource set to change it. Managed default lists are not served: ListAppsLists and ListProtocolsLists with DefaultLists true return no lists, and GetAppsList or GetProtocolsList with DefaultList true reports ResourceNotFoundException.",
+    "Every local caller acts as account 000000000000, including an identity that AWS Organizations binds to a member account. PutAdminAccount, GetAdminScope, ListAdminAccountsForOrganization, ListAdminsManagingAccount, ListMemberAccounts, GetViolationDetails, GetProtectionStatus, notification channels, resource set associations, discovered resources and third-party firewalls return UnknownOperationException with HTTP 501."
+  ],
+  "IAMPrefix": "fms",
+  "Issues": [
+    259
+  ],
+  "Model": "fms",
+  "Ops": [
+    {"Handle":"fms.AssociateAdminAccount.handle","Kind":"native","Name":"AssociateAdminAccount"},
+    {"Handle":"fms.GetAdminAccount.handle","Kind":"native","Name":"GetAdminAccount"},
+    {"Handle":"fms.DisassociateAdminAccount.handle","Kind":"native","Name":"DisassociateAdminAccount"},
+    {"Check":"fms.PutPolicy.check","Handle":"fms.PutPolicy.handle","Kind":"create","Name":"PutPolicy","Resource":"policy"},
+    {"Handle":"fms.GetPolicy.handle","Kind":"read","Lookup":"PolicyId","Name":"GetPolicy","Resource":"policy"},
+    {"Described":true,"Handle":"fms.ListPolicies.handle","Kind":"list","Name":"ListPolicies","Resource":"policy"},
+    {"Handle":"fms.DeletePolicy.handle","Kind":"delete","Lookup":"PolicyId","Name":"DeletePolicy","Resource":"policy"},
+    {"Handle":"fms.ListComplianceStatus.handle","Kind":"native","Name":"ListComplianceStatus"},
+    {"Handle":"fms.GetComplianceDetail.handle","Kind":"native","Name":"GetComplianceDetail"},
+    {"Check":"fms.PutAppsList.check","From":"AppsList","Kind":"create","Name":"PutAppsList","Resource":"appsList"},
+    {"Accept":["DefaultList"],"Check":"fms.GetAppsList.check","Kind":"read","Lookup":"ListId","Name":"GetAppsList","Resource":"appsList"},
+    {"Filters":{"DefaultLists":"DefaultList"},"Kind":"list","Name":"ListAppsLists","Resource":"appsList"},
+    {"Kind":"delete","Lookup":"ListId","Name":"DeleteAppsList","Resource":"appsList"},
+    {"Check":"fms.PutProtocolsList.check","From":"ProtocolsList","Kind":"create","Name":"PutProtocolsList","Resource":"protocolsList"},
+    {"Accept":["DefaultList"],"Check":"fms.GetProtocolsList.check","Kind":"read","Lookup":"ListId","Name":"GetProtocolsList","Resource":"protocolsList"},
+    {"Filters":{"DefaultLists":"DefaultList"},"Kind":"list","Name":"ListProtocolsLists","Resource":"protocolsList"},
+    {"Kind":"delete","Lookup":"ListId","Name":"DeleteProtocolsList","Resource":"protocolsList"},
+    {"Check":"fms.PutResourceSet.check","From":"ResourceSet","Kind":"create","Name":"PutResourceSet","Resource":"resourceSet"},
+    {"Kind":"read","Lookup":"Identifier","Name":"GetResourceSet","Resource":"resourceSet"},
+    {"Kind":"list","Name":"ListResourceSets","Resource":"resourceSet"},
+    {"Kind":"delete","Lookup":"Identifier","Name":"DeleteResourceSet","Resource":"resourceSet"},
+    {"Handle":"fms.TagResource.handle","Kind":"tag","Lookup":"ResourceArn","Name":"TagResource"},
+    {"Handle":"fms.UntagResource.handle","Kind":"untag","Lookup":"ResourceArn","Name":"UntagResource"},
+    {"Handle":"fms.ListTagsForResource.handle","Kind":"list-tags","Lookup":"ResourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:fms:{region}:{account}:applications-list/{id}","ARNMember":"AppsListArn","Generate":{"CreateTime":"$now","DefaultList":false,"LastUpdateTime":"$now","ListArn":"$arn"},"ID":"uuid","IDMember":"ListId","Kind":"appsList","Limit":10,"NameMember":"ListName","Shape":"AppsListData","Summary":"AppsListDataSummary","TagOnCreate":"TagResource"},
+    {"ARN":"arn:{partition}:fms:{region}:{account}:protocols-list/{id}","ARNMember":"ProtocolsListArn","Generate":{"CreateTime":"$now","DefaultList":false,"LastUpdateTime":"$now","ListArn":"$arn"},"ID":"uuid","IDMember":"ListId","Kind":"protocolsList","Limit":10,"NameMember":"ListName","Shape":"ProtocolsListData","Summary":"ProtocolsListDataSummary","TagOnCreate":"TagResource"},
+    {"ARN":"arn:{partition}:fms:{region}:{account}:resource-set/{id}","ARNMember":"ResourceSetArn","Generate":{"LastUpdateTime":"$now","ResourceSetStatus":"ACTIVE"},"ID":"alnum:22","IDMember":"Id","Kind":"resourceSet","Limit":20,"NameMember":"Name","Shape":"ResourceSet","Summary":"ResourceSetSummary","TagOnCreate":"TagResource"},
+    {"ARN":"arn:{partition}:fms:{region}:{account}:policy/{id}","ID":"uuid","IDMember":"PolicyId","Kind":"policy","Limit":50,"NameMember":"PolicyName","Shape":"Policy","Summary":"PolicySummary","TagOnCreate":"TagResource"}
+  ],
+  "Title": "AWS Firewall Manager"
+}

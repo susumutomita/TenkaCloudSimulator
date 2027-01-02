@@ -23,6 +23,19 @@ resources of this catalog. Issue #316 indexes the
 product plans; this catalog is the P0 engine and its first products, not
 the completion of #316.
 
+## Rust implementation
+
+The native Rust CLI uses the `azure-arm` feature for the configuration-only
+ARM catalog. The product table below describes the Go reference. With both
+`azure-blob` and `azure-queue` enabled, Rust supports the Storage accounts row
+below. ARM stores account and default service settings. Containers and queues
+use the local services' own records. Deleting a managed account also removes
+its local containers and queues. The configured account stays outside ARM.
+Storage account operations return HTTP 501 without both services.
+The Rust capability document, not this table, determines the supported set.
+No real Azure call, workload, network forwarding, secret access or external
+identity is introduced.
+
 ## Products
 
 | Product | Namespace and api-version | Bound operations | Bounds |

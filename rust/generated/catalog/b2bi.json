@@ -1,0 +1,50 @@
+{
+  "Bounds": [
+    "Profiles, capabilities, transformers and partnerships are stored records. StartTransformerJob and GetTransformerJob transform exactly one documented file: an ASC X12 850 purchase order of version 004010 (one interchange, one functional group, one transaction set, at most one N1*ST ship-to loop (a second one makes the job fail), a newline or any other single-character segment terminator declared by ISA, at most 200 PO1 lines and 64 KiB) from a same-Region S3 object into JSON in a same-Region bucket, using the simulator's built-in mapping of BEG, the N1 ST name loop, PO1 and PID to the purchaseOrder document of the AWS inbound tutorial. The stored mapping template (JSONata or XSLT) is not evaluated and no other transaction set, version, format, EDI direction or X12 acknowledgement is produced. TestMapping, TestParsing, TestConversion, GenerateMapping and CreateStarterMappingTemplate return UnknownOperationException with HTTP 501, and no EDI file is received, delivered or routed through partnerships or capabilities.",
+    "A transformer job runs to completion inside StartTransformerJob, so GetTransformerJob reports succeeded or failed and never running. A malformed or inconsistent X12 file creates a failed job with a message and writes no output. A job is refused with ValidationException, creating nothing, when the transformer is not X12 850 4010 with fileFormat JSON, the input object does not exist in the Region, the output bucket is missing or in another Region (checked for every file, valid or not), the output key is not empty or a prefix ending in /, or, for a valid file, the S3 store is full when the output is written. The output file is named \u003cinput file name\u003e.\u003cUTC time with milliseconds\u003e.json under the output prefix. clientToken is reserved by AWS, accepted and ignored, so a repeated call starts another job. Jobs are listed by no operation, are readable only by the transformerId that started them, and are not found after 30 days (evaluated against the engine clock on read; expired rows are deleted by the next StartTransformerJob in the Region). At most 500 jobs are retained per Region, a simulator limit.",
+    "IAM: StartTransformerJob and GetTransformerJob are authorized as b2bi actions on the transformer ARN as this simulator stores it (transformers/\u003cid\u003e; the official reference spells it transformer/\u003cid\u003e). AWS itself reads the input and writes the output as b2bi.amazonaws.com, so the buckets must carry bucket policies that allow that service principal (user guide b2bi-prereq.html). This simulator differs in two ways: it never requires or evaluates such a bucket policy, and it instead requires the caller's own s3:GetObject on the input object and s3:PutObject on the output object, which the official reference does not list for these operations. The output is a new version of the output key in the native S3 store, written in the same transaction as the job.",
+    "Profiles are limited to five per Region as documented; the other limits of 100 per Region are simulator limits. A profile never creates a log group, so logGroupName is not returned and logging only records ENABLED or DISABLED. Updating a profile cannot change logging, as the official UpdateProfile has no such member.",
+    "Transformers are created with status inactive and UpdateTransformer may set active or inactive; neither changes whether a transformer job runs: StartTransformerJob does not look at status. Mapping templates, sample documents and the S3 locations and instruction documents of capabilities are stored as given: no bucket or key is read or checked.",
+    "A partnership stores the profileId and capability IDs it was given without checking that the profile or capabilities exist, and deleting a profile, capability or transformer does not check for partnerships or capabilities that mention it. The official name patterns, lengths and enumerations are validated. clientToken is accepted and replays the original resource for identical input.",
+    "Tags apply to the four resource kinds by ARN (arn:aws:b2bi:region:account:profiles/id, capabilities/id, transformers/id, partnerships/id)."
+  ],
+  "IAMPrefix": "b2bi",
+  "Issues": [
+    78
+  ],
+  "Model": "b2bi",
+  "Ops": [
+    {"Kind":"create","Name":"CreateProfile","Resource":"profile"},
+    {"Kind":"read","Lookup":"profileId","Name":"GetProfile","Resource":"profile"},
+    {"Kind":"list","Name":"ListProfiles","Resource":"profile"},
+    {"Fields":["name","email","phone","businessName"],"Kind":"update","Lookup":"profileId","Name":"UpdateProfile","Resource":"profile","Touch":["modifiedAt"]},
+    {"Kind":"delete","Lookup":"profileId","Name":"DeleteProfile","Resource":"profile"},
+    {"Kind":"create","Name":"CreateCapability","Resource":"capability"},
+    {"Kind":"read","Lookup":"capabilityId","Name":"GetCapability","Resource":"capability"},
+    {"Kind":"list","Name":"ListCapabilities","Resource":"capability"},
+    {"Fields":["name","configuration","instructionsDocuments"],"Kind":"update","Lookup":"capabilityId","Name":"UpdateCapability","Resource":"capability","Touch":["modifiedAt"]},
+    {"Kind":"delete","Lookup":"capabilityId","Name":"DeleteCapability","Resource":"capability"},
+    {"Kind":"create","Name":"CreateTransformer","Resource":"transformer"},
+    {"Kind":"read","Lookup":"transformerId","Name":"GetTransformer","Resource":"transformer"},
+    {"Kind":"list","Name":"ListTransformers","Resource":"transformer"},
+    {"Fields":["name","status","fileFormat","mappingTemplate","ediType","sampleDocument","inputConversion","mapping","outputConversion","sampleDocuments"],"Kind":"update","Lookup":"transformerId","Name":"UpdateTransformer","Resource":"transformer","Touch":["modifiedAt"]},
+    {"Kind":"delete","Lookup":"transformerId","Name":"DeleteTransformer","Resource":"transformer"},
+    {"Check":"b2bi.CreatePartnership.check","Kind":"create","Name":"CreatePartnership","Resource":"partnership"},
+    {"Kind":"read","Lookup":"partnershipId","Name":"GetPartnership","Resource":"partnership"},
+    {"Filters":{"profileId":"profileId"},"Kind":"list","Name":"ListPartnerships","Resource":"partnership"},
+    {"Check":"b2bi.UpdatePartnership.check","Fields":["name","capabilities","capabilityOptions"],"Kind":"update","Lookup":"partnershipId","Name":"UpdatePartnership","Resource":"partnership","Touch":["modifiedAt"]},
+    {"Kind":"delete","Lookup":"partnershipId","Name":"DeletePartnership","Resource":"partnership"},
+    {"Handle":"b2bi.StartTransformerJob.handle","Kind":"native","Name":"StartTransformerJob"},
+    {"Handle":"b2bi.GetTransformerJob.handle","Kind":"native","Name":"GetTransformerJob"},
+    {"Kind":"tag","Lookup":"ResourceARN","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"ResourceARN","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"ResourceARN","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:b2bi:{region}:{account}:profiles/{id}","ARNMember":"profileArn","Generate":{"createdAt":"$now"},"ID":"alnum:25:p-","IDMember":"profileId","Kind":"profile","Limit":5,"Shape":"GetProfileResponse","Summary":"ProfileSummary"},
+    {"ARN":"arn:{partition}:b2bi:{region}:{account}:capabilities/{id}","ARNMember":"capabilityArn","Generate":{"createdAt":"$now"},"ID":"alnum:25:ca-","IDMember":"capabilityId","Kind":"capability","Limit":100,"Shape":"GetCapabilityResponse","Summary":"CapabilitySummary"},
+    {"ARN":"arn:{partition}:b2bi:{region}:{account}:transformers/{id}","ARNMember":"transformerArn","Generate":{"createdAt":"$now","status":"inactive"},"ID":"alnum:25:tr-","IDMember":"transformerId","Kind":"transformer","Limit":100,"Shape":"GetTransformerResponse","Summary":"TransformerSummary"},
+    {"ARN":"arn:{partition}:b2bi:{region}:{account}:partnerships/{id}","ARNMember":"partnershipArn","Generate":{"createdAt":"$now"},"ID":"alnum:25:ps-","IDMember":"partnershipId","Kind":"partnership","Limit":100,"Shape":"GetPartnershipResponse","Summary":"PartnershipSummary"}
+  ],
+  "Title": "AWS B2B Data Interchange"
+}

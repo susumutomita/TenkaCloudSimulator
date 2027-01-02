@@ -1,0 +1,22 @@
+{
+  "answers": "local saved state only; no external DNS",
+  "changesPerBatch": 100,
+  "cloudFormation": false,
+  "console": true,
+  "operations": [
+    "CreateHostedZone",
+    "GetHostedZone",
+    "ListHostedZones",
+    "DeleteHostedZone",
+    "ChangeResourceRecordSets",
+    "ListResourceRecordSets",
+    "GetChange",
+    "TestDNSAnswer"
+  ],
+  "privateZones": false,
+  "protocol": "REST/XML 2013-04-01",
+  "publicZonesOnly": true,
+  "recordSetsPerZone": 1000,
+  "retainedChanges": 10000,
+  "zoneLimit": 100
+}

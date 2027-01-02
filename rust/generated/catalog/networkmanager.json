@@ -1,0 +1,57 @@
+{
+  "Bounds": [
+    "Global networks, sites and devices are AVAILABLE global inventory metadata: no transit gateway is registered, no route, topology, event or monitoring data is collected, and AWS locations and subnet ARNs are stored without checks. Unknown identifiers in GlobalNetworkIds, SiteIds or DeviceIds are refused with ResourceNotFoundException.",
+    "Devices cannot be placed at a site (SiteId is refused), because the simulator does not track site references; links, link and connection associations, connect peers, transit gateway registrations, Cloud WAN connect, Site-to-Site VPN, Direct Connect gateway and transit gateway route table attachments, peerings, network function groups, routing policies and prefix list associations return UnknownOperationException with HTTP 501.",
+    "Cloud WAN core networks, policy versions, change sets and VPC attachments are stored natively in the team's SQLite database (one core network per global network, 10,000 policy versions, 5 attachments per VPC and 5,000 per core network). Core networks and attachments become AVAILABLE synchronously; a policy version is parsed synchronously and a refused document answers CoreNetworkPolicyException with simulator error codes and JSON paths. Network function groups, routing policies and attachment routing policy rules are refused.",
+    "GetNetworkRoutes evaluates the LIVE policy on read for a CoreNetworkSegmentEdge route table: the CIDRs of AVAILABLE VPC attachments of the segment (unless it isolates attachments) and of shared segments, and create-route static routes. No traffic flows and no BGP session exists.",
+    "Deleting a global network that still has sites, devices or a core network is refused."
+  ],
+  "Global": true,
+  "IAMPrefix": "networkmanager",
+  "Issues": [
+    296
+  ],
+  "Model": "networkmanager",
+  "Ops": [
+    {"Kind":"create","Name":"CreateGlobalNetwork","Resource":"globalNetwork"},
+    {"Kind":"list","Name":"DescribeGlobalNetworks","Names":"GlobalNetworkIds","Resource":"globalNetwork"},
+    {"Fields":["Description"],"Kind":"update","Lookup":"GlobalNetworkId","Name":"UpdateGlobalNetwork","Resource":"globalNetwork"},
+    {"CheckInUse":"networkmanager.DeleteGlobalNetwork.checkInUse","Kind":"delete","Lookup":"GlobalNetworkId","Name":"DeleteGlobalNetwork","Resource":"globalNetwork","Set":{"State":"DELETING"}},
+    {"Kind":"create","Name":"CreateSite","Parent":"GlobalNetworkId","Resource":"site"},
+    {"Kind":"list","Name":"GetSites","Names":"SiteIds","Parent":"GlobalNetworkId","Resource":"site"},
+    {"Fields":["Description","Location"],"Kind":"update","Lookup":"SiteId","Name":"UpdateSite","Parent":"GlobalNetworkId","Resource":"site"},
+    {"Kind":"delete","Lookup":"SiteId","Name":"DeleteSite","Parent":"GlobalNetworkId","Resource":"site","Set":{"State":"DELETING"}},
+    {"Check":"networkmanager.CreateDevice.check","Kind":"create","Name":"CreateDevice","Parent":"GlobalNetworkId","Resource":"device"},
+    {"Filters":{"SiteId":"SiteId"},"Kind":"list","Name":"GetDevices","Names":"DeviceIds","Parent":"GlobalNetworkId","Resource":"device"},
+    {"Check":"networkmanager.UpdateDevice.check","Fields":["AWSLocation","Description","Type","Vendor","Model","SerialNumber","Location"],"Kind":"update","Lookup":"DeviceId","Name":"UpdateDevice","Parent":"GlobalNetworkId","Resource":"device"},
+    {"Kind":"delete","Lookup":"DeviceId","Name":"DeleteDevice","Parent":"GlobalNetworkId","Resource":"device","Set":{"State":"DELETING"}},
+    {"Handle":"networkmanager.TagResource.handle","Kind":"tag","Lookup":"ResourceArn","Name":"TagResource"},
+    {"Handle":"networkmanager.UntagResource.handle","Kind":"untag","Lookup":"ResourceArn","Name":"UntagResource"},
+    {"Handle":"networkmanager.ListTagsForResource.handle","Kind":"list-tags","Lookup":"ResourceArn","Name":"ListTagsForResource"},
+    {"Handle":"networkmanager.CreateCoreNetwork.handle","Kind":"native","Name":"CreateCoreNetwork"},
+    {"Handle":"networkmanager.GetCoreNetwork.handle","Kind":"native","Name":"GetCoreNetwork"},
+    {"Handle":"networkmanager.ListCoreNetworks.handle","Kind":"native","Name":"ListCoreNetworks"},
+    {"Handle":"networkmanager.UpdateCoreNetwork.handle","Kind":"native","Name":"UpdateCoreNetwork"},
+    {"Handle":"networkmanager.DeleteCoreNetwork.handle","Kind":"native","Name":"DeleteCoreNetwork"},
+    {"Handle":"networkmanager.PutCoreNetworkPolicy.handle","Kind":"native","Name":"PutCoreNetworkPolicy"},
+    {"Handle":"networkmanager.GetCoreNetworkPolicy.handle","Kind":"native","Name":"GetCoreNetworkPolicy"},
+    {"Handle":"networkmanager.ListCoreNetworkPolicyVersions.handle","Kind":"native","Name":"ListCoreNetworkPolicyVersions"},
+    {"Handle":"networkmanager.DeleteCoreNetworkPolicyVersion.handle","Kind":"native","Name":"DeleteCoreNetworkPolicyVersion"},
+    {"Handle":"networkmanager.RestoreCoreNetworkPolicyVersion.handle","Kind":"native","Name":"RestoreCoreNetworkPolicyVersion"},
+    {"Handle":"networkmanager.GetCoreNetworkChangeSet.handle","Kind":"native","Name":"GetCoreNetworkChangeSet"},
+    {"Handle":"networkmanager.ExecuteCoreNetworkChangeSet.handle","Kind":"native","Name":"ExecuteCoreNetworkChangeSet"},
+    {"Handle":"networkmanager.CreateVpcAttachment.handle","Kind":"native","Name":"CreateVpcAttachment"},
+    {"Handle":"networkmanager.GetVpcAttachment.handle","Kind":"native","Name":"GetVpcAttachment"},
+    {"Handle":"networkmanager.AcceptAttachment.handle","Kind":"native","Name":"AcceptAttachment"},
+    {"Handle":"networkmanager.RejectAttachment.handle","Kind":"native","Name":"RejectAttachment"},
+    {"Handle":"networkmanager.DeleteAttachment.handle","Kind":"native","Name":"DeleteAttachment"},
+    {"Handle":"networkmanager.ListAttachments.handle","Kind":"native","Name":"ListAttachments"},
+    {"Handle":"networkmanager.GetNetworkRoutes.handle","Kind":"native","Name":"GetNetworkRoutes"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:networkmanager::{account}:global-network/{id}","ARNMember":"GlobalNetworkArn","Generate":{"CreatedAt":"$now","State":"AVAILABLE"},"ID":"hex:17:global-network-","IDMember":"GlobalNetworkId","Kind":"globalNetwork","Limit":5,"Shape":"GlobalNetwork"},
+    {"ARN":"arn:{partition}:networkmanager::{account}:site/{parent}/{id}","ARNMember":"SiteArn","Generate":{"CreatedAt":"$now","GlobalNetworkId":"$parentId","State":"AVAILABLE"},"ID":"hex:17:site-","IDMember":"SiteId","Kind":"site","Limit":50,"Parent":"globalNetwork","ParentMember":"GlobalNetworkId","Shape":"Site"},
+    {"ARN":"arn:{partition}:networkmanager::{account}:device/{parent}/{id}","ARNMember":"DeviceArn","Generate":{"CreatedAt":"$now","GlobalNetworkId":"$parentId","State":"AVAILABLE"},"ID":"hex:17:device-","IDMember":"DeviceId","Kind":"device","Limit":50,"Parent":"globalNetwork","ParentMember":"GlobalNetworkId","Shape":"Device"}
+  ],
+  "Title": "AWS Network Manager"
+}

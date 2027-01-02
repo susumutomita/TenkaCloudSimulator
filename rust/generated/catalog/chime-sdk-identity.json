@@ -1,0 +1,27 @@
+{
+  "Bounds": [
+    "App instances are stored records and AppInstanceUsers are records of their own table that belong to one app instance: no identity can sign in, and no push endpoint exists. An AppInstanceUser serves as the x-amz-chime-bearer of the chime-sdk-messaging channel operations. DeleteAppInstance removes its users, and through them their channel memberships, together with its channels. UpdateAppInstanceUser, admins, bots, user endpoints, retention settings and expiration settings return UnknownOperationException with HTTP 501.",
+    "CreateAppInstanceUser refuses Tags and ExpirationSettings (nothing deletes a user on a schedule) and Metadata over 1024 UTF-8 bytes with BadRequestException; a user ID already taken in the app instance answers ConflictException unless the request repeats the one that created it, which returns the same ARN. A missing or other-Region app instance or user answers BadRequestException, the modeled validation error of these operations. At most 100,000 users per app instance exist (the documented quota, ResourceLimitExceededException). ListAppInstanceUsers pages by creation order with a default page of 50 (a simulator choice inside the documented 1 to 50 range). CreateAppInstanceUser is authorized on *, the other user operations on the user ARN and ListAppInstanceUsers on app-instance/id/user/*.",
+    "The tag operations are not bound here: all Amazon Chime SDK models share the same tag routes and the engine serves them from the voice model only (see the chime-sdk-voice bounds), so CreateAppInstance refuses Tags. At most 25 app instances per Region exist as a simulator limit, and the ARN form app-instance/id is inferred."
+  ],
+  "IAMPrefix": "chime",
+  "Issues": [
+    90
+  ],
+  "Model": "chime-sdk-identity",
+  "Ops": [
+    {"Check":"chime-sdk-identity.CreateAppInstance.check","Kind":"create","Name":"CreateAppInstance","Resource":"appInstance"},
+    {"Kind":"read","Lookup":"AppInstanceArn","Name":"DescribeAppInstance","Resource":"appInstance"},
+    {"Kind":"list","Name":"ListAppInstances","Resource":"appInstance"},
+    {"Fields":["Name","Metadata"],"Kind":"update","Lookup":"AppInstanceArn","Name":"UpdateAppInstance","Resource":"appInstance","Touch":["LastUpdatedTimestamp"]},
+    {"Kind":"delete","Lookup":"AppInstanceArn","Name":"DeleteAppInstance","Resource":"appInstance"},
+    {"Check":"chime-sdk-identity.CreateAppInstanceUser.check","Handle":"chime-sdk-identity.CreateAppInstanceUser.handle","Kind":"native","Name":"CreateAppInstanceUser"},
+    {"Handle":"chime-sdk-identity.DescribeAppInstanceUser.handle","Kind":"native","Name":"DescribeAppInstanceUser"},
+    {"Handle":"chime-sdk-identity.ListAppInstanceUsers.handle","Kind":"native","Name":"ListAppInstanceUsers"},
+    {"Handle":"chime-sdk-identity.DeleteAppInstanceUser.handle","Kind":"native","Name":"DeleteAppInstanceUser"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:chime:{region}:{account}:app-instance/{id}","ARNMember":"AppInstanceArn","Generate":{"CreatedTimestamp":"$now","LastUpdatedTimestamp":"$now"},"ID":"uuid","Kind":"appInstance","Limit":25,"Shape":"AppInstance","Summary":"AppInstanceSummary"}
+  ],
+  "Title": "Amazon Chime SDK Identity"
+}

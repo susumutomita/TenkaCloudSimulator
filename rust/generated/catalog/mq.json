@@ -1,0 +1,43 @@
+{
+  "Bounds": [
+    "Configurations, brokers and ActiveMQ users are stored locally. The simulator serves no broker endpoint, web console URL or message transport: brokers carry no BrokerInstances, users cannot authenticate, and no message is accepted, stored or delivered. Message delivery needs its own protocol and is not implemented.",
+    "A broker is CREATION_IN_PROGRESS, REBOOT_IN_PROGRESS or DELETION_IN_PROGRESS for 3 seconds (a simulator choice) and then RUNNING or gone, evaluated on each read against the engine clock. Updates, reboots, deletion and user changes require RUNNING: UpdateBroker, CreateUser and UpdateUser answer ConflictException, while RebootBroker, DeleteBroker and DeleteUser, which model none, answer BadRequestException. CREATION_FAILED, CRITICAL_ACTION_REQUIRED and REPLICA are never reported.",
+    "UpdateBroker records EngineVersion, HostInstanceType, SecurityGroups and Configuration as pending values that RebootBroker applies when it is accepted; AutoMinorVersionUpgrade and MaintenanceWindowStartTime apply at once. Broker engine versions use numeric major.minor or major.minor.patch. Downgrades are refused. Both the running and pending versions must allow disabling automatic minor upgrades. Engine versions, instance types, subnets, security groups and KMS keys are not checked against a catalog or another service.",
+    "Revision 1 of a configuration holds no document: DescribeConfigurationRevision refuses it and UpdateConfiguration writes revision 2 onward. Data is checked for syntax only (well-formed ActiveMQ XML under the activemq core namespace, or Cuttlefish key = value lines) and is neither sanitized nor applied to a broker.",
+    "Passwords are validated against the documented rules and then discarded; they are never stored or returned. User changes apply at once rather than at the next reboot, and UserPendingChanges is never reported.",
+    "LDAP and CONFIG_MANAGED authentication, LdapServerMetadata, CloudWatch logging, customer managed keys, data replication (DataReplicationMode CRDR, DataReplicationPrimaryBrokerArn, ReplicationUser true and Promote), DescribeBrokerEngineTypes and DescribeBrokerInstanceOptions are refused or answer HTTP 501. DataReplicationMode NONE is accepted and stores nothing. A CreateBroker replay with the same CreatorRequestId compares every member except passwords and ReplicationUser, and counts as omitted a value stored and reported exactly as an omitted member: AuthenticationStrategy SIMPLE, AutoMinorVersionUpgrade true, a UTC or empty MaintenanceWindowStartTime TimeZone, a Logs that turns no logging on, empty Tags and SubnetIds, DataReplicationMode NONE, and a user's ConsoleAccess false and empty Groups. Page size is 5 to 100 (default 20) as documented. Local caps: 50 brokers and 100 configurations per Region, 100 revisions per configuration, 100 users per broker, 32 KiB of configuration data."
+  ],
+  "IAMPrefix": "mq",
+  "Issues": [
+    80
+  ],
+  "Model": "mq",
+  "Ops": [
+    {"Described":true,"Handle":"mq.CreateConfiguration.handle","Kind":"create","Name":"CreateConfiguration","Resource":"configuration"},
+    {"Described":true,"Handle":"mq.DescribeConfiguration.handle","Kind":"read","Lookup":"ConfigurationId","Name":"DescribeConfiguration","Resource":"configuration"},
+    {"Described":true,"Handle":"mq.ListConfigurations.handle","Kind":"list","Name":"ListConfigurations","Resource":"configuration"},
+    {"Handle":"mq.UpdateConfiguration.handle","Kind":"native","Name":"UpdateConfiguration"},
+    {"Handle":"mq.DescribeConfigurationRevision.handle","Kind":"native","Name":"DescribeConfigurationRevision"},
+    {"Handle":"mq.ListConfigurationRevisions.handle","Kind":"native","Name":"ListConfigurationRevisions"},
+    {"Handle":"mq.DeleteConfiguration.handle","Kind":"native","Name":"DeleteConfiguration"},
+    {"Handle":"mq.CreateBroker.handle","Kind":"native","Name":"CreateBroker"},
+    {"Handle":"mq.DescribeBroker.handle","Kind":"native","Name":"DescribeBroker"},
+    {"Handle":"mq.ListBrokers.handle","Kind":"native","Name":"ListBrokers"},
+    {"Handle":"mq.UpdateBroker.handle","Kind":"native","Name":"UpdateBroker"},
+    {"Handle":"mq.RebootBroker.handle","Kind":"native","Name":"RebootBroker"},
+    {"Handle":"mq.DeleteBroker.handle","Kind":"native","Name":"DeleteBroker"},
+    {"Handle":"mq.CreateUser.handle","Kind":"native","Name":"CreateUser"},
+    {"Handle":"mq.DescribeUser.handle","Kind":"native","Name":"DescribeUser"},
+    {"Handle":"mq.ListUsers.handle","Kind":"native","Name":"ListUsers"},
+    {"Handle":"mq.UpdateUser.handle","Kind":"native","Name":"UpdateUser"},
+    {"Handle":"mq.DeleteUser.handle","Kind":"native","Name":"DeleteUser"},
+    {"Kind":"tag","Lookup":"ResourceArn","Name":"CreateTags"},
+    {"Kind":"untag","Lookup":"ResourceArn","Name":"DeleteTags"},
+    {"Kind":"list-tags","Lookup":"ResourceArn","Name":"ListTags"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:mq:{region}:{account}:configuration:{id}","ARNMember":"Arn","Generate":{"AuthenticationStrategy":"SIMPLE","ConfigurationId":"$id","Created":"$now","LatestRevision":{"Created":"$now","Revision":1}},"ID":"hex:32:c-","IDMember":"Id","Kind":"configuration","Limit":100,"NameMember":"Name","Shape":"DescribeConfigurationResponse","Summary":"Configuration"},
+    {"ARN":"arn:{partition}:mq:{region}:{account}:broker:{name}:{id}","ARNMember":"BrokerArn","Gone":"mq.Resources.broker.gone","ID":"uuid","IDMember":"BrokerId","Kind":"broker","Limit":50,"NameMember":"BrokerName","Shape":"DescribeBrokerResponse","Summary":"BrokerSummary"}
+  ],
+  "Title": "Amazon MQ"
+}

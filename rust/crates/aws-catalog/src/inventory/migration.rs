@@ -1,0 +1,342 @@
+//! Local Migration Hub stream records and timestamped reports.
+use super::*;
+use crate::{
+    mutation, raw,
+    store::{read, write},
+};
+use rusqlite::OptionalExtension;
+
+pub(crate) const MIGRATION: &[Attachment] = &[
+    ("mgh.CreateProgressUpdateStream", Hook::Handle(handle)),
+    ("mgh.DeleteProgressUpdateStream", Hook::Handle(handle)),
+    ("mgh.ImportMigrationTask", Hook::Handle(handle)),
+    (
+        "mgh.AssociateDiscoveredResource.handle",
+        Hook::Handle(handle),
+    ),
+    (
+        "mgh.DisassociateDiscoveredResource.handle",
+        Hook::Handle(handle),
+    ),
+    ("mgh.NotifyMigrationTaskState.handle", Hook::Handle(handle)),
+    ("mgh.NotifyApplicationState.handle", Hook::Handle(handle)),
+    ("mgh.DescribeApplicationState.handle", Hook::Handle(handle)),
+];
+
+fn handle(q: &mut Lookup, input: &Input, projection: &mut Projection) -> Result<Fields> {
+    let base = format!(
+        "arn:aws:mgh:{}:{}:progressUpdateStream",
+        q.call.region, q.env.account
+    );
+    let arn = match q.call.name {
+        "CreateProgressUpdateStream" | "DeleteProgressUpdateStream" => {
+            format!("{base}/{}", text(q.input, "ProgressUpdateStreamName"))
+        }
+        "ImportMigrationTask"
+        | "NotifyMigrationTaskState"
+        | "AssociateDiscoveredResource"
+        | "DisassociateDiscoveredResource" => format!(
+            "{base}/{}/migrationTask/{}",
+            text(q.input, "ProgressUpdateStream"),
+            text(q.input, "MigrationTaskName")
+        ),
+        _ => "*".to_string(),
+    };
+    if matches!(input.get("DryRun"), Some(Canonical::Bool(true))) {
+        let err = match q.auth.authorize(&arn) {
+            Ok(()) => attach::fault(
+                "validation",
+                "DryRunOperation",
+                "The caller is authorized for this operation.",
+            ),
+            Err(e) if e.fault.kind == "denied" => attach::fault(
+                "validation",
+                "UnauthorizedOperation",
+                "The caller lacks permission for this dry run.",
+            ),
+            Err(e) => e,
+        };
+        return Err(err.into());
+    }
+    if matches!(
+        q.call.name,
+        "CreateProgressUpdateStream" | "DeleteProgressUpdateStream" | "ImportMigrationTask"
+    ) {
+        let mut fields = q.input.clone();
+        fields.remove("DryRun");
+        let mut args = input.clone();
+        args.remove("DryRun");
+        let mut local = Lookup {
+            rds: q.rds,
+            db: q.db,
+            call: q.call,
+            input: &fields,
+            env: q.env,
+            auth: q.auth,
+            owner: q.owner.clone(),
+            ancestor: q.ancestor.clone(),
+        };
+        return attach::generic(&mut local, &args, projection);
+    }
+    q.auth.authorize(&arn)?;
+    let date = match input.get("UpdateDateTime") {
+        Some(Canonical::Timestamp(t)) => *t,
+        _ => q.env.now,
+    };
+    if q.call.name == "NotifyMigrationTaskState" {
+        return notify_task(q, &arn, date);
+    }
+    if q.call.region != "us-east-1" {
+        return Err(attach::fault(
+            "validation",
+            "HomeRegionNotSetException",
+            "The local Migration Hub inventory is served in us-east-1.",
+        )
+        .into());
+    }
+    if matches!(
+        q.call.name,
+        "AssociateDiscoveredResource" | "DisassociateDiscoveredResource"
+    ) {
+        return associate(q, &arn);
+    }
+    let id = text(q.input, "ApplicationId");
+    let tx = mutation::begin(q.call.request, q.db)?;
+    let (status, updated) = tx
+        .query_row(
+            "SELECT coalesce(s.status,'NOT_STARTED'),s.updated FROM aws_ads_configurations c
+ LEFT JOIN aws_mgh_application_states s ON s.app=c.id
+ WHERE c.region=? AND c.id=? AND c.kind='APPLICATION'",
+            [q.call.region.as_str(), id],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)),
+        )
+        .optional()?
+        .ok_or_else(|| attach::missing("The imported application does not exist."))?;
+    if q.call.name == "DescribeApplicationState" {
+        let mut doc = json!({"ApplicationStatus":status});
+        if let Some(t) = updated {
+            doc["LastUpdatedTime"] = json!(t)
+        }
+        return attach::reply(q, &doc);
+    }
+    let next = text(q.input, "Status");
+    if let Some(t) = updated {
+        let prior = parse(&t)?;
+        if date < prior || date == prior && next != status {
+            return Err(Failure::from(raw::Fault::invalid(
+                "The application report conflicts with a newer or simultaneous stored report.",
+            ))
+            .into());
+        }
+    }
+    write::exactly_one(tx.execute(
+        "INSERT INTO aws_mgh_application_states(app,status,updated) VALUES(?,?,?)
+ ON CONFLICT(app) DO UPDATE SET status=excluded.status,updated=excluded.updated",
+        rusqlite::params![id, next, stamp::format(date)],
+    ))?;
+    mutation::commit(q.call.request, tx)?;
+    Ok(Fields::new())
+}
+
+fn parse(t: &str) -> Result<OffsetDateTime> {
+    Ok(
+        OffsetDateTime::parse(t, &time::format_description::well_known::Rfc3339)
+            .map_err(|_| attach::internal())?,
+    )
+}
+
+fn notify_task(q: &Lookup, arn: &str, date: OffsetDateTime) -> Result<Fields> {
+    let tx = mutation::begin(q.call.request, q.db)?;
+    let mut task = match read::find_arn(&tx, "mgh", arn) {
+        Err(store::Error::Database(rusqlite::Error::QueryReturnedNoRows)) => {
+            return Err(attach::missing("The migration task does not exist.").into());
+        }
+        result => result?,
+    };
+    let state = q.input.get("Task").ok_or_else(attach::internal)?;
+    if let Some(previous) = task.document.get("Task") {
+        let old = parse(text(&task.document, "UpdateDateTime"))?;
+        if date < old {
+            return Err(Failure::from(raw::Fault::invalid(
+                "The update predates the stored task report.",
+            ))
+            .into());
+        }
+        if date == old {
+            if state != previous {
+                return Err(Failure::from(raw::Fault::invalid(
+                    "A different task report already exists at that time.",
+                ))
+                .into());
+            }
+            return Ok(Fields::new());
+        }
+    }
+    let count: i64 = tx.query_row(
+        "SELECT count(*) FROM aws_mgh_updates WHERE task=?",
+        [arn],
+        |r| r.get(0),
+    )?;
+    if count >= 1000 {
+        return Err(attach::fault(
+            "limit",
+            "",
+            "The local migration inventory limit was reached.",
+        )
+        .into());
+    }
+    let data = String::from_utf8(raw::encode(state).map_err(Failure::from)?)
+        .map_err(|_| attach::internal())?;
+    let stamp = stamp::format(date);
+    task.document.insert("Task".into(), state.clone());
+    task.document
+        .insert("UpdateDateTime".into(), Raw::String(stamp.clone()));
+    write::update_row(&tx, &task)?;
+    write::exactly_one(tx.execute(
+        "INSERT INTO aws_mgh_updates(task,updated,state) VALUES(?,?,?)",
+        rusqlite::params![arn, stamp, data],
+    ))?;
+    mutation::commit(q.call.request, tx)?;
+    Ok(Fields::new())
+}
+
+fn associate(q: &Lookup, arn: &str) -> Result<Fields> {
+    let tx = mutation::begin(q.call.request, q.db)?;
+    match read::find_arn(&tx, "mgh", arn) {
+        Err(store::Error::Database(rusqlite::Error::QueryReturnedNoRows)) => {
+            return Err(attach::missing("The migration task does not exist.").into());
+        }
+        result => {
+            result?;
+        }
+    }
+    if q.call.name == "DisassociateDiscoveredResource" {
+        if tx.execute(
+            "DELETE FROM aws_mgh_associations WHERE task=? AND server=?",
+            [arn, text(q.input, "ConfigurationId")],
+        )? == 0
+        {
+            return Err(attach::missing("The association does not exist.").into());
+        }
+    } else {
+        let Some(Raw::Object(resource)) = q.input.get("DiscoveredResource") else {
+            return Err(attach::internal().into());
+        };
+        let id = text(resource, "ConfigurationId");
+        let desc = text(resource, "Description");
+        let exists:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM aws_ads_configurations WHERE id=? AND region=? AND kind='SERVER')",[id,q.call.region.as_str()],|r|r.get(0))?;
+        if !exists {
+            return Err(attach::missing("The imported server does not exist.").into());
+        }
+        let prior: Option<String> = tx
+            .query_row(
+                "SELECT description FROM aws_mgh_associations WHERE task=? AND server=?",
+                [arn, id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(prior) = prior {
+            if prior != desc {
+                return Err(Failure::from(raw::Fault::invalid(
+                    "Remove the existing association before changing its description.",
+                ))
+                .into());
+            }
+            return Ok(Fields::new());
+        }
+        let count: i64 = tx.query_row(
+            "SELECT count(*) FROM aws_mgh_associations WHERE task=?",
+            [arn],
+            |r| r.get(0),
+        )?;
+        if count >= 100 {
+            return Err(attach::fault(
+                "limit",
+                "",
+                "The local migration inventory limit was reached.",
+            )
+            .into());
+        }
+        write::exactly_one(tx.execute(
+            "INSERT INTO aws_mgh_associations(task,server,description) VALUES(?,?,?)",
+            [arn, id, desc],
+        ))?;
+    }
+    mutation::commit(q.call.request, tx)?;
+    Ok(Fields::new())
+}
+
+pub(super) fn deletion(q: &mut Lookup) -> Result<Fields> {
+    let region = q.call.region.as_str();
+    if q.call.name == "DescribeBatchDeleteConfigurationTask" {
+        let data: String =
+            q.db.query_row(
+                "SELECT doc FROM aws_ads_tasks WHERE region=? AND kind='DELETE' AND id=?",
+                [region, text(q.input, "taskId")],
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| attach::missing("The deletion task does not exist."))?;
+        let task: Value = serde_json::from_str(&data).map_err(|_| attach::internal())?;
+        return attach::reply(q, &json!({"task":task}));
+    }
+    let Some(Raw::Array(ids)) = q.input.get("configurationIds") else {
+        return Err(attach::internal().into());
+    };
+    if ids.len() > 200 {
+        return Err(attach::fault(
+            "validation",
+            "LimitExceededException",
+            "The limit of 200 configuration IDs per request has been exceeded.",
+        )
+        .into());
+    }
+    if ids.is_empty() {
+        return Err(
+            Failure::from(raw::Fault::invalid("Supply 1 to 200 configuration IDs.")).into(),
+        );
+    }
+    let mut requested = vec![];
+    for id in ids {
+        let Raw::String(id) = id else {
+            return Err(attach::internal().into());
+        };
+        if requested.contains(&id) {
+            return Err(Failure::from(raw::Fault::invalid("Repeated configuration ID.")).into());
+        }
+        requested.push(id);
+    }
+    let tx = mutation::begin(q.call.request, q.db)?;
+    let mut deleted = vec![];
+    let mut failed = vec![];
+    for id in &requested {
+        if tx.execute(
+            "DELETE FROM aws_ads_configurations WHERE region=? AND kind='SERVER' AND id=?",
+            [region, id.as_str()],
+        )? == 1
+        {
+            deleted.push(id)
+        } else {
+            failed.push(json!({"configurationId":id,"errorStatusCode":404,"errorMessage":"No server has this configuration ID."}));
+        }
+    }
+    let task = crate::generate::Generator::parse("uuid")
+        .and_then(|g| g.issue("", q.env.entropy))
+        .map_err(|_| attach::internal())?;
+    let now = stamp::format(q.env.now);
+    let doc = json!({"taskId":task,"status":"COMPLETED","startTime":now,"endTime":now,
+ "configurationType":text(q.input,"configurationType"),"requestedConfigurations":requested,
+ "deletedConfigurations":deleted,"failedConfigurations":failed,"deletionWarnings":[]});
+    write::exactly_one(tx.execute(
+        "INSERT INTO aws_ads_tasks(id,region,kind,doc) VALUES(?,?,'DELETE',?)",
+        rusqlite::params![task, region, doc.to_string()],
+    ))?;
+    tx.execute(
+        "DELETE FROM aws_ads_tasks WHERE region=?1 AND kind='DELETE' AND seq NOT IN
+ (SELECT seq FROM aws_ads_tasks WHERE region=?1 AND kind='DELETE' ORDER BY seq DESC LIMIT 32)",
+        [region],
+    )?;
+    let result = attach::reply(q, &json!({"taskId":task}))?;
+    mutation::commit(q.call.request, tx)?;
+    Ok(result)
+}

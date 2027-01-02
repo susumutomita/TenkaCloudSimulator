@@ -1,0 +1,29 @@
+{
+  "Bounds": [
+    "Training datasets and configured model algorithms are stored records: no data is read, no container image is pulled or run, no model is trained, no audience is generated and no inference runs. CreateTrainedModel, CreateAudienceModel, StartTrainedModelInferenceJob, StartAudienceGenerationJob, ML configurations, input channels and every other official operation return UnknownOperationException with HTTP 501.",
+    "The IAM role, the AWS Glue references, the container image URI and the KMS key are stored without being resolved, assumed or checked, a training dataset is ACTIVE at once and the service offers no update operation for either resource. The limit of 50 of each kind per Region is local, and tags are stored from the create operations and by TagResource on the ARN."
+  ],
+  "IAMPrefix": "cleanrooms-ml",
+  "Issues": [
+    62
+  ],
+  "Model": "cleanroomsml",
+  "Ops": [
+    {"Kind":"create","Name":"CreateTrainingDataset","Resource":"trainingDataset"},
+    {"Kind":"read","Lookup":"trainingDatasetArn","Name":"GetTrainingDataset","Resource":"trainingDataset"},
+    {"Kind":"list","Name":"ListTrainingDatasets","Resource":"trainingDataset"},
+    {"Kind":"delete","Lookup":"trainingDatasetArn","Name":"DeleteTrainingDataset","Resource":"trainingDataset"},
+    {"Kind":"create","Name":"CreateConfiguredModelAlgorithm","Resource":"configuredModelAlgorithm"},
+    {"Kind":"read","Lookup":"configuredModelAlgorithmArn","Name":"GetConfiguredModelAlgorithm","Resource":"configuredModelAlgorithm"},
+    {"Kind":"list","Name":"ListConfiguredModelAlgorithms","Resource":"configuredModelAlgorithm"},
+    {"Kind":"delete","Lookup":"configuredModelAlgorithmArn","Name":"DeleteConfiguredModelAlgorithm","Resource":"configuredModelAlgorithm"},
+    {"Kind":"tag","Lookup":"resourceArn","Name":"TagResource"},
+    {"Kind":"untag","Lookup":"resourceArn","Name":"UntagResource"},
+    {"Kind":"list-tags","Lookup":"resourceArn","Name":"ListTagsForResource"}
+  ],
+  "Resources": [
+    {"ARN":"arn:{partition}:cleanrooms-ml:{region}:{account}:training-dataset/{id}","ARNMember":"trainingDatasetArn","Generate":{"createTime":"$now","status":"ACTIVE","updateTime":"$now"},"ID":"uuid","Kind":"trainingDataset","Limit":50,"NameMember":"name","Shape":"GetTrainingDatasetResponse","Summary":"TrainingDatasetSummary"},
+    {"ARN":"arn:{partition}:cleanrooms-ml:{region}:{account}:configured-model-algorithm/{id}","ARNMember":"configuredModelAlgorithmArn","Generate":{"createTime":"$now","updateTime":"$now"},"ID":"uuid","Kind":"configuredModelAlgorithm","Limit":50,"NameMember":"name","Shape":"GetConfiguredModelAlgorithmResponse","Summary":"ConfiguredModelAlgorithmSummary"}
+  ],
+  "Title": "AWS Clean Rooms ML"
+}

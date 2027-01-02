@@ -1,0 +1,32 @@
+[package]
+name = "tenka-sim-catalog-management"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64 = "0.23"
+flate2.workspace = true
+hmac = "0.13"
+md-5 = "0.10.6"
+percent-encoding = "2"
+regex = { version = "1", default-features = false, features = ["unicode"] }
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.11"
+time = { workspace = true, features = ["formatting", "macros"] }
+tenka-sim-rules = { version = "0.1.0", path = "../rules", features = ["aws"] }
+tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", default-features = false }
+yaml-rust2 = { version = "=0.13.2", default-features = false }
+
+[dev-dependencies]
+anyhow.workspace = true
+http = "1"
+tempfile.workspace = true
+tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", default-features = false, features = ["service-ce", "service-continuum", "service-ssm-incidents"] }

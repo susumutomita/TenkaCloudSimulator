@@ -1,0 +1,30 @@
+[package]
+name = "tenka-parity"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+base64.workspace = true
+clap.workspace = true
+getrandom.workspace = true
+httparse.workspace = true
+md-5 = "0.10.6"
+regex.workspace = true
+regex-automata.workspace = true
+regex-syntax.workspace = true
+rusqlite.workspace = true
+rustix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+signal-hook.workspace = true
+tempfile.workspace = true
+time = { workspace = true, features = ["formatting"] }
+ureq.workspace = true

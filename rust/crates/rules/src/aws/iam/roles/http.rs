@@ -1,0 +1,84 @@
+//! AWS Query admission and status for the IAM namespace.
+use super::{Error, fields};
+use alloc::format;
+
+pub const BODY_LIMIT: usize = 128 << 10;
+
+pub fn matches(service: &[u8], authorization: &str) -> bool {
+    service == b"iam" || authorization.contains("/iam/aws4_request")
+}
+
+pub fn preflight(
+    root_post: bool,
+    session: bool,
+    authorization: &str,
+    size: usize,
+) -> Result<(), Error> {
+    if !root_post {
+        return Err(Error::invalid("Use root POST with IAM Query parameters."));
+    }
+    if session {
+        return Err(Error::new(
+            "AccessDenied",
+            "Real or session credentials are unsupported.",
+        ));
+    }
+    if !authorization.is_empty()
+        && !authorization
+            .split_once("Credential=")
+            .is_some_and(|(_, tail)| tail.starts_with("TCSIM"))
+    {
+        return Err(Error::new(
+            "AccessDenied",
+            "Use unsigned requests or dummy TCSIM credentials.",
+        ));
+    }
+    if size > BODY_LIMIT {
+        return Err(Error::new(
+            "RequestEntityTooLarge",
+            "IAM Query requests are limited to128KiB.",
+        ));
+    }
+    Ok(())
+}
+
+pub fn action<'a>(
+    version: Option<&str>,
+    action: &'a str,
+    duplicate: bool,
+    keys: impl Iterator<Item = &'a str>,
+) -> Result<&'a str, Error> {
+    if version != Some("2010-05-08") {
+        return Err(Error::invalid("Use IAM Version2010-05-08."));
+    }
+    let Some(allowed) = fields(action) else {
+        return Err(Error::new(
+            "NotImplemented",
+            "Only the declared native role and inline-policy Query operations are implemented.",
+        ));
+    };
+    if duplicate {
+        return Err(Error::invalid("Duplicate IAM fields are unsupported."));
+    }
+    for key in keys {
+        if !matches!(key, "Action" | "Version") && !allowed.contains(&key) {
+            return Err(Error::new(
+                "NotImplemented",
+                format!("Unsupported IAM field: {key}"),
+            ));
+        }
+    }
+    Ok(action)
+}
+
+pub fn status(code: &str) -> u16 {
+    match code {
+        "NoSuchEntity" => 404,
+        "EntityAlreadyExists" | "DeleteConflict" | "LimitExceeded" => 409,
+        "AccessDenied" => 403,
+        "NotImplemented" => 501,
+        "RequestEntityTooLarge" => 413,
+        "ServiceFailure" => 500,
+        _ => 400,
+    }
+}

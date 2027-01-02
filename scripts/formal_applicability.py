@@ -30,6 +30,7 @@ KNOWN_VALIDATION = {
     'scripts/verification/upstream.json', 'verification.json',
     'scripts/smithy-contracts.py',
     'scripts/factory_acceptance.py',  # Offline development-only executed acceptance evidence.
+    'scripts/go_rust_compare.py',  # Development-only comparison of both builds, never simulator runtime.
     'scripts/software_factory.py',  # Local development evidence/claim gate, never simulator runtime.
     'scripts/check-sts-formal-candidate.py',
     'scripts/build-release.py', 'scripts/verify-release.py', 'scripts/verify-release-tag.py',
@@ -56,12 +57,14 @@ NONFORMAL = {
         'tools/mac-hvf-probe/arm-relay-preparation.json',
          'guest/ssm-relay/README.md', 'scripts/guest-image/SESSION-IMAGE.md', 'internal/aws/testdata/sts-original/README.md',
                       'internal/aws/testdata/sts-original/LICENSE', 'README.md', 'README.ja.md', 'SECURITY.md', 'AGENTS.md', 'docs/**', 'formal/README.md',
-                      'LICENSE', 'NOTICE', 'third_party/**', 'internal/legal/assets/**'],
+                      'LICENSE', 'NOTICE', 'third_party/**', 'internal/legal/assets/**', 'rust/crates/web/notices/**'],
     'presentation': ['internal/aws/catalog/application_scaling_reference.go',
                      'internal/aws/catalog/kinesisvideo_reference.go', 'tools/console/**', 'tools/scalar/**', 'internal/server/web/**',
                      'internal/server/apidocs/**', 'internal/server/reference_docs.go',
                      'internal/server/landing/index.html', 'internal/server/landing/landing.css'],
     'test-support': [
+        'rust/crates/parity/**', 'rust/parity/**', 'rust/crates/browser/check.mjs',
+        'tools/catalogspec/main.go', 'tools/catalogspec/export.go', 'tools/catalogspec/patterns.go',
         'internal/aws/kinesisvideo/testdata/two-frames.mkv',
         'scripts/verification/test_adapter.py',
         'scripts/verification/test_start_with.py',
@@ -78,6 +81,8 @@ NONFORMAL = {
                      'internal/aws/testdata/smithy/sqs-contracts.json', 'internal/aws/testdata/hello-world-battle-original.yaml', 'internal/aws/testdata/host-battle-bootstrap/provenance.json', 'internal/aws/testdata/host-battle-bootstrap/template.json', 'internal/server/testdata/battle-deployment-key-v1.json', 'scripts/guest-image/test_session_overlay.py', 'internal/aws/testdata/hello-world-battle-iam-fragment.yaml', 'internal/aws/testdata/sts-original/hello-world.yaml', 'test/**', '*_test.go', 'scripts/test-*.py',
                      'internal/aws/testdata/dynamodb_size_sdk.py'],
     'build-metadata': ['Makefile', '.gitignore', '.gitattributes', '.github/CODEOWNERS', '.github/dependabot.yml',
+                       'rust/Cargo.toml', 'rust/Cargo.lock', 'rust/rust-toolchain.toml', 'rust/rustfmt.toml', 'rust/deny.toml', 'rust/clippy.toml', 'rust/crates/browser/build.rs',
+                       'rust/crates/*/Cargo.toml', 'rust/generated/**',
                        '.github/PULL_REQUEST_TEMPLATE.md'],
 }
 
