@@ -15,6 +15,13 @@ fn locale_errors_leave_the_draft_unchanged() {
         [json!({"botId":"SAMPLE0001","botName":"Sample","botStatus":"Available"}).to_string()],
     )
     .unwrap();
+    // A stored snapshot is outside metadata-only deletion.
+    db.execute(
+        "INSERT INTO aws_lex_builds(region,bot_id,locale,definition)
+         VALUES ('us-east-1','SAMPLE0001','fr_FR','{}')",
+        [],
+    )
+    .unwrap();
     let sim = Simulator::development(host, "127.0.0.1:9000".parse().unwrap(), db).unwrap();
     let send = |method: &str, suffix: &str, body: Value, status: u16| {
         let request = http::Request::builder()
@@ -106,4 +113,29 @@ fn locale_errors_leave_the_draft_unchanged() {
     let list = send("POST", "", json!({}), 200);
     assert_eq!(list["botLocaleSummaries"][0]["localeId"], "en_US");
     assert_eq!(list["botLocaleSummaries"][0]["description"], "changed");
+
+    let locale = |id: &str| {
+        send(
+            "PUT",
+            "",
+            json!({"localeId":id,"nluIntentConfidenceThreshold":0.4}),
+            202,
+        )
+    };
+    locale("fr_FR");
+    for path in ["en_US/intents/", "fr_FR/intents/"] {
+        send("PUT", path, json!({"intentName":"SampleIntent"}), 200);
+    }
+    let sibling = send("POST", "fr_FR/intents/", json!({}), 200);
+    send("DELETE", "fr_FR/", Value::Null, 501);
+    assert_eq!(
+        send("DELETE", "en_US/", Value::Null, 202),
+        json!({"botId":"SAMPLE0001","botVersion":"DRAFT","localeId":"en_US","botLocaleStatus":"Deleting"})
+    );
+    send("GET", "en_US/", Value::Null, 404);
+    assert_eq!(send("POST", "fr_FR/intents/", json!({}), 200), sibling);
+    locale("en_US");
+    let fresh = send("POST", "en_US/intents/", json!({}), 200);
+    assert_eq!(fresh["intentSummaries"].as_array().unwrap().len(), 1);
+    assert_eq!(fresh["intentSummaries"][0]["intentName"], "FallbackIntent");
 }
