@@ -165,7 +165,7 @@ fn index_field_metadata_distinguishes_pending_and_deployed_options() {
     };
     write::insert_row(&tx, &domain).unwrap();
     for (name, new) in [("title", true), ("author", false)] {
-        let field = json!({"IndexFieldName":name,"IndexFieldType":"text"}).to_string();
+        let field = json!({"IndexFieldName":name,"IndexFieldType":"text","TextOptions":{"ReturnEnabled":true}}).to_string();
         tx.execute(
             "INSERT INTO aws_cloudsearch_fields VALUES('us-east-1',?,?,?,?,0,1000,2)",
             rusqlite::params![
@@ -212,10 +212,25 @@ fn index_field_metadata_distinguishes_pending_and_deployed_options() {
     assert!(change("DefineIndexField", args).contains("<UpdateVersion>1</UpdateVersion>"));
     assert!(change("DefineIndexField", args).contains("<UpdateVersion>2</UpdateVersion>"));
     assert!(change("DeleteIndexField", "IndexFieldName=genre").contains("<State>Active</State>"));
-    assert!(
-        change("DeleteIndexField", "IndexFieldName=author")
-            .contains("<PendingDeletion>true</PendingDeletion>")
+    let deleted = change("DeleteIndexField", "IndexFieldName=author");
+    assert!(deleted.contains("<PendingDeletion>true</PendingDeletion>"));
+    assert!(deleted.contains("<UpdateVersion>2</UpdateVersion>"));
+    let restore = "IndexField.IndexFieldName=author&IndexField.IndexFieldType=text";
+    let restored = change("DefineIndexField", restore);
+    assert!(restored.contains("<State>Active</State>"));
+    assert!(restored.contains("<PendingDeletion>false</PendingDeletion>"));
+    let modified = change(
+        "DefineIndexField",
+        &format!("{restore}&IndexField.TextOptions.ReturnEnabled=false"),
     );
+    assert!(modified.contains("<State>RequiresIndexDocuments</State>"));
+    assert!(modified.contains("<UpdateVersion>4</UpdateVersion>"));
+    for _ in 0..2 {
+        let deleted = change("DeleteIndexField", "IndexFieldName=author");
+        assert!(deleted.contains("<PendingDeletion>true</PendingDeletion>"));
+        assert!(deleted.contains("<ReturnEnabled>true</ReturnEnabled>"));
+        assert!(deleted.contains("<UpdateVersion>5</UpdateVersion>"));
+    }
 }
 
 #[test]
@@ -952,21 +967,97 @@ fn batch_consumable_resource_starts_fully_available_on_recreation() {
         send("/v1/deleteconsumableresource", selector, 200);
     }
 }
-#[test]
-fn domain_lifecycle_from_empty_storage() {
-    let db = store::testing::db();
+fn cloudsearch(db: &Connection) -> impl FnMut(&str, &str, u16) -> String + '_ {
     let mut send = inventory_bytes(
-        &db,
+        db,
         crate::load("cloudsearch").unwrap().with_service_checks(),
     );
-    let mut call = |op: &str, args: &str, status| {
+    move |op: &str, args: &str, status| {
         let req = Request::post("/")
             .header("x-simulator-service", "cloudsearch")
             .header("content-type", "application/x-www-form-urlencoded")
             .body(format!("Action={op}&Version=2013-01-01&{args}").into_bytes())
             .unwrap();
         String::from_utf8(send(req, status)).unwrap()
-    };
+    }
+}
+
+#[test]
+fn cloudsearch_schema_changes_are_atomic_and_scoped_to_the_domain() {
+    let db = store::testing::db();
+    let mut call = cloudsearch(&db);
+    let movies = "DomainName=movies";
+    let books = "DomainName=books";
+    call("CreateDomain", movies, 200);
+    call("CreateDomain", books, 200);
+    let field =
+        |i| format!("{movies}&IndexField.IndexFieldName=field_{i}&IndexField.IndexFieldType=text");
+    for i in 0..8 {
+        assert!(
+            call("DefineIndexField", &field(i), 200)
+                .contains("<ReturnEnabled>true</ReturnEnabled>")
+        );
+    }
+    assert!(call("DefineIndexField", &field(8), 409).contains("<Code>LimitExceeded</Code>"));
+    let update = format!("{}&IndexField.TextOptions.ReturnEnabled=false", field(0));
+    assert!(call("DefineIndexField", &update, 200).contains("<UpdateVersion>2</UpdateVersion>"));
+    let saved = call(
+        "DescribeIndexFields",
+        "DomainName=movies&FieldNames.member.1=field_0",
+        200,
+    );
+    assert!(saved.contains("<ReturnEnabled>false</ReturnEnabled>"));
+    assert!(!saved.contains("<IndexFieldName>field_1</IndexFieldName>"));
+    call(
+        "DeleteIndexField",
+        "DomainName=movies&IndexFieldName=field_7",
+        200,
+    );
+    call("DefineIndexField", &field(8), 200);
+
+    // The whole schema must be readable before changing even a different field.
+    db.execute(
+        "UPDATE aws_cloudsearch_fields SET pending='[]' WHERE name='field_1'",
+        [],
+    )
+    .unwrap();
+    call("DefineIndexField", &field(0), 500);
+    call(
+        "DeleteIndexField",
+        "DomainName=movies&IndexFieldName=field_0",
+        500,
+    );
+    call("DescribeDomains", "DomainNames.member.1=movies", 500);
+    call(
+        "DefineIndexField",
+        "DomainName=books&IndexField.IndexFieldName=title&IndexField.IndexFieldType=text",
+        200,
+    );
+    assert!(
+        call("DescribeDomains", "DomainNames.member.1=books", 200)
+            .contains("<RequiresIndexDocuments>true</RequiresIndexDocuments>")
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT version FROM aws_cloudsearch_fields WHERE name='field_0'",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        2
+    );
+    call("DeleteDomain", movies, 200);
+    call("CreateDomain", movies, 200);
+    assert!(!call("DescribeIndexFields", movies, 200).contains("<IndexFieldName>"));
+    assert!(
+        call("DescribeIndexFields", books, 200).contains("<IndexFieldName>title</IndexFieldName>")
+    );
+}
+
+#[test]
+fn domain_lifecycle_from_empty_storage() {
+    let db = store::testing::db();
+    let mut call = cloudsearch(&db);
     let name = "DomainName=movies";
     let only = "DomainNames.member.1=movies";
     assert!(call("CreateDomain", name, 200).contains("<DomainId>000000000000/movies</DomainId>"));

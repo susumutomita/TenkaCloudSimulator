@@ -12,15 +12,23 @@ fn options(raw: Option<&str>) -> Result<Option<Value>> {
     .transpose()
 }
 
-pub(super) fn describe(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
-    let region = &q.call.region;
-    let domain = text(q.input, "DomainName");
-    q.auth.authorize(&format!(
-        "arn:aws:cloudsearch:{region}:{}:domain/{domain}",
-        q.env.account
-    ))?;
-    let seq: i64 =
-        q.db.query_row(
+const MAX_FIELDS: usize = 8;
+
+#[derive(Default)]
+struct IndexField {
+    name: String,
+    pending: Option<Value>,
+    deployed: Option<Value>,
+    deployed_text: Option<String>,
+    changed: bool,
+    created: i64,
+    updated: i64,
+    version: i64,
+}
+
+fn sequence(db: &rusqlite::Connection, region: &str, domain: &str) -> Result<i64> {
+    let seq: i64 = db
+        .query_row(
             "SELECT seq FROM aws_catalog_resources WHERE service='cloudsearch'
         AND region=? AND kind='domain' AND parent='' AND name=?",
             [region, domain],
@@ -34,20 +42,60 @@ pub(super) fn describe(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<
                 "The search domain does not exist.",
             )
         })?;
-    let deployed_only = matches!(q.input.get("Deployed"), Some(Raw::Bool(true)));
-    let mut stmt = q.db.prepare(
+    Ok(seq)
+}
+
+// As in cloudSearchLoadFields, validate both copies of every definition
+// before filtering or changing any of them. The caller supplies the write
+// transaction for a mutation so quota and version checks see the same schema.
+fn load_fields(db: &rusqlite::Connection, region: &str, seq: i64) -> Result<Vec<IndexField>> {
+    let mut stmt = db.prepare(
         "SELECT name,pending,deployed,created_ms,updated_ms,version FROM aws_cloudsearch_fields
         WHERE region=? AND domain_seq=? ORDER BY name",
     )?;
     let mut rows = stmt.query(rusqlite::params![region, seq])?;
     let mut fields = Vec::new();
     while let Some(row) = rows.next()? {
-        let name: String = row.get(0)?;
+        if fields.len() >= MAX_FIELDS {
+            return Err(store::Error::Invalid("invalid stored field count").into());
+        }
         let pending: Option<String> = row.get(1)?;
         let deployed: Option<String> = row.get(2)?;
-        let changed = !deployed_only && pending != deployed;
-        let pending = options(pending.as_deref())?;
-        let deployed = options(deployed.as_deref())?;
+        fields.push(IndexField {
+            name: row.get(0)?,
+            pending: options(pending.as_deref())?,
+            deployed: options(deployed.as_deref())?,
+            changed: pending != deployed,
+            deployed_text: deployed,
+            created: row.get(3)?,
+            updated: row.get(4)?,
+            version: row.get(5)?,
+        });
+    }
+    Ok(fields)
+}
+
+pub(super) fn describe(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
+    let region = &q.call.region;
+    let domain = text(q.input, "DomainName");
+    q.auth.authorize(&format!(
+        "arn:aws:cloudsearch:{region}:{}:domain/{domain}",
+        q.env.account
+    ))?;
+    let seq = sequence(q.db, region, domain)?;
+    let deployed_only = matches!(q.input.get("Deployed"), Some(Raw::Bool(true)));
+    let mut fields = Vec::new();
+    for field in load_fields(q.db, region, seq)? {
+        let IndexField {
+            name,
+            pending,
+            deployed,
+            created,
+            updated,
+            version,
+            ..
+        } = field;
+        let changed = !deployed_only && field.changed;
         if let Some(Raw::Array(names)) = q.input.get("FieldNames")
             && !names.contains(&Raw::String(name))
         {
@@ -65,9 +113,9 @@ pub(super) fn describe(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<
         fields.push(json!({
             "Options": selected,
             "Status": {
-                "CreationDate": timestamp(row.get(3)?)?,
-                "UpdateDate": timestamp(row.get(4)?)?,
-                "UpdateVersion": row.get::<_,i64>(5)?,
+                "CreationDate": timestamp(created)?,
+                "UpdateDate": timestamp(updated)?,
+                "UpdateVersion": version,
                 "State": if changed {"RequiresIndexDocuments"} else {"Active"},
                 "PendingDeletion":deleting
             }
@@ -141,67 +189,43 @@ pub(super) fn change(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fi
     ))?;
     let (name, new) = definition(q.input)?;
     let tx = mutation::begin(q.call.request, q.db)?;
-    let seq: i64 = tx
-        .query_row(
-            "SELECT seq FROM aws_catalog_resources WHERE service='cloudsearch'
- AND region=? AND kind='domain' AND parent='' AND name=?",
-            [region.as_str(), domain],
-            |r| r.get(0),
-        )
-        .optional()?
-        .ok_or_else(|| {
-            attach::fault(
-                "notfound",
-                "ResourceNotFoundException",
-                "The search domain does not exist.",
-            )
-        })?;
+    let seq = sequence(&tx, region, domain)?;
     let now = q.env.now.unix_timestamp_nanos().div_euclid(1_000_000) as i64;
-    let current = tx
-        .query_row(
-            "SELECT pending,deployed,created_ms,updated_ms,version FROM aws_cloudsearch_fields
- WHERE region=? AND domain_seq=? AND name=?",
-            rusqlite::params![region, seq, name],
-            |r| {
-                Ok((
-                    r.get::<_, Option<String>>(0)?,
-                    r.get::<_, Option<String>>(1)?,
-                    r.get::<_, i64>(2)?,
-                    r.get::<_, i64>(3)?,
-                    r.get::<_, i64>(4)?,
-                ))
-            },
-        )
-        .optional()?;
+    let fields = load_fields(&tx, region, seq)?;
+    let count = fields.len();
+    let current = fields.into_iter().find(|f| f.name == name);
     let exists = current.is_some();
-    let (pending, deployed, created, mut updated, mut version) =
-        current.unwrap_or((None, None, now, now, 0));
-    let deployed = options(deployed.as_deref())?;
-    let pending = options(pending.as_deref())?;
+    let IndexField {
+        pending,
+        deployed,
+        deployed_text,
+        created,
+        mut updated,
+        mut version,
+        ..
+    } = current.unwrap_or(IndexField {
+        created: now,
+        updated: now,
+        ..Default::default()
+    });
     let (shown, changed, deleting) = if let Some(spec) = new {
-        if !exists {
-            let count: i64 = tx.query_row(
-                "SELECT count(*) FROM aws_cloudsearch_fields WHERE region=? AND domain_seq=?",
-                rusqlite::params![region, seq],
-                |r| r.get(0),
-            )?;
-            if count >= 8 {
-                return Err(attach::fault(
-                    "limit",
-                    "LimitExceededException",
-                    "A domain holds at most 8 index fields in the simulator.",
-                )
-                .into());
-            }
+        if !exists && count >= MAX_FIELDS {
+            return Err(attach::fault(
+                "limit",
+                "LimitExceededException",
+                "A domain holds at most 8 index fields in the simulator.",
+            )
+            .into());
         }
+        let encoded = spec.to_string();
         version += 1;
         updated = now;
         write::exactly_one(tx.execute(
  "INSERT INTO aws_cloudsearch_fields(region,domain_seq,name,pending,deployed,created_ms,updated_ms,version)
  VALUES(?,?,?,?,NULL,?,?,1) ON CONFLICT(region,domain_seq,name)
  DO UPDATE SET pending=excluded.pending,updated_ms=excluded.updated_ms,version=version+1",
- rusqlite::params![region,seq,name,spec.to_string(),now,now]))?;
-        let changed = deployed.as_ref() != Some(&spec);
+ rusqlite::params![region,seq,name,encoded,now,now]))?;
+        let changed = deployed_text.as_ref() != Some(&encoded);
         (spec, changed, false)
     } else if !exists {
         return Err(attach::fault(
@@ -214,7 +238,11 @@ pub(super) fn change(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fi
         if pending.is_some() {
             version += 1;
             updated = now;
-            write::exactly_one(tx.execute("UPDATE aws_cloudsearch_fields SET pending=NULL,updated_ms=?,version=? WHERE region=? AND domain_seq=? AND name=?",rusqlite::params![updated,version,region,seq,name]))?;
+            write::exactly_one(tx.execute(
+                "UPDATE aws_cloudsearch_fields SET pending=NULL,updated_ms=?,version=?
+                 WHERE region=? AND domain_seq=? AND name=?",
+                rusqlite::params![updated, version, region, seq, name],
+            ))?;
         }
         (live, true, true)
     } else {
@@ -236,17 +264,15 @@ pub(super) fn change(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fi
 }
 
 // The catalog owns domain identity and the SQLite delete trigger removes
-// index state. Only the pending-field flag needs to be calculated on read.
+// index state. Derive the pending flag from the validated domain schema.
 pub(super) fn domains(q: &mut Lookup, input: &Input, out: &mut Projection) -> Result<Fields> {
     let mut result = attach::generic(q, input, out)?;
     let Some(Raw::Array(items)) = result.get_mut("DomainStatusList") else {
         return Ok(result);
     };
     let mut query = q.db.prepare(
-        "SELECT EXISTS(SELECT 1 FROM aws_cloudsearch_indexed i
-                  WHERE i.region=r.region AND i.domain_seq=r.seq),
-         EXISTS(SELECT 1 FROM aws_cloudsearch_fields f
-                  WHERE f.region=r.region AND f.domain_seq=r.seq AND f.pending IS NOT f.deployed)
+        "SELECT r.seq, EXISTS(SELECT 1 FROM aws_cloudsearch_indexed i
+                  WHERE i.region=r.region AND i.domain_seq=r.seq)
     FROM aws_catalog_resources r
    WHERE r.service='cloudsearch' AND r.region=? AND r.kind='domain' AND r.parent='' AND r.name=?",
     )?;
@@ -254,13 +280,12 @@ pub(super) fn domains(q: &mut Lookup, input: &Input, out: &mut Projection) -> Re
         let Raw::Object(fields) = item else {
             return Err(attach::internal().into());
         };
-        let (indexed, pending) = query
+        let state = query
             .query_row([q.call.region.as_str(), text(fields, "DomainName")], |r| {
-                Ok((r.get::<_, bool>(0)?, r.get::<_, bool>(1)?))
+                Ok((r.get::<_, i64>(0)?, r.get::<_, bool>(1)?))
             })
-            .optional()?
-            .unwrap_or_default();
-        if indexed {
+            .optional()?;
+        if let Some((_, true)) = state {
             // No indexed document endpoint is served by this metadata adapter.
             return Err(Failure::from(crate::raw::Fault {
                 kind: "unimplemented".into(),
@@ -268,6 +293,12 @@ pub(super) fn domains(q: &mut Lookup, input: &Input, out: &mut Projection) -> Re
             })
             .into());
         }
+        let pending = match state {
+            Some((seq, _)) => load_fields(q.db, &q.call.region, seq)?
+                .iter()
+                .any(|f| f.changed),
+            None => false,
+        };
         fields.insert("RequiresIndexDocuments".into(), Raw::Bool(pending));
     }
     Ok(result)
