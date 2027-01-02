@@ -260,7 +260,12 @@ impl Lookup<'_, '_, '_, '_> {
         } else if self.model() == "rds" && self.call.spec["Guard"].is_string() {
             crate::rds::instance::guard(self, &row)?;
         } else if !self.call.spec["Guard"].is_null()
-            || (self.model() == "acm" && self.call.name != "DescribeCertificate")
+            || (self.model() == "acm"
+                && !matches!(
+                    (self.call.name, field(res, "Kind")),
+                    ("DescribeCertificate", "certificate")
+                        | ("GetAccountConfiguration", "accountConfiguration")
+                ))
         {
             return Err(self.unsupported());
         }
