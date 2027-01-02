@@ -721,7 +721,7 @@ fn rest<'a>(
     model: &str,
     signing: &'static str,
 ) -> impl FnMut(&str, &str, Value, u16) -> Value + 'a {
-    let mut dispatch = fixture(model, &db);
+    let mut dispatch = fixture(model, db);
     move |method: &str, path: &str, body: Value, status| {
         dispatch(
             Request::builder()
