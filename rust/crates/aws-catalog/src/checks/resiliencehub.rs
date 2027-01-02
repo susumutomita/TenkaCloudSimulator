@@ -47,7 +47,7 @@ pub(crate) const HOOKS: &[Attachment] = &[
     ),
 ];
 
-fn arns(input: &Fields) -> Result<(), Failure> {
+pub(crate) fn arns(input: &Fields) -> Result<(), Failure> {
     for member in ["appArn", "awsApplicationArn", "policyArn", "resourceArn"] {
         if let Some(Raw::String(arn)) = input.get(member)
             && !ARN.is_match(arn)

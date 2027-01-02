@@ -309,6 +309,7 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         }
         "appconfig" => hooks.extend_from_slice(crate::inventory::environments::HOOKS),
         "devicefarm" => hooks.extend_from_slice(crate::inventory::pools::HOOKS),
+        "license-manager" => hooks.extend_from_slice(crate::inventory::license::HOOKS),
         "datazone" => {
             hooks.push((
                 "datazone.DeleteProject.checkInUse",
@@ -481,7 +482,10 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "mediaconnect" => hooks.extend_from_slice(crate::table::mediaconnect::HOOKS),
         "mediatailor" => hooks.extend_from_slice(crate::table::mediatailor::HOOKS),
         "personalize" => hooks.extend_from_slice(crate::personalize::HOOKS),
-        "resiliencehub" => hooks.extend_from_slice(crate::table::resiliencehub::HOOKS),
+        "resiliencehub" => {
+            hooks.extend_from_slice(crate::table::resiliencehub::HOOKS);
+            hooks.extend_from_slice(crate::inventory::versions::HOOKS);
+        }
         "vpc-lattice" => hooks.push((
             "vpc-lattice.TagResource.check",
             Hook::Check(|fields| crate::table::lattice::validate_text(fields)),

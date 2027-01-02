@@ -72197,6 +72197,7 @@
       "limits": "The finite model checks all-or-nothing association updates, authorization and storage failures, the enforced license count at admission, Region isolation, countable instance associations, the per-resource quota, deactivation and deletion guards and restart durability. It abstracts the HTTP wire, SQLite, paging, the console and the real quotas (10 per resource, 25 configurations per Region), which native Go tests, the console unit test and the boto3 scripts exercise.",
       "source_scope": [
         "internal/aws/catalog/licensemanager.go",
+        "rust/crates/aws-catalog/src/inventory/license.rs",
         "internal/aws/catalog/licensemanager_test.go",
         "internal/aws/catalog/services_ops.go",
         "internal/aws/catalog/semantics.go",
@@ -75751,6 +75752,7 @@
       "limits": "The finite model checks that a refused write changes nothing, that a publish copies the draft and keeps it, that storing a draft leaves published versions alone, that nothing is published without a draft or beyond the limit and that a deleted application keeps no draft or version. It abstracts template parsing and quotas, version names, the byte budget, HTTP, SQLite, pagination and time filters, Region isolation, concurrency and the console, which native tests, the SDK fixture and script and the panel unit test exercise. It is bounded model checking, not a proof of the implementation.",
       "source_scope": [
         "internal/aws/catalog/resiliencehub_versions.go",
+        "rust/crates/aws-catalog/src/inventory/versions.rs",
         "internal/aws/catalog/resiliencehub_versions_test.go",
         "internal/aws/catalog/services_ops.go",
         "internal/aws/catalog/services_ops_test.go",

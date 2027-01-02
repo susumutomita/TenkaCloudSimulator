@@ -1669,3 +1669,247 @@ fn hosted_profile_writes_preserve_unsupported_metadata_and_version_rows() {
     assert_eq!(saved["Type"], "AWS.AppConfig.FeatureFlags");
     assert_eq!(saved["Name"], "original");
 }
+
+#[test]
+fn license_configuration_and_declared_references() {
+    let db = store::testing::db();
+    let service = crate::load("license-manager")
+        .unwrap()
+        .with_service_checks();
+    let mut call = inventory_dispatch(&db, service, "AWSLicenseManager");
+    let key = call(
+        "CreateLicenseConfiguration",
+        json!({"Name":"ordinary","LicenseCountingType":"Instance","LicenseCount":1,"LicenseCountHardLimit":true}),
+        200,
+    );
+    let arn = &key["LicenseConfigurationArn"];
+    assert!(arn.is_string());
+    call(
+        "UpdateLicenseConfiguration",
+        json!({"LicenseConfigurationArn":arn,"Description":"edited"}),
+        200,
+    );
+    let res = "arn:aws:ec2:us-east-1:000000000000:instance/i-12345678";
+    let ami = "arn:aws:ec2:us-east-1::image/ami-00000000";
+    let op = "UpdateLicenseSpecificationsForResource";
+    for resource in [res, ami] {
+        call(
+            op,
+            json!({"ResourceArn":resource,"AddLicenseSpecifications":[key]}),
+            200,
+        );
+    }
+    call(
+        op,
+        json!({"ResourceArn":"arn:aws:ec2:us-east-1:000000000000:instance/i-00000001","AddLicenseSpecifications":[key]}),
+        400,
+    );
+    call("DeleteLicenseConfiguration", key.clone(), 400);
+    call(
+        "UpdateLicenseConfiguration",
+        json!({"LicenseConfigurationArn":arn,"LicenseConfigurationStatus":"DISABLED"}),
+        400,
+    );
+    let got = call("GetLicenseConfiguration", key.clone(), 200);
+    assert_eq!(got["ConsumedLicenses"], 1);
+    assert_eq!(got["Description"], "edited");
+    assert_eq!(
+        call("ListLicenseConfigurations", json!({}), 200)["LicenseConfigurations"][0]["ConsumedLicenses"],
+        1
+    );
+    let first = call(
+        "ListAssociationsForLicenseConfiguration",
+        json!({"LicenseConfigurationArn":arn,"MaxResults":1}),
+        200,
+    );
+    assert_eq!(
+        first["LicenseConfigurationAssociations"][0]["ResourceArn"],
+        res
+    );
+    assert_eq!(
+        call(
+            "ListAssociationsForLicenseConfiguration",
+            json!({"LicenseConfigurationArn":arn,"NextToken":first["NextToken"]}),
+            200
+        )["LicenseConfigurationAssociations"][0]["ResourceArn"],
+        ami
+    );
+    assert_eq!(
+        call("ListUsageForLicenseConfiguration", key.clone(), 200)["LicenseConfigurationUsageList"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        call(
+            "ListLicenseSpecificationsForResource",
+            json!({"ResourceArn":res}),
+            200
+        )["LicenseSpecifications"][0],
+        key
+    );
+    for resource in [res, ami] {
+        call(
+            op,
+            json!({"ResourceArn":resource,"RemoveLicenseSpecifications":[key]}),
+            200,
+        );
+    }
+    call("DeleteLicenseConfiguration", key, 200);
+    assert_eq!(
+        call("ListLicenseConfigurations", json!({}), 200)["LicenseConfigurations"],
+        json!([])
+    );
+}
+
+#[test]
+fn resiliencehub_local_app_versions() {
+    let db = store::testing::db();
+    let mut dispatch = fixture("resiliencehub", &db);
+    let mut call = |path: &str, body: Value, status| {
+        dispatch(
+            Request::post(path)
+                .header("x-simulator-service", "resiliencehub")
+                .header("content-type", "application/json")
+                .body(body.to_string().into_bytes())
+                .unwrap(),
+            status,
+        )
+    };
+    call(
+        "/create-app",
+        json!({"name":"ordinary","assessmentSchedule":"Daily"}),
+        400,
+    );
+    call(
+        "/create-app",
+        json!({"name":"ordinary","permissionModel":{"type":"LegacyIAMUser"}}),
+        501,
+    );
+    let created = call("/create-app", json!({"name":"ordinary"}), 200);
+    assert_eq!(created["app"]["assessmentSchedule"], "Disabled");
+    let arn = &created["app"]["appArn"];
+    assert!(arn.is_string());
+    let key = json!({"appArn":arn});
+    assert_eq!(
+        call(
+            "/update-app",
+            json!({"appArn":arn,"description":"edited"}),
+            200
+        )["app"]["description"],
+        "edited"
+    );
+    call("/publish-app-version", key.clone(), 400);
+    let put = "/put-draft-app-version-template";
+    for body in [
+        r#"{"version":1,"version":2}"#,
+        r#"{"resources":[{}]}"#,
+        r#"{"additionalInfo":{"x":1}}"#,
+    ] {
+        call(put, json!({"appArn":arn,"appTemplateBody":body}), 400);
+    }
+    let original = r#" { "resources": [{"logicalResourceId":{"identifier":"example"},"type":"sample","name":"demo"}],"version":1 } "#;
+    for (i, body) in [original, "{}"].into_iter().enumerate() {
+        assert_eq!(
+            call(put, json!({"appArn":arn,"appTemplateBody":body}), 200)["appVersion"],
+            "draft"
+        );
+        assert_eq!(
+            call(
+                "/publish-app-version",
+                json!({"appArn":arn,"versionName":"fixture"}),
+                200
+            )["identifier"],
+            i + 1
+        );
+    }
+    for (version, expected) in [("1", original), ("release", "{}"), ("draft", "{}")] {
+        assert_eq!(
+            call(
+                "/describe-app-version-template",
+                json!({"appArn":arn,"appVersion":version}),
+                200
+            )["appTemplateBody"],
+            expected
+        );
+    }
+    let first = call(
+        "/list-app-versions",
+        json!({"appArn":arn,"maxResults":1}),
+        200,
+    );
+    assert_eq!(first["appVersions"][0]["appVersion"], "1");
+    assert!(first["nextToken"].is_string());
+    let next = call(
+        "/list-app-versions",
+        json!({"appArn":arn,"nextToken":first["nextToken"]}),
+        200,
+    );
+    assert_eq!(next["appVersions"][0]["appVersion"], "release");
+    assert_eq!(next["appVersions"][0]["versionName"], "fixture");
+    call("/delete-app", key.clone(), 200);
+    call("/list-app-versions", key, 404);
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM aws_resiliencehub_versions", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+}
+
+#[test]
+fn local_definition_registration_and_association_rollback() {
+    let service = crate::load("license-manager")
+        .unwrap()
+        .with_service_checks();
+    let (active, held) = crate::describe::advertised(&service);
+    assert_eq!(active.len(), 12);
+    assert!(held.is_empty());
+    let app = crate::load("resiliencehub").unwrap().with_service_checks();
+    let (active, held) = crate::describe::advertised(&app);
+    assert_eq!(active.len(), 17);
+    assert_eq!(
+        held,
+        [
+            "StartAppAssessment",
+            "DescribeAppAssessment",
+            "ListAppAssessments",
+            "DeleteAppAssessment",
+            "ListAppComponentCompliances"
+        ]
+    );
+    let db = store::testing::db();
+    let mut call = inventory_dispatch(&db, service, "AWSLicenseManager");
+    let key = call(
+        "CreateLicenseConfiguration",
+        json!({"Name":"ordinary","LicenseCountingType":"Instance"}),
+        200,
+    );
+    let res = "arn:aws:ec2:us-east-1:000000000000:instance/i-12345678";
+    let op = "UpdateLicenseSpecificationsForResource";
+    call(
+        op,
+        json!({"ResourceArn":"arn:aws:ec2:us-west-2:000000000000:instance/i-12345678","AddLicenseSpecifications":[key]}),
+        400,
+    );
+    call(
+        op,
+        json!({"ResourceArn":res,"AddLicenseSpecifications":[key]}),
+        200,
+    );
+    let missing = "arn:aws:license-manager:us-east-1:000000000000:license-configuration:lic-ffffffffffffffffffffffffffffffff";
+    call(
+        op,
+        json!({"ResourceArn":res,"RemoveLicenseSpecifications":[key],"AddLicenseSpecifications":[{"LicenseConfigurationArn":missing}]}),
+        400,
+    );
+    assert_eq!(
+        call(
+            "ListLicenseSpecificationsForResource",
+            json!({"ResourceArn":res}),
+            200
+        )["LicenseSpecifications"],
+        json!([key])
+    );
+}

@@ -20,7 +20,9 @@ mod fields;
 pub(crate) mod geofence;
 mod graph;
 mod launch;
+pub(crate) mod license;
 mod migration;
+pub(crate) mod versions;
 pub(crate) use migration::MIGRATION;
 pub(crate) mod pools;
 
