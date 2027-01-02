@@ -4,6 +4,63 @@ use crate::{
     raw::{Fault, Raw},
 };
 
+pub(super) fn datazone_project(input: &mut Fields) -> Result<(), Fault> {
+    for field in [
+        "domainUnitId",
+        "projectProfileId",
+        "projectProfileVersion",
+        "glossaryTerms",
+        "resourceTags",
+        "userParameters",
+        "environmentDeploymentDetails",
+    ] {
+        if input.contains_key(field) {
+            return Err(Fault::invalid(format!(
+                "{field} is not supported by the simulator."
+            )));
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn image_inventory(input: &mut Fields) -> Result<(), Fault> {
+    if matches!(input.get("owner"),Some(Raw::String(owner)) if owner!="Self") {
+        return Err(Fault::invalid(
+            "Only owner Self is supported: the simulator has no Amazon, shared, third-party or Marketplace resources.",
+        ));
+    }
+    if input.contains_key("filters") {
+        return Err(Fault::invalid(
+            "filters is not supported by the simulator: list filters are not implemented",
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn location_pricing(input: &mut Fields) -> Result<(), Fault> {
+    if let Some(Raw::Object(config)) = input.get_mut("DataSourceConfiguration")
+        && matches!(config.get("IntendedUse"), None | Some(Raw::Null))
+    {
+        config.insert("IntendedUse".into(), Raw::String("SingleUse".into()));
+    }
+    if input.contains_key("PricingPlan")
+        && crate::attach::text(input, "PricingPlan") != "RequestBasedUsage"
+    {
+        return Err(Fault::invalid(
+            "PricingPlan is no longer used; the only allowed value is RequestBasedUsage.",
+        ));
+    }
+    Ok(())
+}
+
+pub(super) fn location_provider(input: &mut Fields) -> Result<(), Fault> {
+    location_pricing(input)?;
+    match crate::attach::text(input, "DataSource") {
+        "Esri" | "Grab" | "Here" => Ok(()),
+        _ => Err(Fault::invalid("DataSource must be Esri, Grab or Here.")),
+    }
+}
+
 pub(super) fn appflow_taggable(input: &Fields) -> Result<(), Fault> {
     if let Some(Raw::String(arn)) = input.get("resourceArn")
         && arn

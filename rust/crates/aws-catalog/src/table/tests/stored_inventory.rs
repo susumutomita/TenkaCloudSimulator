@@ -2,6 +2,30 @@ use super::{storage::fixture, *};
 
 fn seed(db: &Connection, model: &str, kind: &str, id: &str, seq: i64, document: Value) -> String {
     let (region, arn) = match model {
+        "codeguru-reviewer" => (
+            "us-east-1",
+            format!("arn:aws:codeguru-reviewer:us-east-1:000000000000:association:{id}"),
+        ),
+        "datazone" => (
+            "us-east-1",
+            format!("arn:aws:datazone:us-east-1:000000000000:domain/{id}"),
+        ),
+        "imagebuilder" => {
+            let label = match kind {
+                "imageRecipe" => "image-recipe",
+                "imagePipeline" => "image-pipeline",
+                "infrastructureConfiguration" => "infrastructure-configuration",
+                _ => unreachable!(),
+            };
+            (
+                "us-east-1",
+                format!("arn:aws:imagebuilder:us-east-1:000000000000:{label}/{id}"),
+            )
+        }
+        "medialive" => (
+            "us-east-1",
+            format!("arn:aws:medialive:us-east-1:000000000000:channel:{id}"),
+        ),
         "globalaccelerator" => (
             "aws-global",
             format!("arn:aws:globalaccelerator::000000000000:accelerator/{id}"),
@@ -942,4 +966,282 @@ fn datasync_location_summaries_and_ordered_tags() {
     );
     let s = crate::load("datasync").unwrap().with_service_checks();
     assert!(!supported(&s, "ListTasks"));
+}
+
+#[test]
+fn medialive_saved_channels_show_summary_and_detail() {
+    let db = store::testing::db();
+    let mut send = fixture("medialive", &db);
+    let list = || get("medialive", "/prod/channels");
+    let detail = || get("medialive", "/prod/channels/1234567");
+    send(detail(), 404);
+    let arn = seed(
+        &db,
+        "medialive",
+        "channel",
+        "1234567",
+        1,
+        json!({"Name":"example","Id":"1234567","Arn":"arn:aws:medialive:us-east-1:000000000000:channel:1234567","State":"IDLE","LogLevel":"INFO"}),
+    );
+    let row = send(detail(), 200);
+    assert_eq!(row["arn"], arn);
+    assert_eq!(row["logLevel"], "INFO");
+    let summary = send(list(), 200);
+    assert_eq!(summary["channels"][0]["name"], "example");
+    assert_eq!(summary["channels"][0]["state"], "IDLE");
+}
+
+#[test]
+fn location_local_resource_lifecycle() {
+    let db = store::testing::db();
+    let mut call = metadata_http(&db, "location", "geo");
+    for (prefix, plural, key, input, provider) in [
+        (
+            "places",
+            "indexes",
+            "IndexName",
+            json!({"IndexName":"demo","DataSource":"Here","DataSourceConfiguration":{}}),
+            "Here",
+        ),
+        (
+            "routes",
+            "calculators",
+            "CalculatorName",
+            json!({"CalculatorName":"demo","DataSource":"Grab"}),
+            "Grab",
+        ),
+    ] {
+        let collection = format!("/{prefix}/v0/{plural}");
+        let list = format!("/{prefix}/v0/list-{plural}");
+        let item = format!("{collection}/demo");
+        let mut invalid = input.clone();
+        invalid["DataSource"] = json!("Unknown");
+        call("POST", &collection, invalid, 400);
+        assert_eq!(call("POST", &collection, input, 200)[key], "demo");
+        let original = call("GET", &item, Value::Null, 200);
+        assert_eq!(original["DataSource"], provider);
+        if prefix == "places" {
+            assert_eq!(
+                original["DataSourceConfiguration"]["IntendedUse"],
+                "SingleUse"
+            );
+        }
+        call(
+            "PATCH",
+            &item,
+            json!({"PricingPlan":"Legacy","Description":"refused"}),
+            400,
+        );
+        assert_eq!(call("GET", &item, Value::Null, 200), original);
+        call("PATCH", &item, json!({"Description":"updated"}), 200);
+        assert_eq!(
+            call("GET", &item, Value::Null, 200)["Description"],
+            "updated"
+        );
+        assert_eq!(
+            call("POST", &list, json!({}), 200)["Entries"][0][key],
+            "demo"
+        );
+        call("DELETE", &item, Value::Null, 200);
+        call("GET", &item, Value::Null, 404);
+    }
+}
+
+fn metadata_http<'a>(
+    db: &'a Connection,
+    model: &str,
+    endpoint: &'static str,
+) -> impl FnMut(&str, &str, Value, u16) -> Value + use<'a> {
+    let mut send = inventory_bytes(db, crate::load(model).unwrap().with_service_checks());
+    move |method: &str, path: &str, body: Value, status| {
+        let reply = send(
+            Request::builder()
+                .method(method)
+                .uri(path)
+                .header("x-simulator-service", endpoint)
+                .header("content-type", "application/json")
+                .body(if body.is_null() {
+                    vec![]
+                } else {
+                    body.to_string().into_bytes()
+                })
+                .unwrap(),
+            status,
+        );
+        if reply.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&reply).unwrap()
+        }
+    }
+}
+
+#[test]
+fn datazone_projects_require_a_domain_and_refuse_in_use_deletion() {
+    let db = store::testing::db();
+    let mut call = metadata_http(&db, "datazone", "datazone");
+    let domain = "dzd_12345678901234";
+    let list = format!("/v2/domains/{domain}/projects");
+    call("POST", &list, json!({"name":"one"}), 404);
+    seed(
+        &db,
+        "datazone",
+        "domain",
+        domain,
+        1,
+        json!({"name":"docs","id":domain,"status":"AVAILABLE"}),
+    );
+    call(
+        "POST",
+        &list,
+        json!({"name":"one","domainUnitId":"demo"}),
+        400,
+    );
+    let made = call("POST", &list, json!({"name":"one"}), 201);
+    let id = made["id"].as_str().unwrap();
+    let path = format!("{list}/{id}");
+    assert_eq!(made["domainId"], domain);
+    call("PATCH", &path, json!({"description":"metadata"}), 200);
+    assert_eq!(
+        call("GET", &path, Value::Null, 200)["description"],
+        "metadata"
+    );
+    let arn = format!("arn:aws:datazone:us-east-1:000000000000:domain/{domain}/project/{id}");
+    db.execute("INSERT INTO aws_datazone_asset_types(domain,name,project,description,created_ms,created_by,seq) VALUES(?,'sample',?,'',0,'demo',1)",[domain,&arn]).unwrap();
+    let error = call("DELETE", &path, Value::Null, 400);
+    assert!(
+        error.to_string().contains("still has asset types"),
+        "{error}"
+    );
+    assert_eq!(call("GET", &list, Value::Null, 200)["items"][0]["id"], id);
+    db.execute(
+        "DELETE FROM aws_datazone_asset_types WHERE project=?",
+        [arn],
+    )
+    .unwrap();
+    call("DELETE", &path, Value::Null, 204);
+    call("GET", &path, Value::Null, 404);
+}
+
+#[test]
+fn imagebuilder_lists_local_summaries_only() {
+    let db = store::testing::db();
+    let mut call = metadata_http(&db, "imagebuilder", "imagebuilder");
+    for (n, (kind, path, key)) in [
+        ("imagePipeline", "/ListImagePipelines", "imagePipelineList"),
+        ("imageRecipe", "/ListImageRecipes", "imageRecipeSummaryList"),
+        (
+            "infrastructureConfiguration",
+            "/ListInfrastructureConfigurations",
+            "infrastructureConfigurationSummaryList",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        seed(
+            &db,
+            "imagebuilder",
+            kind,
+            "demo",
+            n as i64 + 1,
+            json!({"name":"demo"}),
+        );
+        let page = call("POST", path, json!({}), 200);
+        assert_eq!(page[key][0]["name"], "demo", "{page}");
+        let error = call(
+            "POST",
+            path,
+            json!({"filters":[{"name":"name","values":["demo"]}]}),
+            400,
+        );
+        assert!(
+            error
+                .to_string()
+                .contains("list filters are not implemented"),
+            "{error}"
+        );
+    }
+    call("POST", "/ListImageRecipes", json!({"owner":"Amazon"}), 400);
+}
+
+#[test]
+fn association_inventory_combines_filters() {
+    let db = store::testing::db();
+    let model = "codeguru-reviewer";
+    for (id, name, old) in [
+        (1, "sample", false),
+        (2, "other", false),
+        (3, "sample", true),
+    ] {
+        seed(
+            &db,
+            model,
+            "association",
+            &id.to_string(),
+            id,
+            json!({"Name":name,"State":"Associated","ProviderType":"CodeCommit","Owner":"demo","olderThanListed":old}),
+        );
+    }
+    let mut send = fixture(model, &db);
+    let matches = send(
+        get(
+            model,
+            "/associations?Name=sample&ProviderType=CodeCommit&Owner=demo&State=Associated",
+        ),
+        200,
+    );
+    let rows = matches["RepositoryAssociationSummaries"]
+        .as_array()
+        .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["Name"], "sample");
+    assert_eq!(
+        send(get(model, "/associations?Name=sample&Owner=someone"), 200)["RepositoryAssociationSummaries"],
+        json!([])
+    );
+}
+
+#[test]
+fn location_names_and_collection_count_are_local() {
+    let db = store::testing::db();
+    let mut call = metadata_http(&db, "location", "geo");
+    for (path, list, key) in [
+        (
+            "/geofencing/v0/collections",
+            "/geofencing/v0/list-collections",
+            "CollectionName",
+        ),
+        (
+            "/tracking/v0/trackers",
+            "/tracking/v0/list-trackers",
+            "TrackerName",
+        ),
+    ] {
+        let item = format!("{path}/demo");
+        let created = call("POST", path, json!({(key):"demo"}), 200);
+        assert_eq!(created[key], "demo");
+        call("PATCH", &item, json!({"Description":"saved"}), 200);
+        let before = call("GET", &item, Value::Null, 200);
+        assert_eq!(before["Description"], "saved");
+        assert_eq!(
+            call("POST", list, json!({}), 200)["Entries"][0][key],
+            "demo"
+        );
+        if key == "CollectionName" {
+            assert_eq!(before["GeofenceCount"], 0);
+            db.execute("INSERT INTO aws_location_geofences(collection,id,geometry,properties,created,updated) VALUES(?,'demo','{}','{}',0,0)",[created["CollectionArn"].as_str().unwrap()]).unwrap();
+            assert_eq!(call("GET", &item, Value::Null, 200)["GeofenceCount"], 1);
+        }
+        call("DELETE", &item, Value::Null, 200);
+        let missing = call("GET", &item, Value::Null, 404);
+        if key == "CollectionName" {
+            assert!(
+                missing
+                    .to_string()
+                    .contains("Geofence collection demo does not exist."),
+                "{missing}"
+            );
+        }
+    }
 }
