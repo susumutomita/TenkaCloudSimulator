@@ -10,8 +10,4 @@ pub mod store;
 mod tests;
 pub(super) mod yaml;
 
-/// The name of the role session that a request was signed with. The host puts
-/// it into the extensions of the request. A build that starts another one is
-/// known by it.
-#[derive(Clone, Debug)]
-pub struct RoleSession(pub String);
+pub use tenka_sim_rules::aws::codebuild::RoleSession;

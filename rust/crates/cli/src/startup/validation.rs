@@ -244,7 +244,7 @@ pub(super) fn projects(opts: &Options) -> Result<()> {
 }
 
 // Service model signing names from internal/aws/signing_names.go.
-const SIGNING_NAMES: &str = "
+pub const SIGNING_NAMES: &str = "
 access-analyzer account account-access acm acm-pca aco-automation agent-registry aidevops aiops airflow
 airflow-serverless amplify amplifybackend amplifyuibuilder aoss apigateway app-integrations appconfig
 appfabric appflow application-autoscaling application-cost-profiler application-signals applicationinsights

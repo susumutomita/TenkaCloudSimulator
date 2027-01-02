@@ -16,15 +16,28 @@ use tokio::{
 pub const WAIT: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Debug)]
-pub struct Engine(PathBuf);
+pub struct Engine {
+    path: PathBuf,
+    settings: Option<PathBuf>,
+}
 
 impl Engine {
     /// Accept only the absolute path of a file.
     #[expect(clippy::disallowed_methods, reason = "native command of the operator")]
     pub fn new(path: &str) -> Option<Self> {
         let path = Path::new(path);
-        (path.is_absolute() && path.metadata().is_ok_and(|m| m.is_file()))
-            .then(|| Self(path.to_owned()))
+        (path.is_absolute() && path.metadata().is_ok_and(|m| m.is_file())).then(|| Self {
+            path: path.to_owned(),
+            settings: None,
+        })
+    }
+
+    /// The directory with the engine's own settings, for a program whose HOME is not
+    /// that of the account.
+    #[must_use]
+    pub fn with_settings(mut self, settings: Option<PathBuf>) -> Self {
+        self.settings = settings;
+        self
     }
 
     /// A command that ends when nobody waits for it any more.
@@ -32,13 +45,16 @@ impl Engine {
         &self,
         arguments: impl IntoIterator<Item = S>,
     ) -> Command {
-        let mut command = Command::new(&self.0);
+        let mut command = Command::new(&self.path);
         command
             .args(arguments)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .kill_on_drop(true);
+        if let Some(settings) = &self.settings {
+            command.env("DOCKER_CONFIG", settings);
+        }
         command
     }
 

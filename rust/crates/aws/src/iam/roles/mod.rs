@@ -337,16 +337,19 @@ fn dispatch(
     Ok(response)
 }
 
+/// Whether a trust policy lets a service assume its role without a condition. One
+/// that does not parse trusts nobody.
+pub fn trusts(document: &str, service: &str) -> bool {
+    document::trust(document).is_ok_and(|trust| trust.allows_service(service))
+}
+
 /// The name of a live role that trusts the service without a condition.
 pub fn trusted_by(db: &Connection, arn: &str, service: &str) -> Result<Option<String>> {
     let Some(name) = arn.strip_prefix(rules::PREFIX) else {
         return Ok(None);
     };
     match get(db, name) {
-        // A stored trust policy that no longer parses trusts nobody.
-        Ok(role) => Ok(document::trust(&role.trust)
-            .is_ok_and(|trust| trust.allows_service(service))
-            .then_some(role.name)),
+        Ok(role) => Ok(trusts(&role.trust, service).then_some(role.name)),
         Err(error) if error.code == "NoSuchEntity" => Ok(None),
         Err(error) => Err(error),
     }

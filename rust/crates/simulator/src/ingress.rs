@@ -12,10 +12,14 @@ use http::{
 use std::sync::Mutex;
 use tenka_sim_rules::access::{self, Admission, Origin, Rejection};
 
+#[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
+mod beside;
 #[cfg(all(feature = "aws", not(target_family = "wasm")))]
 pub mod builds;
 #[cfg(all(feature = "aws", feature = "containers", not(target_family = "wasm")))]
 pub mod containers;
+#[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
+pub mod delegation;
 #[cfg(has_machines)]
 pub(crate) mod guest;
 #[cfg(feature = "aws")]
@@ -90,6 +94,8 @@ pub struct Simulator<H> {
     #[cfg(any(feature = "aws", all(feature = "aws-lambda", target_family = "wasm")))]
     sequence: std::sync::atomic::AtomicU64,
     access: Option<Access>,
+    #[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
+    beside: Option<beside::Beside>,
     remote: bool,
     persistent: bool,
     #[cfg(feature = "aws")]
@@ -303,6 +309,8 @@ impl<H: Host> Simulator<H> {
             sequence: Default::default(),
             host,
             access: Some(Access::new(operator)?),
+            #[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
+            beside: None,
             remote: false,
             persistent: state.path().is_some_and(|path| !path.is_empty()),
             #[cfg(feature = "aws")]
@@ -376,6 +384,8 @@ impl<H: Host> Simulator<H> {
             sequence: Default::default(),
             host,
             access: None,
+            #[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
+            beside: None,
             remote: false,
             persistent: state.path().is_some_and(|path| !path.is_empty()),
             #[cfg(feature = "aws")]
@@ -887,7 +897,7 @@ impl<H: Host> Simulator<H> {
             None => error(StatusCode::FORBIDDEN, "Participant terminal unavailable"),
         })
     }
-    fn route(&self, mut request: Request<Vec<u8>>) -> Reply {
+    fn route(&self, request: Request<Vec<u8>>) -> Reply {
         #[allow(unused_mut, reason = "a build without virtual machines")]
         let mut terminal_page = false;
         if self.access.is_some() {
@@ -912,6 +922,15 @@ impl<H: Host> Simulator<H> {
             {
                 return reply;
             }
+            #[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
+            if let Some(beside) = self.beside.as_ref().filter(|_| !terminal_page) {
+                return match beside.answer(&self.host, &request) {
+                    beside::Turn::Reply(reply) => reply,
+                    beside::Turn::Native { routed } => {
+                        beside::Beside::native(self.admitted(request, false), routed)
+                    }
+                };
+            }
         } else if let Err(msg) = validate_development(&request) {
             let mut reply = Self::service_headers(error(StatusCode::FORBIDDEN, msg));
             if request.uri().path().starts_with("/_simulator/docs/") {
@@ -921,6 +940,12 @@ impl<H: Host> Simulator<H> {
             }
             return reply;
         }
+        self.admitted(request, terminal_page)
+    }
+
+    /// Answers a request that may reach this simulator. `public` tells that it needs no
+    /// identity.
+    fn admitted(&self, mut request: Request<Vec<u8>>, public: bool) -> Reply {
         let path = request.uri().path();
         let login =
             self.access.is_some() && request.method() == "GET" && path == "/_simulator/login";
@@ -929,7 +954,7 @@ impl<H: Host> Simulator<H> {
             && (path.ends_with(".js") || path.ends_with(".css"));
         #[cfg(all(feature = "console", not(target_family = "wasm")))]
         let asset = asset || tenka_sim_web::landing::is_public(path);
-        if !login && !asset && !terminal_page {
+        if !login && !asset && !public {
             let actor = match &self.access {
                 #[cfg(has_aws)]
                 Some(access) => access.admit(&self.host, &mut request, &self._state),
@@ -1013,6 +1038,12 @@ impl<H: Host> Simulator<H> {
                             header::X_CONTENT_TYPE_OPTIONS,
                             HeaderValue::from_static("nosniff"),
                         );
+                        return Self::service_headers(reply);
+                    }
+                    #[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
+                    if self.access.is_some()
+                        && let Some(reply) = self.emulator_resources(&principal, &request)
+                    {
                         return Self::service_headers(reply);
                     }
                     #[cfg(has_machines)]
@@ -1117,6 +1148,8 @@ impl<H: Host> Simulator<H> {
                         });
                         #[cfg(has_services)]
                         self.describe_services(&principal, &mut capabilities);
+                        #[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
+                        self.describe_emulator(&principal, &mut capabilities);
                         #[cfg(has_machines)]
                         let launches = principal.is_operator()
                             && access::operator(&principal.selected)

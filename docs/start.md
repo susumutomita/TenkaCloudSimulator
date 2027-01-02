@@ -106,6 +106,8 @@ and `PATH` starts with its directory.
   changes that are not committed, or without a connection, the script says so and builds
   the source that you have. `START_WITH_UPDATE=0` turns the update off.
 - If the build fails, the command does not run.
+- `START_WITH_RUST=1` builds and starts the Rust program of `rust/` instead of the Go
+  program. It needs Rust from [rustup](https://rustup.rs/) and no Go.
 - The script warns if `docker info` reports less than 7 GB of memory. The official AWS
   emulator, functions and builds share it. For Colima, use
   `colima stop && colima start --memory 8`, which also stops your other containers.

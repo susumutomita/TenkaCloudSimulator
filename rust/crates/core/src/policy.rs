@@ -53,6 +53,11 @@ impl Policy {
     pub fn about(&self, action: &str) -> Self {
         Self(self.0.about(action))
     }
+    /// The policy with the statements of both.
+    #[must_use]
+    pub fn with(self, other: Self) -> Self {
+        Self(self.0.with(other.0))
+    }
     pub fn parse(bytes: &[u8]) -> Result<Self> {
         parse::document(bytes, false)
     }

@@ -7,6 +7,16 @@ use tenka_sim_aws_catalog::{
     value::Failure,
 };
 
+/// Answer from the AWS Emulator if it has the roles or the objects.
+macro_rules! elsewhere {
+    ($local:ident, $part:ident, |$stock:ident| $answer:expr) => {
+        #[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
+        if let Some($stock) = $local.1.filter(|stock| stock.$part) {
+            return $answer;
+        }
+    };
+}
+
 fn fault(refused: Refused) -> ObjectFault {
     match refused {
         Refused::NoBucket => ObjectFault::NoBucket,
@@ -22,9 +32,11 @@ impl PipelineStore for super::Neighbors<'_> {
     fn role(
         &self,
         tx: &rusqlite::Transaction<'_>,
-        _pipeline: &str,
+        pipeline: &str,
         role: &str,
     ) -> std::result::Result<Option<Allows>, Failure> {
+        elsewhere!(self, roles, |stock| Ok(stock.role(pipeline, role)));
+        let _ = pipeline;
         self.service_role(tx, role, "codepipeline.amazonaws.com")
     }
 
@@ -34,6 +46,7 @@ impl PipelineStore for super::Neighbors<'_> {
         region: &str,
         bucket: &str,
     ) -> std::result::Result<bool, ObjectFault> {
+        elsewhere!(self, objects, |stock| stock.versioned(region, bucket));
         buckets::versioned(tx, region, bucket).map_err(fault)
     }
 
@@ -44,6 +57,7 @@ impl PipelineStore for super::Neighbors<'_> {
         bucket: &str,
         key: &str,
     ) -> std::result::Result<PipelineObject, ObjectFault> {
+        elsewhere!(self, objects, |stock| stock.read(region, bucket, key));
         let object = buckets::read(tx, region, bucket, key).map_err(fault)?;
         Ok(PipelineObject {
             data: object.data,
@@ -61,6 +75,8 @@ impl PipelineStore for super::Neighbors<'_> {
         key: &str,
         data: &[u8],
     ) -> std::result::Result<(), ObjectFault> {
+        elsewhere!(self, objects, |stock| stock
+            .write(region, bucket, key, data));
         buckets::write(tx, self.0, region, bucket, key, data).map_err(fault)
     }
 }

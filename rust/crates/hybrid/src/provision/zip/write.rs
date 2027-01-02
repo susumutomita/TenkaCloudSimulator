@@ -63,9 +63,21 @@ impl Writer {
 
     /// Adds a file without a time.
     pub fn create(&mut self, name: &[u8], content: &[u8]) -> Result {
+        self.add(name, None, content)
+    }
+
+    /// Adds a file without a time that has these permissions in Unix.
+    pub fn create_as(&mut self, name: &[u8], permissions: u16, content: &[u8]) -> Result {
+        self.add(name, Some(permissions), content)
+    }
+
+    fn add(&mut self, name: &[u8], permissions: Option<u16>, content: &[u8]) -> Result {
+        const UNIX: u16 = 3 << 8;
+        const REGULAR: u32 = 0o100_000;
         let mut file = self.begin(
             Entry {
-                creator: 20,
+                creator: 20 | permissions.map_or(0, |_| UNIX),
+                external: permissions.map_or(0, |mode| (REGULAR | u32::from(mode)) << 16),
                 reader: 20,
                 flags: DESCRIPTOR | unicode(name),
                 method: DEFLATE,

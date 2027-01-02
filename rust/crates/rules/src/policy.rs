@@ -72,6 +72,17 @@ impl Decision {
     }
 }
 
+impl Policy {
+    /// The policy with the statements of both. A denial in either one wins.
+    #[must_use]
+    pub fn with(mut self, other: Self) -> Self {
+        let mut all = self.statement.take().unwrap_or_default();
+        all.extend(other.statement.into_iter().flatten());
+        self.statement = Some(all);
+        self
+    }
+}
+
 pub const PRINCIPAL_LIMIT: i64 = 1000;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -152,4 +163,4 @@ pub fn tagged(
 }
 
 #[cfg(any(feature = "aws", feature = "gcp"))]
-pub(crate) use validate::is_printable;
+pub use validate::is_printable;

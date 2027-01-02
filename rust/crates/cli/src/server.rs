@@ -1,4 +1,6 @@
+mod beside;
 mod builds;
+mod companion;
 mod containers;
 mod pipelines;
 mod registry;
@@ -42,7 +44,21 @@ impl Drop for AbortOnDrop {
     }
 }
 
+#[cfg(test)]
 async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
+    tls: bool,
+    peer: std::net::SocketAddr,
+    closing: tokio::sync::watch::Receiver<bool>,
+    req: Request<B>,
+    handle: impl FnOnce(Request<Vec<u8>>) -> Response<Vec<u8>> + Send + 'static,
+) -> Result<Response<Full<Bytes>>, std::convert::Infallible> {
+    dispatch_within(None, tls, peer, closing, req, handle).await
+}
+
+/// `bounds` are the size and the time of a request that may go to the official AWS
+/// Emulator.
+async fn dispatch_within<B: hyper::body::Body<Data = Bytes> + Unpin>(
+    bounds: Option<(usize, Duration)>,
     tls: bool,
     peer: std::net::SocketAddr,
     closing: tokio::sync::watch::Receiver<bool>,
@@ -114,7 +130,9 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
     let claude = aws_path
         .as_deref()
         .and_then(|path| tenka_simulator::claude_platform_limit(&parts.headers, path));
-    let limit = if parts
+    let limit = if let Some((limit, _)) = bounds {
+        limit
+    } else if parts
         .uri
         .path()
         .starts_with("/_simulator/providers/sakura/")
@@ -279,7 +297,8 @@ async fn dispatch<B: hyper::body::Body<Data = Bytes> + Unpin>(
     let http11 = parts.version == hyper::Version::HTTP_11;
     let mut full_input = false;
     let mut hang_up = true;
-    let mut response = match tokio::time::timeout(Duration::from_secs(30), read).await {
+    let arrival = bounds.map_or(Duration::from_secs(30), |(_, time)| time);
+    let mut response = match tokio::time::timeout(arrival, read).await {
         Ok(Ok(bytes)) => {
             full_input = bytes.len() == limit;
             hang_up = !tenka_sim_rules::registry::keeps_connection(parts.uri.path(), bytes.len());
@@ -446,7 +465,21 @@ pub async fn run(opts: Options) -> Result<()> {
         #[cfg(not(any(target_os = "linux", target_os = "macos")))]
         anyhow::bail!("unsupported startup option: --battle-runtime-config");
     }
-    let containers = containers::setup(&opts).await?;
+    let plan = beside::plan(&opts)?;
+    let companion::Chosen { choice, support } = companion::open(&opts, plan.as_ref()).await?;
+    let sdk = opts.get("aws-sdk-dir").filter(|dir| !dir.is_empty());
+    let identity = sdk
+        .map(|_| crate::profile::Identity::create())
+        .transpose()?;
+    let beside = match &plan {
+        Some(plan) => {
+            let tls = identity.as_ref().map(|one| one.beside.clone());
+            Some(beside::Beside::open(&opts, plan, &choice, support, tls).await?)
+        }
+        None => None,
+    };
+    let roads = beside.as_ref().and_then(|beside| beside.routes.clone());
+    let containers = containers::setup(&opts, &choice, roads).await?;
     let listener = match numeric {
         Ok(ip) => TcpListener::bind(std::net::SocketAddr::new(ip, port)).await?,
         Err(_) if name.is_empty() => {
@@ -504,6 +537,10 @@ pub async fn run(opts: Options) -> Result<()> {
     } else {
         Some(operator_token(Path::new(path), &host)?)
     };
+    let routes = plan
+        .as_ref()
+        .map_or(opts.values("aws-route"), |plan| &plan.routes);
+    let forwarding = beside.as_ref().map(|beside| &beside.forwarding);
     let sim = match &token {
         Some(value) => {
             Simulator::new(host, value, state).and_then(|sim| sim.with_remote_host(remote))
@@ -526,9 +563,15 @@ pub async fn run(opts: Options) -> Result<()> {
     })
     .and_then(|sim| sim.with_ssm_key(key))
     .and_then(|sim| sim.with_code_connections(connections))
-    .and_then(|sim| sim.with_pipelines(repositories.map(|git| git as _), None))
-    .and_then(|sim| sim.with_local_routes(opts.values("aws-route")))
+    .and_then(|sim| {
+        let events = beside.as_ref().map(|beside| beside.events(&sim));
+        let events = events.transpose()?.flatten();
+        sim.with_pipelines(repositories.map(|git| git as _), events)
+    })
+    .and_then(|sim| sim.with_local_routes(routes))
+    .and_then(|sim| sim.with_emulator(forwarding.cloned().zip(token.as_deref())))
     .map(|sim| sim.with_builds(builds))
+    .map(|sim| sim.with_delegation(beside.as_ref().map(beside::Beside::delegation)))
     .and_then(|sim| sim.with_codecatalyst_fixture(codecatalyst.as_deref()))
     .and_then(|sim| sim.with_health_events(health_events))
     .map(|sim| sim.with_container_builds(containers.clone(), clones))
@@ -559,20 +602,33 @@ pub async fn run(opts: Options) -> Result<()> {
     };
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     let sim = Arc::new(sim);
+    if let Some((beside, token)) = beside.as_ref().zip(token.as_deref()) {
+        beside.connect(&sim, addr, token);
+    }
     // The SDK endpoint file is observable before the startup line.
     let stop = shutdown()?;
-    let profile = opts
-        .get("aws-sdk-dir")
-        .filter(|dir| !dir.is_empty())
-        .map(|dir| {
+    let profile = sdk
+        .zip(identity.as_ref())
+        .map(|(dir, identity)| {
             crate::profile::Profile::create(
                 Path::new(dir),
                 addr,
                 token.as_deref().unwrap_or_default(),
+                identity,
+                |dir| match &beside {
+                    Some(beside) => {
+                        tokio::task::block_in_place(|| beside.serve(dir, &identity.authority))
+                            .map(Some)
+                    }
+                    None => Ok(None),
+                },
             )
         })
         .transpose()?;
     containers::attach(&opts, containers.as_deref(), addr)?;
+    if let Some(beside) = &beside {
+        beside.attach(&opts, addr)?;
+    }
     {
         let mut out = std::io::stdout().lock();
         if let Some(token) = token {
@@ -635,6 +691,7 @@ pub async fn run(opts: Options) -> Result<()> {
                 let address=socket.local_addr();
                 let _=socket.set_nodelay(true);
                 let sim=sim.clone();
+                let forwarding=beside.as_ref().map(|beside|beside.forwarding.clone());
                 let sakura_zone = startup.sakura.map(|s| s.zone.to_owned());
                 let tls=profile.as_ref().map(|p|p.acceptor.clone());
                 let mut closing=close.subscribe();
@@ -648,6 +705,7 @@ pub async fn run(opts: Options) -> Result<()> {
                     let service = service_fn(move |req: Request<Incoming>| {
                         let (sim, engine, active) = (sim.clone(), sim.clone(), active.clone());
                         let address = address.as_ref().ok().copied();
+                        let bounds = forwarding.as_ref().and_then(|f| f.bounds(req.headers()));
                         async move {
                             if registry::selected(&sim, &req) {
                                 return registry::serve(sim, active, req).await;
@@ -660,7 +718,8 @@ pub async fn run(opts: Options) -> Result<()> {
                                 }
                                 sim.handle(request)
                             };
-                            let mut reply = dispatch(secure, peer, active, req, handle).await?;
+                            let mut reply =
+                                dispatch_within(bounds, secure, peer, active, req, handle).await?;
                             if let Some(opened) = reply.extensions_mut().remove::<Opened>() {
                                 tokio::spawn(crate::mqtt::serve(engine, opened));
                             }
@@ -685,6 +744,9 @@ pub async fn run(opts: Options) -> Result<()> {
             inference.close();
         }
         sim.close_connections().await;
+        if let Some(beside) = &beside {
+            beside.close().await;
+        }
         let drained = tokio::time::timeout(Duration::from_secs(8), async {
             while workers.join_next().await.is_some() {}
         })
@@ -704,6 +766,9 @@ pub async fn run(opts: Options) -> Result<()> {
         // Drain those calls as well before removing SDK files and closing state.
         close.closed().await;
         sim.close_builds().await;
+        if let Some(beside) = &beside {
+            beside.closed().await?;
+        }
         if let Some(profile) = profile {
             profile.close()?;
         }

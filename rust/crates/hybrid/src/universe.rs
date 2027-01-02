@@ -37,6 +37,7 @@ pub const DEFAULT: &[super::Rule] = &[
     super::Rule(false, "aws", "provision", "AWS::CodeBuild::Project"),
     super::Rule(false, "aws", "provision", "AWS::Route53::RecordSet"),
     super::Rule(false, "aws", "provision", "AWS::DynamoDB::Table"),
+    super::Rule(false, "aws", "provision", "Custom::TenkaMethodResponses"),
     super::Rule(true, "tenka", "provision", "AWS::IAM::Role"),
     super::Rule(true, "tenka", "provision", "AWS::Lambda::Function"),
     super::Rule(true, "tenka", "provision", "AWS::Cognito::UserPool"),
@@ -55,6 +56,7 @@ pub const DEFAULT: &[super::Rule] = &[
     super::Rule(true, "tenka", "provision", "AWS::CodeBuild::Project"),
     super::Rule(true, "tenka", "provision", "AWS::Route53::RecordSet"),
     super::Rule(true, "tenka", "provision", "AWS::DynamoDB::Table"),
+    super::Rule(true, "tenka", "provision", "Custom::TenkaMethodResponses"),
 ];
 #[rustfmt::skip]
 pub const BROWSER: &[super::Rule] = &[

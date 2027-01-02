@@ -20,6 +20,16 @@ pub const MAX_MINUTES: i64 = 2160;
 pub const MAX_BUILDSPEC: usize = 16 << 10;
 /// The most commands of one phase of such a buildspec.
 pub const MAX_COMMANDS: usize = 100;
+/// The name of the role session that a request was signed with. The host puts
+/// it into the extensions of the request. A build that starts another one is
+/// known by it.
+#[derive(Clone, Debug)]
+pub struct RoleSession(pub String);
+/// The Region whose pipeline works without a request. The host puts it into the
+/// extensions, and a request never has it.
+#[derive(Clone, Debug)]
+pub struct PipelineRegion(pub String);
+
 /// Why a build without its worker failed.
 pub const WORKER_FAILURE: &str = "Isolated CodeBuild worker unavailable or timed out";
 pub const RUNTIME_MISSING: &str =

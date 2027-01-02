@@ -7,6 +7,7 @@ use super::{
     execution::detail,
     job::time,
     json::{list, text},
+    stored,
 };
 use rusqlite::{Connection, params};
 use serde_json::{Map, Value, json};
@@ -62,6 +63,11 @@ impl Event {
             "resources": [self.pipeline],
             "detail": self.detail,
         })
+    }
+
+    /// The same as text, with the characters that a stored document escapes.
+    pub fn text(&self, account: &str) -> Result<String> {
+        stored(&self.json(account))
     }
 }
 

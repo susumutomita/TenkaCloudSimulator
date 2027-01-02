@@ -325,7 +325,7 @@ AWS End User Messaging Social は、Meta の埋め込みサインアップの代
 
 AWS CodePipeline は、パイプライン宣言とその過去バージョン、実行、ステージへの進入、アクション実行をチームごとの SQLite にリージョン別に保存する。StartPipelineExecution が実行するのは、Amazon S3 ソース、GitHub 接続のソース、AWS CodeBuild、Extract を false にした Amazon S3 デプロイ、手動承認だけで構成された SUPERSEDED または QUEUED モードの宣言に限り、それ以外は ValidationException で拒否して何も記録しない。S3 アクションはリクエストのトランザクション内で、パイプラインのロール（ローカル IAM に存在し codepipeline.amazonaws.com を信頼するもの）のポリシーを評価したうえで、ローカル S3 のオブジェクトをアーティファクトバケット経由でデプロイ先へコピーする。承認のタイムアウト（既定 7 日）はそのパイプラインへの次のリクエストがエンジンの時計と比較して確定する。GitHub 接続のソースはトランザクションの外で読み、ブランチとタグを 10 秒ごとに比べて、変わればパイプラインを開始する。onFailure の RETRY は失敗したステージを 1 回だけ自動で再試行する。状態の変化は同じトランザクションで記録し、コミット後に EventBridge のイベントと通知として送る。ステージ遷移の無効化、手動のリトライ、ロールバック、ジョブワーカー、Webhook の API、カスタムアクションは HTTP 501 のままである。詳細は docs/aws-codepipeline.md。
 
-AWS を有効にしたネイティブ Rust 版は、CodePipeline の同じ操作に対応し、状態の変化を同じトランザクションで記録する。EventBridge と通知ルールへはまだ送らない。
+AWS を有効にしたネイティブ Rust 版も、CodePipeline の同じ操作に対応する。AWS Emulator と併用すると、そのスタックが持つパイプラインを実行し、ビルドを始め、状態の変化に一致する EventBridge のルールの関数とトピックを呼ぶ。併用しないときは、状態の変化を記録するだけで送らない。
 
 Amazon Athena は、ワークグループとデータカタログの設定に加えて、クエリ実行（StartQueryExecution、GetQueryExecution、StopQueryExecution、GetQueryResults、ListQueryExecutions）をチームごとの SQLite にリージョン別に保存する。実行できるのはシミュレーター同梱の組み込みテーブル SimulatorLocal.demo.sales に対する SELECT の限定サブセットだけで、組み込み SQLite が評価する。管理されたクエリ結果を有効にしたワークグループだけが対象で、S3 の出力先、Glue、フェデレーションカタログ、KMS 暗号化、サブセット外の SQL は InvalidRequestException で拒否する。実行状態は保存した送信時刻・取消時刻とエンジンの時計から読み取りごとに算出し、バックグラウンド処理は持たない。結果は完了から 24 時間、履歴は 45 日で読めなくなる。詳細と未検証事項は docs/aws-athena.md に記載する。
 
@@ -518,6 +518,8 @@ AWS の各サービスをどちらのエミュレーターが担当するかは�
 
 AWS Emulator との併用に要る準備は、利用側の起動スクリプトではなく Tenka が受け持つ。`--aws-emulator-dir` だけを指定した場合は、バイナリに同梱した既定のポリシーで担当を決める。既定のポリシーは、確認に使った AWS Emulator のリビジョンとともに Tenka のリリースごとに管理する。エミュレーターは版を答えないため、起動時に版の一致は確かめない。`--aws-support-dir` を指定した場合に限り、公開 Lambda レイヤーと、ビルドと関数のコンテナイメージを用意する。レイヤーは、版と SHA-256 を固定した目録に従って PyPI の公開パッケージから最初の利用時に組み立てる。イメージは、ベースイメージをダイジェストで固定した Dockerfile から最初の起動時にビルドする。同梱しないのは、バイナリを単独で配布できる大きさに保ち、使わない人に取得をさせないためである。本体が外部のクラウドを呼び出さない原則は変わらず、取得先は公開パッケージの配布元だけで、利用者のデータは送らない。[仕様](../aws-service-routing.md#start-next-to-an-aws-emulator)
 
+ネイティブ Rust 版も `--aws-emulator-dir` と `--aws-route` を持ち、既定の担当は Go 版と同じである。`--aws-delegation-policy` と `github-app serve` はまだない。`--help` には、その版で使えるものだけを表示する。Go 版との比較には AWS Emulator の代役を使っており、公式の AWS Emulator の隣ではまだ動かしていない。
+
 AWS Emulator に委譲した [ZIP 形式の Lambda 関数](../aws-service-routing.md#zip-functions-in-the-aws-emulator) は、コンテナエンジンを指定しても委譲先で実行する。実行環境ごとのメモリー消費と接続先を利用者が意図せず変えないため、コンテナ実行はイメージ形式の関数に限る。Node.js の互換レイヤーは、実行環境にある `Buffer` の `UInt` メソッドに対応する `Uint` の別名を補う。
 
 同じディレクトリに、AWS のアカウントでは一度だけ行う設定も残す。対象は、運営者が登録した Systems Manager のパラメーターと Shield Advanced の契約に限る。変更が成功するたびに AWS Emulator から読み直した内容を AES-256-GCM で暗号化して保存し、次の起動時に、利用者の要求より先に登録し直す。要求が待つのは、AWS Emulator が応答を始めてから 20 秒までとし、エミュレーター側の障害で登録できない設定は、その後も登録を試み続ける。AWS Emulator だけを再起動すると設定が失われるため、ロールが保存済みの設定を変えるときは、先にその設定を登録し直す。こうすると、存在しない場合だけ作る要求が、運営者の値を置き換えることはない。値は画面にもログにも出さない。設定がなくても起動し、使った時点で AWS と同じエラーを返す。スタックや関数が作ったパラメーターは、作った側が作り直すため残さない。運営者がスタックのパラメーターを上書きした場合も残さず、その旨をログに出す。先に登録すると、スタックが同じ名前を作れないためである。
@@ -532,7 +534,7 @@ AWS Emulator の CloudFormation が作成したプロジェクトには、明示
 
 [AWS CodeBuild](../aws-codebuild.md) は `NO_SOURCE` の限定コマンドを内蔵の時計で評価する。`--aws-route codebuild=tenka` を指定すると、ローカル IAM ロールの信頼関係と `s3:GetObject` の許可を検証した上で、設定した S3 から ZIP を取得できる。展開はメモリ内だけで行い、履歴には判定結果を保存する。Go バイナリはホストのコマンドやコンテナを起動しない。通常起動ではランタイムが必要なビルドは失敗する。
 
-AWS を有効にしたネイティブ Rust 版は、CodeBuild の同じ操作、組み込みコマンド、`--codebuild-worker-fd` のワーカーに対応する。コンテナでのビルドにはまだ対応しない。`--build-engine` には AWS Emulator のプロジェクトとロールが要り、この版にはまだ `--aws-emulator-dir` がない。
+AWS を有効にしたネイティブ Rust 版も、Linux と macOS で CodeBuild の同じ操作に対応し、AWS Emulator と併用したときのコンテナでのビルドも行う。
 
 ビルドごとに指定された環境変数の値は履歴に追加しない。例外として、運営者が起動時に `--codebuild-history-env` で指定した合成の識別子だけを、検証後に個々のビルドに記録できる。プロジェクトの設定には反映しない。
 

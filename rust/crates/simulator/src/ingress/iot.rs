@@ -43,7 +43,7 @@ impl<H: Host> Simulator<H> {
         let process = Process {
             account: ACCOUNT,
             now: self.now()?,
-            platform: &Neighbors(&self.host),
+            platform: &Neighbors::of(&self.host),
         };
         let exhausted = waiting.exhausted();
         if exhausted.is_none() {

@@ -60,6 +60,9 @@ pub mod keys {
 pub mod repositories {
     pub use tenka_sim_catalog_integration::repositories::git::{Git, Provider};
 }
+/// The tags that CloudFormation itself gives to a pipeline, as a part of its request.
+#[cfg(all(feature = "aws", not(target_family = "wasm")))]
+pub use tenka_sim_catalog_integration::codepipeline::StackTags;
 pub use tenka_sim_core::{clock, id, policy, store};
 
 mod access;
@@ -71,6 +74,10 @@ pub use catalog::owns as catalog_selected;
 #[cfg(all(feature = "aws", not(target_family = "wasm")))]
 pub mod builds {
     pub use crate::ingress::builds::Options;
+    /// Whether the AWS Emulator has to own the service of an action of a build.
+    pub fn external_action(action: &str) -> bool {
+        tenka_sim_aws::worker::Operation::external_action(action)
+    }
     #[cfg(unix)]
     pub use crate::ingress::builds::Worker;
 }
@@ -128,6 +135,13 @@ pub use native::NativeHost;
 #[cfg(all(feature = "vm", unix))]
 pub use tenka_sim_guest::battle;
 
+/// The use beside the official AWS Emulator.
+#[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
+pub use ingress::delegation;
+#[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
+pub use tenka_sim_catalog_integration::codepipeline::events as pipeline_events;
+#[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
+pub use tenka_sim_hybrid as hybrid;
 #[cfg(feature = "official-aws")]
 pub use tenka_sim_hybrid::write_default as write_default_delegation;
 

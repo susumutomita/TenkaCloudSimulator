@@ -16,13 +16,23 @@ use tenka_simulator::NativeHost;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_openssl::SslStream;
 
-pub(crate) struct Profile {
+pub(crate) struct Profile<Guest> {
     pub(crate) acceptor: TlsAcceptor,
+    /// It goes before `files`, which remove the directory.
+    guest: Guest,
     files: Files,
 }
 
-impl Profile {
-    pub(crate) fn create(path: &Path, addr: SocketAddr, token: &str) -> Result<Self> {
+impl<Guest> Profile<Guest> {
+    /// `prepare` runs in the new directory before its own files appear. Its result
+    /// removes what it put there when it is dropped, also when the start fails.
+    pub(crate) fn create(
+        path: &Path,
+        addr: SocketAddr,
+        token: &str,
+        identity: &Identity,
+        prepare: impl FnOnce(&Path) -> Result<Guest>,
+    ) -> Result<Self> {
         ensure!(
             addr.ip() == Ipv4Addr::LOCALHOST,
             "SDK profile requires 127.0.0.1"
@@ -31,10 +41,10 @@ impl Profile {
             tenka_sim_rules::access::operator_token(token),
             "SDK profile requires a URL-safe operator token"
         );
-        let (ca, acceptor) = identity()?;
         let mut files = Files::create(path)?;
+        let guest = prepare(path)?;
         let endpoint = format!("https://{addr}");
-        files.write("ca.pem", &ca)?;
+        files.write("ca.pem", &identity.authority)?;
         files.write(
             "emulator_credentials",
             &format!(
@@ -46,11 +56,19 @@ impl Profile {
         ))?;
         // Consumers poll this marker. Publish it last.
         files.write("endpoint", &format!("{endpoint}\n"))?;
-        Ok(Self { acceptor, files })
+        Ok(Self {
+            acceptor: identity.simulator.clone(),
+            guest,
+            files,
+        })
     }
 
-    pub(crate) fn close(mut self) -> io::Result<()> {
-        self.files.cleanup()
+    pub(crate) fn close(self) -> io::Result<()> {
+        let Self {
+            guest, mut files, ..
+        } = self;
+        drop(guest);
+        files.cleanup()
     }
 }
 
@@ -115,13 +133,31 @@ impl Drop for Files {
     }
 }
 
-// The SDK profile trusts a fresh authority for one day.
-fn identity() -> Result<(String, TlsAcceptor)> {
-    let day = Duration::from_secs(86400);
-    let (ca, leaves) = crate::identity::issue(&NativeHost::default(), 1, day)?;
-    let mut tls = TlsAcceptor::mozilla_intermediate_v5(SslMethod::tls_server())?;
-    tls.set_min_proto_version(Some(SslVersion::TLS1_2))?;
-    Ok((ca, leaves[0].acceptor(tls)?))
+/// What one run shows over HTTPS. The SDK profile trusts a fresh authority for one
+/// day, and nobody keeps the key of the authority.
+pub(crate) struct Identity {
+    /// In PEM.
+    pub(crate) authority: String,
+    simulator: TlsAcceptor,
+    /// For every other listener on 127.0.0.1.
+    pub(crate) beside: TlsAcceptor,
+}
+
+impl Identity {
+    pub(crate) fn create() -> Result<Self> {
+        let day = Duration::from_secs(86400);
+        let (authority, leaves) = crate::identity::issue(&NativeHost::default(), 2, day)?;
+        let acceptor = |leaf: &crate::identity::Leaf| {
+            let mut tls = TlsAcceptor::mozilla_intermediate_v5(SslMethod::tls_server())?;
+            tls.set_min_proto_version(Some(SslVersion::TLS1_2))?;
+            leaf.acceptor(tls)
+        };
+        Ok(Self {
+            authority,
+            simulator: acceptor(&leaves[0])?,
+            beside: acceptor(&leaves[1])?,
+        })
+    }
 }
 
 pub(crate) trait Transport: AsyncRead + AsyncWrite + Unpin + Send {}
@@ -160,10 +196,12 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await?;
         let addr = listener.local_addr()?;
         let token = "a".repeat(32);
-        assert!(Profile::create(&dir, addr, &format!("{token}\n")).is_err());
+        let identity = Identity::create()?;
+        let create = |token: &str| Profile::create(&dir, addr, token, &identity, |_| Ok(()));
+        assert!(create(&format!("{token}\n")).is_err());
         assert!(!dir.try_exists()?);
-        let profile = Profile::create(&dir, addr, &token)?;
-        assert!(Profile::create(&dir, addr, &token).is_err());
+        let profile = create(&token)?;
+        assert!(create(&token).is_err());
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -200,8 +238,22 @@ mod tests {
         profile.close()?;
         assert!(!dir.try_exists()?);
 
-        // A failed startup (for instance a closed stdout) drops the guard.
-        drop(Profile::create(&dir, addr, &token)?);
+        // A failed startup (for instance a closed stdout) drops the guard. The files of
+        // a guest go first.
+        struct Guest(PathBuf);
+        impl Drop for Guest {
+            fn drop(&mut self) {
+                fs::remove_file(&self.0).unwrap();
+            }
+        }
+        let host = |_: &Path| {
+            let file = dir.join("guest");
+            fs::write(&file, "")?;
+            Ok(Guest(file))
+        };
+        drop(Profile::create(&dir, addr, &token, &identity, host)?);
+        assert!(!dir.try_exists()?);
+        Profile::create(&dir, addr, &token, &identity, host)?.close()?;
         assert!(!dir.try_exists()?);
         let mut files = Files::create(&dir)?;
         files.write("ca.pem", "temporary")?;

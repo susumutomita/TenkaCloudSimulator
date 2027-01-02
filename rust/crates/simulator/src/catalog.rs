@@ -214,6 +214,9 @@ pub struct Runtime {
     /// The repositories and the work of AWS CodePipeline.
     #[cfg(feature = "aws")]
     pub pipelines: std::sync::Arc<tenka_sim_catalog_integration::codepipeline::Sources>,
+    /// What builds and pipelines use in the AWS Emulator.
+    #[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
+    pub delegation: Option<crate::ingress::delegation::Delegation>,
     /// The Python code of services that runs now.
     #[cfg(all(feature = "python", not(target_family = "wasm")))]
     pub guests: catalog::guest::Running,
@@ -221,6 +224,15 @@ pub struct Runtime {
     pub mqtt: std::sync::Arc<tenka_sim_catalog_network::mqtt::Broker>,
 }
 impl Runtime {
+    #[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
+    fn elsewhere(&self) -> Elsewhere<'_> {
+        self.delegation.as_ref().map(|parts| &parts.stock)
+    }
+    #[cfg(not(all(feature = "official-aws", not(target_family = "wasm"))))]
+    fn elsewhere(&self) -> Elsewhere<'_> {
+        std::marker::PhantomData
+    }
+
     /// Give what this process has besides the database to a request, or to
     /// work beside the requests.
     pub(crate) fn extend(&self, extensions: &mut http::Extensions) {
@@ -321,7 +333,7 @@ pub fn handle(
             now,
             entropy: &mut |bytes: &mut [u8]| host.random(bytes),
             policy: &mut Iam { policy, user },
-            platform: &Neighbors(host),
+            platform: &Neighbors(host, runtime.elsewhere()),
         }));
     }
     if runtime.operator.get().is_none() {
@@ -355,7 +367,7 @@ pub fn handle(
         rds: catalog::rds::Runtime {
             validate_topology: runtime.validate_topology,
             operator: runtime.operator.get(),
-            platform: Some(&Neighbors(host)),
+            platform: Some(&Neighbors(host, runtime.elsewhere())),
             owns: None,
         },
         quota: runtime.quotas.get(),
@@ -433,7 +445,7 @@ pub fn operate_for(
         rds: catalog::rds::Runtime {
             validate_topology: runtime.validate_topology,
             operator: runtime.operator.get(),
-            platform: Some(&Neighbors(host)),
+            platform: Some(&Neighbors(host, runtime.elsewhere())),
             owns: None,
         },
         quota: runtime.quotas.get(),
@@ -540,12 +552,24 @@ fn desk(
         services: index(),
         now,
         entropy: &mut |bytes: &mut [u8]| host.random(bytes),
-        platform: &Neighbors(host),
+        platform: &Neighbors::of(host),
     })
 }
 
+/// What the pipelines of this process use in the AWS Emulator, if it has one.
+#[cfg(all(feature = "official-aws", not(target_family = "wasm")))]
+type Elsewhere<'a> = Option<&'a std::sync::Arc<tenka_sim_hybrid::pipelines::Stock>>;
+#[cfg(not(all(feature = "official-aws", not(target_family = "wasm"))))]
+type Elsewhere<'a> = std::marker::PhantomData<&'a ()>;
+
 /// The native services of this process that catalog services look up.
-pub(crate) struct Neighbors<'a>(pub &'a dyn Host);
+pub(crate) struct Neighbors<'a>(pub &'a dyn Host, Elsewhere<'a>);
+impl<'a> Neighbors<'a> {
+    /// For work that no pipeline does.
+    pub fn of(host: &'a dyn Host) -> Self {
+        Self(host, Elsewhere::default())
+    }
+}
 impl catalog::attach::Platform for Neighbors<'_> {
     #[cfg(feature = "aws")]
     fn pipelines(&self) -> Option<&dyn catalog::attach::PipelineStore> {

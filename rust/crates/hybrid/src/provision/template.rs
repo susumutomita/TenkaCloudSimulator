@@ -6,6 +6,7 @@ use super::{
     gateway_stages::KeptStages,
     types::*,
     value::{Fields, FieldsMut, is, is_null, object, results},
+    yaml,
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -16,6 +17,28 @@ use tenka_sim_rules::cfn::{Object, Value};
 pub(super) const METADATA_KEY: &str = "TenkaProvisioning";
 pub(super) const MAX_SOURCE: usize = 1 << 20;
 const MAX_LOGICAL_ID: usize = 255;
+
+/// The resources in the text of a template, which nobody has to understand. It is 0 if
+/// the text cannot be read.
+pub fn template_size(source: &[u8]) -> usize {
+    let inside = |node: yaml::Node, name: &str| {
+        let found = (node.kind == yaml::Kind::Mapping).then(|| {
+            let mut members = node.content.into_iter();
+            while let (Some(key), Some(value)) = (members.next(), members.next()) {
+                if key.value == name {
+                    return Some(value);
+                }
+            }
+            None
+        });
+        found.flatten()
+    };
+    yaml::document(source)
+        .ok()
+        .and_then(|mut document| inside(document.content.pop()?, "Resources"))
+        .filter(|resources| resources.kind == yaml::Kind::Mapping)
+        .map_or(0, |resources| resources.content.len() / 2)
+}
 
 /// A parsed template and the exact text it came from.
 #[derive(Clone)]

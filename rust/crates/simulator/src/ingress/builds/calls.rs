@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{
     Simulator,
-    policy::{Identities, Snapshot},
+    policy::{Identities, Policy},
 };
 use http::StatusCode;
 use std::sync::Arc;
@@ -16,10 +16,14 @@ use tenka_sim_aws::{
 };
 use tenka_sim_catalog_compute::codebuild::{self, ports::Job};
 use tenka_sim_core::Host;
+#[cfg(feature = "official-aws")]
+use tenka_sim_hybrid::builds::roles::Role;
 use tenka_sim_rules::aws::ACCOUNT;
 
 /// The most bytes of an answer.
 const LONGEST: usize = 48 << 10;
+#[cfg(feature = "official-aws")]
+const ROLE: &str = "arn:aws:iam::000000000000:role/";
 
 fn denied(operation: &str) -> Answer {
     let message = format!("Local {operation} operation denied.");
@@ -31,7 +35,9 @@ fn denied(operation: &str) -> Answer {
 struct Who {
     role: String,
     project: String,
-    policy: Snapshot,
+    policy: Policy,
+    /// The AWS Emulator has the role.
+    delegated: bool,
 }
 
 impl<H: Host> Simulator<H> {
@@ -40,20 +46,50 @@ impl<H: Host> Simulator<H> {
             .unwrap_or_else(|| denied("build"))
     }
 
+    /// A build is active during the whole question about its role, but no request waits
+    /// for the database while the AWS Emulator answers.
     fn who(&self, job: &Job, region: &str) -> Option<Who> {
-        let db = self._state.lock().ok()?;
-        let tx = db.unchecked_transaction().ok()?;
+        let mut db = self._state.lock().ok()?;
+        let tx = db.transaction().ok()?;
         let now = self.host.unix_millis();
         let build = codebuild::active(&tx, &job.region, &job.id, now).ok()??;
         (build.region == region).then_some(())?;
+        #[cfg(feature = "official-aws")]
+        if let Some(builds) = self.delegated_roles() {
+            drop(tx);
+            drop(db);
+            return Some(Who {
+                policy: builds.role(region, &build.role)?.0?,
+                role: build.role.strip_prefix(ROLE).unwrap_or(&build.role).into(),
+                project: build.project,
+                delegated: true,
+            });
+        }
         let service = "codebuild.amazonaws.com";
         let role = tenka_sim_aws::roles::trusted_by(&tx, &build.role, service).ok()??;
-        let policy = Identities::snapshot_in(&tx, &role).ok()?;
-        policy.policy().is_some().then_some(Who {
+        let policy = Identities::snapshot_in(&tx, &role).ok()?.policy()?.clone();
+        Some(Who {
             role,
             project: build.project,
             policy,
+            delegated: false,
         })
+    }
+
+    /// Single items and objects of the AWS Emulator.
+    #[cfg(feature = "official-aws")]
+    fn outside(&self, frame: &Frame, who: Who) -> Option<Answer> {
+        let builds = &self.catalog.delegation.as_ref()?.builds;
+        let role = Role(Some(who.policy));
+        let (region, data) = (&frame.region, &frame.payload);
+        Some(match frame.target.strip_prefix("DynamoDB_20120810.") {
+            Some(action) => builds.item(region, &role, action, data.clone()),
+            None => builds.object_of(region, &role, &frame.target, data),
+        })
+    }
+    #[cfg(not(feature = "official-aws"))]
+    fn outside(&self, _: &Frame, _: Who) -> Option<Answer> {
+        None
     }
 
     fn answer(&self, proof: &Verified, child: bool, job: &Job, frame: &Frame) -> Option<Answer> {
@@ -72,9 +108,14 @@ impl<H: Host> Simulator<H> {
             region: &frame.region,
             payload: &frame.payload,
         };
+        if operation.external() {
+            return self.outside(frame, who);
+        }
         if operation.direct() {
             let mut db = self._state.lock().ok()?;
-            let answer = call.answer(&mut db, &self.host, self.ssm_key.as_ref(), &who.role)?;
+            let policy = who.delegated.then_some(&who.policy);
+            let key = self.ssm_key.as_ref();
+            let answer = call.answer(&mut db, &self.host, key, &who.role, policy)?;
             return (1..=LONGEST).contains(&answer.1.len()).then_some(answer);
         }
         if child {

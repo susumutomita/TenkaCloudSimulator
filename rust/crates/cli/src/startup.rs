@@ -9,7 +9,7 @@ mod fixtures;
 mod validation;
 pub use connections::connections;
 pub use fixtures::{codecatalyst, ledger_key, operator_file};
-pub use validation::{inference, listen_host};
+pub use validation::{SIGNING_NAMES, inference, listen_host};
 
 use tenka_sim_rules::startup::standalone;
 
@@ -59,61 +59,7 @@ pub fn schema_options(opts: &Options) -> Result<schema::Options<'_>> {
         if opts.disabled_by_default(name) {
             continue;
         }
-        #[cfg(unix)]
-        if name == "battle-runtime-config" && opts.get(name).is_some_and(|s| !s.is_empty()) {
-            continue;
-        }
-        // The validation above refused routes to another owner than this program.
-        #[cfg(unix)]
-        if name.starts_with("codebuild-") {
-            continue;
-        }
-        if !matches!(
-            name,
-            "listen"
-                | "aws-route"
-                | "unsafe-no-auth"
-                | "allow-remote"
-                | "state"
-                | "code-connection"
-                | "codecatalyst-fixture"
-                | "health-events-file"
-                | "continuum-package-file"
-                | "bedrock-runtime-backend"
-                | "bedrock-ollama-url"
-                | "bedrock-apple-helper"
-                | "bedrock-model"
-                | "claude-platform-model"
-                | "bedrock-runtime-timeout"
-                | "bedrock-runtime-concurrency"
-                | "rds-private-postgres-topology"
-                | "token-file"
-                | "ssm-key-file"
-                | "aws-sdk-dir"
-                | "build-engine"
-                | "build-host"
-                | "build-image"
-                | "build-network"
-                | "build-privileged"
-                | "show-token"
-                | "rosa-owner"
-                | "vmware-cloud-owner"
-                | "enable-sakura-disks"
-                | "sakura-environment"
-                | "sakura-project"
-                | "sakura-zone"
-                | "sakura-owner"
-                | "ce-s3-microusd-per-byte-day"
-                | "repostspace-member"
-                | "enable-license-manager"
-                | "license-manager-product"
-                | "enable-firebase-storage"
-                | "cloud-storage-owner"
-                | "gcp-project"
-                | "gcp-project-number"
-                | "enable-telco-automation"
-                | "universal-ledger-operator-key-file"
-        ) {
+        if crate::unported::option(name) {
             bail!("unsupported startup option: --{name}");
         }
     }

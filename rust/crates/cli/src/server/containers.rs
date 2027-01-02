@@ -1,7 +1,8 @@
 //! The options of the operator for builds in local containers.
+use super::companion::{self, Choice};
 use anyhow::{Error, Result, ensure};
 use std::{net::SocketAddr, path::Path, sync::Arc};
-use tenka_simulator::containers::{self, Setup};
+use tenka_simulator::containers::{self, Prepare, Routes, Setup};
 use tenkacloud_simulator::Options;
 
 fn text(opts: &Options, name: &str) -> String {
@@ -9,18 +10,33 @@ fn text(opts: &Options, name: &str) -> String {
 }
 
 /// Check the engine and its images before the simulator opens its listener.
-pub async fn setup(opts: &Options) -> Result<Option<Arc<Setup>>> {
-    let options = containers::Options {
-        engine: text(opts, "build-engine"),
-        images: opts.values("build-image").to_vec(),
-        network: text(opts, "build-network"),
-        hosts: opts.values("build-host").to_vec(),
-        privileged: opts.get("build-privileged") == Some("true"),
-        prepare: None,
+/// `routes` reach the IAM, the STS and the sessions of roles that give a build its service
+/// role.
+pub async fn setup(
+    opts: &Options,
+    choice: &Choice,
+    routes: Option<Arc<dyn Routes>>,
+) -> Result<Option<Arc<Setup>>> {
+    let builds = &choice.builds;
+    let when = if builds.later {
+        Prepare::Later
+    } else {
+        Prepare::Now
     };
-    // No part of this program reaches an AWS Emulator yet. Only its IAM, STS
-    // and role sessions can give a build its service role.
-    let setup = containers::setup(options, None).await.map_err(Error::msg)?;
+    // A start whose output is closed still gets its images.
+    let progress = |line: &str| drop(companion::tell(line));
+    let options = containers::Options {
+        engine: builds.engine.clone(),
+        settings: builds.settings.clone(),
+        images: opts.values("build-image").to_vec(),
+        network: builds.network.clone(),
+        hosts: opts.values("build-host").to_vec(),
+        privileged: builds.privileged,
+        prepare: (!choice.support.is_empty()).then(|| (when, Arc::new(progress) as _)),
+    };
+    let setup = containers::setup(options, routes)
+        .await
+        .map_err(Error::msg)?;
     ensure!(
         setup.is_none()
             || opts.get("codebuild-worker-fd").is_none_or(|fd| fd == "0")
@@ -31,13 +47,17 @@ pub async fn setup(opts: &Options) -> Result<Option<Arc<Setup>>> {
 }
 
 /// Give the containers the endpoint and the CA of the SDK profile.
-#[expect(clippy::disallowed_methods, reason = "CA file of the SDK profile")]
 pub fn attach(opts: &Options, setup: Option<&Setup>, address: SocketAddr) -> Result<()> {
     let Some(setup) = setup else {
         return Ok(());
     };
-    let profile = text(opts, "aws-sdk-dir");
-    let ca = std::fs::read_to_string(Path::new(&profile).join("ca.pem"))
-        .map_err(|_| Error::msg("containers cannot use the CA of the SDK profile"))?;
+    let ca = authority(opts)?;
     setup.attach(&address.to_string(), &ca).map_err(Error::msg)
+}
+
+#[expect(clippy::disallowed_methods, reason = "CA file of the SDK profile")]
+pub fn authority(opts: &Options) -> Result<String> {
+    let profile = text(opts, "aws-sdk-dir");
+    std::fs::read_to_string(Path::new(&profile).join("ca.pem"))
+        .map_err(|_| Error::msg("containers cannot use the CA of the SDK profile"))
 }
