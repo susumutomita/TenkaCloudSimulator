@@ -14,6 +14,7 @@ fn is_ours(project: &str) -> bool {
 /// Its callers need the same condition. The simulator turns it on for them.
 #[cfg(all(feature = "python", not(target_family = "wasm")))]
 pub mod appengine;
+pub mod batch;
 pub mod bigquery;
 pub mod bigtable;
 pub mod catalog;
