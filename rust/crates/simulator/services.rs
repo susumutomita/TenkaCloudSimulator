@@ -248,6 +248,7 @@ pub fn selected() -> Vec<Registration> {
         cfg!(feature = "gcp-workflows") && !wasm
     );
     add!("gcp", "gcp", "batch", cfg!(feature = "gcp-batch") && !wasm);
+    add!("gcp", "gcp", "bigquery", cfg!(feature = "gcp-bigquery"));
     add!("gcp", "gcp", "bigtable", cfg!(feature = "gcp-bigtable"));
     add!("gcp", "gcp", "catalog", cfg!(feature = "gcp-catalog"));
     add!("gcp", "gcp", "storage", cfg!(feature = "gcp-storage"));
