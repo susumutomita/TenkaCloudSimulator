@@ -79,6 +79,7 @@ mod stepfunctions;
         feature = "service-ds",
         feature = "service-managedblockchain",
         feature = "service-pcs",
+        feature = "service-appstream",
         feature = "service-signer",
         feature = "service-nova-act",
         feature = "service-connecthealth",

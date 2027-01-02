@@ -974,7 +974,7 @@ The Rust catalog also stores Deadline job metadata in SQLite. Use `CreateJob`, `
 
 Deadline job names allow 1–128 Unicode scalar values and step names allow 1–64. Static names accept ASCII letters, digits, spaces, periods, underscores and hyphens, Han, hiragana and katakana letters, the long vowel mark ー and the punctuation `・、。（）「」『』【】［］`. For example, a job named 月次・集計 can contain a step named 集計（東京）. Control characters and other symbols remain unsupported.
 
-The Rust catalog stores local AppStream stack metadata. Use `CreateStack`, `DescribeStacks` and `UpdateStack` to manage the record. Stack creation and `TagResource` check nested text and tag keys before writing. Stack deletion (`DeleteStack`) still returns HTTP 501 in Rust. No streaming session starts.
+The Rust catalog stores local AppStream stack metadata. Use `CreateStack`, `DescribeStacks` and `UpdateStack` to manage the record. Stack creation and `TagResource` check nested text and tag keys before writing. `DeleteStack` removes an unassigned stack. `DeleteFleet` removes a stored, stopped Elastic fleet with zero capacity. Both refuse fleet–stack links with `ResourceInUseException`. Stacks with user assignments and other fleet configurations remain unsupported for deletion (HTTP 501). No streaming session starts.
 
 For Rekognition, `CreateProject` stores project metadata. As in Go, specifying `AutoUpdate` requires `Feature=CONTENT_MODERATION`, even when disabling updates. Creating the record does not train a model or process images.
 
