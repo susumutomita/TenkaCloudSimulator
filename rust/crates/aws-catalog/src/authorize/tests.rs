@@ -280,3 +280,34 @@ fn rtb_links_use_the_modeled_iam_target() {
         assert_eq!(calls, [format!("rtbfabric:{name} {target}")]);
     }
 }
+
+#[test]
+fn swf_domain_forms_use_one_snapshot_and_denies_win() {
+    let calls = check(
+        "swf",
+        "DescribeDomain",
+        br#"{"name":"sample"}"#,
+        &["allowed", "explicitDeny"],
+        |a| {
+            assert!(a.swf_domain("sample").is_err());
+            assert_eq!(a.decision.as_deref(), Some("explicitDeny"));
+        },
+    );
+    assert_eq!(calls.len(), 2);
+    check(
+        "swf",
+        "DescribeDomain",
+        br#"{"name":"sample"}"#,
+        &["implicitDeny", "allowed"],
+        |a| a.swf_domain("sample").unwrap(),
+    );
+    let list = check(
+        "swf",
+        "ListDomains",
+        br#"{"registrationStatus":"REGISTERED"}"#,
+        &["implicitDeny", "implicitDeny", "allowed"],
+        |a| a.swf_domain("*").unwrap(),
+    );
+    assert_eq!(list.len(), 3);
+    assert!(list[2].ends_with(":domain/*"));
+}

@@ -10269,6 +10269,10 @@ REQUIRED_MUTANTS['SimpleWorkflowExecution'] = {
 }
 REQUIRED_SOURCE_SCOPES['SimpleWorkflowExecution'] = {
     'internal/aws/catalog/swf.go',
+    'rust/crates/aws-catalog/src/swf.rs',
+    'rust/crates/aws-catalog/src/swf/types.rs',
+    'rust/crates/aws-catalog/src/authorize/compound.rs',
+    'rust/crates/aws-catalog/src/authorize/tests.rs',
     'internal/aws/catalog/swf_decide.go',
     'internal/aws/catalog/swf_exec.go',
     'internal/aws/catalog/swf_links.go',
@@ -11028,6 +11032,7 @@ REQUIRED_SOURCE_SCOPES['MarketplaceChangeSets'] = {
     'internal/aws/catalog/marketplace_catalog.go',
     'internal/aws/catalog/marketplace_changes.go',
     'internal/aws/catalog/marketplace_entities.go',
+    'rust/crates/aws-catalog/src/marketplace_views.rs',
     'internal/aws/catalog/marketplace_catalog_test.go',
     'internal/aws/catalog/models/marketplace-catalog.json',
     'internal/aws/catalog/selection.json',

@@ -157,3 +157,36 @@ impl Checks<'_> {
         Ok(())
     }
 }
+
+// SWF accepts both published domain ARN forms. All decisions must come
+// from one policy revision, including the additional list-only spelling.
+impl Checks<'_> {
+    pub(crate) fn swf_domain(&mut self, name: &str) -> Result<(), Failure> {
+        self.swf_resource(self.account, name)
+    }
+    pub(crate) fn swf_resource(&mut self, account: &str, name: &str) -> Result<(), Failure> {
+        let action = format!("swf:{}", self.action_name());
+        let global = format!("arn:aws:swf::{account}:/domain/{name}");
+        let regional = format!("arn:aws:swf:{}:{account}:/domain/{name}", self.call.region);
+        let list = format!("arn:aws:swf::{}:domain/*", self.account);
+        let mut targets = vec![global.as_str(), regional.as_str()];
+        if self.call.name == "ListDomains" {
+            targets.push(&list);
+        }
+        let decisions = self
+            .policy
+            .snapshot(self.call.principal, &action, &targets)?;
+        if decisions.len() != targets.len() {
+            return Err(internal());
+        }
+        let mut allowed = false;
+        for decision in decisions {
+            match decision.as_str() {
+                "allowed" => allowed = true,
+                "implicitDeny" | "boundaryDeny" => {}
+                _ => return self.check(decision),
+            }
+        }
+        self.check(if allowed { "allowed" } else { "implicitDeny" }.into())
+    }
+}

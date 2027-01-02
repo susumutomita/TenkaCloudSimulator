@@ -200,7 +200,10 @@ fn timestream_settings_through_dispatch() {
 #[cfg(any(
     feature = "all-services",
     feature = "service-schemas",
+    feature = "service-controltower",
+    feature = "service-managedblockchain",
     feature = "service-savingsplans",
+    feature = "service-marketplace-catalog",
     feature = "service-sesv2"
 ))]
 fn rest<'a>(
@@ -208,7 +211,10 @@ fn rest<'a>(
     db: &'a rusqlite::Connection,
 ) -> impl FnMut(&str, &str, Value, u16) -> Value + 'a {
     let model = crate::load(service).unwrap();
-    let model = if service == "savingsplans" {
+    let model = if matches!(
+        service,
+        "savingsplans" | "controltower" | "managedblockchain" | "marketplace-catalog"
+    ) {
         model.with_service_checks()
     } else {
         model
@@ -2834,4 +2840,310 @@ fn existing_plan_tags_do_not_change_plan_state() {
     ] {
         assert!(!supported(&service, name));
     }
+}
+
+#[cfg(any(feature = "all-services", feature = "service-swf"))]
+#[test]
+fn swf_metadata_lifecycle_uses_only_domain_and_type_tables() {
+    struct Snapshot;
+    impl Policy for Snapshot {
+        fn decide(&mut self, _: &str, _: &str, _: &str) -> std::result::Result<String, Failure> {
+            panic!("expected one snapshot")
+        }
+        fn snapshot(
+            &mut self,
+            _: &str,
+            action: &str,
+            resources: &[&str],
+        ) -> std::result::Result<Vec<String>, Failure> {
+            assert!(action.starts_with("swf:"));
+            assert_eq!(
+                resources.len(),
+                if action == "swf:ListDomains" { 3 } else { 2 }
+            );
+            assert!(resources[0].starts_with("arn:aws:swf::000000000000:/domain/"));
+            assert!(resources[1].starts_with("arn:aws:swf:us-east-1:000000000000:/domain/"));
+            Ok(vec!["allowed".to_owned(); resources.len()])
+        }
+    }
+    let service = crate::load("swf").unwrap().with_service_checks();
+    for op in [
+        "StartWorkflowExecution",
+        "PollForDecisionTask",
+        "RespondActivityTaskCompleted",
+        "GetWorkflowExecutionHistory",
+    ] {
+        assert!(!supported(&service, op), "{op}");
+    }
+    let index = Index::new(vec![service]).unwrap();
+    let d = Dispatcher {
+        index: &index,
+        regions: &["us-east-1".into()],
+        default_principal: "user",
+    };
+    let db = store::testing::db();
+    let mut rng = Random(0);
+    let mut send = |op: &str, body: Value, status: u16| {
+        let req = Request::post("/")
+            .header("x-amz-target", format!("SimpleWorkflowService.{op}"))
+            .header("content-type", "application/x-amz-json-1.0")
+            .body(body.to_string().into_bytes())
+            .unwrap();
+        let rep = d.serve(
+            &req,
+            "rid",
+            &mut Tables {
+                rds: Default::default(),
+                quota: None,
+                objects: None,
+                db: &db,
+                account: "000000000000",
+                now: OffsetDateTime::UNIX_EPOCH,
+                entropy: &mut rng,
+                policy: &mut Snapshot,
+                audit: &mut |_, _| {},
+            },
+        );
+        assert_eq!(
+            rep.status(),
+            status,
+            "{op}: {}",
+            String::from_utf8_lossy(rep.body())
+        );
+        if rep.body().is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice::<Value>(rep.body()).unwrap()
+        }
+    };
+    let invalid = send(
+        "RegisterDomain",
+        json!({"name":"demo","workflowExecutionRetentionPeriodInDays":"91","tags":[{"key":"!"}]}),
+        400,
+    );
+    assert!(invalid.to_string().contains("at most 90"), "{invalid}");
+    let invalid = send(
+        "RegisterActivityType",
+        json!({"domain":"demo","name":"sample","version":"1","defaultTaskPriority":"x","defaultTaskHeartbeatTimeout":"x"}),
+        400,
+    );
+    assert!(invalid.to_string().contains("taskPriority"), "{invalid}");
+    let register = json!({"name":"demo","workflowExecutionRetentionPeriodInDays":"7","tags":[{"key":"room","value":"blue"}]});
+    send("RegisterDomain", register.clone(), 200);
+    send("RegisterDomain", register, 400);
+    send(
+        "RegisterDomain",
+        json!({"name":"other","workflowExecutionRetentionPeriodInDays":"NONE"}),
+        200,
+    );
+    let first = send(
+        "ListDomains",
+        json!({"registrationStatus":"REGISTERED","maximumPageSize":1}),
+        200,
+    );
+    assert_eq!(first["domainInfos"][0]["name"], "demo");
+    let next = first["nextPageToken"].clone();
+    send(
+        "ListDomains",
+        json!({"registrationStatus":"DEPRECATED","nextPageToken":next}),
+        400,
+    );
+    assert_eq!(
+        send(
+            "ListDomains",
+            json!({"registrationStatus":"REGISTERED","nextPageToken":next}),
+            200
+        )["domainInfos"][0]["name"],
+        "other"
+    );
+    let domain = json!({"name":"demo"});
+    let arn = send("DescribeDomain", domain.clone(), 200)["domainInfo"]["arn"].clone();
+    send(
+        "TagResource",
+        json!({"resourceArn":arn,"tags":[{"key":"team","value":"red"}]}),
+        200,
+    );
+    send(
+        "UntagResource",
+        json!({"resourceArn":arn,"tagKeys":["room"]}),
+        200,
+    );
+    assert_eq!(
+        send("ListTagsForResource", json!({"resourceArn":arn}), 200)["tags"],
+        json!([{"key":"team","value":"red"}])
+    );
+    for kind in ["Activity", "Workflow"] {
+        let field = format!("{}Type", kind.to_lowercase());
+        let op = |verb: &str| format!("{verb}{kind}Type");
+        let key = json!({"domain":"demo", (field):{"name":"item","version":"1"}});
+        let create = json!({"domain":"demo","name":"item","version":"1","defaultTaskPriority":"3"});
+        send(&op("Register"), create.clone(), 200);
+        send(&op("Register"), create, 400);
+        assert_eq!(
+            send(&op("Describe"), key.clone(), 200)["configuration"]["defaultTaskPriority"],
+            "3"
+        );
+        send(&op("Delete"), key.clone(), 400);
+        send("DeprecateDomain", domain.clone(), 200);
+        let listed = send(
+            &format!("List{kind}Types"),
+            json!({"domain":"demo","registrationStatus":"DEPRECATED"}),
+            200,
+        );
+        assert_eq!(listed["typeInfos"][0]["status"], "DEPRECATED");
+        send("UndeprecateDomain", domain.clone(), 200);
+        assert_eq!(
+            send(&op("Describe"), key.clone(), 200)["typeInfo"]["status"],
+            "REGISTERED"
+        );
+        send(&op("Deprecate"), key.clone(), 200);
+        send(&op("Undeprecate"), key.clone(), 200);
+        send(&op("Deprecate"), key.clone(), 200);
+        send(&op("Delete"), key.clone(), 200);
+        send(&op("Describe"), key, 400);
+    }
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM swf_executions", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+}
+
+#[cfg(any(feature = "all-services", feature = "service-managedblockchain"))]
+#[test]
+fn fabric_labels_leave_network_metadata_unchanged() {
+    let db = store::testing::db();
+    db.execute("INSERT INTO aws_mb_networks(region,id,seq,name,framework_version,edition,voting,tags,created_ms) VALUES('us-east-1','n-demo',1,'sample','2.2','STARTER','{}','{}',1234)",[]).unwrap();
+    let mut send = rest("managedblockchain", &db);
+    let path = "/tags/arn%3Aaws%3Amanagedblockchain%3Aus-east-1%3A%3Anetworks%2Fn-demo";
+    send("POST", path, json!({"Tags":{"team":"blue"}}), 200);
+    assert_eq!(send("GET", path, Value::Null, 200)["Tags"]["team"], "blue");
+    send("DELETE", &format!("{path}?tagKeys=team"), Value::Null, 200);
+    assert_eq!(send("GET", path, Value::Null, 200)["Tags"], json!({}));
+    let full = (0..50)
+        .map(|i| (format!("label{i}"), "v"))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    send("POST", path, json!({"Tags":full}), 200);
+    send(
+        "POST",
+        path,
+        json!({"Tags":{"extra":"v","label0":"changed"}}),
+        400,
+    );
+    assert_eq!(send("GET", path, Value::Null, 200)["Tags"], json!(full));
+    assert_eq!(
+        db.query_row("SELECT name FROM aws_mb_networks", [], |r| r
+            .get::<_, String>(0))
+            .unwrap(),
+        "sample"
+    );
+}
+
+#[cfg(any(feature = "all-services", feature = "service-controltower"))]
+#[test]
+fn control_labels_do_not_change_governance() {
+    let db = store::testing::db();
+    let arn = "arn:aws:controltower:us-east-1:000000000000:enabledcontrol/AAAAAAAAAAAAAAAA";
+    db.execute("INSERT INTO aws_ct_enabled_controls VALUES(?,'us-east-1',1,'sample','local','[]','[]','unchanged')",[arn]).unwrap();
+    let mut send = rest("controltower", &db);
+    let path = "/tags/arn%3Aaws%3Acontroltower%3Aus-east-1%3A000000000000%3Aenabledcontrol%2FAAAAAAAAAAAAAAAA";
+    send("POST", path, json!({"tags":{"team":"red"}}), 204);
+    assert_eq!(send("GET", path, Value::Null, 200)["tags"]["team"], "red");
+    send("DELETE", &format!("{path}?tagKeys=team"), Value::Null, 204);
+    assert_eq!(send("GET", path, Value::Null, 200)["tags"], json!({}));
+    for i in 0..200 {
+        db.execute(
+            "INSERT INTO aws_ct_tags(arn,key,value) VALUES(?,?,'v')",
+            rusqlite::params![arn, format!("label{i}")],
+        )
+        .unwrap();
+    }
+    send(
+        "POST",
+        path,
+        json!({"tags":{"extra":"v","label0":"changed"}}),
+        400,
+    );
+    let saved = send("GET", path, Value::Null, 200);
+    assert_eq!(saved["tags"]["label0"], "v");
+    assert_eq!(saved["tags"].as_object().unwrap().len(), 200);
+    assert_eq!(
+        db.query_row(
+            "SELECT last_operation FROM aws_ct_enabled_controls",
+            [],
+            |r| r.get::<_, String>(0)
+        )
+        .unwrap(),
+        "unchanged"
+    );
+}
+
+#[cfg(any(feature = "all-services", feature = "service-marketplace-catalog"))]
+#[test]
+fn marketplace_views_page_and_read_without_settlement() {
+    let db = store::testing::db();
+    let mut send = rest("marketplace-catalog", &db);
+    let list = json!({"Catalog":"AWSMarketplace","EntityType":"SaaSProduct","MaxResults":1});
+    assert_eq!(
+        send("POST", "/ListEntities", list.clone(), 200)["EntitySummaryList"],
+        json!([])
+    );
+    let first = "prod-1111111111111";
+    let second = "prod-2222222222222";
+    for (id, name) in [(first, "One"), (second, "Two")] {
+        db.execute("INSERT INTO aws_mpc_entities(id,region,type,revision,details,created_ms,modified_ms) VALUES(?,'us-east-1','SaaSProduct',1,?,0,1234)",rusqlite::params![id,json!({"Description":{"ProductTitle":name,"Visibility":"Draft"}}).to_string()]).unwrap();
+    }
+    let page = send("POST", "/ListEntities", list.clone(), 200);
+    assert_eq!(page["EntitySummaryList"][0]["EntityId"], second);
+    let mut next = list.clone();
+    next["NextToken"] = page["NextToken"].clone();
+    assert_eq!(
+        send("POST", "/ListEntities", next.clone(), 200)["EntitySummaryList"][0]["Name"],
+        "One"
+    );
+    next["MaxResults"] = json!(2);
+    send("POST", "/ListEntities", next, 422);
+    let mut filtered = list.clone();
+    filtered["EntityTypeFilters"] = json!({"SaaSProductFilters":{"ProductTitle":{"WildCardValue":"On"},"LastModifiedDate":{"DateRange":{"AfterValue":"1970-01-01T00:00:01Z","BeforeValue":"1970-01-01T00:00:01Z"}}}});
+    assert_eq!(
+        send("POST", "/ListEntities", filtered, 200)["EntitySummaryList"][0]["EntityId"],
+        first
+    );
+    let batch = json!({"EntityRequestList":[{"EntityId":first,"Catalog":"AWSMarketplace"},{"EntityId":"prod-3333333333333","Catalog":"AWSMarketplace"},{"EntityId":second,"Catalog":"other"}]});
+    let details = send("POST", "/BatchDescribeEntities", batch.clone(), 200);
+    assert_eq!(
+        details["EntityDetails"][first]["DetailsDocument"]["Description"]["ProductTitle"],
+        "One"
+    );
+    assert_eq!(
+        details["Errors"]["prod-3333333333333"]["ErrorCode"],
+        "ResourceNotFoundException"
+    );
+    assert_eq!(
+        details["Errors"][second]["ErrorCode"],
+        "ValidationException"
+    );
+    let changes =
+        json!({"Catalog":"AWSMarketplace","FilterList":[{"Name":"EntityId","ValueList":[first]}]});
+    db.execute("INSERT INTO aws_mpc_change_sets(id,region,name,fingerprint,status,changes,start_ms,due_ms) VALUES('1234567890123456789012345','us-east-1','sample','','PREPARING',?,1000,999999)",[json!([{"ChangeType":"UpdateInformation","EntityId":first},{"ChangeType":"CreateProduct","EntityId":second}]).to_string()]).unwrap();
+    assert_eq!(
+        send("POST", "/ListChangeSets", changes.clone(), 200)["ChangeSetSummaryList"][0]["EntityIdList"],
+        json!([first])
+    );
+    db.execute("UPDATE aws_mpc_change_sets SET due_ms=1000", [])
+        .unwrap();
+    for (path, body) in [
+        ("/ListEntities", list),
+        ("/ListChangeSets", changes),
+        ("/BatchDescribeEntities", batch),
+    ] {
+        send("POST", path, body, 501);
+    }
+    assert_eq!(
+        db.query_row("SELECT status FROM aws_mpc_change_sets", [], |r| r
+            .get::<_, String>(0))
+            .unwrap(),
+        "PREPARING"
+    );
 }

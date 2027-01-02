@@ -391,6 +391,7 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
             ),
         ]),
         "savingsplans" => hooks.extend_from_slice(crate::catalog_labels::PLANS),
+        "swf" => hooks.extend_from_slice(crate::swf::HOOKS),
         "managedblockchain" => hooks.extend_from_slice(crate::managedblockchain::HOOKS),
         // Only stored metadata. No reads of servers, live ports or workflow steps.
         "transfer" => hooks.extend([
@@ -508,6 +509,9 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "sagemaker" => hooks.extend_from_slice(crate::checks::sagemaker_config::HOOKS),
         "redshift-serverless" => hooks.extend_from_slice(crate::redshift::serverless::HOOKS),
         _ => {}
+    }
+    if model == "marketplace-catalog" {
+        hooks.extend_from_slice(crate::marketplace_views::HOOKS);
     }
     hooks
 }
