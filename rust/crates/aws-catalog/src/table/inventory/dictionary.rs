@@ -1,11 +1,12 @@
 //! Dictionary metadata and original entry text. No feed processing.
-use super::{Fields, Input, Lookup, Projection, Raw, Result, Value, attach, read};
+use super::{Fields, Input, Lookup, Projection, Raw, Result, attach, read};
 use crate::{
     raw::Fault,
     store::{Row, write},
 };
 use regex::Regex;
 use rusqlite::{Connection, Transaction};
+use serde::de::{Deserialize, Deserializer, IgnoredAny, MapAccess, Visitor};
 use std::sync::LazyLock;
 
 const PART: &str = "dictionaryEntries";
@@ -107,6 +108,47 @@ pub(super) fn keep(q: &mut Lookup, tx: &Transaction, row: &mut Row) -> Result<()
     Ok(())
 }
 
+// Decode in wire order like Go's typed struct. A later duplicate key must
+// not hide an earlier type error, even if the final value would be valid.
+#[derive(Default)]
+struct Entry {
+    content: String,
+    sounds: Vec<Option<String>>,
+}
+
+impl<'de> Deserialize<'de> for Entry {
+    fn deserialize<D: Deserializer<'de>>(decoder: D) -> std::result::Result<Self, D::Error> {
+        struct FieldsVisitor;
+        impl<'de> Visitor<'de> for FieldsVisitor {
+            type Value = Entry;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a dictionary entry")
+            }
+            fn visit_map<M: MapAccess<'de>>(
+                self,
+                mut map: M,
+            ) -> std::result::Result<Entry, M::Error> {
+                let mut entry = Entry::default();
+                while let Some(key) = map.next_key::<String>()? {
+                    if key.eq_ignore_ascii_case("content") {
+                        if let Some(content) = map.next_value::<Option<String>>()? {
+                            entry.content = content;
+                        }
+                    } else if key.eq_ignore_ascii_case("sounds_like") {
+                        entry.sounds = map
+                            .next_value::<Option<Vec<Option<String>>>>()?
+                            .unwrap_or_default();
+                    } else {
+                        map.next_value::<IgnoredAny>()?;
+                    }
+                }
+                Ok(entry)
+            }
+        }
+        decoder.deserialize_map(FieldsVisitor)
+    }
+}
+
 fn malformed() -> Fault {
     Fault::invalid(
         "entries: expected a JSON array of objects with a content and an optional list sounds_like.",
@@ -122,28 +164,14 @@ fn validate(text: &str, language: &str) -> attach::Checked {
         return Ok(());
     }
     let allowed = if language == "ara" { &ARABIC } else { &LATIN };
-    let items: Vec<Value> = serde_json::from_str(text).map_err(|_| malformed())?;
-    for (i, item) in items.iter().enumerate() {
-        let mut content = "";
-        let mut sounds = &[][..];
-        if !item.is_null() {
-            for (key, value) in item.as_object().ok_or_else(malformed)? {
-                if key.eq_ignore_ascii_case("content") && !value.is_null() {
-                    content = value.as_str().ok_or_else(malformed)?;
-                } else if key.eq_ignore_ascii_case("sounds_like") && !value.is_null() {
-                    sounds = value.as_array().ok_or_else(malformed)?;
-                }
-            }
-        }
+    let items: Vec<Option<Entry>> = serde_json::from_str(text).map_err(|_| malformed())?;
+    for (i, item) in items.into_iter().enumerate() {
+        let Entry { content, sounds } = item.unwrap_or_default();
         if content.trim().is_empty() {
             return Err(Fault::invalid(format!("entries: entry {i} has no content.")).into());
         }
         for sound in sounds {
-            let sound = if sound.is_null() {
-                ""
-            } else {
-                sound.as_str().ok_or_else(malformed)?
-            };
+            let sound = sound.unwrap_or_default();
             if sound.trim().is_empty() {
                 return Err(
                     Fault::invalid(format!("entries: entry {i} has a blank sounds_like.")).into(),

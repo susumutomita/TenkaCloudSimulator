@@ -1547,6 +1547,8 @@ fn elemental_dictionary_entries() {
         "null",
         "[1]",
         r#"[{"content":" "}]"#,
+        r#"[{"content":1,"content":"word"}]"#,
+        r#"[{"content":"word","sounds_like":42,"sounds_like":[]}]"#,
         r#"[{"content":"a","sounds_like":[1]}]"#,
         r#"[{"content":"a","sounds_like":[" "]}]"#,
         r#"[{"content":"a","sounds_like":["д"]}]"#,
