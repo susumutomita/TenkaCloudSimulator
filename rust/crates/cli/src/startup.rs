@@ -106,6 +106,23 @@ mod tests {
     }
 
     #[test]
+    fn options_of_an_engine_need_one_at_once_only_without_an_emulator() {
+        for (flag, want) in [
+            ("--build-network=bridge", "require --build-engine"),
+            ("--build-privileged", "require --build-engine"),
+            ("--aws-lambda-network=bridge", "require --aws-lambda-engine"),
+        ] {
+            assert!(diagnostic(flag).ends_with(want), "{flag}");
+            // Beside an emulator the start chooses an engine first.
+            let args = [flag, "--aws-emulator-dir=/tides/9328"].map(String::from);
+            let crate::Invocation::Run(opts) = crate::parse(&args).unwrap() else {
+                panic!("expected an invocation");
+            };
+            schema_options(&opts).unwrap();
+        }
+    }
+
+    #[test]
     fn private_topology_requires_authenticated_numeric_loopback() {
         let flag = "--rds-private-postgres-topology";
         for host in ["127.0.0.1:0", "[::1]:0"] {

@@ -58,6 +58,15 @@ enum Place {
     Entra(Arc<dyn Handler>),
 }
 
+/// The checked options of the operator, with every image that they need.
+pub struct Checked {
+    engine: Engine,
+    network: String,
+    privileged: bool,
+    images: BTreeMap<String, Image>,
+    hosts: BTreeMap<String, Place>,
+}
+
 /// Everything that the containers of all builds share.
 pub struct Setup {
     pub engine: Engine,
@@ -106,15 +115,12 @@ fn host(option: &str) -> Result<(String, SocketAddr, PathBuf), &'static str> {
     Ok((name.into(), address, ca.into()))
 }
 
-impl Setup {
+impl Options {
     /// Check the options and that every image is present. Nothing without an
-    /// engine. `routes` exist if the AWS Emulator owns IAM, STS and the role
+    /// engine. `usable` tells that the AWS Emulator owns IAM, STS and the role
     /// sessions, and this simulator the builds.
-    pub async fn new(
-        options: Options,
-        routes: Option<Arc<dyn Routes>>,
-        desk: Arc<dyn Desk>,
-    ) -> Result<Option<Self>, String> {
+    pub async fn check(self, usable: bool) -> Result<Option<Checked>, String> {
+        let options = self;
         if options.engine.is_empty() {
             let idle = options.images.is_empty()
                 && options.hosts.is_empty()
@@ -129,7 +135,9 @@ impl Setup {
         let engine = Engine::new(&options.engine)
             .ok_or("--build-engine must be the absolute path of a Docker-compatible command")?
             .with_settings(options.settings.clone());
-        let routes = routes.ok_or("--build-engine requires CodeBuild builds in tenka, and IAM, STS and role sessions in the same AWS Emulator")?;
+        if !usable {
+            return Err("--build-engine requires CodeBuild builds in tenka, and IAM, STS and role sessions in the same AWS Emulator".into());
+        }
         if !options.network.is_empty() && !network(&options.network) {
             return Err(
                 "--build-network must name a network of the container engine other than host"
@@ -144,6 +152,30 @@ impl Setup {
             }
             hosts.insert(name, Place::Local(address, ca));
         }
+        let images = images(&engine, &options).await?;
+        Ok(Some(Checked {
+            engine,
+            network: match options.network {
+                name if name.is_empty() => "none".into(),
+                name => name,
+            },
+            privileged: options.privileged,
+            images,
+            hosts,
+        }))
+    }
+}
+
+impl Setup {
+    /// `routes` give a build its service role.
+    pub fn new(checked: Checked, routes: Arc<dyn Routes>, desk: Arc<dyn Desk>) -> Self {
+        let Checked {
+            engine,
+            network,
+            privileged,
+            images,
+            mut hosts,
+        } = checked;
         if let Some(entra) = routes.entra() {
             for name in ENTRA {
                 hosts
@@ -151,20 +183,16 @@ impl Setup {
                     .or_insert_with(|| Place::Entra(entra.clone()));
             }
         }
-        let images = images(&engine, &options).await?;
-        Ok(Some(Self {
+        Self {
             engine,
-            network: match options.network {
-                name if name.is_empty() => "none".into(),
-                name => name,
-            },
-            privileged: options.privileged,
+            network,
+            privileged,
             routes,
             desk,
             images,
             hosts,
             front: OnceLock::new(),
-        }))
+        }
     }
 
     /// Name the endpoint that the containers use: the simulator's own HTTPS
