@@ -200,6 +200,7 @@ fn timestream_settings_through_dispatch() {
 #[cfg(any(
     feature = "all-services",
     feature = "service-schemas",
+    feature = "service-savingsplans",
     feature = "service-sesv2"
 ))]
 fn rest<'a>(
@@ -207,6 +208,11 @@ fn rest<'a>(
     db: &'a rusqlite::Connection,
 ) -> impl FnMut(&str, &str, Value, u16) -> Value + 'a {
     let model = crate::load(service).unwrap();
+    let model = if service == "savingsplans" {
+        model.with_service_checks()
+    } else {
+        model
+    };
     let signing = model.model().signing_name().to_owned();
     let index = Index::new(vec![model]).unwrap();
     let regions = ["us-east-1".into()];
@@ -2782,4 +2788,50 @@ fn appstream_deletes_only_unassociated_metadata() {
     );
     assert_eq!(send("DescribeFleets", json!({}), 200)["Fleets"], json!([]));
     send("DeleteStack", stack, 200);
+}
+
+#[cfg(any(feature = "all-services", feature = "service-savingsplans"))]
+#[test]
+fn existing_plan_tags_do_not_change_plan_state() {
+    let db = store::testing::db();
+    let id = "11111111-1111-4111-8111-111111111111";
+    db.execute("INSERT INTO aws_sp_plans(id,offering,commitment,upfront,recurring,start_ms,end_ms,status,tags)
+        VALUES(?,'{}','','','',0,0,'queued-deleted','{}')",[id]).unwrap();
+    let arn = format!("arn:aws:savingsplans::000000000000:savingsplan/{id}");
+    let mut send = rest("savingsplans", &db);
+    let key = json!({"resourceArn":arn});
+    send(
+        "POST",
+        "/TagResource",
+        json!({"resourceArn":arn,"tags":{"team":"blue"}}),
+        200,
+    );
+    assert_eq!(
+        send("POST", "/ListTagsForResource", key.clone(), 200)["tags"],
+        json!({"team":"blue"})
+    );
+    send(
+        "POST",
+        "/UntagResource",
+        json!({"resourceArn":arn,"tagKeys":["team"]}),
+        200,
+    );
+    assert_eq!(
+        send("POST", "/ListTagsForResource", key, 200)["tags"],
+        json!({})
+    );
+    assert_eq!(
+        db.query_row("SELECT status FROM aws_sp_plans", [], |r| r
+            .get::<_, String>(0))
+            .unwrap(),
+        "queued-deleted"
+    );
+    let service = crate::load("savingsplans").unwrap().with_service_checks();
+    for name in [
+        "CreateSavingsPlan",
+        "ReturnSavingsPlan",
+        "DeleteQueuedSavingsPlan",
+    ] {
+        assert!(!supported(&service, name));
+    }
 }

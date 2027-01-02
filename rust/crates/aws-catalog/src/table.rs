@@ -78,6 +78,7 @@ mod stepfunctions;
         feature = "service-transfer",
         feature = "service-ds",
         feature = "service-managedblockchain",
+        feature = "service-savingsplans",
         feature = "service-pcs",
         feature = "service-appstream",
         feature = "service-signer",

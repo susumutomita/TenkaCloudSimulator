@@ -10034,6 +10034,7 @@ REQUIRED_MUTANTS['SavingsPlanPurchase'] = {
 }
 REQUIRED_SOURCE_SCOPES['SavingsPlanPurchase'] = {
     'internal/aws/catalog/savingsplans.go',
+    'rust/crates/aws-catalog/src/catalog_labels.rs',
     'internal/aws/catalog/savingsplans_catalog.go',
     'internal/aws/catalog/savingsplans_test.go',
     'internal/aws/catalog/savingsplans_utilization.go',

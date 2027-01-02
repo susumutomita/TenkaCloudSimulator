@@ -69424,6 +69424,7 @@
       "limits": "The finite model checks that a plan exists only for an operator-supplied offering, that a client token creates at most one plan, that a queued purchase is deleted only before it starts, that a return happens only inside the documented window and under the yearly limit, and that the clock alone never changes stored state. It abstracts the HTTP wire, SQLite, IAM, tags, amounts and paging, which native tests and the SDK script exercise, and it does not prove the Go implementation.",
       "source_scope": [
         "internal/aws/catalog/savingsplans.go",
+        "rust/crates/aws-catalog/src/catalog_labels.rs",
         "internal/aws/catalog/savingsplans_catalog.go",
         "internal/aws/catalog/savingsplans_test.go",
         "internal/aws/catalog/savingsplans_utilization.go",

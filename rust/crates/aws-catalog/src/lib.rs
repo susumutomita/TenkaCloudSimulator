@@ -31,6 +31,7 @@ pub mod authorize;
 pub mod b2bi;
 mod bcm_data_exports;
 mod bedrock;
+mod catalog_labels;
 mod checks;
 mod codeartifact;
 mod connect;
