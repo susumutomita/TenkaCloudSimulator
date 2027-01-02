@@ -1367,6 +1367,85 @@ fn with_metadata(
 
 #[cfg(feature = "all-services")]
 #[test]
+fn frauddetector_metadata_errors_through_dispatch() {
+    let db = store::testing::db();
+    let service = crate::load("frauddetector").unwrap().with_service_checks();
+    let mut send = inventory_dispatch(&db, service, "AWSHawksNestServiceFacade");
+    for (op, kind) in [
+        ("DeleteVariable", "variable"),
+        ("DeleteEventType", "eventType"),
+    ] {
+        let err = send(op, json!({"name":"absent"}), 400);
+        assert_eq!(err["__type"], "ValidationException");
+        assert_eq!(err["message"], format!("The {kind} absent does not exist."));
+    }
+    let variable =
+        json!({"name":"amount","dataType":"INTEGER","dataSource":"EVENT","defaultValue":"0"});
+    let mut invalid = variable.clone();
+    invalid["defaultValue"] = json!("none");
+    let err = send("CreateVariable", invalid, 400);
+    assert_eq!(err["__type"], "ValidationException");
+    assert_eq!(
+        err["message"],
+        r#"defaultValue "none" does not match the data type INTEGER."#
+    );
+    send("CreateVariable", variable.clone(), 200);
+    let duplicate = send("CreateVariable", variable, 400);
+    assert_eq!(duplicate["__type"], "ValidationException");
+    assert_eq!(duplicate["message"], "The variable amount already exists.");
+    // Only stored references. No detector runs.
+    for (seq, kind, id, doc) in [
+        (
+            10,
+            "eventType",
+            "order",
+            json!({"eventVariables":["amount"]}),
+        ),
+        (11, "model", "sample", json!({"eventTypeName":"order"})),
+        (12, "detector", "check", json!({"eventTypeName":"order"})),
+    ] {
+        let path = if kind == "eventType" {
+            "event-type"
+        } else {
+            kind
+        };
+        let arn = format!("arn:aws:frauddetector:us-east-1:000000000000:{path}/{id}");
+        db.execute(
+            "INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation)
+             VALUES('frauddetector','us-east-1',?,'',?,?,?,?,'{}',?,1)",
+            rusqlite::params![kind,id,id,arn,doc.to_string(),seq],
+        ).unwrap();
+    }
+    for (op, name, message) in [
+        (
+            "DeleteVariable",
+            "amount",
+            "The variable amount is used by the event type order.",
+        ),
+        (
+            "DeleteEventType",
+            "order",
+            "The event type order is used by the detector check.",
+        ),
+    ] {
+        let err = send(op, json!({"name":name}), 400);
+        assert_eq!(err["__type"], "ConflictException");
+        assert_eq!(err["message"], message);
+    }
+    db.execute(
+        "DELETE FROM aws_catalog_resources WHERE service='frauddetector' AND kind='detector'",
+        [],
+    )
+    .unwrap();
+    let err = send("DeleteEventType", json!({"name":"order"}), 400);
+    assert_eq!(
+        err["message"],
+        "The event type order is used by the model sample."
+    );
+}
+
+#[cfg(feature = "all-services")]
+#[test]
 fn appstream_block_and_application_metadata() {
     let mut call = metadata_requests("appstream");
     let mut send = |op, body, status| call("POST", op, body, status);
