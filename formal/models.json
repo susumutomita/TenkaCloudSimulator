@@ -8558,6 +8558,9 @@
       ],
       "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade) and by the Google Cloud and Azure services with their own store, for which a scope is the database of one team: authorization-before-commit, typed refusal frames, quota, optional name uniqueness of creates and renames, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/table/inventory.rs",
+        "rust/crates/aws-catalog/src/table/inventory/recovery.rs",
+        "rust/crates/aws-catalog/src/table/tests/stored_inventory.rs",
         "rust/crates/aws-catalog/src/checks/batch_metadata.rs",
         "rust/crates/aws-catalog/src/checks/mediatailor.rs",
         "rust/crates/aws-catalog/src/checks/iotsitewise.rs",
@@ -62298,6 +62301,8 @@
       ],
       "limits": "The finite model checks that a denied, invalid, out-of-window or failed write changes nothing, that a full store refuses instead of evicting, replacement of a stored segment, Region isolation of writes and reads, expiry on read, the segment and trace caps and the permanent Default sampling rule. One document stands for each document of a request. It abstracts the HTTP wire, JSON validation, the byte budget, trace summaries, pagination tokens, SQLite and the console, which are exercised by native tests and SDK clients. Sampling rule authorization, updates and tags are not modeled. The sampling-rule invariants (DefaultRule, RuleCap) and the read invariants (NoExpiredRead, PrivateRead, RegionRead) restate the model's own guards and are not evidence that the Go code matches; the evidence-bearing invariants are RefusedFrame, FullFrame, StoredDocument, RegionFrame, SegmentCap and TraceCap.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/table/inventory.rs",
+        "rust/crates/aws-catalog/src/table/tests/stored_inventory.rs",
         "internal/aws/catalog/xray_traces.go",
         "internal/aws/catalog/xray_sampling.go",
         "internal/aws/catalog/services_ops.go",
@@ -63079,6 +63084,7 @@
       "limits": "The finite model checks which states may sign, how an authority becomes ACTIVE, refusal without change, the permanence of a revocation mark and removal of the key with the authority. It abstracts X.509 encoding, signatures, chain verification, validity periods, expiry, idempotency tokens, the certificate budget, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script and the console helper test exercise.",
       "source_scope": [
         "internal/aws/catalog/acmpca_pki.go",
+        "rust/crates/aws-catalog/src/list/certificates.rs",
         "internal/aws/catalog/acmpca_pki_test.go",
         "internal/aws/catalog/services_security.go",
         "internal/aws/catalog/semantics.go",
@@ -64073,6 +64079,8 @@
       ],
       "limits": "Finite single-request abstraction of the safety rule decision, not Go or SQLite refinement. It models an ATLEAST-1 assertion rule, a gate read before the request, the shared wait period and override; it does not model AND, OR, Inverted, thresholds above 1, multi-entry batches (including the gate-before-request rule across entries), IAM, pagination, quotas, tags, the wire, crash recovery or concurrent requests. Native Go, SDK and storage-fault tests provide separate implementation evidence.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/table/inventory/recovery.rs",
+        "rust/crates/aws-catalog/src/table/tests/stored_inventory.rs",
         "rust/crates/aws-catalog/src/table/networkmanager.rs",
         "internal/aws/catalog/arc.go",
         "internal/aws/catalog/arc_cluster.go",
@@ -65446,6 +65454,7 @@
       "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request holds nothing until it is validated and is issued by the local test CA only after DNS validation against existing records, never after an email request, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate, or a public one whose request opted in, is exported and only encrypted, removal of the key with the certificate, refusal without change, that only an exported private certificate is renewed (by an ACTIVE authority) or revoked, that a revoked certificate is never renewed and its key never exported again. The 72-hour validation timeout of a public request is evaluated on read and tested natively, not modeled. The records of all domains are one value: partial validation, the choice of the hosted zone and the exact record are tested natively. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise.",
       "source_scope": [
         "internal/aws/catalog/acm_certificates.go",
+        "rust/crates/aws-catalog/src/list/certificates.rs",
         "internal/aws/catalog/acm_certificates_test.go",
         "internal/aws/catalog/acm_validation.go",
         "internal/aws/catalog/services_security.go",
@@ -66753,6 +66762,7 @@
       "limits": "The finite model checks that only one cluster stored by the current release is CREATING at a time, that groups are admitted into an ACTIVE cluster only, that the sum of maximum instance counts stays within the node limit, that UpdateCluster needs an ACTIVE cluster whose groups are all ACTIVE, that a cluster with a group is not deleted (a CREATING cluster or group can be deleted; queues are not modeled), and that a refused request changes nothing. Rows stored by an earlier release are not modeled: such a cluster reads CREATING, admits nothing and does not count against that limit, so it coexists with a new CREATING cluster (TestPCSEarlierReleaseClusterDoesNotBlockCreation). It abstracts queues, names, Slurm settings, native EC2 and IAM reference checks, tags, client tokens, IAM, the length of the creation interval, the HTTP wire, SQLite and the console. It does not model the small scheduler of the Slurm REST API, its jobs and the names of the nodes; no instance exists. Native tests and the SDK scripts exercise them, the wire and storage.",
       "source_scope": [
         "internal/aws/catalog/pcs_lifecycle.go",
+        "rust/crates/aws-catalog/src/pcs.rs",
         "internal/aws/catalog/pcs_slurm.go",
         "internal/aws/catalog/pcs_jobs.go",
         "internal/aws/catalog/pcs_jobs_test.go",
@@ -68147,6 +68157,9 @@
       ],
       "limits": "The finite model checks that only IndexDocuments deploys a configuration, that a refused upload or delete changes no document, that an admitted upload names a deployed field of the current domain creation for an allowed caller, that search sees deployed fields only and refuses stale or denied endpoints, and that a recreated domain starts empty. It abstracts the HTTP wire, field limits, ordering, paging, Regions and SQLite, which native tests and the boto3 script exercise.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/inventory.rs",
+        "rust/crates/aws-catalog/src/inventory/fields.rs",
+        "rust/crates/aws-catalog/src/table/tests/inventory.rs",
         "internal/aws/catalog/cloudsearch.go",
         "internal/aws/catalog/cloudsearch_domain.go",
         "internal/aws/catalog/cloudsearch_test.go",
@@ -68380,6 +68393,8 @@
       "limits": "The finite model checks that records sharing a matching key share a group and that a group holds only records connected by shared keys, after submissions, jobs that change a record's attributes, and deletions that split groups; that a group's ID belongs to a record no later than any member, and that a split never gives two groups one ID; that refused submissions, failed jobs and refused deletions leave records unchanged; that a resubmission changes nothing; the record cap; schema mapping protection while a workflow names it; record removal with the workflow, and that a step leaves a peer Region's records untouched (a frame property only: no action reads or writes a peer Region, so isolation itself is covered by the Go tests). It abstracts the HTTP wire, CSV parsing, the S3 store, the role checks, normalization, IAM evaluation, Regions, SQLite and the console, which the native tests, the SDK script and the console tests exercise. It is not a proof of the Go implementation.",
       "source_scope": [
         "internal/aws/catalog/entityresolution.go",
+        "rust/crates/catalog-data/src/inventory.rs",
+        "rust/crates/catalog-data/tests/inventory.rs",
         "internal/aws/catalog/entityresolution_test.go",
         "internal/aws/catalog/services_analytics.go",
         "internal/aws/catalog/semantics.go",
@@ -69644,6 +69659,7 @@
       ],
       "limits": "The finite model checks that a refused request changes nothing (runtimes included), that a request changes only its own Region, that a stale version never commits, that a version number advances by one with no gap, that a delete needs the matching create timestamp and removes every version, that a duplicate create is refused, and that an in-place runtime upgrade of a READY application keeps the application within Apache Flink (a Studio application never changes its runtime), sets the current version's runtime and never rewrites an earlier version's runtime. It abstracts the HTTP wire, SQLite, tags, pagination, the concrete runtime names and closed Flink versions, the migration of version rows of the previous release and the console, which are exercised by native tests and SDK clients, and models no Flink job because the simulator runs none: application code, starts that fail, their operation records and the answers of the stop, rollback and snapshot operations are outside the model and are exercised by the native tests and the SDK fixture.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/kinesisanalyticsv2.rs",
         "formal/ManagedFlinkApplications.tla",
         "formal/ManagedFlinkApplications.cfg",
         "internal/aws/catalog/flink.go",
@@ -70206,6 +70222,7 @@
       "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists.",
       "source_scope": [
         "internal/aws/catalog/managedblockchain.go",
+        "rust/crates/aws-catalog/src/managedblockchain.rs",
         "internal/aws/catalog/managedblockchain_node.go",
         "internal/aws/catalog/managedblockchain_test.go",
         "internal/aws/catalog/models/managedblockchain.json",
@@ -71053,6 +71070,8 @@
       ],
       "limits": "The finite model checks that only a valid definition activates and only when the caller may pass its role, that no copy happens before the start time or after cancellation, that a run that fails or is canceled leaves the output exactly as before while a finished run wrote it once, and that the role permission gates the copy. It abstracts the HTTP wire, SQLite transactions and savepoints, Region isolation, the S3 byte comparison, IAM policy evaluation and the console, which are exercised by native tests, SDK clients and the e2e script. Bounded model checking is not an implementation proof.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/inventory.rs",
+        "rust/crates/aws-catalog/src/table/tests/inventory.rs",
         "internal/aws/catalog/datapipeline.go",
         "internal/aws/catalog/datapipeline_definition.go",
         "internal/aws/catalog/datapipeline_test.go",
@@ -71467,6 +71486,8 @@
       ],
       "limits": "The finite model checks parent existence for listeners and endpoint groups, one endpoint group per listener and Region, port uniqueness per accelerator, the endpoint quota, endpoint ports of port overrides outside listener ports, and that a refused request changes nothing. It does not model the ListenerPort of a port override: the rule that it is a port of the group's listener, and the refusal of a listener update that would drop it, are checked by the Go tests only. It abstracts port ranges to single ports, the listener quota, health check settings, weights, traffic dials, idempotency tokens, paging, the HTTP wire and SQLite, which the native Go tests and the boto3 script exercise. Endpoint health and the local route selection only read state and are not modeled.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/table/inventory.rs",
+        "rust/crates/aws-catalog/src/table/tests/stored_inventory.rs",
         "rust/crates/aws-catalog/src/table/networkmanager.rs",
         "internal/aws/catalog/globalaccelerator.go",
         "internal/aws/catalog/globalaccelerator_route.go",
@@ -72923,6 +72944,9 @@
       ],
       "limits": "The finite model checks that a deployment is stored only for an allowed, valid, non-dry-run request inside the Region's active quota, that a stored deployment is always FAILED with a failed provisioning event (nothing is provisioned), that a delete removes the deployment and its events, and that a delete signed for one Region never removes a deployment of another. It abstracts the HTTP wire, SQLite, the specification rules of the operator file, IAM actions, tags and paging, which native tests and the SDK script exercise, and it does not prove the Go implementation.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/inventory.rs",
+        "rust/crates/aws-catalog/src/inventory/launch.rs",
+        "rust/crates/aws-catalog/src/table/tests/inventory.rs",
         "internal/aws/catalog/launchwizard.go",
         "internal/aws/catalog/launchwizard_catalog.go",
         "internal/aws/catalog/launchwizard_test.go",
@@ -73141,6 +73165,7 @@
       "source_scope": [
         "internal/aws/catalog/controltower.go",
         "internal/aws/catalog/controltower_baselines.go",
+        "rust/crates/aws-catalog/src/controltower.rs",
         "internal/aws/catalog/controltower_baselines_test.go",
         "internal/aws/catalog/controltower_catalog.go",
         "internal/aws/catalog/controltower_landingzone.go",
@@ -74274,6 +74299,8 @@
       "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment with a VCF version is reported past CREATING; EVSSelfDeployed models the environments with SELF_DEPLOYED. The tag operations (TagResource, UntagResource, ListTagsForResource), including their check that an ARN names the request's Region and account, the error members, pagination tokens, the input rules other than the create decision, the HTTP wire, SQLite and the console are outside the model, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation.",
       "source_scope": [
         "internal/aws/catalog/evs.go",
+        "rust/crates/catalog-compute/src/evs.rs",
+        "rust/crates/catalog-compute/tests/evs.rs",
         "internal/aws/catalog/evs_test.go",
         "internal/aws/catalog/models/evs.json",
         "internal/aws/catalog/selection.json",
@@ -74538,6 +74565,8 @@
       "limits": "The finite model checks that a signup token links at most once and only in its own Region, that a fixture number is linked once per Region, that the WABA quota and the pending-signup limit hold, and that a refused finalization or disassociation changes nothing. The quota of 25 and the pending limit of 25 are scaled down to two. It abstracts the HTTP wire, SQLite, tags, event destinations, pagination and the IAM evaluation itself, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code.",
       "source_scope": [
         "internal/aws/catalog/socialmessaging.go",
+        "rust/crates/catalog-integration/src/social_tags.rs",
+        "rust/crates/catalog-integration/tests/social_tags.rs",
         "internal/server/social_sink.go",
         "internal/aws/catalog/socialmessaging_sink.go",
         "internal/aws/catalog/socialmessaging_test.go",
@@ -74676,6 +74705,8 @@
       ],
       "limits": "The finite model checks that recommendations are served only while the Region's stored status is Active and only from the file entries of that Region, that an invalid or denied update changes nothing, that a denied caller receives neither a recommendation nor the enrollment status, that an update of one Region leaves the other Region's status and timestamp unchanged, that repeating the current status keeps the timestamp, and that a Region without a timestamp is Inactive. It abstracts the HTTP wire, SQLite, the validation of the operator file, filters, paging and the Maximum statistic, which native tests and the SDK fixture exercise, and it does not prove the Go implementation.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/table/inventory.rs",
+        "rust/crates/aws-catalog/src/table/tests/stored_inventory.rs",
         "internal/aws/catalog/computeoptimizer.go",
         "internal/aws/catalog/computeoptimizer_file.go",
         "internal/aws/catalog/computeoptimizer_test.go",
@@ -81941,6 +81972,8 @@
       "limits": "The finite model checks that a denied operation changes nothing, that findings are written only through an enabled hub, that an import with an UpdatedAt that is not later is ignored, that an accepted import records the provider value, never replaces a value the customer set and keeps the workflow status, that a customer update keeps UpdatedAt and the provider value, that disabling the hub keeps the finding, and that the two Regions do not write each other's state. It abstracts ASFF validation, the five provider attributes into one value, filters, sorting, pagination, retention by the clock, standards, controls, members, tags, the HTTP wire and SQLite. It is not a proof of the Go code.",
       "source_scope": [
         "internal/aws/catalog/securityhub_state.go",
+        "rust/crates/catalog-security/src/standards.rs",
+        "rust/crates/catalog-security/tests/standards.rs",
         "internal/aws/catalog/securityhub_findings.go",
         "internal/aws/catalog/securityhub_filters.go",
         "internal/aws/catalog/securityhub_standards.go",
@@ -82433,6 +82466,8 @@
       ],
       "limits": "The finite model checks that a resolver exists only on a field of the accepted schema of a live API and only with a data source, that a resolver without VTL templates stays on a Lambda data source, that a failed schema attempt keeps the accepted definition, that the status agrees with the stored definition, that deleting an API removes its schema, data source and resolver, that a denied or failed request changes nothing, and that a request changes only the API it names. It abstracts the HTTP wire, SQLite, the GraphQL schema language parser, pagination, Regions, the resolver bound and the console, which are exercised by native tests, the SDK fixture and the e2e script. The model has no API keys and no GraphQL execution; a native test sends queries through a local function. Bounded model checking is not an implementation proof.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/table/inventory.rs",
+        "rust/crates/aws-catalog/src/table/tests/stored_inventory.rs",
         "rust/crates/aws-catalog/src/table/networkmanager.rs",
         "internal/aws/catalog/appsync_sdl.go",
         "internal/aws/catalog/appsync_schema.go",
@@ -83368,6 +83403,9 @@
       ],
       "limits": "The finite model checks that a denied or failed call changes nothing, that a call changes nothing outside its Region, that deleting or giving feedback on a deleted or not yet started insight changes nothing, that deletion removes the insight's feedback, that a read reports the status the clock gives at the read and not-found for deleted, future and foreign insights, that a Region's collection holds stacks or one tag key and never both, that without the operator file no first resource collection is created at or after the new-customer cutoff, and that every call is refused from the end of support. It abstracts the HTTP wire, the operator file's validation, SQLite transactions, IAM policy evaluation, filters, pagination, the tag key prefix and the console, which are exercised by native Go tests, the boto3 fixture and workflow script and the console unit tests. Bounded model checking is not an implementation proof.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/inventory.rs",
+        "rust/crates/aws-catalog/src/inventory/collection.rs",
+        "rust/crates/aws-catalog/src/table/tests/inventory.rs",
         "internal/aws/catalog/devopsguru.go",
         "internal/aws/catalog/devopsguru_catalog.go",
         "internal/aws/catalog/devopsguru_test.go",
@@ -83948,6 +83986,8 @@
       ],
       "limits": "The finite model checks mount target placement (one per Availability Zone, one VPC per file system, distinct addresses per subnet), that file systems are deleted only without mount targets and access points, and that only authorized and validated writes change state. It abstracts the HTTP wire, SQLite, the native EC2 store, Region isolation, tags, throughput and the console, which native Go tests and the boto3 script exercise. It is not a proof of the Go implementation.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/checks/storage.rs",
+        "rust/crates/aws-catalog/src/table/tests/storage.rs",
         "formal/EFSMountTargets.cfg",
         "formal/EFSMountTargets.tla",
         "internal/aws/catalog/efs.go",
@@ -85299,6 +85339,8 @@
         "internal/aws/catalog/securitylake_records.go",
         "internal/aws/catalog/securitylake_sources.go",
         "internal/aws/catalog/securitylake_subscribers.go",
+        "rust/crates/catalog-security/src/lake_tags.rs",
+        "rust/crates/catalog-security/tests/lake_tags.rs",
         "internal/aws/catalog/securitylake_test.go",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/services_security2.go",
@@ -85668,6 +85710,8 @@
         "internal/aws/catalog/opensearch_config.go",
         "internal/aws/catalog/opensearch_domain.go",
         "internal/aws/catalog/opensearch_serverless.go",
+        "rust/crates/catalog-data/src/inventory.rs",
+        "rust/crates/catalog-data/tests/inventory.rs",
         "internal/aws/catalog/opensearch_serverless_test.go",
         "internal/aws/catalog/opensearch_test.go",
         "internal/aws/catalog/services_analytics.go",
@@ -86108,6 +86152,8 @@
       ],
       "limits": "The finite model checks single-use, unexpired, same-Region activation keys, the cache, gateway-type and Region preconditions of tapes, barcode non-reuse, removal of tapes with their gateway, the shutdown and file-gateway rules and that a denied call changes nothing. It abstracts the HTTP wire, SQLite, client tokens, pagination, volumes, file shares and the console, which the Go tests and the SDK script exercise; it is bounded model checking, not an implementation proof.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/checks/storage.rs",
+        "rust/crates/aws-catalog/src/table/tests/storage.rs",
         "formal/StorageGatewayAppliance.cfg",
         "formal/StorageGatewayAppliance.tla",
         "internal/aws/catalog/engine.go",
@@ -87166,6 +87212,9 @@
       ],
       "limits": "The finite model checks the documented quotas, the stop and start transitions, writes only on an AVAILABLE or SNAPSHOTTING graph, deletion protection, point-in-time snapshots, restores that copy the snapshot and refused writes and deletes that change nothing. It abstracts graph data to two contents and does not model the openCypher grammar, pagination, tags, Regions, restart or the HTTP wire, which are exercised by native Go tests, the console unit test and the boto3 fixture.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/inventory.rs",
+        "rust/crates/aws-catalog/src/inventory/graph.rs",
+        "rust/crates/aws-catalog/src/table/tests/inventory.rs",
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/models/neptune-graph.json",
         "internal/aws/catalog/neptunegraph.go",
@@ -90295,6 +90344,8 @@
       ],
       "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite, the console, Fargate profiles, tokens, the Kubernetes API and Pods, which the Go tests in eks_test.go, eks_nodegroup_test.go, eks_access_test.go, eks_fargate_test.go, eks_pods_test.go and eks_kubernetes_test.go and the boto3 scripts exercise.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/table/inventory.rs",
+        "rust/crates/aws-catalog/src/table/tests/stored_inventory.rs",
         "internal/aws/catalog/eks.go",
         "internal/aws/catalog/eks_cluster.go",
         "internal/aws/catalog/eks_nodegroup.go",
@@ -94731,6 +94782,8 @@
       ],
       "limits": "The finite model checks that only allowed, durable requests whose documented guard held change state (CreateWorkspaceInstance under both Region quotas and with TagResource when tagged, DeleteWorkspaceInstance only from ALLOCATING or ALLOCATED, AssociateVolume only to an ALLOCATED instance on a free device with a volume that is not associated, DisassociateVolume only of the instance's own volume, DeleteVolume only of a volume that is not associated), that the provisioning state only moves forward, and that deleting an instance disassociates its volumes. It abstracts ClientToken replay, tags, Region isolation, pagination, input validation, the 3-second clock, retention, the HTTP wire, SQLite and the console; the Go tests in internal/aws/catalog/workspaces_instances_test.go, the boto3 fixture and script and the console test exercise those. A finite model is not a proof of the implementation.",
       "source_scope": [
+        "rust/crates/aws-catalog/src/table/inventory/workspaces.rs",
+        "rust/crates/aws-catalog/src/table/tests/stored_inventory.rs",
         "internal/aws/catalog/workspaces_instances.go",
         "internal/aws/catalog/workspaces_instances_test.go",
         "internal/aws/catalog/models/workspaces-instances.json",
@@ -99312,6 +99365,9 @@
         "rust/crates/gcp/src/cloudsql/patch.rs",
         "rust/crates/azure/src/dataplane.rs",
         "rust/crates/gcp/src/bigquery/mod.rs",
+        "rust/crates/gcp/src/bigquery/datasets.rs",
+        "rust/crates/gcp/src/bigquery/service.rs",
+        "rust/crates/gcp/tests/bigquery_datasets.rs",
         "rust/crates/gcp/src/cloudfunctions/mod.rs",
         "rust/crates/gcp/src/cloudscheduler/mod.rs",
         "rust/crates/gcp/src/cloudtasks/mod.rs",
@@ -100513,6 +100569,8 @@
       "limits": "The finite model checks which policy decides the default action, that a draft has no effect, how each resolution treats the web ACL of the customer, and that nothing of the service stays when no deployed policy corrects anything. remediationEnabled and the resolutions do not change while the policies are deployed. It abstracts scopes, templates, versions, the other settings, several stages with one web ACL, the limit of web ACLs, the deletion of a stage, IAM, SQLite and the HTTP wire. The Go tests exercise references, versions, merged settings, two stages, the limit, the deletion of a stage and the permissions; the boto3 script exercises templates, IAM and the answers of the stage. It is not a proof of the Go code.",
       "source_scope": [
         "internal/aws/catalog/nsm.go",
+        "rust/crates/catalog-network/src/nsm.rs",
+        "rust/crates/catalog-network/tests/nsm.rs",
         "internal/aws/catalog/nsm_enforce.go",
         "internal/aws/catalog/services_nsm.go",
         "internal/aws/catalog/nsm_test.go",

@@ -41,14 +41,15 @@ pub(crate) use change::{stored, unchanged};
 pub(crate) mod events;
 #[path = "checks/events_pattern.rs"]
 mod events_pattern;
+pub(crate) mod inventory;
 #[path = "checks/iotsitewise.rs"]
 mod iotsitewise;
 pub(crate) mod ivs;
 pub(crate) mod ivschat;
 #[path = "checks/lattice.rs"]
-mod lattice;
+pub(crate) mod lattice;
 #[path = "checks/mediaconnect.rs"]
-mod mediaconnect;
+pub(crate) mod mediaconnect;
 #[path = "checks/mediaconvert.rs"]
 pub(crate) mod mediaconvert;
 #[path = "checks/medialive.rs"]
@@ -61,7 +62,7 @@ mod networkmanager;
 pub(crate) mod odb;
 mod profiler;
 #[path = "checks/resiliencehub.rs"]
-mod resiliencehub;
+pub(crate) mod resiliencehub;
 #[path = "checks/resource_groups.rs"]
 mod resource_groups;
 pub(crate) mod rtb;
@@ -73,6 +74,14 @@ mod stepfunctions;
     any(
         feature = "all-services",
         feature = "service-textract",
+        feature = "service-controltower",
+        feature = "service-transfer",
+        feature = "service-ds",
+        feature = "service-managedblockchain",
+        feature = "service-pcs",
+        feature = "service-signer",
+        feature = "service-nova-act",
+        feature = "service-connecthealth",
         feature = "service-sesv2",
         feature = "service-schemas",
         feature = "service-mediapackage-vod",
@@ -134,6 +143,11 @@ fn validator(service: &Service, spec: &Value) -> Option<Validator> {
         };
     }
     match (service.definition().model.as_str(), kind, check, record) {
+        ("acm", "list", "acm.ListCertificates.check", "")
+            if spec["Name"] == "ListCertificates" && spec["Resource"] == "certificate" =>
+        {
+            Some(list::certificates::check)
+        }
         ("amplify", "create", _, "") if amplify::handles(service, text(spec, "Name"), spec) => {
             Some(amplify::validate)
         }
@@ -410,6 +424,39 @@ fn project_updates(fields: &Fields) -> std::result::Result<(), Failure> {
 }
 
 // Empty package records only. Content and instance workflows have separate handlers.
+pub(crate) const TNB_HOOKS: &[crate::attach::Attachment] = &[
+    (
+        "tnb.TagResource.check",
+        Hook::Check(|fields| package_tags(fields)),
+    ),
+    (
+        "tnb.UpdateSolFunctionPackage.merged",
+        Hook::Merged(package_state),
+    ),
+    (
+        "tnb.UpdateSolNetworkPackage.merged",
+        Hook::Merged(package_state),
+    ),
+];
+
+fn package_state(document: &mut Fields, supplied: &Fields) -> crate::attach::Checked {
+    for (state, onboarding) in [
+        ("operationalState", "onboardingState"),
+        ("nsdOperationalState", "nsdOnboardingState"),
+    ] {
+        if crate::attach::text(supplied, state) == "ENABLED"
+            && crate::attach::text(document, onboarding) != "ONBOARDED"
+        {
+            return Err(crate::attach::fault(
+                "validation",
+                "ValidationException",
+                "Only a package with onboarded content can be enabled.",
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn package_tags(fields: &Fields) -> std::result::Result<(), Failure> {
     use crate::raw::Raw;
     let invalid = |msg: &str| Failure {
@@ -544,14 +591,22 @@ pub fn supported(service: &Service, name: &str) -> bool {
     let schema_hook = schemas::handles(service, spec);
     let rtb_operation = rtb::handles(service, spec);
     let media = mediaconvert::metadata(service, name, spec);
-    if !d.questions.is_empty()
-        || ((d.resources.iter().any(|res| res.get("BuiltIn").is_some())
-            || d.attributes
-                .get("Preflight")
-                .is_some_and(|site| service.is_callback(site)))
-            && !media)
+    // Only the NFS file share workflow uses Storage Gateway ports.
+    let gateway_metadata = d.model == "storagegateway"
+        && matches!(
+            (name, text(spec, "Kind")),
+            ("CreateTapePool", "create")
+                | ("ListTapePools", "list")
+                | ("AddTagsToResource", "tag")
+                | ("ListTagsForResource", "list-tags")
+        );
+    let inventory = inventory::read_only(service, spec);
+    if (!d.questions.is_empty() && !(inventory && d.model == "globalaccelerator"))
+        || (d.resources.iter().any(|res| res.get("BuiltIn").is_some()) && !media)
+        || (d.attributes.get("Preflight").is_some_and(|site| service.is_callback(site))
+            && !media && !inventory)
         // The records of a keyspace do not depend on its CQL port.
-        || (d.attributes.contains_key("Ports") && d.model != "keyspaces")
+        || (d.attributes.contains_key("Ports") && d.model != "keyspaces" && !gateway_metadata)
     {
         return false;
     }
@@ -622,17 +677,45 @@ pub fn supported(service: &Service, name: &str) -> bool {
     {
         return false;
     }
+    // Only these Migration Hub reads use ordinary catalog rows without
+    // DryRun or the separate history and discovery tables.
+    if model == "mgh"
+        && !matches!(
+            (name, action, resource),
+            ("ListProgressUpdateStreams", "list", "progressUpdateStream")
+                | ("DescribeMigrationTask", "read", "migrationTask")
+        )
+    {
+        return false;
+    }
+    let labels = kind == OperationKind::Table && tagging::stored_labels(service, name, spec);
+    // Lex checks dependent actions for bot descriptions and mutations. These
+    // summaries depend only on the list target (the parent bot for aliases).
+    let lex_list = model == "lexv2-models"
+        && kind == OperationKind::Table
+        && action == "list"
+        && match (name, resource) {
+            ("ListBots", "bot") => spec.as_object().is_some_and(|m| m.len() == 3),
+            ("ListBotAliases", "botAlias") => {
+                spec["Parent"] == "botId"
+                    && spec["AuthorizeParent"] == true
+                    && spec.as_object().is_some_and(|m| m.len() == 5)
+            }
+            _ => false,
+        };
     // Go executeKind and the enclosing service workflows also contain
     // overrides that are not represented as generated callback fields.
-    if matches!(
-        model,
-        "service-quotas" | "rds" | "lexv2-models" | "dsql" | "auditmanager" | "mgh"
-    ) || matches!(
-        (model, resource),
-        ("bedrock", "foundationModel") | ("sesv2", "domainIdentity") | ("batch", "jobDefinition")
-    ) || matches!(
-        (model, name),
-        ("resource-groups", "ListGroupResources")
+    if matches!(model, "service-quotas" | "rds" | "dsql" | "auditmanager")
+        || (model == "lexv2-models" && !lex_list && !labels)
+        || matches!(
+            (model, resource),
+            ("bedrock", "foundationModel")
+                | ("sesv2", "domainIdentity")
+                | ("batch", "jobDefinition")
+        )
+        || matches!(
+            (model, name),
+            ("resource-groups", "ListGroupResources")
             // Discovery needs a working media transport, not a projected stream row.
             | ("kinesisvideo", "GetDataEndpoint")
             | ("sesv2", "TestRenderEmailTemplate")
@@ -648,7 +731,8 @@ pub fn supported(service: &Service, name: &str) -> bool {
                 "serverlessrepo",
                 "CreateApplication" | "GetApplication" | "UpdateApplication"
             )
-    ) {
+        )
+    {
         return false;
     }
     if matches!(action, "tag" | "untag" | "list-tags") {
@@ -659,14 +743,16 @@ pub fn supported(service: &Service, name: &str) -> bool {
                 model,
                 "pcs" | "billingconductor" | "guardduty" | "fis" | "backup"
             )
-            && d.resources.iter().all(|res| {
-                complete_but(service, res, "CheckCreate") || ivs::tag_target(service, res)
-            });
+            && (labels
+                || d.resources.iter().all(|res| {
+                    complete_but(service, res, "CheckCreate") || ivs::tag_target(service, res)
+                }));
     }
     if !(matches!(action, "read" | "create" | "list" | "update" | "delete")
         // The reference declares a message as a put of its sender's identity.
         || (action == "put" && (model, name) != ("sesv2", "SendEmail")))
-        || matches!(model, "acm" | "pcs" | "servicediscovery")
+        || matches!(model, "pcs" | "servicediscovery")
+        || (model == "acm" && (name != "ListCertificates" || validator(service, spec).is_none()))
         || (change::requires_workflow(model, action, resource, name)
             && !timestream::table_update(model, spec)
             && service.completion(name).is_none())
@@ -676,6 +762,7 @@ pub fn supported(service: &Service, name: &str) -> bool {
             && !(media && resource == "queue")
             && !profiler::group(service, spec)
             && model != "redshift"
+            && !(model == "acm-pca" && name == "ListCertificateAuthorities" && action == "list")
             && service.view(resource).is_none())
     {
         return false;
@@ -689,7 +776,63 @@ pub fn supported(service: &Service, name: &str) -> bool {
         let Some(res) = d.resources.iter().find(|res| text(res, "Kind") == kind) else {
             return false;
         };
-        if !(ready(service, res) || (media && mediaconvert::queue_resource(service, res)))
+        // These SageMaker reads project the persisted status. The missing
+        // creation check belongs only to the target, never its references.
+        let saved_status = model == "sagemaker"
+            && kind == resource
+            && matches!(
+                (name, action, resource),
+                ("DescribeTrainingJob", "read", "trainingJob")
+                    | ("ListTrainingJobs", "list", "trainingJob")
+                    | ("DescribeEndpoint", "read", "endpoint")
+                    | ("ListEndpoints", "list", "endpoint")
+            )
+            && complete_but(service, res, "CheckCreate");
+        // These callbacks only construct new rows. The list still checks
+        // every parent, reference and all remaining resource callbacks.
+        let summary = action == "list"
+            && kind == resource
+            && match (model, name, kind) {
+                ("entityresolution", "ListMatchingWorkflows", "matchingWorkflow") => {
+                    spec.as_object().is_some_and(|m| m.len() == 3)
+                }
+                ("opensearchserverless", "ListCollections", "collection") => {
+                    spec["ListRequiresWildcard"] == true
+                        && matches!(service.attached(spec, "Keep"), Some(Hook::Keep(_)))
+                }
+                _ => false,
+            }
+            && matches!(
+                service.attached(res, "ProjectResponse"),
+                Some(Hook::Document(_))
+            )
+            && res["CheckCreate"] == format!("{model}.Resources.{kind}.checkCreate")
+            && complete_but(service, res, "CheckCreate");
+        let stored_list = summary
+            || (lex_list
+                && kind == "botAlias"
+                && res["CheckCreate"] == "lexv2-models.Resources.botAlias.checkCreate"
+                && complete_but(service, res, "CheckCreate"))
+            || (model == "mwaa"
+                && name == "ListEnvironments"
+                && action == "list"
+                && kind == "environment"
+                && spec["ListValue"] == "Name"
+                && spec.as_object().is_some_and(|m| m.len() == 4)
+                && res["InitDocument"] == "mwaa.Resources.environment.initDocument"
+                && complete_but(service, res, "InitDocument"));
+        if !(ready(service, res)
+            || saved_status
+            || stored_list
+            || (media && mediaconvert::queue_resource(service, res))
+            // A summary of existing connections never generates an identifier.
+            || (model == "interconnect" && name == "ListConnections" && action == "list"
+                && kind == "connection" && res["Summary"] == "ConnectionSummary"
+                && res["IDPrefix"] == "interconnect.Resources.connection.idPrefix"
+                && complete_but(service,res,"IDPrefix"))
+            || (inventory
+                && model == "elementalinference"
+                && complete_but(service, res, "InitDocument")))
             || (d.model == "serverlessrepo" && kind == "policy")
         {
             return false;
@@ -880,6 +1023,13 @@ impl Executor for Tables<'_> {
                 && call.name == "CreateServiceNetwork"
             {
                 lattice::create_details(&fields, &mut err);
+            } else if call.service.definition().model == "vpc-lattice"
+                && call.name == "TagResource"
+                && err.fault.kind == "notfound"
+                && err.fields.is_empty()
+                && let Some(crate::raw::Raw::String(arn)) = fields.get("resourceArn")
+            {
+                lattice::missing_tag_details(arn, self.account, &mut err);
             }
             if call.service.definition().model == "odb" {
                 odb::details(&q, err)

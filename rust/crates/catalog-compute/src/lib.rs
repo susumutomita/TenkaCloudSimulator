@@ -4,6 +4,7 @@ pub use tenka_sim_aws_catalog::sector::COMPUTE as SECTOR;
 pub mod apprunner;
 pub mod autoscaling;
 pub mod batch;
+mod evs;
 mod imagebuilder;
 mod lightsail;
 mod outposts;
@@ -16,6 +17,7 @@ pub fn hooks(model: &str) -> &'static [Attachment] {
         "apprunner" => apprunner::HOOKS,
         "autoscaling" => autoscaling::HOOKS,
         "batch" => batch::HOOKS,
+        "evs" => evs::HOOKS,
         "imagebuilder" => imagebuilder::HOOKS,
         "lightsail" => lightsail::HOOKS,
         "outposts" => outposts::HOOKS,

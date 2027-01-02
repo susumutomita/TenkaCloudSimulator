@@ -1,4 +1,4 @@
-//! Shared input checks for creating stack metadata and adding tags.
+//! Local stack, application and app block metadata checks.
 use super::{Failure, Fault, Fields, Value};
 use crate::raw::Raw;
 use std::sync::LazyLock;
@@ -54,6 +54,40 @@ pub(super) fn tags(fields: &Fields) -> Result<(), Failure> {
                 ));
             }
         }
+    }
+    Ok(())
+}
+
+pub(crate) const HOOKS: &[crate::attach::Attachment] = &[
+    (
+        "appstream.CreateApplication.check",
+        crate::attach::Hook::Check(|fields| tags(fields)),
+    ),
+    (
+        "appstream.CreateAppBlock.check",
+        crate::attach::Hook::Check(block),
+    ),
+];
+
+// Validate the metadata only. The catalog never reads the referenced objects.
+fn block(fields: &mut Fields) -> crate::attach::Checked {
+    tags(fields)?;
+    if crate::attach::text(fields, "PackagingType") == "APPSTREAM2" {
+        return Ok(());
+    }
+    if !fields.contains_key("SetupScriptDetails") {
+        return Err(crate::attach::fault(
+            "validation",
+            "InvalidParameterCombinationException",
+            "SetupScriptDetails must be provided for the CUSTOM packaging type.",
+        ));
+    }
+    if fields.contains_key("PostSetupScriptDetails") {
+        return Err(crate::attach::fault(
+            "validation",
+            "ValidationException",
+            "PostSetupScriptDetails requires the APPSTREAM2 packaging type.",
+        ));
     }
     Ok(())
 }

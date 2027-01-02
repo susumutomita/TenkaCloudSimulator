@@ -1,6 +1,8 @@
 //! Common catalog tagging after request validation and service preflight.
 //! Authorization precedes disclosure of an absent or out-of-region target.
 use crate::{
+    Service,
+    attach::{self, Attachment, Hook},
     dispatch::Fields,
     lookup::Lookup,
     members::{text, unsupported},
@@ -16,6 +18,91 @@ use serde_json::Value;
 #[cfg(all(test, feature = "all-services"))]
 mod tests;
 mod visibility;
+
+pub(crate) const COLLECTION_CHECKS: &[Attachment] = &[
+    (
+        "opensearchserverless.TagResource.check",
+        Hook::Check(collection),
+    ),
+    (
+        "opensearchserverless.UntagResource.check",
+        Hook::Check(collection),
+    ),
+    (
+        "opensearchserverless.ListTagsForResource.check",
+        Hook::Check(collection),
+    ),
+];
+
+fn collection(fields: &mut Fields) -> attach::Checked {
+    if !attach::text(fields, "resourceArn").contains(":collection/") {
+        return Err(attach::missing("Only collections can be tagged."));
+    }
+    Ok(())
+}
+
+// These resources have creation or document projection callbacks. Neither
+// runs when reading or replacing the separate tags column. Require the exact
+// operation and reject any other resource callback, including visibility.
+pub(crate) fn stored_labels(service: &Service, name: &str, spec: &Value) -> bool {
+    let def = service.definition();
+    let model = def.model.as_str();
+    let lookup = match model {
+        "lexv2-models" => "resourceARN",
+        "mwaa" => "ResourceArn",
+        "entityresolution" | "opensearchserverless" => "resourceArn",
+        _ => return false,
+    };
+    let kind = match name {
+        "TagResource" => "tag",
+        "UntagResource" => "untag",
+        "ListTagsForResource" => "list-tags",
+        _ => return false,
+    };
+    let checked = model == "opensearchserverless";
+    if spec["Name"] != name
+        || spec["Kind"] != kind
+        || spec["Lookup"] != lookup
+        || spec
+            .as_object()
+            .is_none_or(|m| m.len() != 3 + usize::from(checked))
+        || (checked
+            && (spec["Check"] != format!("{model}.{name}.check")
+                || !matches!(service.attached(spec, "Check"), Some(Hook::Check(_)))))
+    {
+        return false;
+    }
+    !def.resources.is_empty()
+        && def.resources.iter().all(|res| {
+            let resource = text(res, "Kind");
+            let callbacks: &[(&str, &str)] = match (model, resource) {
+                ("lexv2-models", "bot" | "botLocale") | ("entityresolution", "schemaMapping") => {
+                    &[]
+                }
+                ("lexv2-models", "botAlias") => &[("CheckCreate", "checkCreate")],
+                ("mwaa", "environment") => &[("InitDocument", "initDocument")],
+                ("entityresolution", "matchingWorkflow")
+                | (
+                    "opensearchserverless",
+                    "collection" | "encryptionPolicy" | "networkPolicy" | "accessPolicy",
+                ) => &[
+                    ("CheckCreate", "checkCreate"),
+                    ("ProjectResponse", "projectResponse"),
+                ],
+                _ => return false,
+            };
+            res.get("ParentService").is_none()
+                && res.as_object().is_some_and(|m| {
+                    m.iter().all(|(key, value)| {
+                        !service.is_callback(value)
+                            || callbacks.iter().any(|(field, site)| {
+                                key == field
+                                    && value == &format!("{model}.Resources.{resource}.{site}")
+                            })
+                    })
+                })
+        })
+}
 
 fn unavailable(q: &Lookup<'_, '_, '_, '_>) -> Error {
     Failure::from(Fault {

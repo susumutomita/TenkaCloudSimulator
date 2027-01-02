@@ -33,6 +33,7 @@ const PASSED: &[&str] = &[
     "pinpoint-sms-voice-v2",
     "qbusiness",
     "redshift-data",
+    "route53-recovery-cluster",
     "sagemaker-runtime",
     "security-ir",
     "securitylake",
@@ -40,6 +41,7 @@ const PASSED: &[&str] = &[
     "transfer",
     "wickr",
     "workspaces",
+    "workspaces-instances",
     "workspaces-web",
 ];
 

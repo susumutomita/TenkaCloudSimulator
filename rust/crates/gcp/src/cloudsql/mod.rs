@@ -214,7 +214,8 @@ impl Query {
                 "prettyPrint" => true,
                 "alt" => value == "json",
                 "databaseVersion" => matches!(action, Action::Flags),
-                "instance" | "maxResults" | "pageToken" => matches!(action, Action::Operations),
+                "instance" => matches!(action, Action::Operations),
+                "maxResults" | "pageToken" => matches!(action, Action::Operations | Action::List),
                 _ => false,
             };
             if !allowed || query.0.contains_key(key.as_ref()) {
@@ -318,19 +319,7 @@ fn execute(
             ).map_err(internal)?;
             record(tx, host, seq, &next.name, &now, Change::Create)
         }
-        Action::List => {
-            // The instance quota (50) fits in one default page (100).
-            let mut query = tx.prepare(
-                "SELECT seq,spec,created FROM gcp_sql_instances WHERE project=? ORDER BY seq DESC",
-            ).map_err(internal)?;
-            let items = query
-                .query_map([PROJECT.get()], Stored::read)
-                .map_err(internal)?
-                .map(|v| v.map(Stored::show))
-                .collect::<rusqlite::Result<Vec<_>>>()
-                .map_err(internal)?;
-            Ok(json!({"kind":"sql#instancesList","items":items}))
-        }
+        Action::List => operations::instances(tx, query),
         Action::Get(name) | Action::Patch(name) | Action::Delete(name) => {
             let row = tx
                 .query_row(
@@ -458,4 +447,111 @@ pub fn unsupported() -> Response<Vec<u8>> {
         .header("content-type", "application/json; charset=utf-8")
         .body(format!("{value}\n").into_bytes())
         .expect("static Cloud SQL response headers")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use std::time::Duration;
+    use tenka_sim_core::{Host, Task};
+
+    struct Clock;
+    impl Host for Clock {
+        fn unix_millis(&self) -> i64 {
+            1_793_966_400_000
+        }
+        fn elapsed(&self) -> Duration {
+            Duration::ZERO
+        }
+        fn random(&self, _: &mut [u8]) -> std::result::Result<(), String> {
+            panic!()
+        }
+        fn sleep(&self, _: Duration) -> Task {
+            panic!()
+        }
+        fn spawn(&self, _: Task) {
+            panic!()
+        }
+        fn log(&self, _: &str) {
+            panic!()
+        }
+    }
+
+    #[test]
+    fn metadata_lists_page_newest_first_and_bind_tokens_to_filters() {
+        use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch(include_str!("../../../../generated/schema/default.sql"))
+            .unwrap();
+        for name in ["sample-a", "sample-b"] {
+            let spec = json!({"name":name,"region":"us-central1","settings":{"deletionProtectionEnabled":false}});
+            let created = "2026-01-01T00:00:00.000Z";
+            db.execute(
+                "INSERT INTO gcp_sql_instances(project,name,spec,created) VALUES(?,?,?,?)",
+                params![PROJECT, name, spec.to_string(), created],
+            )
+            .unwrap();
+            db.execute("INSERT INTO gcp_sql_operations(project,id,type,target,instance,created,ended) VALUES(?,?,'CREATE',?,?,?,?)",
+                params![PROJECT,format!("op-{name}"),name,db.last_insert_rowid(),created,created]).unwrap();
+        }
+        let mut get = |path: &str, code: u16| {
+            let req = Request::get(format!("/sqladmin/v1/projects/{PROJECT}/{path}"))
+                .body(Vec::new())
+                .unwrap();
+            let reply = handle(&mut db, &Clock, OWNER.get(), &req).unwrap();
+            assert_eq!(reply.status(), code, "{path}");
+            serde_json::from_slice::<Value>(reply.body()).unwrap()
+        };
+        for (path, kind, prefix, scope, other) in [
+            (
+                "instances",
+                "sql#instancesList",
+                "",
+                format!(r#"["sql#instancesList",["{PROJECT}"]]2"#),
+                "operations",
+            ),
+            (
+                "operations",
+                "sql#operationsList",
+                "op-",
+                format!(r#"["sql#operationsList",["{PROJECT}","",""]]2"#),
+                "instances",
+            ),
+        ] {
+            let first = get(&format!("{path}?maxResults=1"), 200);
+            let token = URL_SAFE_NO_PAD.encode(scope);
+            assert_eq!(first["kind"], kind);
+            assert_eq!(first["nextPageToken"], token);
+            assert_eq!(first["items"][0]["name"], format!("{prefix}sample-b"));
+            let second = get(&format!("{path}?pageToken=%0D%0A{token}"), 200);
+            assert_eq!(second["items"][0]["name"], format!("{prefix}sample-a"));
+            assert!(second.get("nextPageToken").is_none());
+            assert_eq!(
+                get(path, 200)["items"],
+                json!([first["items"][0], second["items"][0]])
+            );
+            assert_eq!(
+                get(&format!("{other}?pageToken={token}"), 400)["error"]["message"],
+                "pageToken is not a token of this list."
+            );
+            assert_eq!(
+                get(&format!("{path}?maxResults=0"), 400)["error"]["message"],
+                "maxResults must be a positive integer."
+            );
+            get(&format!("{path}?maxResults=1&maxResults=2"), 400);
+            if path == "operations" {
+                get(
+                    &format!("operations?instance=sample-b&pageToken={token}"),
+                    400,
+                );
+                assert_eq!(get("operations?instance=sample-a", 200), second);
+            }
+        }
+        get("instances?instance=sample-a", 400);
+        assert_eq!(
+            get("operations?instance=missing-demo", 200),
+            json!({"kind":"sql#operationsList","items":[]})
+        );
+    }
 }

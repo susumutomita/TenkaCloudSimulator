@@ -235,14 +235,126 @@ impl Service {
 pub(crate) fn own(model: &str) -> Vec<Attachment> {
     let mut hooks = crate::checks::attached(model);
     match model {
+        "appstream" => hooks.extend_from_slice(crate::table::appstream::HOOKS),
+        "tnb" => hooks.extend_from_slice(crate::table::TNB_HOOKS),
         "bedrock" => hooks.extend_from_slice(crate::bedrock::HOOKS),
         "codeartifact" => hooks.extend_from_slice(crate::codeartifact::HOOKS),
+        "arc-zonal-shift" => hooks.push((
+            "arc-zonal-shift.ListZonalShifts.handle",
+            Hook::Handle(crate::table::inventory::recovery::shifts),
+        )),
+        "route53-recovery-cluster" => {
+            hooks.extend_from_slice(crate::table::inventory::recovery::HOOKS)
+        }
+        "compute-optimizer" => hooks.push((
+            "compute-optimizer.GetEnrollmentStatus.handle",
+            Hook::Handle(crate::table::inventory::enrollment),
+        )),
+        "workspaces-instances" => {
+            hooks.extend_from_slice(crate::table::inventory::workspaces::HOOKS)
+        }
+        "xray" => hooks.push((
+            "xray.ListTagsForResource.check",
+            Hook::Check(crate::table::inventory::xray_target),
+        )),
         "connect" => hooks.extend_from_slice(crate::connect::HOOKS),
+        "controltower" => hooks.extend_from_slice(crate::controltower::HOOKS),
+        "ds" => hooks.push((
+            "ds.DescribeDirectories",
+            Hook::Handle(|q, input, out| {
+                if matches!(q.input.get("DirectoryIds"), Some(Raw::Array(ids)) if ids.is_empty()) {
+                    return Err(Failure::from(Fault::invalid(
+                        "DirectoryIds must not be an empty list.",
+                    ))
+                    .into());
+                }
+                // Directory Service treats zero as an omitted page size.
+                if input.get("Limit") == Some(&Canonical::Integer(0)) {
+                    let mut normalized = input.clone();
+                    normalized.remove("Limit");
+                    return generic(q, &normalized, out);
+                }
+                generic(q, input, out)
+            }),
+        )),
+        "pcs" => hooks.extend_from_slice(crate::pcs::HOOKS),
+        "signer" => hooks.extend([
+            ("signer.GetSigningProfile", Hook::Handle(generic)),
+            ("signer.ListSigningProfiles", Hook::Handle(generic)),
+            ("signer.ListTagsForResource", Hook::Handle(generic)),
+        ]),
+        "nova-act" => hooks.extend([
+            ("nova-act.GetWorkflowDefinition", Hook::Handle(generic)),
+            ("nova-act.ListWorkflowDefinitions", Hook::Handle(generic)),
+        ]),
+        "connecthealth" => hooks.extend([
+            ("connecthealth.ListDomains", Hook::Handle(generic)),
+            (
+                "connecthealth.ListTagsForResource",
+                Hook::Handle(|q, input, out| {
+                    if text(q.input, "resourceArn")
+                        .split_once(":domain/")
+                        .is_some_and(|(_, below)| below.contains('/'))
+                    {
+                        return Err(Failure::from(Fault::invalid(
+                            "resourceArn: only a domain has tags.",
+                        ))
+                        .into());
+                    }
+                    generic(q, input, out)
+                }),
+            ),
+        ]),
+        "managedblockchain" => hooks.extend_from_slice(crate::managedblockchain::HOOKS),
+        // Only stored metadata. No reads of servers, live ports or workflow steps.
+        "transfer" => hooks.extend([
+            ("transfer.ListProfiles", Hook::Handle(generic)),
+            ("transfer.DescribeProfile", Hook::Handle(generic)),
+            ("transfer.ListWorkflows", Hook::Handle(generic)),
+            (
+                "transfer.ListTagsForResource",
+                Hook::Handle(|q, input, out| {
+                    if text(q.input, "Arn")
+                        .split(':')
+                        .nth(5)
+                        .is_some_and(|s| s.starts_with("access/"))
+                    {
+                        return Err(Failure::from(Fault::invalid(
+                            "Accesses have no ARN and cannot be tagged.",
+                        ))
+                        .into());
+                    }
+                    generic(q, input, out)
+                }),
+            ),
+        ]),
+        "elementalinference" => hooks.extend_from_slice(crate::table::inventory::ELEMENTAL),
+        "eks" => hooks.push((
+            "eks.ListClusters.handle",
+            Hook::Handle(crate::table::inventory::clusters),
+        )),
         "forecast" => hooks.extend_from_slice(crate::forecast::HOOKS),
+        "neptune-graph" => hooks.extend_from_slice(crate::inventory::GRAPHS),
+        "launch-wizard" => hooks.extend_from_slice(crate::inventory::DEPLOYMENTS),
+        "datapipeline" => hooks.extend_from_slice(crate::inventory::PIPELINES),
+        "devops-guru" => hooks.extend_from_slice(crate::inventory::COLLECTIONS),
+        "cloudsearch" => hooks.extend_from_slice(crate::inventory::INDEX_FIELDS),
+        "kinesisanalyticsv2" => hooks.extend_from_slice(crate::kinesisanalyticsv2::HOOKS),
+        "mediaconnect" => hooks.extend_from_slice(crate::table::mediaconnect::HOOKS),
         "mediatailor" => hooks.extend_from_slice(crate::table::mediatailor::HOOKS),
         "personalize" => hooks.extend_from_slice(crate::personalize::HOOKS),
+        "resiliencehub" => hooks.extend_from_slice(crate::table::resiliencehub::HOOKS),
+        "vpc-lattice" => hooks.push((
+            "vpc-lattice.TagResource.check",
+            Hook::Check(|fields| crate::table::lattice::validate_text(fields)),
+        )),
         "resource-explorer-2" => hooks.extend_from_slice(crate::resource_explorer::HOOKS),
+        "storagegateway" => hooks.push((
+            "storagegateway.AddTagsToResource.check",
+            Hook::Check(crate::checks::storage::add_tags),
+        )),
         "security-ir" => hooks.extend_from_slice(crate::security_ir::HOOKS),
+        "opensearchserverless" => hooks.extend_from_slice(crate::tagging::COLLECTION_CHECKS),
         "redshift" => hooks.extend(
             crate::redshift::CHECKS
                 .iter()
