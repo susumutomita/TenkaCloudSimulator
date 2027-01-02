@@ -231,6 +231,54 @@ impl Service {
     }
 }
 
+const DIRECTORY: &[Attachment] = &[
+    ("ds.AddTagsToResource", Hook::Handle(generic)),
+    ("ds.RemoveTagsFromResource", Hook::Handle(generic)),
+    (
+        "ds.ListTagsForResource",
+        Hook::Handle(|q, input, out| {
+            // directoryPreflight treats Limit=0 as omitted on both directory lists.
+            if input.get("Limit") == Some(&Canonical::Integer(0)) {
+                let mut fields = q.input.clone();
+                fields.remove("Limit");
+                return Ok(out.list_tags(&crate::tagging::tagged(q)?, &fields)?);
+            }
+            generic(q, input, out)
+        }),
+    ),
+    // For a directory tag the resolved row already names the directory itself.
+    (
+        "ds.AddTagsToResource.authorizeResource",
+        Hook::Target(|_, arn| arn.to_owned()),
+    ),
+    (
+        "ds.RemoveTagsFromResource.authorizeResource",
+        Hook::Target(|_, arn| arn.to_owned()),
+    ),
+    (
+        "ds.ListTagsForResource.authorizeResource",
+        Hook::Target(|_, arn| arn.to_owned()),
+    ),
+    (
+        "ds.DescribeDirectories",
+        Hook::Handle(|q, input, out| {
+            if matches!(q.input.get("DirectoryIds"), Some(Raw::Array(ids)) if ids.is_empty()) {
+                return Err(Failure::from(Fault::invalid(
+                    "DirectoryIds must not be an empty list.",
+                ))
+                .into());
+            }
+            // Directory Service treats zero as an omitted page size.
+            if input.get("Limit") == Some(&Canonical::Integer(0)) {
+                let mut normalized = input.clone();
+                normalized.remove("Limit");
+                return generic(q, &normalized, out);
+            }
+            generic(q, input, out)
+        }),
+    ),
+];
+
 /// The functions of the services that live in this crate.
 pub(crate) fn own(model: &str) -> Vec<Attachment> {
     let mut hooks = crate::checks::attached(model);
@@ -259,24 +307,7 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         )),
         "connect" => hooks.extend_from_slice(crate::connect::HOOKS),
         "controltower" => hooks.extend_from_slice(crate::controltower::HOOKS),
-        "ds" => hooks.push((
-            "ds.DescribeDirectories",
-            Hook::Handle(|q, input, out| {
-                if matches!(q.input.get("DirectoryIds"), Some(Raw::Array(ids)) if ids.is_empty()) {
-                    return Err(Failure::from(Fault::invalid(
-                        "DirectoryIds must not be an empty list.",
-                    ))
-                    .into());
-                }
-                // Directory Service treats zero as an omitted page size.
-                if input.get("Limit") == Some(&Canonical::Integer(0)) {
-                    let mut normalized = input.clone();
-                    normalized.remove("Limit");
-                    return generic(q, &normalized, out);
-                }
-                generic(q, input, out)
-            }),
-        )),
+        "ds" => hooks.extend_from_slice(DIRECTORY),
         "pcs" => hooks.extend_from_slice(crate::pcs::HOOKS),
         "signer" => hooks.extend([
             ("signer.GetSigningProfile", Hook::Handle(generic)),
@@ -308,6 +339,20 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "managedblockchain" => hooks.extend_from_slice(crate::managedblockchain::HOOKS),
         // Only stored metadata. No reads of servers, live ports or workflow steps.
         "transfer" => hooks.extend([
+            (
+                "transfer.CreateProfile",
+                Hook::Handle(|q, input, out| {
+                    if text(q.input, "As2Id").contains([' ', '\t', '\n', '\r']) {
+                        return Err(Failure::from(Fault::invalid(
+                            "The As2Id cannot include spaces.",
+                        ))
+                        .into());
+                    }
+                    generic(q, input, out)
+                }),
+            ),
+            ("transfer.UpdateProfile", Hook::Handle(generic)),
+            ("transfer.DeleteProfile", Hook::Handle(generic)),
             ("transfer.ListProfiles", Hook::Handle(generic)),
             ("transfer.DescribeProfile", Hook::Handle(generic)),
             ("transfer.ListWorkflows", Hook::Handle(generic)),
