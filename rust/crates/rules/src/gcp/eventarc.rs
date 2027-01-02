@@ -2,6 +2,24 @@
 //! and reads workflow, bucket and project facts in the mutation transaction.
 use alloc::{format, string::String};
 
+pub const PROVIDER: &str = "storage.googleapis.com";
+
+/// The types of the events in the catalog, and what they say.
+pub const TYPES: [(&str, &str); 3] = [
+    (
+        "google.cloud.storage.object.v1.finalized",
+        "An object, or a new generation of one, was created in the bucket.",
+    ),
+    (
+        "google.cloud.storage.object.v1.deleted",
+        "An object was deleted or replaced.",
+    ),
+    (
+        "google.cloud.storage.object.v1.metadataUpdated",
+        "The metadata of an object changed.",
+    ),
+];
+
 #[derive(Clone, Copy)]
 pub struct Filter<'a> {
     pub attribute: &'a str,

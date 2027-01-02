@@ -7,6 +7,69 @@ use serde_json::{Value, json, value::RawValue};
 use std::collections::BTreeMap;
 use tenka_sim_rules::gcp::cloudfunctions::{MetadataMask, page_size};
 
+use crate::front::{Method, Service, unserved};
+use crate::regional::{PAGING, locations};
+use http::{Request, Response};
+
+const REGIONS: [&str; 5] = [
+    "us-central1",
+    "us-east1",
+    "us-west1",
+    "europe-west1",
+    "asia-northeast1",
+];
+// The API only lists its locations, so there is no method for one of them.
+const METHODS: &[Method] = &[
+    (
+        "GET locations",
+        "projects.locations.list",
+        "cloudfunctions.locations.list",
+        PAGING,
+        0,
+    ),
+    (
+        "GET locations/*/runtimes",
+        "projects.locations.runtimes.list",
+        "iam.permissions.none",
+        &[],
+        0,
+    ),
+];
+
+const SERVICE: Service = Service {
+    name: "Cloud Functions",
+    prefix: "/cloudfunctions/v2/",
+    locations: &REGIONS,
+    methods: METHODS,
+    unserved: &[],
+    valid_id: |_, _| false,
+};
+
+pub fn handles(request: &Request<Vec<u8>>) -> bool {
+    request.uri().path().starts_with(SERVICE.prefix)
+}
+
+pub fn capabilities() -> Value {
+    json!({
+        "console": false, "project": crate::PROJECT, "locations": SERVICE.locations,
+        "endpoint": "/_simulator/providers/gcp/cloudfunctions/v2",
+        "methods": SERVICE.ids(),
+        "bounds": ["Read-only catalog. No deployment, execution or delivery."]
+    })
+}
+
+pub fn handle(subject: &str, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+    SERVICE.serve(subject, request, |call| {
+        if let Some(reply) = locations(SERVICE.locations, call)? {
+            return Ok(reply);
+        }
+        match call.key() {
+            "GET locations/*/runtimes" => Ok(runtimes()),
+            _ => Err(unserved("Only catalog reads are available.")),
+        }
+    })
+}
+
 #[derive(Debug)]
 pub enum Error {
     Invalid(&'static str),

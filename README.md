@@ -940,6 +940,8 @@ The native Rust CLI runs 12 CodeConnections metadata operations and nine Cloud S
 
 Cloud SQL instance settings support `userLabels` and `maintenanceWindow` on insert, read and patch. A patch can remove individual labels with JSON null. Maintenance windows are stored as configuration only. Storage buckets default to `US` and `STANDARD` when those fields are empty.
 
+The optional Rust features `gcp-cloudfunctions` and `gcp-eventarc` expose read-only local catalogs. Cloud Functions v2 lists locations and runtimes. Eventarc v1 lists locations and providers and retrieves individual entries. Catalog entries describe supported formats only. Neither feature deploys functions, creates triggers, executes code or delivers events.
+
 The optional Rust simulator feature `gcp-cloudtasks` exposes location list and get, plus create, list, get, patch and delete for local queue definitions under `/_simulator/providers/gcp/cloudtasks/v2`. It stores rate limits and retry settings. `RUNNING` is the stored queue state. No worker or delivery runs. Queues with tasks or retained task names cannot be changed. Task operations, routing overrides and queue control actions are unavailable.
 
 The optional Rust simulator feature `gcp-datastudio` supports `assets.search`, `assets.delete` (move to trash) and `assets.undelete` under `/_simulator/providers/gcp/datastudio/v1` for preconfigured synthetic SQLite data. An empty database has no Data Studio user. This feature provides no CLI file import, sharing changes, permanent deletion, report rendering or data source connections.

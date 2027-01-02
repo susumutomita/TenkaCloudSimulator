@@ -28,6 +28,7 @@ pub mod datastudio;
 pub mod dns;
 pub mod earthengine;
 pub mod errorreporting;
+pub mod eventarc;
 pub mod firebasestorage;
 pub mod front;
 pub mod jobs;

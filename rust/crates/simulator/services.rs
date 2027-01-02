@@ -187,6 +187,13 @@ pub fn selected() -> Vec<Registration> {
         !wasm && cfg!(feature = "gcp-appengine")
     );
     add!("gcp", "gcp", "cloudsql", cfg!(feature = "gcp-cloudsql"));
+    add!(
+        "gcp",
+        "gcp",
+        "cloudfunctions",
+        cfg!(feature = "gcp-cloudfunctions")
+    );
+    add!("gcp", "gcp", "eventarc", cfg!(feature = "gcp-eventarc"));
     add!("gcp", "gcp", "cloudtasks", cfg!(feature = "gcp-cloudtasks"));
     add!("gcp", "gcp", "datastudio", cfg!(feature = "gcp-datastudio"));
     // The catalog has the rest of the paths that one of these serves in part.
