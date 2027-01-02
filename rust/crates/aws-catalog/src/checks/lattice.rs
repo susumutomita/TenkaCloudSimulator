@@ -21,6 +21,10 @@ pub(super) fn service_network(input: &Fields) -> Result<(), Failure> {
             "The name must use a-z, 0-9 and hyphens, must not start or end with a hyphen or hold two hyphens in a row, and must not start with the identifier prefix of its resource type.",
         ));
     }
+    validate_text(input)
+}
+
+pub(crate) fn validate_text(input: &Fields) -> Result<(), Failure> {
     for key in ["clientToken", "customDomainName"] {
         if matches!(input.get(key), Some(Raw::String(s)) if s.chars().any(char::is_control)) {
             return Err(invalid(format!(
@@ -66,6 +70,25 @@ fn service_network_metadata_only() {
         panic!()
     };
     super::validator(&service, spec).unwrap()(&fields).unwrap();
+}
+
+// Match latticeFault: the tagged ARN supplies the type, including the
+// nested type for a four-part path such as service/<id>/listener/<id>.
+pub(super) fn missing_tag_details(arn: &str, account: &str, error: &mut Failure) {
+    let resource = arn
+        .split_once(&format!(":{account}:"))
+        .map_or("", |(_, path)| path);
+    let parts: Vec<_> = resource.splitn(5, '/').collect();
+    let kind = match parts.as_slice() {
+        [_, _, child, _] => *child,
+        _ => parts[0],
+    };
+    error
+        .fields
+        .insert("resourceId".into(), Raw::String(arn.into()));
+    error
+        .fields
+        .insert("resourceType".into(), Raw::String(kind.into()));
 }
 
 // Creation has no stored row yet. Go reports the submitted name on these faults.

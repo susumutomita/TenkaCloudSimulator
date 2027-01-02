@@ -27,3 +27,8 @@ tenka-sim-catalog-compute = { version = "0.1.0", path = "../catalog-compute" }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 tempfile.workspace = true
+
+[dev-dependencies]
+anyhow.workspace = true
+time.workspace = true
+tenka-sim-aws-catalog = { version = "0.1.0", path = "../aws-catalog", default-features = false, features = ["service-socialmessaging"] }

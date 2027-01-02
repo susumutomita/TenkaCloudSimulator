@@ -1,6 +1,10 @@
 use super::{Error, PROJECT, ROOT, cloudsql, internal, invalid};
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use rusqlite::{OptionalExtension, Transaction, params};
+use base64::{
+    Engine,
+    alphabet::URL_SAFE,
+    engine::{GeneralPurpose, general_purpose::NO_PAD},
+};
+use rusqlite::{OptionalExtension, ToSql, Transaction, params_from_iter};
 use serde_json::{Value, json};
 
 pub(super) struct Operation {
@@ -63,36 +67,66 @@ pub(super) fn get(tx: &Transaction<'_>, id: &str) -> Result<Value, Error> {
 
 pub(super) fn list(tx: &Transaction<'_>, query: &super::Query) -> Result<Value, Error> {
     let name = query.get("instance");
+    page(
+        tx,
+        query,
+        "sql#operationsList",
+        "SELECT seq,id,type,target,created,ended,failure FROM gcp_sql_operations WHERE project=? AND (?='' OR target=?)",
+        &[PROJECT.get(), name, name],
+        |row| Operation::read(row).map(Operation::show),
+    )
+}
+
+pub(super) fn instances(tx: &Transaction<'_>, query: &super::Query) -> Result<Value, Error> {
+    page(
+        tx,
+        query,
+        "sql#instancesList",
+        "SELECT seq,spec,created FROM gcp_sql_instances WHERE project=?",
+        &[PROJECT.get()],
+        |row| super::Stored::read(row).map(super::Stored::show),
+    )
+}
+
+fn page(
+    tx: &Transaction<'_>,
+    query: &super::Query,
+    kind: &str,
+    select: &str,
+    values: &[&str],
+    show: impl Fn(&rusqlite::Row<'_>) -> rusqlite::Result<Value>,
+) -> Result<Value, Error> {
+    // Go's RawURLEncoding ignores line breaks and unused trailing bits.
+    const TOKEN: GeneralPurpose =
+        GeneralPurpose::new(&URL_SAFE, NO_PAD.with_decode_allow_trailing_bits(true));
     let size = cloudsql::page_size(query.get("maxResults"))?;
-    let scope = json!(["sql#operationsList", [PROJECT.get(), name, name]]).to_string();
+    let scope = crate::rest::go_json(&json!([kind, values])).map_err(internal)?;
     let before = match query.get("pageToken") {
         "" => 1_i64 << 62,
-        token => URL_SAFE_NO_PAD
-            .decode(token)
+        token => TOKEN
+            .decode(token.replace(['\r', '\n'], ""))
             .ok()
             .and_then(|v| String::from_utf8(v).ok())
             .and_then(|s| s.strip_prefix(&scope)?.parse::<i64>().ok())
             .ok_or_else(|| invalid("pageToken is not a token of this list."))?,
     };
     let mut stmt = tx
-        .prepare(
-            "SELECT seq,id,type,target,created,ended,failure FROM gcp_sql_operations
-         WHERE project=?1 AND (?2='' OR target=?2) AND seq<?3 ORDER BY seq DESC LIMIT ?4",
-        )
+        .prepare(&format!("{select} AND seq<? ORDER BY seq DESC LIMIT ?"))
         .map_err(internal)?;
-    let mut rows = stmt
-        .query(params![PROJECT, name, before, size as i64 + 1])
-        .map_err(internal)?;
-    let mut reply = json!({"kind":"sql#operationsList"});
+    let limit = size as i64 + 1;
+    let bounds: [&dyn ToSql; 2] = [&before, &limit];
+    let params = values.iter().map(|v| v as &dyn ToSql).chain(bounds);
+    let mut rows = stmt.query(params_from_iter(params)).map_err(internal)?;
+    let mut reply = json!({"kind":kind});
     let mut items = Vec::new();
     let mut last = before;
     while let Some(row) = rows.next().map_err(internal)? {
         if items.len() == size {
-            reply["nextPageToken"] = json!(URL_SAFE_NO_PAD.encode(format!("{scope}{last}")));
+            reply["nextPageToken"] = json!(TOKEN.encode(format!("{scope}{last}")));
             break;
         }
         last = row.get(0).map_err(internal)?;
-        items.push(Operation::read(row).map_err(internal)?.show());
+        items.push(show(row).map_err(internal)?);
     }
     reply["items"] = Value::Array(items);
     Ok(reply)

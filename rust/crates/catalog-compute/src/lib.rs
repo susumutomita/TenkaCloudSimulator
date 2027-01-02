@@ -5,6 +5,7 @@ pub mod apprunner;
 pub mod autoscaling;
 pub mod batch;
 pub mod codebuild;
+mod evs;
 mod imagebuilder;
 mod lightsail;
 mod outposts;
@@ -18,6 +19,7 @@ pub fn hooks(model: &str) -> &'static [Attachment] {
         "autoscaling" => autoscaling::HOOKS,
         "batch" => batch::HOOKS,
         "codebuild" => codebuild::HOOKS,
+        "evs" => evs::HOOKS,
         "imagebuilder" => imagebuilder::HOOKS,
         "lightsail" => lightsail::HOOKS,
         "outposts" => outposts::HOOKS,
