@@ -200,10 +200,10 @@ class Pairs:
     def binary(self, a, b, at):
         """Bytes that are no text: only made-up words in them may differ."""
         x, y = a.decode('latin-1'), b.decode('latin-1')
-        if WORD.sub('', x) == WORD.sub('', y):
-            words = list(zip(WORD.findall(x), WORD.findall(y)))
-            if all(p == q or made_up(p, q) and self.pair(p, q) for p, q in words):
-                return None
+        # The same bytes around the words also mean the same number of words.
+        if WORD.split(x) == WORD.split(y) and all(
+                p == q or made_up(p, q) and self.pair(p, q) for p, q in zip(WORD.findall(x), WORD.findall(y))):
+            return None
         first = next((i for i, (p, q) in enumerate(zip(a, b)) if p != q), min(len(a), len(b)))
         return f'{at}: {len(a)} bytes | {len(b)} bytes, different from byte {first}: {a[first:first + 20]!r} | {b[first:first + 20]!r}'
 
