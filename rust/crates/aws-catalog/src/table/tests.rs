@@ -1843,3 +1843,541 @@ fn lattice_tag_missing_includes_requested_arn_and_type() {
         assert_eq!(error["resourceType"], kind);
     }
 }
+
+#[cfg(any(feature = "all-services", feature = "service-controltower"))]
+#[test]
+fn published_baselines_are_regional_and_page_in_catalog_order() {
+    let service = crate::load("controltower").unwrap().with_service_checks();
+    for name in [
+        "ListEnabledBaselines",
+        "GetEnabledBaseline",
+        "EnableBaseline",
+        "ListLandingZones",
+    ] {
+        assert!(!supported(&service, name), "{name}");
+    }
+    let index = Index::new(vec![service]).unwrap();
+    let dispatcher = Dispatcher {
+        index: &index,
+        regions: &["us-east-1".into()],
+        default_principal: "user",
+    };
+    let db = store::testing::db();
+    let send = |path: &str, body: Value, status: u16| {
+        let request = Request::post(path)
+            .header("x-simulator-service", "controltower")
+            .header("content-type", "application/json")
+            .body(body.to_string().into_bytes())
+            .unwrap();
+        let reply = dispatcher.serve(
+            &request,
+            "rid",
+            &mut Tables {
+                rds: Default::default(),
+                quota: None,
+                objects: None,
+                db: &db,
+                account: "000000000000",
+                now: OffsetDateTime::UNIX_EPOCH,
+                entropy: &mut Random(0),
+                policy: &mut Caller(true),
+                audit: &mut |_, _| {},
+            },
+        );
+        assert_eq!(
+            reply.status(),
+            status,
+            "{path}: {}",
+            String::from_utf8_lossy(reply.body())
+        );
+        serde_json::from_slice::<Value>(reply.body()).unwrap()
+    };
+    let first = send("/list-baselines", json!({"maxResults":4}), 200);
+    let rows = first["baselines"].as_array().unwrap();
+    assert_eq!(rows.len(), 4);
+    assert_eq!(
+        rows[0]["arn"],
+        "arn:aws:controltower:us-east-1::baseline/4T4HA1KMO10S6311"
+    );
+    assert_eq!(rows[3]["name"], "AWSControlTowerBaseline");
+    let last = send(
+        "/list-baselines",
+        json!({"nextToken":first["nextToken"]}),
+        200,
+    );
+    assert_eq!(last["baselines"].as_array().unwrap().len(), 3);
+    assert_eq!(last["baselines"][2]["name"], "BackupBaseline");
+    assert!(last.get("nextToken").is_none());
+    for row in rows.iter().chain(last["baselines"].as_array().unwrap()) {
+        let read = send(
+            "/get-baseline",
+            json!({"baselineIdentifier":row["arn"]}),
+            200,
+        );
+        assert_eq!(&read, row);
+        assert!(read.get("id").is_none());
+    }
+    send(
+        "/get-baseline",
+        json!({"baselineIdentifier":"arn:aws:controltower:us-west-2::baseline/4T4HA1KMO10S6311"}),
+        404,
+    );
+    send(
+        "/get-baseline",
+        json!({"baselineIdentifier":"missing"}),
+        400,
+    );
+    send("/list-baselines", json!({"maxResults":3}), 400);
+    send("/list-baselines", json!({"maxResults":101}), 400);
+    send("/list-baselines", json!({"nextToken":"unknown"}), 400);
+}
+
+#[cfg(any(
+    feature = "all-services",
+    feature = "service-transfer",
+    feature = "service-ds",
+    feature = "service-managedblockchain",
+    feature = "service-pcs",
+    feature = "service-signer",
+    feature = "service-nova-act",
+    feature = "service-connecthealth"
+))]
+fn metadata(db: &Connection, service: &str, operation: &str, body: Value, status: u16) -> Value {
+    let model = crate::load(service).unwrap().with_service_checks();
+    let signing = model.model().signing_name().to_owned();
+    let index = Index::new(vec![model]).unwrap();
+    let dispatcher = Dispatcher {
+        index: &index,
+        regions: &["us-east-1".into()],
+        default_principal: "user",
+    };
+    let request = if operation.starts_with('/') {
+        Request::builder()
+            .method(if body.is_null() { "GET" } else { "POST" })
+            .uri(operation)
+            .header("x-simulator-service", signing)
+            .header("content-type", "application/json")
+            .body(if body.is_null() {
+                vec![]
+            } else {
+                body.to_string().into_bytes()
+            })
+            .unwrap()
+    } else {
+        let version = if service == "pcs" { "1.0" } else { "1.1" };
+        Request::post("/")
+            .header("x-amz-target", operation)
+            .header("content-type", format!("application/x-amz-json-{version}"))
+            .body(body.to_string().into_bytes())
+            .unwrap()
+    };
+    let reply = dispatcher.serve(
+        &request,
+        "rid",
+        &mut Tables {
+            rds: Default::default(),
+            quota: None,
+            objects: None,
+            db,
+            account: "000000000000",
+            now: OffsetDateTime::UNIX_EPOCH,
+            entropy: &mut Random(0),
+            policy: &mut Caller(true),
+            audit: &mut |_, _| {},
+        },
+    );
+    assert_eq!(
+        reply.status(),
+        status,
+        "{operation}: {}",
+        String::from_utf8_lossy(reply.body())
+    );
+    serde_json::from_slice(reply.body()).unwrap()
+}
+
+#[cfg(any(
+    feature = "all-services",
+    feature = "service-transfer",
+    feature = "service-ds"
+))]
+fn directory_and_transfer_fixture() -> (Connection, &'static str) {
+    let mut db = store::testing::db();
+    let tx = db.transaction().unwrap();
+    let arn = "arn:aws:transfer:us-east-1:000000000000:profile/p-12345678901234567";
+    for (seq, service, kind, id, resource) in [
+        (1, "transfer", "profile", "p-12345678901234567", arn),
+        (
+            4,
+            "transfer",
+            "workflow",
+            "w-12345678901234567",
+            "arn:aws:transfer:us-east-1:000000000000:workflow/w-12345678901234567",
+        ),
+        (
+            2,
+            "ds",
+            "directory",
+            "d-0123456789",
+            "arn:aws:ds:us-east-1:000000000000:directory/d-0123456789",
+        ),
+        (
+            3,
+            "ds",
+            "directory",
+            "d-1234567890",
+            "arn:aws:ds:us-east-1:000000000000:directory/d-1234567890",
+        ),
+    ] {
+        let document = if service == "ds" {
+            crate::attach::document(&json!({"DirectoryId":id,"Name":"demo.example","Stage":"Active","DataAccessStatus":"Disabled"})).unwrap()
+        } else if kind == "profile" {
+            crate::attach::document(
+                &json!({"Arn":resource,"ProfileId":id,"ProfileType":"LOCAL","As2Id":"demo"}),
+            )
+            .unwrap()
+        } else {
+            crate::attach::document(&json!({"Arn":resource,"WorkflowId":id,"Description":"sample"}))
+                .unwrap()
+        };
+        write::insert_row(
+            &tx,
+            &Row {
+                service: service.into(),
+                region: "us-east-1".into(),
+                kind: kind.into(),
+                id: id.into(),
+                name: id.into(),
+                arn: resource.into(),
+                seq,
+                document,
+                tags: [("team".into(), "blue".into())].into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    }
+    tx.commit().unwrap();
+    (db, arn)
+}
+
+#[cfg(any(
+    feature = "all-services",
+    feature = "service-transfer",
+    feature = "service-ds",
+    feature = "service-managedblockchain"
+))]
+fn assert_unsupported(name: &str, excluded: &[&str]) {
+    let service = crate::load(name).unwrap().with_service_checks();
+    for op in excluded {
+        assert!(!supported(&service, op), "{name}.{op}");
+    }
+}
+
+#[cfg(any(feature = "all-services", feature = "service-transfer"))]
+#[test]
+fn stored_transfer_metadata_only() {
+    let (db, arn) = directory_and_transfer_fixture();
+    assert_unsupported(
+        "transfer",
+        &["ListServers", "DescribeWorkflow", "CreateProfile"],
+    );
+    let profiles = |kind: &str| {
+        metadata(
+            &db,
+            "transfer",
+            "TransferService.ListProfiles",
+            json!({"ProfileType":kind}),
+            200,
+        )
+    };
+    assert_eq!(profiles("LOCAL")["Profiles"][0]["Arn"], arn);
+    assert_eq!(profiles("PARTNER")["Profiles"], json!([]));
+    let detail = metadata(
+        &db,
+        "transfer",
+        "TransferService.DescribeProfile",
+        json!({"ProfileId":"p-12345678901234567"}),
+        200,
+    );
+    assert_eq!(detail["Profile"]["As2Id"], "demo");
+    let workflows = metadata(
+        &db,
+        "transfer",
+        "TransferService.ListWorkflows",
+        json!({}),
+        200,
+    );
+    assert_eq!(workflows["Workflows"][0]["Description"], "sample");
+    let tags = |arn: &str, status| {
+        metadata(
+            &db,
+            "transfer",
+            "TransferService.ListTagsForResource",
+            json!({"Arn":arn}),
+            status,
+        )
+    };
+    assert_eq!(
+        tags(arn, 200)["Tags"],
+        json!([{"Key":"team","Value":"blue"}])
+    );
+    tags("arn:aws:transfer:us-east-1:000000000000:access/demo", 400);
+}
+
+#[cfg(any(feature = "all-services", feature = "service-ds"))]
+#[test]
+fn stored_directory_metadata_only() {
+    let (db, _) = directory_and_transfer_fixture();
+    assert_unsupported(
+        "ds",
+        &["CreateMicrosoftAD", "DescribeTrusts", "DeleteDirectory"],
+    );
+    let dirs = |input, status| {
+        metadata(
+            &db,
+            "ds",
+            "DirectoryService_20150416.DescribeDirectories",
+            input,
+            status,
+        )
+    };
+    let first = dirs(json!({"Limit":1}), 200);
+    assert_eq!(first["DirectoryDescriptions"].as_array().unwrap().len(), 1);
+    let last = dirs(json!({"NextToken":first["NextToken"],"Limit":0}), 200);
+    assert_eq!(
+        last["DirectoryDescriptions"][0]["DirectoryId"],
+        "d-1234567890"
+    );
+    let named = dirs(json!({"DirectoryIds":["d-0123456789"]}), 200);
+    assert_eq!(
+        named["DirectoryDescriptions"],
+        json!([{"DirectoryId":"d-0123456789","Name":"demo.example","Stage":"Active"}])
+    );
+    dirs(json!({"DirectoryIds":[]}), 400);
+    dirs(json!({"DirectoryIds":["d-9999999999"]}), 400);
+}
+
+#[cfg(any(feature = "all-services", feature = "service-managedblockchain"))]
+#[test]
+fn regional_network_metadata_pages_and_projects_details() {
+    assert_unsupported(
+        "managedblockchain",
+        &["CreateNetwork", "ListMembers", "GetNode"],
+    );
+    let db = store::testing::db();
+    for (seq, id, name, region) in [
+        (1, "n-demo", "first", "us-east-1"),
+        (2, "n-other", "remote", "us-west-2"),
+        (3, "n-test", "second", "us-east-1"),
+    ] {
+        db.execute("INSERT INTO aws_mb_networks(region,id,seq,name,framework_version,edition,voting,tags,created_ms) VALUES(?,?,?,?,'2.2','STARTER','{}','{\"team\":\"blue\"}',1234)",rusqlite::params![region,id,seq,name]).unwrap();
+    }
+    let get = |path: &str, status| metadata(&db, "managedblockchain", path, Value::Null, status);
+    let page = get("/networks?maxResults=1", 200);
+    assert_eq!(page["Networks"][0]["Name"], "first", "{page}");
+    let token = page["NextToken"].as_str().unwrap();
+    let last = get(&format!("/networks?nextToken={token}"), 200);
+    assert_eq!(last["Networks"].as_array().unwrap().len(), 1);
+    assert_eq!(last["Networks"][0]["Name"], "second");
+    assert!(last["Networks"][0].get("Tags").is_none());
+    assert_eq!(
+        get("/networks?name=first", 200)["Networks"],
+        page["Networks"]
+    );
+    get(&format!("/networks?name=first&nextToken={token}"), 400);
+    let detail = get("/networks/n-demo", 200);
+    assert_eq!(detail["Network"]["Tags"]["team"], "blue");
+    assert_eq!(
+        detail["Network"]["Arn"],
+        "arn:aws:managedblockchain:us-east-1::networks/n-demo"
+    );
+    assert_eq!(
+        detail["Network"]["CreationDate"],
+        "1970-01-01T00:00:01.234Z"
+    );
+    assert_eq!(get("/networks?status=DELETING", 200)["Networks"], json!([]));
+    get("/networks?maxResults=11", 400);
+    get("/networks/n-other", 404);
+}
+
+#[cfg(any(
+    feature = "all-services",
+    feature = "service-pcs",
+    feature = "service-signer",
+    feature = "service-nova-act",
+    feature = "service-connecthealth"
+))]
+fn stored_inventory(service: &str, docs: &[(&str, &str, &str, Value)]) -> Connection {
+    let mut db = store::testing::db();
+    let tx = db.transaction().unwrap();
+    for (i, (kind, id, parent, doc)) in docs.iter().enumerate() {
+        write::insert_row(
+            &tx,
+            &Row {
+                service: service.into(),
+                kind: (*kind).into(),
+                id: (*id).into(),
+                parent: (*parent).into(),
+                region: "us-east-1".into(),
+                seq: i as i64 + 1,
+                arn: doc["arn"].as_str().unwrap().into(),
+                name: doc["name"].as_str().unwrap_or(id).into(),
+                document: crate::attach::document(doc).unwrap(),
+                tags: [("team".into(), "blue".into())].into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    }
+    tx.commit().unwrap();
+    db
+}
+
+#[cfg(any(feature = "all-services", feature = "service-pcs"))]
+#[test]
+fn pcs_summary_clock_and_cluster_scope() {
+    let cluster = "pcs_1234567890";
+    let arn = "arn:aws:pcs:us-east-1:000000000000:cluster/pcs_1234567890";
+    let db = stored_inventory(
+        "pcs",
+        &[
+            (
+                "cluster",
+                cluster,
+                "",
+                json!({"id":cluster,"arn":arn,"name":"demo","status":"CREATING","createdAt":"1969-12-31T23:59:58Z","simulatorLifecycle":true}),
+            ),
+            (
+                "cluster",
+                "pcs_2222222222",
+                "",
+                json!({"id":"pcs_2222222222","arn":"arn:aws:pcs:us-east-1:000000000000:cluster/pcs_2222222222","name":"legacy","status":"CREATING","createdAt":"1969-12-31T23:59:00Z"}),
+            ),
+            (
+                "queue",
+                "pcs_3333333333",
+                cluster,
+                json!({"arn":format!("{arn}/queue/pcs_3333333333"),"clusterId":cluster,"name":"queued","status":"CREATING","createdAt":"1969-12-31T23:59:59Z","simulatorLifecycle":true}),
+            ),
+            (
+                "computeNodeGroup",
+                "pcs_4444444444",
+                cluster,
+                json!({"arn":format!("{arn}/computenodegroup/pcs_4444444444"),"clusterId":cluster,"name":"group","status":"ACTIVE"}),
+            ),
+        ],
+    );
+    let send = |op: &str, body| {
+        metadata(
+            &db,
+            "pcs",
+            &format!("AWSParallelComputingService.{op}"),
+            body,
+            200,
+        )
+    };
+    let list = send("ListClusters", json!({}));
+    assert_eq!(list["clusters"][0]["status"], "ACTIVE", "{list}");
+    assert_eq!(list["clusters"][1]["status"], "CREATING");
+    assert!(list["clusters"][0].get("simulatorLifecycle").is_none());
+    let queues = send("ListQueues", json!({"clusterIdentifier":cluster}));
+    assert_eq!(queues["queues"][0]["status"], "CREATING");
+    assert_eq!(
+        send("ListQueues", json!({"clusterIdentifier":"legacy"}))["queues"],
+        json!([])
+    );
+    let groups = send("ListComputeNodeGroups", json!({"clusterIdentifier":"demo"}));
+    assert_eq!(groups["computeNodeGroups"][0]["name"], "group");
+}
+
+#[cfg(any(feature = "all-services", feature = "service-signer"))]
+#[test]
+fn signer_profile_metadata_and_tags() {
+    let arn = "arn:aws:signer:us-east-1:000000000000:/signing-profiles/demo";
+    let db = stored_inventory(
+        "signer",
+        &[(
+            "signingProfile",
+            "1234567890",
+            "",
+            json!({"arn":arn,"name":"demo","profileName":"demo","platformId":"AWSLambda-SHA384-ECDSA","status":"Canceled"}),
+        )],
+    );
+    let get = |path: &str, status| metadata(&db, "signer", path, Value::Null, status);
+    assert_eq!(
+        get("/signing-profiles", 200)["profiles"][0]["status"],
+        "Canceled"
+    );
+    assert_eq!(
+        get(
+            "/signing-profiles?platformId=Notation-OCI-SHA384-ECDSA",
+            200
+        )["profiles"],
+        json!([])
+    );
+    assert_eq!(get("/signing-profiles/demo", 200)["profileName"], "demo");
+    get("/signing-profiles?includeCanceled=true", 400);
+    assert_eq!(
+        get(
+            "/tags/arn%3Aaws%3Asigner%3Aus-east-1%3A000000000000%3A%2Fsigning-profiles%2Fdemo",
+            200
+        )["tags"]["team"],
+        "blue"
+    );
+}
+
+#[cfg(any(feature = "all-services", feature = "service-nova-act"))]
+#[test]
+fn nova_definition_inventory_is_separate_from_runs() {
+    let db = stored_inventory(
+        "nova-act",
+        &[(
+            "workflowDefinition",
+            "demo",
+            "",
+            json!({"arn":"arn:aws:nova-act:us-east-1:000000000000:workflow-definition/demo","workflowDefinitionName":"demo","name":"demo","status":"ACTIVE","description":"sample"}),
+        )],
+    );
+    let list = metadata(
+        &db,
+        "nova-act",
+        "/workflow-definitions",
+        json!({"sortOrder":"Ascending"}),
+        200,
+    );
+    let item = &list["workflowDefinitionSummaries"][0];
+    assert_eq!(item["workflowDefinitionName"], "demo", "{list}");
+    assert!(item.get("description").is_none());
+    let detail = metadata(
+        &db,
+        "nova-act",
+        "/workflow-definitions/demo",
+        Value::Null,
+        200,
+    );
+    assert_eq!(detail["description"], "sample");
+}
+
+#[cfg(any(feature = "all-services", feature = "service-connecthealth"))]
+#[test]
+fn connect_health_only_domain_summaries_and_tags() {
+    let arn = "arn:aws:health-agent:us-east-1:000000000000:domain/dom-12345678901234567";
+    let db = stored_inventory(
+        "connecthealth",
+        &[(
+            "domain",
+            "dom-12345678901234567",
+            "",
+            json!({"arn":arn,"domainId":"dom-12345678901234567","name":"demo","status":"ACTIVE"}),
+        )],
+    );
+    let get = |path: &str, status| metadata(&db, "connecthealth", path, Value::Null, status);
+    assert_eq!(
+        get("/domain?status=ACTIVE", 200)["domains"][0]["name"],
+        "demo"
+    );
+    assert_eq!(get("/domain?status=DELETED", 200)["domains"], json!([]));
+    let path = "/tags/arn%3Aaws%3Ahealth-agent%3Aus-east-1%3A000000000000%3Adomain%2Fdom-12345678901234567";
+    assert_eq!(get(path, 200)["tags"]["team"], "blue");
+    get(&format!("{path}%2Fsubscription%2Fdemo"), 400);
+}

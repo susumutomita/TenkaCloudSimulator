@@ -66755,6 +66755,7 @@
       "limits": "The finite model checks that only one cluster stored by the current release is CREATING at a time, that groups are admitted into an ACTIVE cluster only, that the sum of maximum instance counts stays within the node limit, that UpdateCluster needs an ACTIVE cluster whose groups are all ACTIVE, that a cluster with a group is not deleted (a CREATING cluster or group can be deleted; queues are not modeled), and that a refused request changes nothing. Rows stored by an earlier release are not modeled: such a cluster reads CREATING, admits nothing and does not count against that limit, so it coexists with a new CREATING cluster (TestPCSEarlierReleaseClusterDoesNotBlockCreation). It abstracts queues, names, Slurm settings, native EC2 and IAM reference checks, tags, client tokens, IAM, the length of the creation interval, the HTTP wire, SQLite and the console. It does not model the small scheduler of the Slurm REST API, its jobs and the names of the nodes; no instance exists. Native tests and the SDK scripts exercise them, the wire and storage.",
       "source_scope": [
         "internal/aws/catalog/pcs_lifecycle.go",
+        "rust/crates/aws-catalog/src/pcs.rs",
         "internal/aws/catalog/pcs_slurm.go",
         "internal/aws/catalog/pcs_jobs.go",
         "internal/aws/catalog/pcs_jobs_test.go",
@@ -70214,6 +70215,7 @@
       "limits": "The finite model checks the per-edition peer node limit, absence of orphan nodes, refusal without side effects, deletion of the network and its nodes with the last member, and that an operation in one Region leaves the other Region's network and nodes unchanged. It abstracts identifiers, tags, log settings, pagination, client request token replay, time, the HTTP wire and SQLite, which are exercised by native tests, storage fault sweeps and SDK clients. It does not model any ledger, transaction or peer process because none exists.",
       "source_scope": [
         "internal/aws/catalog/managedblockchain.go",
+        "rust/crates/aws-catalog/src/managedblockchain.rs",
         "internal/aws/catalog/managedblockchain_node.go",
         "internal/aws/catalog/managedblockchain_test.go",
         "internal/aws/catalog/models/managedblockchain.json",
@@ -73154,6 +73156,7 @@
       "source_scope": [
         "internal/aws/catalog/controltower.go",
         "internal/aws/catalog/controltower_baselines.go",
+        "rust/crates/aws-catalog/src/controltower.rs",
         "internal/aws/catalog/controltower_baselines_test.go",
         "internal/aws/catalog/controltower_catalog.go",
         "internal/aws/catalog/controltower_landingzone.go",

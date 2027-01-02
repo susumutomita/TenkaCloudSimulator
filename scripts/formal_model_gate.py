@@ -8968,6 +8968,7 @@ REQUIRED_MUTANTS['PCSClusterLifecycle'] = {
 }
 REQUIRED_SOURCE_SCOPES['PCSClusterLifecycle'] = {
     'internal/aws/catalog/pcs_lifecycle.go',
+    'rust/crates/aws-catalog/src/pcs.rs',
     'internal/aws/catalog/pcs_slurm.go',
     'internal/aws/catalog/pcs_jobs.go',
     'internal/aws/catalog/pcs_jobs_test.go',
@@ -10221,6 +10222,7 @@ REQUIRED_MUTANTS['ManagedBlockchainFabric'] = {
 }
 REQUIRED_SOURCE_SCOPES['ManagedBlockchainFabric'] = {
     'internal/aws/catalog/managedblockchain.go',
+    'rust/crates/aws-catalog/src/managedblockchain.rs',
     'internal/aws/catalog/managedblockchain_node.go',
     'internal/aws/catalog/managedblockchain_test.go',
     'internal/aws/catalog/models/managedblockchain.json',
@@ -10924,6 +10926,7 @@ REQUIRED_MUTANTS['ControlTowerEnabledControls'] = {
 REQUIRED_SOURCE_SCOPES['ControlTowerEnabledControls'] = {
     'internal/aws/catalog/controltower.go',
     'internal/aws/catalog/controltower_baselines.go',
+    'rust/crates/aws-catalog/src/controltower.rs',
     'internal/aws/catalog/controltower_baselines_test.go',
     'internal/aws/catalog/controltower_catalog.go',
     'internal/aws/catalog/controltower_landingzone.go',
