@@ -2845,6 +2845,9 @@ fn manual_frameworks_keep_live_control_references() {
     let db = store::testing::db();
     let mut send = rest("auditmanager", &db);
     let mut control = json!({"name":"manual","controlMappingSources":[{"sourceName":"sample","sourceType":"MANUAL","sourceSetUpOption":"Procedural_Controls_Mapping"}]});
+    let mut unsupported_control = control.clone();
+    unsupported_control["controlMappingSources"][0]["troubleshootingText"] = json!("synthetic");
+    send("POST", "/controls", unsupported_control, 501);
     let made = send("POST", "/controls", control.clone(), 200);
     let id = made["control"]["id"].as_str().unwrap();
     let controls = format!("/controls/{id}");

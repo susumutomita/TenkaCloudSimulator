@@ -52,11 +52,27 @@ pub(crate) const HOOKS: &[Attachment] = &[
 ];
 
 fn manual(doc: &Fields) -> bool {
+    if [
+        "description",
+        "testingInformation",
+        "actionPlanTitle",
+        "actionPlanInstructions",
+        "createdBy",
+        "lastUpdatedBy",
+    ]
+    .iter()
+    .any(|k| doc.contains_key(*k))
+    {
+        return false;
+    }
     match doc.get("controlMappingSources") {
         None => true,
-        Some(Raw::Array(items)) => items
-            .iter()
-            .all(|item| matches!(item,Raw::Object(source) if text(source,"sourceType")=="MANUAL")),
+        Some(Raw::Array(items)) => items.iter().all(|item| {
+            let Raw::Object(source) = item else {
+                return false;
+            };
+            text(source, "sourceType") == "MANUAL" && !source.contains_key("troubleshootingText")
+        }),
         _ => false,
     }
 }
@@ -130,7 +146,11 @@ fn manual_region(db: &Connection, region: &str) -> Result<()> {
     if read::count_kind(db, "auditmanager", region, "assessment", "")? != 0
         || read::list_region(db, "auditmanager", region, FRAMEWORK)?
             .iter()
-            .any(|row| row.document.contains_key("complianceType"))
+            .any(|row| {
+                ["complianceType", "createdBy", "lastUpdatedBy"]
+                    .iter()
+                    .any(|k| row.document.contains_key(*k))
+            })
         || read::list_region(db, "auditmanager", region, "control")?
             .iter()
             .any(|row| !manual(&row.document))
@@ -259,15 +279,7 @@ fn unlink(tx: &Transaction<'_>, region: &str, id: &str, now: &str) -> Result<()>
 
 fn metadata(row: &Row) -> Result<Fields> {
     if row.document.contains_key("complianceType")
-        || (row.kind == "control"
-            && [
-                "description",
-                "testingInformation",
-                "actionPlanTitle",
-                "actionPlanInstructions",
-            ]
-            .iter()
-            .any(|k| row.document.contains_key(*k)))
+        || (row.kind == "control" && !manual(&row.document))
     {
         return Err(unsupported().into());
     }
@@ -383,6 +395,13 @@ fn framework(
     let create = q.call.name == "CreateAssessmentFramework";
     let update = q.call.name == "UpdateAssessmentFramework";
     check_tags(q.input)?;
+    // The create path validates groups first, and checks each distinct
+    // control once. An update needs the stored set IDs before validation.
+    let prepared = if create {
+        Some(control_sets(q, &BTreeSet::new())?)
+    } else {
+        None
+    };
     let id = if create {
         issue(q, "uuid")?
     } else {
@@ -391,7 +410,11 @@ fn framework(
     let arn = format!("{base}{FRAMEWORK}/{id}");
     let tags = requested_tags(q, "tags");
     q.auth.authorize(&arn)?;
-    if create || update {
+    if let Some((_, controls)) = &prepared {
+        for key in controls {
+            q.auth.authorize(&format!("{base}control/{key}"))?;
+        }
+    } else if update {
         for set in sets(q.input)? {
             let Raw::Object(set) = set else {
                 return Err(internal().into());
@@ -446,7 +469,10 @@ fn framework(
         }
         row
     };
-    let (groups, controls) = control_sets(q, &known)?;
+    let (groups, controls) = match prepared {
+        Some(groups) => groups,
+        None => control_sets(q, &known)?,
+    };
     if create && read::count_kind(&tx, "auditmanager", &region, FRAMEWORK, "")? >= 100 {
         return Err(fault(
             "limit",
