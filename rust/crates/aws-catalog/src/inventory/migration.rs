@@ -419,12 +419,16 @@ pub(super) fn configurations(q: &Lookup) -> Result<Fields> {
         ))
         .into());
     }
+    let tx = q.db.unchecked_transaction()?;
+    describe_ids(q, &tx, ids)
+}
+
+fn describe_ids(q: &Lookup, tx: &rusqlite::Transaction, ids: &[Raw]) -> Result<Fields> {
     let invalid = || {
         Failure::from(raw::Fault::invalid(
             "Every configuration ID must exist and describe the same asset type.",
         ))
     };
-    let tx = q.db.unchecked_transaction()?;
     let mut stmt = tx.prepare(
         "SELECT c.kind,c.name,(SELECT count(*) FROM aws_ads_members m WHERE m.app=c.id),
    (SELECT json_group_array(json_object('applicationId',a.id,'name',a.name) ORDER BY a.name)
@@ -464,15 +468,192 @@ pub(super) fn configurations(q: &Lookup) -> Result<Fields> {
             let format = time::macros::format_description!(
                 "[year]-[month]-[day] [hour]:[minute]:[second].[subsecond digits:1]"
             );
-            let interfaces: Vec<std::collections::BTreeMap<String, String>> =
-                serde_json::from_str(&row.get::<_, String>(6)?).map_err(|_| attach::internal())?;
             doc["server.agentId"] = json!(agent);
             doc["server.timeOfCreation"] =
                 json!(date.format(format).map_err(|_| attach::internal())?);
+            if q.call.name == "ListConfigurations" {
+                docs.push(doc);
+                continue;
+            }
+            let interfaces: Vec<std::collections::BTreeMap<String, String>> =
+                serde_json::from_str(&row.get::<_, String>(6)?).map_err(|_| attach::internal())?;
             doc["server.networkInterfaceInfo"] = json!(raw::escape(&json!(interfaces).to_string()));
             doc["server.networkInterfaceInfo.hasMoreValues"] = json!("false");
         }
         docs.push(doc);
     }
     attach::reply(q, &json!({"configurations":docs}))
+}
+
+// Never expose a partial page without the per-team Migration Hub cursor.
+fn needs_cursor() -> Failure {
+    attach::fault(
+        "unimplemented",
+        "",
+        "Discovery pagination is not available.",
+    )
+}
+
+fn invalid_filter(message: &str) -> Failure {
+    raw::Fault::invalid(message).into()
+}
+
+pub(super) fn inventory_page(q: &Lookup, input: &Input) -> Result<Fields> {
+    let imports = q.call.name == "DescribeImportTasks";
+    let kind = text(q.input, "configurationType");
+    if !imports {
+        if !matches!(kind, "SERVER" | "APPLICATION") {
+            return Err(invalid_filter(
+                "Only APPLICATION and SERVER configurations are available.",
+            )
+            .into());
+        }
+        if input.contains_key("orderBy") {
+            return Err(invalid_filter("Custom configuration ordering is unsupported.").into());
+        }
+    }
+    let filters = match q.input.get("filters") {
+        Some(Raw::Array(v)) => v.as_slice(),
+        _ => &[],
+    };
+    let (field, values) = match filters {
+        [] => ("", Vec::new()),
+        [Raw::Object(f)] => {
+            let name = text(f, "name");
+            let values: Vec<_> = match f.get("values") {
+                Some(Raw::Array(v)) => v
+                    .iter()
+                    .filter_map(|x| {
+                        if let Raw::String(v) = x {
+                            Some(v.as_str())
+                        } else {
+                            None
+                        }
+                    })
+                    .collect(),
+                _ => vec![],
+            };
+            if imports {
+                if values.is_empty()
+                    || !matches!(
+                        name,
+                        "NAME" | "STATUS" | "IMPORT_TASK_ID" | "FILE_CLASSIFICATION"
+                    )
+                {
+                    return Err(invalid_filter("Supply a named import filter with values.").into());
+                }
+            } else {
+                if values.is_empty() || !matches!(text(f, "condition"), "EQ" | "EQUALS") {
+                    return Err(invalid_filter(
+                        "Configuration filters require equality and at least one value.",
+                    )
+                    .into());
+                }
+                if !matches!(
+                    (kind, name),
+                    (
+                        "APPLICATION",
+                        "application.configurationId" | "application.name"
+                    ) | (
+                        "SERVER",
+                        "server.configurationId"
+                            | "server.hostName"
+                            | "server.application.configurationId"
+                            | "server.application.name"
+                            | "server.agentId"
+                    )
+                ) {
+                    return Err(invalid_filter(
+                        "Unsupported configuration filter for the selected asset type.",
+                    )
+                    .into());
+                }
+            }
+            (name, values)
+        }
+        _ => {
+            return Err(invalid_filter(if imports {
+                "Supply at most one import filter."
+            } else {
+                "Supply a single configuration filter."
+            })
+            .into());
+        }
+    };
+    let size = match input.get("maxResults") {
+        Some(Canonical::Integer(n @ 1..=100)) => *n as i64,
+        None => 100,
+        _ => return Err(invalid_filter("Page size must be 1 through 100.").into()),
+    };
+    if input.contains_key("nextToken") {
+        return Err(needs_cursor().into());
+    }
+    let tx = q.db.unchecked_transaction()?;
+    if imports {
+        let mut stmt=tx.prepare("SELECT id,name,uri,token,created,deleted,servers,apps FROM aws_ads_imports WHERE region=? ORDER BY id")?;
+        let mut rows = stmt.query([&q.call.region])?;
+        let mut items = Vec::new();
+        while let Some(row) = rows.next()? {
+            let id: String = row.get(0)?;
+            let name: String = row.get(1)?;
+            let deleted: Option<String> = row.get(5)?;
+            let status = if deleted.is_some() {
+                "DELETE_COMPLETE"
+            } else {
+                "IMPORT_COMPLETE"
+            };
+            let value = match field {
+                "NAME" => &name,
+                "STATUS" => status,
+                "IMPORT_TASK_ID" => &id,
+                _ => "IMPORT_TEMPLATE",
+            };
+            if !field.is_empty() && !values.contains(&value) {
+                continue;
+            }
+            if items.len() == size as usize {
+                return Err(needs_cursor().into());
+            }
+            let created: String = row.get(4)?;
+            let mut item = json!({"importTaskId":id,"name":name,"importUrl":row.get::<_,String>(2)?,
+                "status":status,"importRequestTime":created,"importCompletionTime":created,"fileClassification":"IMPORT_TEMPLATE",
+                "serverImportSuccess":row.get::<_,i64>(6)?,"applicationImportSuccess":row.get::<_,i64>(7)?,
+                "serverImportFailure":0,"applicationImportFailure":0});
+            if let Some(t) = row.get::<_, Option<String>>(3)? {
+                item["clientRequestToken"] = json!(t);
+            }
+            if let Some(t) = deleted {
+                item["importDeletedTime"] = json!(t);
+            }
+            items.push(item);
+        }
+        return attach::reply(q, &json!({"tasks":items}));
+    }
+    let predicate = match field {
+        "server.configurationId" | "application.configurationId" => "c.id IN wanted",
+        "server.hostName" | "application.name" => "c.name IN wanted",
+        "server.agentId" => "coalesce(f.agent,'') IN wanted",
+        "server.application.configurationId" => {
+            "EXISTS(SELECT 1 FROM aws_ads_members m WHERE m.server=c.id AND m.app IN wanted)"
+        }
+        "server.application.name" => {
+            "EXISTS(SELECT 1 FROM aws_ads_members m JOIN aws_ads_configurations a ON m.app=a.id WHERE m.server=c.id AND a.region=c.region AND a.name IN wanted)"
+        }
+        _ => "1",
+    };
+    let mut stmt = tx.prepare(&format!(
+        "WITH wanted AS (SELECT value FROM json_each(?1))
+        SELECT c.id FROM aws_ads_configurations c LEFT JOIN aws_ads_collected f ON f.server=c.id
+        WHERE c.region=?2 AND c.kind=?3 AND {predicate} ORDER BY c.id LIMIT ?4"
+    ))?;
+    let ids = stmt
+        .query_map(
+            rusqlite::params![json!(values).to_string(), q.call.region, kind, size + 1],
+            |r| Ok(Raw::String(r.get(0)?)),
+        )?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    if ids.len() > size as usize {
+        return Err(needs_cursor().into());
+    }
+    describe_ids(q, &tx, &ids)
 }

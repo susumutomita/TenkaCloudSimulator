@@ -246,6 +246,14 @@ pub(crate) fn firewalls(q: &mut Lookup, input: &Input, _: &mut Projection) -> Re
 
 pub(crate) const DISCOVERY: &[Attachment] = &[
     (
+        "discovery.ListConfigurations.handle",
+        Hook::Handle(discovery),
+    ),
+    (
+        "discovery.DescribeImportTasks.handle",
+        Hook::Handle(discovery),
+    ),
+    (
         "discovery.DescribeConfigurations.handle",
         Hook::Handle(discovery),
     ),
@@ -266,7 +274,7 @@ pub(crate) const DISCOVERY: &[Attachment] = &[
         Hook::Handle(discovery),
     ),
 ];
-fn discovery(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
+fn discovery(q: &mut Lookup, input: &Input, _: &mut Projection) -> Result<Fields> {
     q.auth.authorize("*")?;
     if q.call.region != "us-east-1" {
         return Err(attach::fault(
@@ -275,6 +283,9 @@ fn discovery(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
             "The local Migration Hub inventory is served in us-east-1.",
         )
         .into());
+    }
+    if matches!(q.call.name, "ListConfigurations" | "DescribeImportTasks") {
+        return migration::inventory_page(q, input);
     }
     if q.call.name == "DescribeConfigurations" {
         return migration::configurations(q);

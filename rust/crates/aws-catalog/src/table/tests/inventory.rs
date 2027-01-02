@@ -1235,3 +1235,72 @@ fn discovery_configuration_membership_and_caller_order() {
     assert_eq!(docs["configurations"][0]["application.serverCount"], "0");
     assert_eq!(docs["configurations"][1]["application.name"], "example");
 }
+
+#[test]
+fn discovery_saved_inventory_filters_and_complete_pages() {
+    let db = store::testing::db();
+    let mut send = inventory_dispatch(
+        &db,
+        crate::load("discovery").unwrap().with_service_checks(),
+        "AWSPoseidonService_V2015_11_01",
+    );
+    let list = "ListConfigurations";
+    let imports = "DescribeImportTasks";
+    assert_eq!(send(imports, json!({}), 200)["tasks"], json!([]));
+    db.execute_batch("INSERT INTO aws_ads_imports VALUES('item','us-east-1','demo','s3://demo/file',NULL,'x','2026-01-01T00:00:00Z',NULL,2,1),
+      ('old','us-east-1','old','s3://demo/old',NULL,'x','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z',1,0);
+      INSERT INTO aws_ads_configurations VALUES('app','us-east-1','APPLICATION','store',NULL,'item'),
+      ('server','us-east-1','SERVER','sample',NULL,'item'),('other','us-east-1','SERVER','other',NULL,'item');
+      INSERT INTO aws_ads_members VALUES('server','app');
+      INSERT INTO aws_ads_collected VALUES('server','sample-agent','[]','2026-01-01T00:00:00Z');").unwrap();
+    let out = send(
+        imports,
+        json!({"filters":[{"name":"STATUS","values":["DELETE_COMPLETE"]}]}),
+        200,
+    );
+    assert_eq!(out["tasks"][0]["name"], "old");
+    assert!(out["tasks"][0].get("importDeletedTime").is_some());
+    send(imports, json!({"maxResults":1}), 501);
+    for (field, value) in [
+        ("server.application.configurationId", "app"),
+        ("server.application.name", "store"),
+        ("server.agentId", "sample-agent"),
+        ("server.hostName", "sample"),
+    ] {
+        let out = send(
+            list,
+            json!({"configurationType":"SERVER","filters":[{"name":field,"condition":"EQ","values":[value]}],"maxResults":1}),
+            200,
+        );
+        assert_eq!(out["configurations"][0]["server.configurationId"], "server");
+        assert!(
+            out["configurations"][0]
+                .get("server.networkInterfaceInfo")
+                .is_none()
+        );
+    }
+    assert_eq!(
+        send(list, json!({"configurationType":"SERVER"}), 200)["configurations"][0]["server.configurationId"],
+        "other"
+    );
+    send(
+        list,
+        json!({"configurationType":"SERVER","maxResults":1}),
+        501,
+    );
+    send(
+        list,
+        json!({"configurationType":"SERVER","nextToken":"unused"}),
+        501,
+    );
+    send(
+        list,
+        json!({"configurationType":"SERVER","maxResults":101}),
+        400,
+    );
+    send(
+        list,
+        json!({"configurationType":"APPLICATION","filters":[{"name":"server.hostName","condition":"EQ","values":["sample"]}]}),
+        400,
+    );
+}
