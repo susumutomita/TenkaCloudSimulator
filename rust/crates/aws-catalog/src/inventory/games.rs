@@ -46,13 +46,12 @@ fn queue(input: &mut Fields) -> Checked {
 
 // Keep the original body in the document. No evaluation or matchmaking.
 fn rules(input: &mut Fields) -> Checked {
+    const MESSAGE: &str = "RuleSetBody must be a JSON object with ruleLanguageVersion and teams.";
     let Ok(Value::Object(doc)) = serde_json::from_str::<Value>(text(input, "RuleSetBody")) else {
-        return Err(invalid("RuleSetBody must be a JSON object."));
+        return Err(invalid(MESSAGE));
     };
     if !doc.contains_key("ruleLanguageVersion") || !doc.contains_key("teams") {
-        return Err(invalid(
-            "RuleSetBody must contain ruleLanguageVersion and teams.",
-        ));
+        return Err(invalid(MESSAGE));
     }
     Ok(())
 }

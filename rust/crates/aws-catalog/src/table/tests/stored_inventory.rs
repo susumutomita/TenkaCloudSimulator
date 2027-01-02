@@ -1774,11 +1774,18 @@ fn catalog_settings_gamelift_definitions_survive_rejected_edits() {
     assert_eq!(queues["GameSessionQueues"][0]["TimeoutInSeconds"], 120);
     assert_eq!(queues["GameSessionQueues"][0]["Destinations"], json!([]));
 
-    call(
-        "CreateMatchmakingRuleSet",
-        json!({"Name":"duel","RuleSetBody":"{}"}),
-        400,
-    );
+    for malformed in ["{}", "[]"] {
+        let error = call(
+            "CreateMatchmakingRuleSet",
+            json!({"Name":"duel","RuleSetBody":malformed}),
+            400,
+        );
+        assert_eq!(error["__type"], "InvalidRequestException");
+        assert_eq!(
+            error["Message"],
+            "RuleSetBody must be a JSON object with ruleLanguageVersion and teams."
+        );
+    }
     let body =
         r#"{"ruleLanguageVersion":"1.0","teams":[{"name":"side","minPlayers":1,"maxPlayers":2}]}"#;
     call(
