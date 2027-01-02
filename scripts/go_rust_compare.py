@@ -21,8 +21,11 @@ never kept: the log has only the operation, the status and the result.
 
 Requests that the client signs with a secret made by Go cannot be compared:
 Rust has another secret. They are logged as "signed". An operation that Rust
-answers with 501 is logged as "missing". A difference that comes after the first
-missing operation of a run is reported as "behind": it may only follow from it.
+answers with 501 is logged as "missing". When Go has carried it out, Rust gets a
+copy of the database of Go, because both have the same tables. So the operations
+that come after a missing one are compared on the same stored data. In a log
+without such a copy, a difference after the first missing operation is reported
+as "behind": it may only follow from it.
 
 --report takes the logs of many runs. "remaining" is the number of operations
 that Rust offers and that are not proved equal to Go.
@@ -38,6 +41,7 @@ from pathlib import Path
 import re
 import signal
 import socket
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -126,6 +130,10 @@ class Pairs:
             return False
         self.rust[a], self.go[b] = b, a
         return True
+
+    def same(self, go, rust):
+        """Both now hold the data of Go: only their tokens still differ."""
+        self.rust, self.go = {go: rust}, {rust: go}
 
     def mark(self):
         return dict(self.rust), dict(self.go)
@@ -360,7 +368,7 @@ class Child:
         self.address = f'127.0.0.1:{self.port}'
         said = Path(f'{state}.{name}.stderr')
         # A script that reads the database finds that of Go.
-        kept = state if name == 'go' else f'{state}.{name}'
+        self.state = kept = state if name == 'go' else f'{state}.{name}'
         command = [binary, '--listen', f'127.0.0.1:{self.port}', '--state', kept, '--token-file', str(self.token_file)]
         self.process = subprocess.Popen([*command, *rest], stderr=said.open('wb'))
         deadline = time.monotonic() + 30
@@ -407,6 +415,16 @@ class Child:
     def stop(self):
         self.process.send_signal(signal.SIGTERM)
         return self.process.wait(20)
+
+
+def copy_data(source, target):
+    """Give one running simulator the stored data of another one."""
+    databases = [sqlite3.connect(f'file:{child.state}?mode=rw', uri=True, timeout=30) for child in (source, target)]
+    try:
+        databases[0].backup(databases[1])
+    finally:
+        for database in databases:
+            database.close()
 
 
 def serve(options, rest):
@@ -472,8 +490,12 @@ def serve(options, rest):
                         result = 'signed'
                     elif found:
                         result = 'differ'
+                    copied = result == 'missing' and a[0] < 400
+                    if copied:
+                        copy_data(go, rust)
+                        pairs.same(go.token, rust.token)
                     log.write(json.dumps({**asked(method, path, headers, b"" if private else body), 'status': a[0], 'result': result,
-                                          'difference': found, 'request': f'{method} {path} {said}'}) + '\n')
+                                          'difference': found, 'copied': copied, 'request': f'{method} {path} {said}'}) + '\n')
                     log.flush()
             self.send_response(a[0])
             for key, value in a[1]:
@@ -518,7 +540,7 @@ def report(files):
                 registered = {f'{service}.{name}' for service, names in entry['registered'].items() for name in names}
                 continue
             name, result = operation(entry, targets, paths), entry['result']
-            if result == 'missing' and not gap:
+            if result == 'missing' and not gap and entry['status'] < 400 and not entry.get('copied'):
                 gap = name
             if result == 'differ' and gap:
                 result = 'behind'
