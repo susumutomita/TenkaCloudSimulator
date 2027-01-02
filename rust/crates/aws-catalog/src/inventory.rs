@@ -97,6 +97,18 @@ pub(crate) const COLLECTIONS: &[Attachment] = &[
 
 pub(crate) const INDEX_FIELDS: &[Attachment] = &[
     (
+        "cloudsearch.CreateDomain.handle",
+        Hook::Handle(attach::generic),
+    ),
+    (
+        "cloudsearch.DescribeDomains.handle",
+        Hook::Handle(fields::domains),
+    ),
+    (
+        "cloudsearch.DeleteDomain.handle",
+        Hook::Handle(attach::generic),
+    ),
+    (
         "cloudsearch.DefineIndexField.handle",
         Hook::Handle(fields::change),
     ),
@@ -207,6 +219,10 @@ pub(crate) fn firewalls(q: &mut Lookup, input: &Input, _: &mut Projection) -> Re
 
 pub(crate) const DISCOVERY: &[Attachment] = &[
     (
+        "discovery.BatchDeleteImportData.handle",
+        Hook::Handle(discovery),
+    ),
+    (
         "discovery.GetDiscoverySummary.handle",
         Hook::Handle(discovery),
     ),
@@ -228,6 +244,9 @@ fn discovery(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
             "The local Migration Hub inventory is served in us-east-1.",
         )
         .into());
+    }
+    if q.call.name == "BatchDeleteImportData" {
+        return migration::delete_imports(q);
     }
     if q.call.name != "GetDiscoverySummary" {
         return migration::deletion(q);
@@ -298,6 +317,7 @@ fn discovery(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
 }
 
 pub(crate) const GROUPS: &[Attachment] = &[
+    ("scheduler.DeleteSchedule", Hook::Handle(group)),
     ("scheduler.CreateScheduleGroup", Hook::Handle(group)),
     ("scheduler.GetScheduleGroup", Hook::Handle(group)),
     ("scheduler.ListScheduleGroups", Hook::Handle(group)),
@@ -371,7 +391,7 @@ fn group(q: &mut Lookup, input: &Input, out: &mut Projection) -> Result<Fields> 
         crate::admit::insert(&tx, res, &mut row, None)?;
     }
     crate::mutation::commit(q.call.request, tx)?;
-    if name == "GetSchedule" && !input.contains_key("GroupName") {
+    if matches!(name, "GetSchedule" | "DeleteSchedule") && !input.contains_key("GroupName") {
         let mut fields = q.input.clone();
         fields.insert("GroupName".into(), Raw::String("default".into()));
         let mut args = input.clone();

@@ -340,3 +340,68 @@ pub(super) fn deletion(q: &mut Lookup) -> Result<Fields> {
     mutation::commit(q.call.request, tx)?;
     Ok(result)
 }
+
+pub(super) fn delete_imports(q: &Lookup) -> Result<Fields> {
+    let Some(Raw::Array(ids)) = q.input.get("importTaskIds") else {
+        return Err(attach::internal().into());
+    };
+    if !(1..=32).contains(&ids.len()) {
+        return Err(Failure::from(raw::Fault::invalid("Supply 1 to 32 import task IDs.")).into());
+    }
+    let mut tasks = Vec::new();
+    for value in ids {
+        let Raw::String(id) = value else {
+            return Err(attach::internal().into());
+        };
+        if tasks.contains(&id) {
+            return Err(Failure::from(raw::Fault::invalid("Repeated import task ID.")).into());
+        }
+        tasks.push(id);
+    }
+    let tx = mutation::begin(q.call.request, q.db)?;
+    let region = q.call.region.as_str();
+    let mut errors = Vec::new();
+    for id in tasks {
+        let scope = [region, id.as_str()];
+        let exists: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM aws_ads_imports WHERE region=? AND id=?)",
+            scope,
+            |row| row.get(0),
+        )?;
+        if !exists {
+            errors.push(json!({"importTaskId":id,"errorCode":"NOT_FOUND","errorDescription":"The import task does not exist."}));
+            continue;
+        }
+        // A collector can own a server even after the CSV that named it is gone.
+        tx.execute(
+            "UPDATE aws_ads_configurations SET import_id='collected',external=NULL
+ WHERE region=? AND import_id=? AND id IN (SELECT server FROM aws_ads_collected)",
+            scope,
+        )?;
+        let count: i64 = tx.query_row(
+            "SELECT count(*) FROM aws_ads_configurations WHERE region=? AND import_id=?",
+            scope,
+            |r| r.get(0),
+        )?;
+        if tx.execute(
+            "DELETE FROM aws_ads_configurations WHERE region=? AND import_id=?",
+            scope,
+        )? as i64 != count
+        {
+            return Err(attach::internal().into());
+        }
+        if matches!(q.input.get("deleteHistory"), Some(Raw::Bool(true))) {
+            write::exactly_one(
+                tx.execute("DELETE FROM aws_ads_imports WHERE region=? AND id=?", scope),
+            )?;
+        } else {
+            write::exactly_one(tx.execute(
+                "UPDATE aws_ads_imports SET deleted=coalesce(deleted,?) WHERE region=? AND id=?",
+                rusqlite::params![stamp::format(q.env.now), region, id],
+            ))?;
+        }
+    }
+    let result = attach::reply(q, &json!({"errors":errors}))?;
+    mutation::commit(q.call.request, tx)?;
+    Ok(result)
+}
