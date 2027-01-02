@@ -12,6 +12,10 @@ use regex::Regex;
 use std::sync::LazyLock;
 
 pub(crate) const HOOKS: &[Attachment] = &[
+    ("connect.TagResource.check", Hook::Check(tags)),
+    ("connect.TagResource", Hook::Handle(tag)),
+    ("connect.UntagResource", Hook::Handle(attach::generic)),
+    ("connect.ListTagsForResource", Hook::Handle(attach::generic)),
     ("connect.CreateInstance.check", Hook::Check(instance)),
     ("connect.CreateHoursOfOperation.check", Hook::Check(tags)),
     ("connect.CreateQueue.check", Hook::Check(queue)),
@@ -29,6 +33,13 @@ pub(crate) const HOOKS: &[Attachment] = &[
 fn delete(q: &mut Lookup, _: &Input, out: &mut Projection) -> Result<Fields> {
     let kind = crate::members::text(q.call.spec, "Resource");
     remove::run(q, attach::resource(q, kind)?, out)
+}
+
+fn tag(q: &mut Lookup, input: &Input, out: &mut Projection) -> Result<Fields> {
+    q.call
+        .service
+        .checked(q.call.spec, &mut q.input.clone(), q.env.now)?;
+    attach::generic(q, input, out)
 }
 
 fn tags(input: &mut Fields) -> Checked {

@@ -188,6 +188,29 @@ pub fn tagged(q: &mut Lookup<'_, '_, '_, '_>) -> Result<Row> {
     if row.region != region::scope(call.service, &row.kind, &call.region) {
         return Err(missing().into());
     }
+    if spec.model == "connect" {
+        if !matches!(row.kind.as_str(), "hoursOfOperation" | "queue") {
+            return Err(unavailable(q));
+        }
+        let instance = attach::arn(q, "instance", &row.parent)?;
+        let parent = match read::find_arn(q.db, "connect", &instance) {
+            Ok(parent) => parent,
+            Err(store::Error::Database(rusqlite::Error::QueryReturnedNoRows)) => {
+                return Err(missing().into());
+            }
+            Err(err) => return Err(err.into()),
+        };
+        let resource = attach::resource(q, &row.kind)?;
+        if parent.kind != "instance"
+            || parent.region != row.region
+            || parent.id != row.parent
+            || row.arn
+                != q.env
+                    .arn(text(resource, "ARN"), &row, Some(&parent), q.input)
+        {
+            return Err(missing().into());
+        }
+    }
     if row.service == "ecs" && !visibility::ecs(&row, q.env.now) {
         return Err(missing().into());
     }

@@ -1086,6 +1086,9 @@ fn run(q: &mut Lookup<'_, '_, '_, '_>, input: &Input) -> Result<Fields> {
     {
         run(q)?;
     }
+    if call.service.definition().model == "appsync" && call.spec["Resource"] == "dataSource" {
+        crate::inventory::appsync::preflight(q)?;
+    }
     if call.service.definition().model == "appsync" && call.name == "TagResource" {
         inventory::appsync_tags(q.input)?;
     }

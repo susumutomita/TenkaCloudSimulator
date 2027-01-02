@@ -14,6 +14,7 @@ use time::OffsetDateTime;
 
 mod a2i;
 pub(crate) use a2i::LOOPS;
+pub(crate) mod appsync;
 mod collection;
 pub(crate) mod environments;
 mod fields;
@@ -21,6 +22,7 @@ pub(crate) mod geofence;
 mod graph;
 mod launch;
 mod migration;
+pub(crate) mod opensearch;
 pub(crate) use migration::MIGRATION;
 pub(crate) mod pools;
 

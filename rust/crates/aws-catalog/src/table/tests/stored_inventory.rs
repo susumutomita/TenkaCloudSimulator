@@ -1669,3 +1669,166 @@ fn hosted_profile_writes_preserve_unsupported_metadata_and_version_rows() {
     assert_eq!(saved["Type"], "AWS.AppConfig.FeatureFlags");
     assert_eq!(saved["Name"], "original");
 }
+
+fn metadata_call(service: &str, method: &str, path: &str, body: Value) -> Request<Vec<u8>> {
+    Request::builder()
+        .method(method)
+        .uri(path)
+        .header("x-simulator-service", service)
+        .header("content-type", "application/json")
+        .body(if body.is_null() {
+            vec![]
+        } else {
+            body.to_string().into_bytes()
+        })
+        .unwrap()
+}
+
+#[test]
+fn scoped_appsync_sources() {
+    let db = store::testing::db();
+    let api = "abcdefghijklmnopqrstuvwxyz";
+    let arn = seed(
+        &db,
+        "appsync",
+        "graphqlApi",
+        api,
+        10,
+        json!({"apiType":"GRAPHQL","name":"local"}),
+    );
+    let path = format!("/v1/apis/{api}/datasources");
+    let item = format!("{path}/sample");
+    let mut dispatch = fixture("appsync", &db);
+    let mut send = |method: &str, path: &str, v: Value, status| {
+        dispatch(metadata_call("appsync", method, path, v), status)
+    };
+    let source = json!({"name":"sample","type":"NONE","description":"before"});
+    assert_eq!(
+        send("POST", &path, source.clone(), 200)["dataSource"]["dataSourceArn"],
+        format!("{arn}/datasources/sample")
+    );
+    assert_eq!(
+        send("GET", &item, Value::Null, 200)["dataSource"]["description"],
+        "before"
+    );
+    send("POST", &item, json!({"type":"HTTP"}), 501);
+    send(
+        "POST",
+        &item,
+        json!({"type":"NONE","description":"a\0b"}),
+        400,
+    );
+    assert_eq!(
+        send("GET", &item, Value::Null, 200)["dataSource"]["description"],
+        "before"
+    );
+    send(
+        "POST",
+        &item,
+        json!({"type":"NONE","description":"after"}),
+        200,
+    );
+    assert_eq!(
+        send("GET", &path, Value::Null, 200)["dataSources"][0]["description"],
+        "after"
+    );
+    send("DELETE", &item, Value::Null, 200);
+    assert_eq!(
+        send("GET", &path, Value::Null, 200)["dataSources"],
+        json!([])
+    );
+    send("POST", &path, source, 200);
+    db.execute("INSERT INTO aws_appsync_resolvers(api,type_name,field_name,data_source,document) VALUES(?,'Query','field','sample','{}')",[arn]).unwrap();
+    send("DELETE", &item, Value::Null, 400);
+    send("POST", &item, json!({"type":"NONE"}), 501);
+    assert_eq!(
+        send("GET", &item, Value::Null, 200)["dataSource"]["description"],
+        "before"
+    );
+}
+
+#[test]
+fn scoped_opensearch_mapping() {
+    let db = store::testing::db();
+    db.execute("INSERT INTO aws_catalog_resources VALUES('opensearch','us-east-1','domain','','demo','demo','arn:aws:es:us-east-1:000000000000:domain/demo',?,'{}',55,1)",[json!({"EngineVersion":"OpenSearch_2.17"}).to_string()]).unwrap();
+    let path = "/2021-01-01/opensearch/domain/demo/index";
+    let item = format!("{path}/sample");
+    let mut dispatch = fixture("opensearch", &db);
+    let mut send = |method: &str, path: &str, v: Value, status| {
+        dispatch(metadata_call("es", method, path, v), status)
+    };
+    let schema = json!({"mappings":{"dynamic":"strict","properties":{"title":{"type":"text"}}}});
+    assert_eq!(
+        send(
+            "POST",
+            path,
+            json!({"IndexName":"sample","IndexSchema":schema}),
+            200
+        )["Status"],
+        "CREATED"
+    );
+    assert_eq!(send("GET", &item, Value::Null, 200)["IndexSchema"], schema);
+    let patch =
+        |key: &str| json!({"IndexSchema":{"mappings":{"properties":{(key):{"type":"keyword"}}}}});
+    assert_eq!(send("PUT", &item, patch("label"), 200)["Status"], "UPDATED");
+    send("PUT", &item, patch("title"), 400);
+    let extra: std::collections::BTreeMap<_, _> = (0..15)
+        .map(|i| (format!("field{i}"), json!({"type":"keyword"})))
+        .collect();
+    send(
+        "PUT",
+        &item,
+        json!({"IndexSchema":{"mappings":{"properties":extra}}}),
+        400,
+    );
+    send("PUT", &item, json!({"IndexSchema":{"settings":{}}}), 400);
+    let got = send("GET", &item, Value::Null, 200);
+    assert_eq!(
+        got["IndexSchema"]["mappings"],
+        json!({"dynamic":"strict","properties":{"title":{"type":"text"},"label":{"type":"keyword"}}})
+    );
+    db.execute(
+        "UPDATE aws_catalog_resources SET seq=56 WHERE service='opensearch'",
+        [],
+    )
+    .unwrap();
+    // The OpenSearch model maps ResourceNotFoundException to HTTP 409.
+    assert_eq!(
+        send("GET", &item, Value::Null, 409)["message"],
+        "The index sample does not exist in domain demo."
+    );
+    assert!(!supported(
+        &crate::load("opensearch").unwrap().with_service_checks(),
+        "DeleteIndex"
+    ));
+}
+
+#[test]
+fn scoped_connect_metadata_tags() {
+    let db = store::testing::db();
+    let arn = "arn:aws:connect:us-east-1:000000000000:instance/sample";
+    db.execute("INSERT INTO aws_catalog_resources VALUES('connect','us-east-1','instance','','sample','sample',?,'{}','{}',1,1)",[arn]).unwrap();
+    let mut dispatch = fixture("connect", &db);
+    let mut send = |method: &str, path: &str, v: Value, status| {
+        dispatch(metadata_call("connect", method, path, v), status)
+    };
+    for (kind, label) in [("queue", "queue"), ("hoursOfOperation", "operating-hours")] {
+        let target = format!("{arn}/{label}/entry");
+        db.execute("INSERT INTO aws_catalog_resources VALUES('connect','us-east-1',?,'sample','entry','entry',?,'{}','{}',2,1)",[kind,&target]).unwrap();
+        let path = format!("/tags/{}", target.replace(':', "%3A").replace('/', "%2F"));
+        send("POST", &path, json!({"tags":{"team":"blue"}}), 200);
+        send("POST", &path, json!({"tags":{"aws:reserved":"no"}}), 400);
+        assert_eq!(
+            send("GET", &path, Value::Null, 200)["tags"],
+            json!({"team":"blue"})
+        );
+        send("DELETE", &format!("{path}?tagKeys=team"), Value::Null, 200);
+        assert_eq!(send("GET", &path, Value::Null, 200)["tags"], json!({}));
+    }
+    send(
+        "GET",
+        &format!("/tags/{}", arn.replace(':', "%3A").replace('/', "%2F")),
+        Value::Null,
+        501,
+    );
+}
