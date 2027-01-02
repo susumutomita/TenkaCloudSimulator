@@ -1,6 +1,5 @@
 //! Read metadata from one project's dataset snapshot.
 use super::{Collection, Error, Names, Record, Result, Syntax, Value, describe, list_page};
-use crate::{OWNER, PROJECT};
 use crate::{
     front::{first, parameters},
     rest,
@@ -9,15 +8,8 @@ use crate::{
 use http::{Method, Request, Response};
 use rusqlite::{Connection, params};
 use serde_json::json;
-use tenka_sim_rules::gcp::rest::{Method as Operation, Project};
 
-const PREFIX: &str = "/bigquery/v2/projects/";
-const GET: Operation<'static> = Operation {
-    permission: "bigquery.datasets.get",
-    query: &[],
-    body_limit: 0,
-};
-
+pub(super) const PREFIX: &str = "/bigquery/v2/projects/";
 fn route(path: &str) -> Option<(&str, Option<&str>)> {
     let (project, resource) = path.strip_prefix(PREFIX)?.split_once('/')?;
     match resource.split_once('/') {
@@ -27,59 +19,7 @@ fn route(path: &str) -> Option<(&str, Option<&str>)> {
     }
 }
 
-pub fn owns(path: &str) -> bool {
-    route(path).is_some()
-}
-
-pub fn capabilities(_: &Connection) -> rusqlite::Result<Option<Value>> {
-    Ok(Some(json!({
-        "console":false, "project":PROJECT, "endpoint":"/_simulator/providers/gcp/bigquery/v2",
-        "methods":["datasets.get","datasets.list"]
-    })))
-}
-
-pub fn handle(
-    db: &Connection,
-    _: &dyn tenka_sim_core::Host,
-    subject: &str,
-    request: &Request<Vec<u8>>,
-) -> Response<Vec<u8>> {
-    let unsupported = || {
-        refusal(Error::new(
-            501,
-            "notImplemented",
-            "The simulator does not serve this BigQuery method.",
-        ))
-    };
-    let Some((requested, raw)) = route(request.uri().path()) else {
-        return unsupported();
-    };
-    if request.method() != Method::GET || requested.is_empty() {
-        return unsupported();
-    }
-    let context = Project {
-        service: "BigQuery",
-        project: PROJECT.get(),
-        owner: OWNER.get(),
-        locations: &[],
-    };
-    if let Err(denied) = context.authorize(Some(subject), requested, "", Some(&GET), None) {
-        let name = clip(requested);
-        let message = format!(
-            "Access Denied: Project {name}: User does not have {} permission in project {name}.",
-            GET.permission
-        );
-        let mut response = refusal(Error::new(denied.code, "accessDenied", message));
-        response.headers_mut().insert(
-            "x-simulator-gcp-permission",
-            http::HeaderValue::from_static(GET.permission),
-        );
-        return response;
-    }
-    answer(context.project, Source::Stored(db), raw, request)
-}
-
-enum Selection<'a> {
+pub(super) enum Selection<'a> {
     Get(&'a str),
     List {
         all: bool,
@@ -135,11 +75,13 @@ fn answer(
     }
 }
 
-fn refusal(error: Error) -> Response<Vec<u8>> {
+pub(super) fn refusal(error: Error) -> Response<Vec<u8>> {
     let status = match error.status {
         400 => "INVALID_ARGUMENT",
         403 => "PERMISSION_DENIED",
         404 => "NOT_FOUND",
+        409 => "ALREADY_EXISTS",
+        412 => "FAILED_PRECONDITION",
         501 => "UNIMPLEMENTED",
         _ => "INTERNAL",
     };
@@ -170,46 +112,12 @@ fn read(
     raw_query: &str,
     body: &[u8],
 ) -> Result<Value> {
-    let params =
-        parameters(raw_query).ok_or_else(|| Error::invalid("Malformed query parameters."))?;
-    for (name, values) in &params {
-        let supported = match name.as_str() {
-            "prettyPrint" | "fields" => true,
-            "alt" => first(&params, name) == "json",
-            "all" | "maxResults" | "pageToken" => id.is_none(),
-            _ => false,
-        };
-        if !supported {
-            return Err(Error::invalid(format!(
-                "Query parameter {} is not supported by this method of the simulator.",
-                quote(&clip(name))
-            )));
-        }
-        if values.len() != 1 {
-            return Err(Error::invalid(format!(
-                "Query parameter {name} must appear once."
-            )));
-        }
-    }
-    let fields = first(&params, "fields");
-    let select_fields = !matches!(fields, "" | "*");
-    if select_fields
-        && fields
-            .split(',')
-            .any(|key| key.is_empty() || !key.bytes().all(|c| c.is_ascii_alphabetic() || c == b'_'))
-    {
-        return Err(Error::invalid(
-            "The simulator accepts only the names of top-level members in fields.",
-        ));
-    }
-    if body.len() > 1 {
-        return Err(Error::invalid(
-            "The request body is too large for this method of the simulator or could not be read.",
-        ));
-    }
-    if !matches!(body, [] | [b' ' | b'\t'..=b'\r']) {
-        return Err(Error::invalid("The request body must be empty."));
-    }
+    let allowed: &[&str] = if id.is_none() {
+        &["all", "maxResults", "pageToken"]
+    } else {
+        &[]
+    };
+    let params = validate(raw_query, allowed, body, 0)?;
     let selection = if let Some(id) = id {
         Selection::Get(id)
     } else {
@@ -247,13 +155,82 @@ fn read(
         }
         Selection::Get(id) => describe(&datasets, datasets.get(id)?, true),
     };
-    if select_fields && let Value::Object(object) = &mut reply {
-        object.retain(|key, _| fields.split(',').any(|field| field == key));
-    }
+    project_fields(&mut reply, first(&params, "fields"));
     Ok(reply)
 }
 
-fn page_size(text: &str) -> Result<Option<usize>> {
+pub(super) fn validate(
+    raw_query: &str,
+    allowed: &[&str],
+    body: &[u8],
+    limit: usize,
+) -> Result<crate::front::Values> {
+    let params =
+        parameters(raw_query).ok_or_else(|| Error::invalid("Malformed query parameters."))?;
+    for (name, values) in &params {
+        let supported = match name.as_str() {
+            "prettyPrint" | "fields" => true,
+            "alt" => first(&params, name) == "json",
+            _ => allowed.contains(&name.as_str()),
+        };
+        if !supported {
+            return Err(Error::invalid(format!(
+                "Query parameter {} is not supported by this method of the simulator.",
+                quote(&clip(name))
+            )));
+        }
+        if values.len() != 1 {
+            return Err(Error::invalid(format!(
+                "Query parameter {name} must appear once."
+            )));
+        }
+    }
+    let fields = first(&params, "fields");
+    let select_fields = !matches!(fields, "" | "*");
+    if select_fields
+        && fields
+            .split(',')
+            .any(|key| key.is_empty() || !key.bytes().all(|c| c.is_ascii_alphabetic() || c == b'_'))
+    {
+        return Err(Error::invalid(
+            "The simulator accepts only the names of top-level members in fields.",
+        ));
+    }
+    if body.len() > limit.max(1) {
+        return Err(Error::invalid(
+            "The request body is too large for this method of the simulator or could not be read.",
+        ));
+    }
+    if limit == 0 && !matches!(body, [] | [b' ' | b'\t'..=b'\r']) {
+        return Err(Error::invalid("The request body must be empty."));
+    }
+    Ok(params)
+}
+
+pub(super) fn project_fields(reply: &mut Value, fields: &str) {
+    if !matches!(fields, "" | "*")
+        && let Value::Object(object) = reply
+    {
+        object.retain(|key, _| fields.split(',').any(|field| field == key));
+    }
+}
+
+pub(super) fn stored(
+    db: &Connection,
+    project: &str,
+    id: Option<&str>,
+    request: &Request<Vec<u8>>,
+) -> Result<Value> {
+    read(
+        project,
+        Source::Stored(db),
+        id,
+        request.uri().query().unwrap_or_default(),
+        request.body(),
+    )
+}
+
+pub(super) fn page_size(text: &str) -> Result<Option<usize>> {
     if text.is_empty() {
         return Ok(None);
     }
@@ -267,14 +244,11 @@ fn page_size(text: &str) -> Result<Option<usize>> {
 
 // A single statement reads the requested dataset or one page plus the
 // lookahead row used by the shared pagination code.
-fn load(db: &Connection, project: &str, selection: &Selection<'_>) -> Result<Vec<Record>> {
-    fn internal<T>(_: T) -> Error {
-        Error::new(
-            500,
-            "internalError",
-            "The local BigQuery operation did not complete.",
-        )
-    }
+pub(super) fn load(
+    db: &Connection,
+    project: &str,
+    selection: &Selection<'_>,
+) -> Result<Vec<Record>> {
     let mut statement;
     let mut rows = match selection {
         Selection::List { all, after, size } => {
@@ -311,4 +285,12 @@ fn load(db: &Connection, project: &str, selection: &Selection<'_>) -> Result<Vec
         });
     }
     Ok(records)
+}
+
+pub(super) fn internal<T>(_: T) -> Error {
+    Error::new(
+        500,
+        "internalError",
+        "The local BigQuery operation did not complete.",
+    )
 }
