@@ -2,6 +2,10 @@ use super::{storage::fixture, *};
 
 fn seed(db: &Connection, model: &str, kind: &str, id: &str, seq: i64, document: Value) -> String {
     let (region, arn) = match model {
+        "gameliftstreams" | "mediatailor" => (
+            "us-east-1",
+            format!("arn:aws:{model}:us-east-1:000000000000:{kind}/{id}"),
+        ),
         "codeguru-reviewer" => (
             "us-east-1",
             format!("arn:aws:codeguru-reviewer:us-east-1:000000000000:association:{id}"),
@@ -1716,4 +1720,174 @@ fn connect_health_settings_use_the_saved_parent() {
             state
         );
     }
+}
+
+#[test]
+fn catalog_settings_gamelift_definitions_survive_rejected_edits() {
+    let db = store::testing::db();
+    let mut send = fixture("gamelift", &db);
+    let mut call = |op: &str, input: Value, status| {
+        send(
+            Request::post("/")
+                .header("x-amz-target", format!("GameLift.{op}"))
+                .header("content-type", "application/x-amz-json-1.1")
+                .body(input.to_string().into_bytes())
+                .unwrap(),
+            status,
+        )
+    };
+    let alias = call(
+        "CreateAlias",
+        json!({"Name":"retired","RoutingStrategy":{"Type":"TERMINAL","Message":"Ended"}}),
+        200,
+    );
+    let id = &alias["Alias"]["AliasId"];
+    assert!(id.as_str().unwrap().starts_with("alias-"));
+    let updated = call(
+        "UpdateAlias",
+        json!({"AliasId":alias["Alias"]["AliasArn"],"Description":"old"}),
+        200,
+    );
+    assert_eq!(updated["Alias"]["Description"], "old");
+    call(
+        "UpdateAlias",
+        json!({"AliasId":id,"RoutingStrategy":{"Type":"SIMPLE"}}),
+        400,
+    );
+    assert_eq!(
+        call("DescribeAlias", json!({"AliasId":id}), 200)["Alias"]["RoutingStrategy"]["Message"],
+        "Ended"
+    );
+
+    let queue = call("CreateGameSessionQueue", json!({"Name":"lobby"}), 200);
+    assert_eq!(queue["GameSessionQueue"]["TimeoutInSeconds"], 600);
+    call(
+        "UpdateGameSessionQueue",
+        json!({"Name":"lobby","TimeoutInSeconds":120}),
+        200,
+    );
+    let queues = call("DescribeGameSessionQueues", json!({"Names":["lobby"]}), 200);
+    assert_eq!(queues["GameSessionQueues"][0]["TimeoutInSeconds"], 120);
+    assert_eq!(queues["GameSessionQueues"][0]["Destinations"], json!([]));
+
+    call(
+        "CreateMatchmakingRuleSet",
+        json!({"Name":"duel","RuleSetBody":"{}"}),
+        400,
+    );
+    let body =
+        r#"{"ruleLanguageVersion":"1.0","teams":[{"name":"side","minPlayers":1,"maxPlayers":2}]}"#;
+    call(
+        "CreateMatchmakingRuleSet",
+        json!({"Name":"duel","RuleSetBody":body}),
+        200,
+    );
+    let rules = call(
+        "DescribeMatchmakingRuleSets",
+        json!({"Names":["duel"]}),
+        200,
+    );
+    assert_eq!(rules["RuleSets"][0]["RuleSetBody"], body);
+    call("DeleteMatchmakingRuleSet", json!({"Name":"duel"}), 200);
+    call("DeleteGameSessionQueue", json!({"Name":"lobby"}), 200);
+    call("DeleteAlias", json!({"AliasId":id}), 200);
+}
+
+#[test]
+fn catalog_settings_saved_application_description_and_labels() {
+    let id = "a-123456789";
+    let arn = format!("arn:aws:gameliftstreams:us-east-1:000000000000:application/{id}");
+    let db = store::testing::db();
+    seed(
+        &db,
+        "gameliftstreams",
+        "application",
+        id,
+        1,
+        json!({"Id":id,"Arn":arn,"Status":"INITIALIZED","Description":"original"}),
+    );
+    let mut call = metadata_http(&db, "gameliftstreams", "gameliftstreams");
+    let path = format!("/applications/{id}");
+    let saved = call("PATCH", &path, json!({"Description":"local"}), 200);
+    call("PATCH", &path, json!({}), 501);
+    assert_eq!(saved["Status"], "INITIALIZED");
+    assert_eq!(saved["Arn"], arn);
+    assert_eq!(call("GET", &path, Value::Null, 200)["Description"], "local");
+    let tags = format!("/tags/{}", arn.replace('/', "%2F"));
+    call("POST", &tags, json!({"Tags":{"stage":"dev"}}), 200);
+    assert_eq!(call("GET", &tags, Value::Null, 200)["Tags"]["stage"], "dev");
+    call("DELETE", &format!("{tags}?tagKeys=stage"), Value::Null, 200);
+    assert_eq!(
+        call("GET", &tags, Value::Null, 200)["Tags"],
+        json!({"team":"blue"})
+    );
+}
+
+#[test]
+fn catalog_settings_mediatailor_reserved_tags_leave_the_channel_unchanged() {
+    let arn = "arn:aws:mediatailor:us-east-1:000000000000:channel/local";
+    let db = store::testing::db();
+    seed(
+        &db,
+        "mediatailor",
+        "channel",
+        "local",
+        1,
+        json!({"Arn":arn,"ChannelName":"local","ChannelState":"STOPPED"}),
+    );
+    let mut call = metadata_http(&db, "mediatailor", "mediatailor");
+    let path = format!("/tags/{}", arn.replace('/', "%2F"));
+    call("POST", &path, json!({"tags":{"stage":"dev"}}), 204);
+    call(
+        "POST",
+        &path,
+        json!({"tags":{"AwS:owner":"x","stage":"wrong"}}),
+        400,
+    );
+    assert_eq!(
+        call("GET", &path, Value::Null, 200)["tags"],
+        json!({"team":"blue","stage":"dev"})
+    );
+}
+
+#[test]
+fn catalog_settings_project_tags_are_scoped() {
+    let db = store::testing::db();
+    let mut send = fixture("devicefarm", &db);
+    let mut call = |op: &str, input: Value, status| {
+        send(
+            Request::post("/")
+                .header("x-amz-target", format!("DeviceFarm_20150623.{op}"))
+                .header("x-simulator-region", "us-west-2")
+                .header("content-type", "application/x-amz-json-1.1")
+                .body(input.to_string().into_bytes())
+                .unwrap(),
+            status,
+        )
+    };
+    let project = call("CreateProject", json!({"name":"local"}), 200)["project"]["arn"].clone();
+    let other = call("CreateProject", json!({"name":"other"}), 200)["project"]["arn"].clone();
+    let labels = json!([{"Key":"team","Value":"local"}]);
+    call(
+        "TagResource",
+        json!({"ResourceARN":project,"Tags":labels}),
+        200,
+    );
+    assert_eq!(
+        call("ListTagsForResource", json!({"ResourceARN":project}), 200)["Tags"],
+        labels
+    );
+    assert_eq!(
+        call("ListTagsForResource", json!({"ResourceARN":other}), 200)["Tags"],
+        json!([])
+    );
+    call(
+        "UntagResource",
+        json!({"ResourceARN":project,"TagKeys":["team"]}),
+        200,
+    );
+    assert_eq!(
+        call("ListTagsForResource", json!({"ResourceARN":project}), 200)["Tags"],
+        json!([])
+    );
 }

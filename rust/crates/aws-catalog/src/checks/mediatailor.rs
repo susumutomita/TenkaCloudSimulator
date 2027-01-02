@@ -90,6 +90,13 @@ pub(super) fn source_location(input: &Fields) -> Result<(), Failure> {
 // checks and atomic persistence. No playback endpoint is supplied here.
 pub(crate) const HOOKS: &[Attachment] = &[
     (
+        "mediatailor.TagResource.handle",
+        Hook::Handle(|q, _, out| {
+            metadata_tags(q.input)?;
+            crate::tagging::checked(q, out)
+        }),
+    ),
+    (
         "mediatailor.ListPrefetchSchedules.check",
         Hook::Check(|fields| {
             if matches!(fields.get("ScheduleType"), Some(Raw::String(s)) if s == "ALL") {

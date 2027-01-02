@@ -15,6 +15,7 @@ use time::OffsetDateTime;
 mod collection;
 pub(crate) mod environments;
 mod fields;
+pub(crate) mod games;
 pub(crate) mod geofence;
 mod graph;
 mod launch;

@@ -10613,6 +10613,7 @@ REQUIRED_MUTANTS['MediaTailorSessions'] = {
     'TickEndsSessions',
 }
 REQUIRED_SOURCE_SCOPES['MediaTailorSessions'] = {
+    'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
     'rust/crates/aws-catalog/src/checks/mediatailor.rs',
     'rust/crates/aws-catalog/src/mediapackagev2.rs',
     'internal/aws/catalog/mediatailor_playback.go',
@@ -15087,6 +15088,10 @@ REQUIRED_MUTANTS['GameLiftAnywhereHosting'] = {
     'CreateFleetInEveryRegion',
 }
 REQUIRED_SOURCE_SCOPES['GameLiftAnywhereHosting'] = {
+    'rust/crates/aws-catalog/src/inventory/games.rs',
+    'rust/crates/aws-catalog/src/inventory.rs',
+    'rust/crates/aws-catalog/src/attach.rs',
+    'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
     'internal/aws/catalog/gamelift_hosting.go',
     'internal/aws/catalog/gamelift_fleets.go',
     'internal/aws/catalog/gamelift_sessions.go',
@@ -15829,6 +15834,10 @@ REQUIRED_MUTANTS['GameLiftStreamsAssociations'] = {
     'WritePeerRegion',
 }
 REQUIRED_SOURCE_SCOPES['GameLiftStreamsAssociations'] = {
+    'rust/crates/aws-catalog/src/inventory/games.rs',
+    'rust/crates/aws-catalog/src/inventory.rs',
+    'rust/crates/aws-catalog/src/attach.rs',
+    'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
     'internal/aws/catalog/gameliftstreams.go',
     'internal/aws/catalog/gameliftstreams_test.go',
     'internal/aws/catalog/services_edge.go',
@@ -25874,6 +25883,7 @@ for _owners, _files in (
             'rust/crates/aws-catalog/src/inventory/pools.rs',
             'rust/crates/aws-catalog/src/inventory/environments.rs',
             'rust/crates/aws-catalog/src/inventory/settings.rs',
+            'rust/crates/aws-catalog/src/inventory/games.rs',
             'rust/crates/aws-catalog/src/inventory.rs',
         ),
     ),

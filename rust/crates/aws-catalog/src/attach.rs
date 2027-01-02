@@ -308,6 +308,8 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
             hooks.extend_from_slice(crate::inventory::geofence::HOOKS);
         }
         "appconfig" => hooks.extend_from_slice(crate::inventory::environments::HOOKS),
+        "gamelift" => hooks.extend_from_slice(crate::inventory::games::SERVERS),
+        "gameliftstreams" => hooks.extend_from_slice(crate::inventory::games::STREAMS),
         "devicefarm" => hooks.extend_from_slice(crate::inventory::pools::HOOKS),
         "datazone" => {
             hooks.push((
