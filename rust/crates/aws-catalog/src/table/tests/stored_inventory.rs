@@ -1669,3 +1669,255 @@ fn hosted_profile_writes_preserve_unsupported_metadata_and_version_rows() {
     assert_eq!(saved["Type"], "AWS.AppConfig.FeatureFlags");
     assert_eq!(saved["Name"], "original");
 }
+
+#[test]
+fn owned_catalog_package_metadata() {
+    let service = crate::load("codeartifact").unwrap().with_service_checks();
+    assert_eq!(crate::describe::advertised(&service).0.len(), 17);
+    let db = store::testing::db();
+    let mut call = metadata_http(&db, "codeartifact", "codeartifact");
+    call("POST", "/v1/domain?domain=demo", json!({}), 200);
+    let repo = call(
+        "POST",
+        "/v1/repository?domain=demo&repository=docs",
+        json!({}),
+        200,
+    );
+    let arn = repo["repository"]["arn"].as_str().unwrap();
+    let base = "domain=demo&repository=docs";
+    call(
+        "POST",
+        &format!("/v1/packages?{base}&domain-owner=111111111111"),
+        Value::Null,
+        400,
+    );
+    let pkg = format!("{base}&format=generic&namespace=team&package=item");
+    let version = format!("{pkg}&version=1");
+    assert_eq!(
+        call("POST", &format!("/v1/packages?{base}"), Value::Null, 200)["packages"],
+        json!([])
+    );
+    db.execute("INSERT INTO aws_codeartifact_packages VALUES(1,?,'us-east-1','demo','generic','team','item')",[arn]).unwrap();
+    db.execute("INSERT INTO aws_codeartifact_versions VALUES(1,1,'1','r1',1000,'Archived'),(2,1,'2','r2',2000,'Published')",[]).unwrap();
+    db.execute("INSERT INTO aws_codeartifact_assets VALUES(1,1,'us-east-1','empty',0,'a','b','c','d',zeroblob(0))",[]).unwrap();
+    let list = call(
+        "POST",
+        &format!("/v1/packages?{base}&namespace=te&package-prefix=it"),
+        Value::Null,
+        200,
+    );
+    assert_eq!(list["packages"][0]["package"], "item");
+    assert_eq!(
+        call("GET", &format!("/v1/package?{pkg}"), Value::Null, 200)["package"]["name"],
+        "item"
+    );
+    let rows = call(
+        "POST",
+        &format!("/v1/package/versions?{pkg}"),
+        Value::Null,
+        200,
+    );
+    assert_eq!(rows["versions"][0]["version"], "2");
+    assert_eq!(rows["versions"][1]["status"], "Archived");
+    call(
+        "POST",
+        &format!("/v1/package/versions?{pkg}&max-results=1"),
+        Value::Null,
+        501,
+    );
+    call(
+        "POST",
+        &format!("/v1/package/versions?{pkg}&status=Deleted"),
+        Value::Null,
+        400,
+    );
+    let info = call(
+        "GET",
+        &format!("/v1/package/version?{version}"),
+        Value::Null,
+        200,
+    );
+    assert_eq!(info["packageVersion"]["revision"], "r1");
+    assert_eq!(info["packageVersion"]["publishedTime"].as_f64(), Some(1.0));
+    let assets = call(
+        "POST",
+        &format!("/v1/package/version/assets?{version}"),
+        Value::Null,
+        200,
+    );
+    assert_eq!(assets["assets"][0]["name"], "empty");
+    assert_eq!(assets["assets"][0]["hashes"]["SHA-256"], "c");
+    assert!(assets["assets"][0].get("body").is_none());
+    call(
+        "GET",
+        "/v1/package?domain=demo&repository=other&format=generic&namespace=team&package=item",
+        Value::Null,
+        404,
+    );
+    call(
+        "GET",
+        "/v1/package?domain=demo&repository=docs&format=generic&package=item",
+        Value::Null,
+        400,
+    );
+}
+
+#[test]
+fn owned_catalog_private_asset_revisions() {
+    let db = store::testing::db();
+    let service = crate::load("datazone").unwrap().with_service_checks();
+    assert_eq!(crate::describe::advertised(&service).0.len(), 20);
+    let mut call = metadata_http(&db, "datazone", "datazone");
+    let domain = "dzd_12345678901234";
+    seed(
+        &db,
+        "datazone",
+        "domain",
+        domain,
+        1,
+        json!({"name":"docs","id":domain,"status":"AVAILABLE"}),
+    );
+    let base = format!("/v2/domains/{domain}");
+    let project = call(
+        "POST",
+        &format!("{base}/projects"),
+        json!({"name":"ordinary"}),
+        201,
+    );
+    let owner = &project["id"];
+    let types = format!("{base}/asset-types");
+    let ty = format!("{types}/Example");
+    let create = json!({"name":"Example","owningProjectIdentifier":owner,"formsInput":{}});
+    let made = call("POST", &types, create.clone(), 201);
+    assert_eq!(made["owningProjectId"], *owner);
+    assert_eq!(made["revision"], "1");
+    call("POST", &types, create, 409);
+    assert_eq!(call("GET", &ty, Value::Null, 200)["name"], "Example");
+    call("GET", &format!("{ty}?revision=2"), Value::Null, 404);
+    let assets = format!("{base}/assets");
+    let made = call(
+        "POST",
+        &assets,
+        json!({"name":"First","typeIdentifier":"Example","owningProjectIdentifier":owner}),
+        201,
+    );
+    let asset = format!("{assets}/{}", made["id"].as_str().unwrap());
+    assert_eq!(made["revision"], "1");
+    call("DELETE", &ty, Value::Null, 409);
+    let revisions = format!("{asset}/revisions");
+    let revised = call(
+        "POST",
+        &revisions,
+        json!({"name":"Second","description":"local"}),
+        200,
+    );
+    assert_eq!(revised["revision"], "2");
+    assert_eq!(
+        call("GET", &format!("{asset}?revision=1"), Value::Null, 200)["name"],
+        "First"
+    );
+    assert_eq!(call("GET", &asset, Value::Null, 200)["name"], "Second");
+    assert_eq!(
+        call("GET", &revisions, Value::Null, 200)["items"][1]["revision"],
+        "2"
+    );
+    call(
+        "GET",
+        &format!("{revisions}?maxResults=1"),
+        Value::Null,
+        501,
+    );
+    for i in 3..=32 {
+        assert_eq!(
+            call(
+                "POST",
+                &revisions,
+                json!({"name":format!("revision{i}")}),
+                200
+            )["revision"],
+            i.to_string()
+        );
+    }
+    call("POST", &revisions, json!({"name":"extra"}), 409);
+    assert_eq!(call("GET", &asset, Value::Null, 200)["revision"], "32");
+    call("DELETE", &asset, Value::Null, 204);
+    call("GET", &asset, Value::Null, 404);
+    call("DELETE", &ty, Value::Null, 204);
+    call("GET", &ty, Value::Null, 404);
+}
+
+#[test]
+fn owned_catalog_asset_scope() {
+    let db = store::testing::db();
+    let domain = "dzd_12345678901234";
+    let arn = seed(
+        &db,
+        "datazone",
+        "domain",
+        domain,
+        1,
+        json!({"name":"docs","id":domain,"status":"AVAILABLE"}),
+    );
+    let project = "12345678901234";
+    let project_arn = format!("{arn}/project/{project}");
+    let tx = db.unchecked_transaction().unwrap();
+    write::insert_row(
+        &tx,
+        &Row {
+            service: "datazone".into(),
+            region: "us-east-1".into(),
+            kind: "project".into(),
+            parent: domain.into(),
+            id: project.into(),
+            name: "other".into(),
+            arn: project_arn.clone(),
+            seq: 2,
+            document: crate::attach::document(
+                &json!({"createdBy":"another","id":project,"domainId":domain}),
+            )
+            .unwrap(),
+            ..Row::default()
+        },
+    )
+    .unwrap();
+    tx.commit().unwrap();
+    db.execute(
+        "INSERT INTO aws_datazone_asset_types VALUES(?,'Other',?,'',0,'another',1)",
+        [&arn, &project_arn],
+    )
+    .unwrap();
+    let mut call = metadata_http(&db, "datazone", "datazone");
+    let base = format!("/v2/domains/{domain}");
+    call(
+        "GET",
+        &format!("{base}/asset-types/Other"),
+        Value::Null,
+        403,
+    );
+    call(
+        "DELETE",
+        &format!("{base}/asset-types/Other"),
+        Value::Null,
+        403,
+    );
+    call(
+        "POST",
+        &format!("{base}/assets"),
+        json!({"name":"First","typeIdentifier":"Other","owningProjectIdentifier":project}),
+        403,
+    );
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM aws_datazone_assets", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM aws_datazone_asset_types", [], |r| r
+            .get::<_, i64>(
+            0
+        ))
+        .unwrap(),
+        1
+    );
+}

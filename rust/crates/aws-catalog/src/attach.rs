@@ -310,6 +310,7 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "appconfig" => hooks.extend_from_slice(crate::inventory::environments::HOOKS),
         "devicefarm" => hooks.extend_from_slice(crate::inventory::pools::HOOKS),
         "datazone" => {
+            hooks.extend_from_slice(crate::inventory::assets::HOOKS);
             hooks.push((
                 "datazone.DeleteProject.checkInUse",
                 Hook::Stored(crate::checks::project_unused),
@@ -340,7 +341,10 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "appstream" => hooks.extend_from_slice(crate::table::appstream::HOOKS),
         "tnb" => hooks.extend_from_slice(crate::table::TNB_HOOKS),
         "bedrock" => hooks.extend_from_slice(crate::bedrock::HOOKS),
-        "codeartifact" => hooks.extend_from_slice(crate::codeartifact::HOOKS),
+        "codeartifact" => {
+            hooks.extend_from_slice(crate::codeartifact::HOOKS);
+            hooks.extend_from_slice(crate::inventory::packages::HOOKS);
+        }
         "arc-zonal-shift" => hooks.push((
             "arc-zonal-shift.ListZonalShifts.handle",
             Hook::Handle(crate::table::inventory::recovery::shifts),
