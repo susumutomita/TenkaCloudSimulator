@@ -2828,3 +2828,102 @@ fn manual_control_lifecycle() {
     send("DELETE", &path, Value::Null, 200);
     assert_eq!(send("DELETE", &path, Value::Null, 404)["resourceId"], id);
 }
+
+#[cfg(any(feature = "all-services", feature = "service-auditmanager"))]
+#[test]
+fn manual_frameworks_keep_live_control_references() {
+    let model = crate::load("auditmanager").unwrap().with_service_checks();
+    for op in [
+        "CreateAssessment",
+        "StartAssessmentFrameworkShare",
+        "BatchImportEvidenceToAssessmentControl",
+        "CreateAssessmentReport",
+        "UpdateSettings",
+    ] {
+        assert!(!supported(&model, op), "{op}");
+    }
+    let db = store::testing::db();
+    let mut send = rest("auditmanager", &db);
+    let mut control = json!({"name":"manual","controlMappingSources":[{"sourceName":"sample","sourceType":"MANUAL","sourceSetUpOption":"Procedural_Controls_Mapping"}]});
+    let made = send("POST", "/controls", control.clone(), 200);
+    let id = made["control"]["id"].as_str().unwrap();
+    let controls = format!("/controls/{id}");
+    let path = "/assessmentFrameworks";
+    let group = json!({"name":"group","controls":[{"id":id}]});
+    let mut body =
+        json!({"name":"demo","description":"local","controlSets":[group],"tags":{"team":"a"}});
+    let mut unsupported = body.clone();
+    unsupported["complianceType"] = json!("synthetic");
+    send("POST", path, unsupported, 501);
+    let created = send("POST", path, body.clone(), 200);
+    let fw = &created["framework"];
+    assert_eq!(fw["tags"]["team"], "a");
+    let fid = fw["id"].as_str().unwrap();
+    let one = format!("{path}/{fid}");
+    let set = &fw["controlSets"][0]["id"];
+    let second = send("POST", path, body.clone(), 200);
+    let list = "/assessmentFrameworks?frameworkType=Custom&maxResults=1";
+    let page = send("GET", list, Value::Null, 200);
+    assert_eq!(page["frameworkMetadataList"][0]["controlsCount"], 1);
+    assert_eq!(page["frameworkMetadataList"][0]["controlSetsCount"], 1);
+    let token = page["nextToken"].as_str().unwrap().replace('+', "%2B");
+    assert_eq!(
+        send(
+            "GET",
+            &format!("{list}&nextToken={token}"),
+            Value::Null,
+            200
+        )["frameworkMetadataList"][0]["id"],
+        second["framework"]["id"]
+    );
+    send(
+        "GET",
+        &format!("{path}?frameworkType=Standard&nextToken={token}"),
+        Value::Null,
+        400,
+    );
+    assert_eq!(
+        send(
+            "GET",
+            &format!("{path}?frameworkType=Standard"),
+            Value::Null,
+            200
+        )["frameworkMetadataList"],
+        json!([])
+    );
+    control["name"] = json!("revised");
+    send("PUT", &controls, control, 200);
+    assert_eq!(
+        send("GET", &one, Value::Null, 200)["framework"]["controlSets"][0]["controls"][0]["name"],
+        "revised"
+    );
+    let mut update =
+        json!({"name":"new","controlSets":[{"name":"renamed","id":set,"controls":[{"id":id}]}]});
+    let updated = send("PUT", &one, update.clone(), 200);
+    assert_eq!(updated["framework"]["description"], "local");
+    assert_eq!(updated["framework"]["controlSets"][0]["id"], *set);
+    update["name"] = json!("invalid");
+    update["controlSets"][0]["id"] = second["framework"]["controlSets"][0]["id"].clone();
+    send("PUT", &one, update, 400);
+    assert_eq!(
+        send("GET", &one, Value::Null, 200)["framework"]["name"],
+        "new"
+    );
+    body["controlSets"] = json!([group, group]);
+    send("POST", path, body.clone(), 400);
+    body["controlSets"] = json!([{"name":"duplicate","controls":[{"id":id},{"id":id}]}]);
+    send("POST", path, body.clone(), 400);
+    body["controlSets"] = json!([{"name":"missing","controls":[{"id":fid}]}]);
+    assert_eq!(send("POST", path, body, 404)["resourceType"], "control");
+    send("DELETE", &controls, Value::Null, 200);
+    assert_eq!(
+        send("GET", &one, Value::Null, 200)["framework"]["controlSets"][0]["controls"],
+        json!([])
+    );
+    assert_eq!(
+        send("GET", list, Value::Null, 200)["frameworkMetadataList"][0]["controlsCount"],
+        0
+    );
+    send("DELETE", &one, Value::Null, 200);
+    assert_eq!(send("GET", &one, Value::Null, 404)["resourceId"], fid);
+}
