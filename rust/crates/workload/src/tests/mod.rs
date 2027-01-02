@@ -82,10 +82,9 @@ impl Stand {
         )
         .unwrap();
         let office = Arc::new(Office(Mutex::new(db)));
-        let setup = Setup::new(options, Some(harbour.clone()), office.clone())
-            .await
-            .expect("the options are valid")
-            .expect("an engine is set");
+        let checked = options.check(true).await.expect("the options are valid");
+        let checked = checked.expect("an engine is set");
+        let setup = Setup::new(checked, harbour.clone(), office.clone());
         let mut front = Front::new(&address, &ca).unwrap();
         front.port = port(front.port);
         setup.serve(front).unwrap();

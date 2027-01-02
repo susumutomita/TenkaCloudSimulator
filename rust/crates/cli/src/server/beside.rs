@@ -17,7 +17,7 @@ use std::{
 };
 use tenka_simulator::{
     Host, NativeHost, Simulator, StackTags,
-    containers::Routes,
+    containers::{self, Setup},
     delegation::{Delegation, natives},
     hybrid::{
         Input,
@@ -51,8 +51,8 @@ pub use stated::plan;
 pub struct Beside {
     pub start: Start,
     pub forwarding: Arc<Forwarding>,
-    /// What a build in a container needs, if this simulator can give it that.
-    pub routes: Option<Arc<dyn Routes>>,
+    /// The builds in containers, if the start has an engine for them.
+    pub builds: Option<Arc<Setup>>,
     policies: Arc<dyn Policies>,
     rules: Arc<NotificationRules>,
     parts: Arc<Parts>,
@@ -152,6 +152,9 @@ impl Beside {
             functions::lead(&mut hosts, &HOSTS, &(Arc::new(way) as _));
         }
         let registries = Registries::new(start.emulator.clone())?;
+        // The builds are checked first, because the functions then prepare an image.
+        let usable = Roads::usable(&start.routes);
+        let builds = super::containers::check(opts, choice, usable).await?;
         let runners = runners(opts, choice, directory.is_some());
         let images = engine::select(&start, runners, registries.clone()).await?;
         ensure!(
@@ -251,7 +254,9 @@ impl Beside {
         }));
         Ok(Self {
             forwarding,
-            routes: routes.map(|routes| routes as _),
+            builds: builds
+                .zip(routes)
+                .map(|(checked, routes)| containers::setup(checked, routes)),
             policies,
             rules,
             parts: Arc::new(Parts {
