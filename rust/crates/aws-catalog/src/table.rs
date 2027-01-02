@@ -56,6 +56,7 @@ pub(crate) mod mediaconvert;
 mod medialive;
 #[path = "checks/mediatailor.rs"]
 pub(crate) mod mediatailor;
+pub(crate) mod mgn;
 #[path = "checks/msk.rs"]
 pub(crate) mod msk;
 mod networkmanager;
@@ -81,6 +82,7 @@ mod stepfunctions;
         feature = "service-savingsplans",
         feature = "service-pcs",
         feature = "service-appstream",
+        feature = "service-mgn",
         feature = "service-signer",
         feature = "service-nova-act",
         feature = "service-connecthealth",

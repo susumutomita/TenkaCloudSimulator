@@ -15434,6 +15434,8 @@ REQUIRED_MUTANTS['MGNInventory'] = {
 }
 REQUIRED_SOURCE_SCOPES['MGNInventory'] = {
     'internal/aws/catalog/mgn_servers.go',
+    'rust/crates/aws-catalog/src/table/mgn.rs',
+    'rust/crates/aws-catalog/src/table/tests/mgn.rs',
     'internal/aws/catalog/mgn_import.go',
     'internal/aws/catalog/mgn_servers_test.go',
     'internal/aws/catalog/services_migration.go',

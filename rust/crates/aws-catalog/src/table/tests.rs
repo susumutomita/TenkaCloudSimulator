@@ -1118,7 +1118,14 @@ fn inventory_http(db: &Connection, service: Service) -> impl FnMut(Request<Vec<u
     move |req, status| serde_json::from_slice(&send(req, status)).unwrap()
 }
 
-#[cfg(any(feature = "all-services", feature = "service-appstream"))]
+#[cfg(any(feature = "all-services", feature = "service-mgn"))]
+mod mgn;
+
+#[cfg(any(
+    feature = "all-services",
+    feature = "service-appstream",
+    feature = "service-mgn"
+))]
 fn inventory_bytes(
     db: &Connection,
     service: Service,

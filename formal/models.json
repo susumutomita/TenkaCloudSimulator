@@ -92547,6 +92547,8 @@
       "limits": "The finite model checks that servers belong only to live applications, the per-application quota, that only disconnected servers are archived, that no server without reported disks becomes launchable, unique user-provided IDs, and that a denied or failing import row or a refused request writes nothing. It abstracts the CSV format, waves, launch and replication configurations, tags, IAM per resource, Regions, pagination, idempotency tokens and the console, which the Go tests in mgn_servers_test.go, the fixture and the boto3 script exercise. Servers whose disks the team operator reported, and their launch jobs, are outside the model. It is a bounded model, not a proof of the implementation.",
       "source_scope": [
         "internal/aws/catalog/mgn_servers.go",
+        "rust/crates/aws-catalog/src/table/mgn.rs",
+        "rust/crates/aws-catalog/src/table/tests/mgn.rs",
         "internal/aws/catalog/mgn_import.go",
         "internal/aws/catalog/mgn_servers_test.go",
         "internal/aws/catalog/services_migration.go",

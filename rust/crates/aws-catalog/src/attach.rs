@@ -450,6 +450,7 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "scheduler" => hooks.extend_from_slice(crate::inventory::GROUPS),
         "mgh" => hooks.extend_from_slice(crate::inventory::MIGRATION),
         "discovery" => hooks.extend_from_slice(crate::inventory::DISCOVERY),
+        "mgn" => hooks.extend_from_slice(crate::table::mgn::HOOKS),
         "network-firewall" => hooks.extend([
             ("network-firewall.ListFirewalls.handle",Hook::Handle(crate::inventory::firewalls)),
             ("network-firewall.ListFirewallPolicies",Hook::Handle(generic)),
