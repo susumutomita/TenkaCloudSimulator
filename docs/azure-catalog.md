@@ -26,9 +26,12 @@ the completion of #316.
 ## Rust implementation
 
 The native Rust CLI uses the `azure-arm` feature for the configuration-only
-ARM catalog. The product table below describes the Go reference. Storage
-account management is not implemented in Rust and returns HTTP 501; it
-requires a separate integration with the local Blob and Queue account APIs.
+ARM catalog. The product table below describes the Go reference. With both
+`azure-blob` and `azure-queue` enabled, Rust supports the Storage accounts row
+below. ARM stores account and default service settings. Containers and queues
+use the local services' own records. Deleting a managed account also removes
+its local containers and queues. The configured account stays outside ARM.
+Storage account operations return HTTP 501 without both services.
 The Rust capability document, not this table, determines the supported set.
 No real Azure call, workload, network forwarding, secret access or external
 identity is introduced.
