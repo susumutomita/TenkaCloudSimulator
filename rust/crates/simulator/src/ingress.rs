@@ -1617,7 +1617,18 @@ mod tests {
         let advertised: serde_json::Value = serde_json::from_slice(caps.body()).unwrap();
         assert_eq!(
             advertised["gcpBigQuery"]["methods"],
-            serde_json::json!(["datasets.get", "datasets.list"])
+            serde_json::json!([
+                "datasets.insert",
+                "datasets.get",
+                "datasets.list",
+                "datasets.patch",
+                "datasets.delete",
+                "tables.insert",
+                "tables.get",
+                "tables.list",
+                "tables.patch",
+                "tables.delete"
+            ])
         );
         let get = |path: &str, status: u16| {
             let response = sim.handle(
@@ -1659,7 +1670,14 @@ mod tests {
             "accessDenied"
         );
         get("tenkacloud-local/datasets?maxResults=bad", 400);
-        get("tenkacloud-local/datasets/a/tables", 501);
+        assert_eq!(
+            get("tenkacloud-local/datasets/a/tables", 200)["totalItems"],
+            0
+        );
+        get(
+            "tenkacloud-local/datasets/a/tables/example/unsupported",
+            501,
+        );
     }
 
     #[test]
@@ -1686,7 +1704,12 @@ mod tests {
                 .contains("bigquery")
         );
         #[cfg(not(feature = "gcp-bigquery"))]
-        for path in ["datasets", "datasets/a"] {
+        for path in [
+            "datasets",
+            "datasets/a",
+            "datasets/a/tables",
+            "datasets/a/tables/example",
+        ] {
             let reply = get(&format!(
                 "/_simulator/providers/gcp/bigquery/v2/projects/tenkacloud-local/{path}"
             ));

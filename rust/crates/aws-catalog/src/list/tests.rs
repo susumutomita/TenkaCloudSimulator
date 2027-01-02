@@ -506,7 +506,8 @@ mod metadata {
 }
 
 fn inventory(db: &Connection, model: &str, target: &str, body: Value, status: u16) -> Value {
-    let index = crate::route::Index::new(vec![crate::load(model).unwrap()]).unwrap();
+    let index =
+        crate::route::Index::new(vec![crate::load(model).unwrap().with_service_checks()]).unwrap();
     let dispatcher = crate::dispatch::Dispatcher {
         index: &index,
         regions: &["us-east-1".into()],
@@ -533,7 +534,18 @@ fn inventory(db: &Connection, model: &str, target: &str, body: Value, status: u1
         },
     );
     assert_eq!(reply.status(), status, "{target}: {reply:?}");
-    serde_json::from_slice(reply.body()).unwrap()
+    if reply.body().is_empty() {
+        assert!(matches!(
+            target,
+            "CertificateManager.AddTagsToCertificate"
+                | "CertificateManager.RemoveTagsFromCertificate"
+                | "ACMPrivateCA.TagCertificateAuthority"
+                | "ACMPrivateCA.UntagCertificateAuthority"
+        ));
+        Value::Null
+    } else {
+        serde_json::from_slice(reply.body()).unwrap()
+    }
 }
 
 #[test]
@@ -929,4 +941,194 @@ fn airflow_environment_names_only() {
         200,
     );
     assert_eq!(second, json!({"Environments":["beta"]}));
+}
+
+const CERT: &str =
+    "arn:aws:acm:us-east-1:000000000000:certificate/12345678-1234-1234-1234-123456789abc";
+const CA: &str = "arn:aws:acm-pca:us-east-1:000000000000:certificate-authority/12345678-1234-1234-1234-123456789abc";
+
+fn metadata_row(arn: &str, mut document: Value) -> Connection {
+    let (model, kind, member) = if arn == CA {
+        ("acm-pca", "certificateAuthority", "Arn")
+    } else {
+        ("acm", "certificate", "CertificateArn")
+    };
+    document[member] = Value::String(arn.into());
+    let mut conn = db();
+    let tx = conn.transaction().unwrap();
+    insert_row(
+        &tx,
+        &Row {
+            service: model.into(),
+            kind: kind.into(),
+            region: "us-east-1".into(),
+            arn: arn.into(),
+            id: arn.rsplit('/').next().unwrap().into(),
+            name: "sample".into(),
+            seq: 1,
+            document: fields(&document.to_string()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    tx.commit().unwrap();
+    conn
+}
+
+#[test]
+fn metadata_describe_certificate() {
+    use serde_json::json;
+    let db = metadata_row(
+        CERT,
+        json!({"Status":"ISSUED","DomainName":"demo.example","Type":"PRIVATE","Exported":true,"RenewalEligibility":"INELIGIBLE","KeyUsages":[{"Name":"DIGITAL_SIGNATURE"}],"NotAfter":"1970-01-01T00:00:00Z"}),
+    );
+    let get = |arn: &str, status| {
+        inventory(
+            &db,
+            "acm",
+            "CertificateManager.DescribeCertificate",
+            json!({"CertificateArn":arn}),
+            status,
+        )
+    };
+    let detail = &get(CERT, 200)["Certificate"];
+    assert_eq!(detail["Status"], "ISSUED");
+    assert_eq!(detail["RenewalEligibility"], "ELIGIBLE");
+    assert_eq!(detail["KeyUsages"][0]["Name"], "DIGITAL_SIGNATURE");
+    let missing = get(&CERT.replace("us-east-1", "us-west-2"), 400);
+    assert_eq!(missing["__type"], "ResourceNotFoundException");
+}
+
+#[test]
+fn metadata_describe_authority() {
+    use serde_json::json;
+    let db = metadata_row(
+        CA,
+        json!({"Status":"ACTIVE","Type":"ROOT","NotAfter":"1969-12-31T23:59:59Z"}),
+    );
+    let get = |arn: &str, status| {
+        inventory(
+            &db,
+            "acm-pca",
+            "ACMPrivateCA.DescribeCertificateAuthority",
+            json!({"CertificateAuthorityArn":arn}),
+            status,
+        )
+    };
+    let detail = &get(CA, 200)["CertificateAuthority"];
+    assert_eq!(detail["Status"], "EXPIRED");
+    assert_eq!(detail["Arn"], CA);
+    assert_eq!(
+        read::find_arn(&db, "acm-pca", CA).unwrap().document["Status"],
+        Raw::String("ACTIVE".into())
+    );
+    let missing = get(&CA.replace("us-east-1", "us-west-2"), 400);
+    assert_eq!(missing["__type"], "ResourceNotFoundException");
+}
+
+fn tag_cycle(arn: &str, model: &str, prefix: &str, member: &str, ops: [&str; 3]) {
+    use serde_json::json;
+    let db = metadata_row(arn, json!({"Status":"EXPIRED"}));
+    let [add, list, remove] = ops;
+    let send = |op: &str, tags: Value| {
+        let mut body = json!({(member):arn});
+        if !tags.is_null() {
+            body["Tags"] = tags;
+        }
+        inventory(&db, model, &format!("{prefix}.{op}"), body, 200)
+    };
+    let row = || read::find_arn(&db, model, arn).unwrap();
+    let original = row();
+    send(
+        add,
+        json!([{"Key":"team","Value":"red"},{"Key":"keep","Value":"blue"}]),
+    );
+    send(add, json!([{"Key":"team","Value":"green"}]));
+    let saved = row();
+    assert_eq!(
+        send(list, Value::Null)["Tags"],
+        json!([{"Key":"keep","Value":"blue"},{"Key":"team","Value":"green"}])
+    );
+    send(
+        remove,
+        json!([{"Key":"team","Value":"red"},{"Key":"keep","Value":""},{"Key":"missing"}]),
+    );
+    inventory(
+        &db,
+        model,
+        &format!("{prefix}.{remove}"),
+        json!({(member):arn.replace("us-east-1","us-west-2"),"Tags":[{"Key":"keep"}]}),
+        400,
+    );
+    assert_eq!(row(), saved);
+    send(
+        remove,
+        json!([{"Key":"team","Value":"green"},{"Key":"keep"}]),
+    );
+    assert_eq!(send(list, Value::Null)["Tags"], json!([]));
+    send(add, json!([{"Key":"empty","Value":""}]));
+    send(remove, json!([{"Key":"empty","Value":""}]));
+    assert!(row().tags.is_empty());
+    assert_eq!(row().document, original.document);
+}
+
+#[test]
+fn metadata_certificate_tags() {
+    tag_cycle(
+        CERT,
+        "acm",
+        "CertificateManager",
+        "CertificateArn",
+        [
+            "AddTagsToCertificate",
+            "ListTagsForCertificate",
+            "RemoveTagsFromCertificate",
+        ],
+    );
+}
+
+#[test]
+fn metadata_authority_tags() {
+    tag_cycle(
+        CA,
+        "acm-pca",
+        "ACMPrivateCA",
+        "CertificateAuthorityArn",
+        [
+            "TagCertificateAuthority",
+            "ListTags",
+            "UntagCertificateAuthority",
+        ],
+    );
+}
+
+#[test]
+fn metadata_validation_timeout_is_a_read_only_view() {
+    use serde_json::json;
+    let doc = json!({"Status":"PENDING_VALIDATION","CreatedAt":"1969-12-29T00:00:00Z",
+    "DomainValidationOptions":[
+        {"DomainName":"one.example","ValidationMethod":"DNS","ValidationStatus":"SUCCESS"},
+        {"DomainName":"two.example","ValidationMethod":"DNS","ValidationStatus":"PENDING_VALIDATION"}
+    ]});
+    let db = metadata_row(CERT, doc.clone());
+    let before = read::find_arn(&db, "acm", CERT).unwrap();
+    let get = |conn: &Connection, status| {
+        inventory(
+            conn,
+            "acm",
+            "CertificateManager.DescribeCertificate",
+            json!({"CertificateArn":CERT}),
+            status,
+        )
+    };
+    let detail = &get(&db, 200)["Certificate"];
+    assert_eq!(detail["Status"], "VALIDATION_TIMED_OUT");
+    let domains = &detail["DomainValidationOptions"];
+    assert_eq!(domains[0]["ValidationStatus"], "SUCCESS");
+    assert_eq!(domains[1]["ValidationStatus"], "FAILED");
+    assert_eq!(read::find_arn(&db, "acm", CERT).unwrap(), before);
+    let mut pending = doc;
+    pending["CreatedAt"] = json!("1969-12-31T12:00:00Z");
+    // Incomplete DNS metadata must still refuse the read before timeout.
+    get(&metadata_row(CERT, pending), 501);
 }

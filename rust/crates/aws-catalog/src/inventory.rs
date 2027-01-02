@@ -16,8 +16,22 @@ mod collection;
 mod fields;
 mod graph;
 mod launch;
+mod migration;
+pub(crate) use migration::MIGRATION;
 
 pub(crate) const GRAPHS: &[Attachment] = &[
+    (
+        "neptune-graph.TagResource.handle",
+        Hook::Handle(graph::tags),
+    ),
+    (
+        "neptune-graph.UntagResource.handle",
+        Hook::Handle(graph::tags),
+    ),
+    (
+        "neptune-graph.ListTagsForResource.handle",
+        Hook::Handle(graph::tags),
+    ),
     ("neptune-graph.GetGraph.handle", Hook::Handle(graph::read)),
     (
         "neptune-graph.GetGraphSnapshot.handle",
@@ -29,23 +43,74 @@ pub(crate) const GRAPHS: &[Attachment] = &[
         Hook::Handle(graph::read),
     ),
 ];
-pub(crate) const DEPLOYMENTS: &[Attachment] = &[(
-    "launch-wizard.ListDeployments.handle",
-    Hook::Handle(launch::list),
-)];
-pub(crate) const PIPELINES: &[Attachment] =
-    &[("datapipeline.ListPipelines.handle", Hook::Handle(pipelines))];
-pub(crate) const COLLECTIONS: &[Attachment] = &[(
-    "devops-guru.GetResourceCollection.handle",
-    Hook::Handle(collection::read),
-)];
+pub(crate) const DEPLOYMENTS: &[Attachment] = &[
+    (
+        "launch-wizard.GetDeployment.handle",
+        Hook::Handle(launch::deployment),
+    ),
+    (
+        "launch-wizard.DeleteDeployment.handle",
+        Hook::Handle(launch::deployment),
+    ),
+    (
+        "launch-wizard.ListDeploymentEvents.handle",
+        Hook::Handle(launch::deployment),
+    ),
+    (
+        "launch-wizard.TagResource.handle",
+        Hook::Handle(launch::deployment),
+    ),
+    (
+        "launch-wizard.UntagResource.handle",
+        Hook::Handle(launch::deployment),
+    ),
+    (
+        "launch-wizard.ListTagsForResource.handle",
+        Hook::Handle(launch::deployment),
+    ),
+    (
+        "launch-wizard.ListDeployments.handle",
+        Hook::Handle(launch::list),
+    ),
+];
+pub(crate) const PIPELINES: &[Attachment] = &[
+    ("datapipeline.ListPipelines.handle", Hook::Handle(pipelines)),
+    (
+        "datapipeline.CreatePipeline.handle",
+        Hook::Handle(pipeline_record),
+    ),
+    (
+        "datapipeline.GetPipelineDefinition.handle",
+        Hook::Handle(pipeline_record),
+    ),
+];
+pub(crate) const COLLECTIONS: &[Attachment] = &[
+    (
+        "devops-guru.UpdateResourceCollection.handle",
+        Hook::Handle(collection::read),
+    ),
+    (
+        "devops-guru.GetResourceCollection.handle",
+        Hook::Handle(collection::read),
+    ),
+];
 
-pub(crate) const INDEX_FIELDS: &[Attachment] = &[(
-    "cloudsearch.DescribeIndexFields.handle",
-    Hook::Handle(fields::describe),
-)];
+pub(crate) const INDEX_FIELDS: &[Attachment] = &[
+    (
+        "cloudsearch.DefineIndexField.handle",
+        Hook::Handle(fields::change),
+    ),
+    (
+        "cloudsearch.DeleteIndexField.handle",
+        Hook::Handle(fields::change),
+    ),
+    (
+        "cloudsearch.DescribeIndexFields.handle",
+        Hook::Handle(fields::describe),
+    ),
+];
 
-fn timestamp(ms: i64) -> Result<String> {
+pub(crate) fn timestamp(ms: i64) -> Result<String> {
     let time = OffsetDateTime::from_unix_timestamp_nanos(i128::from(ms) * 1_000_000)
         .map_err(|_| store::Error::Invalid("stored inventory timestamp"))?;
     Ok(stamp::format(time))
@@ -90,4 +155,329 @@ fn pipelines(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
     }
     out["pipelineIdList"] = Value::Array(items);
     attach::reply(q, &out)
+}
+
+// Only the name and ARN are part of the inventory. No traffic evaluation.
+pub(crate) fn firewalls(q: &mut Lookup, input: &Input, _: &mut Projection) -> Result<Fields> {
+    q.auth.authorize("*")?;
+    let mut vpcs = std::collections::BTreeSet::new();
+    if let Some(Raw::Array(ids)) = q.input.get("VpcIds") {
+        for id in ids {
+            let Raw::String(id) = id else {
+                return Err(attach::internal().into());
+            };
+            vpcs.insert(id.as_str());
+        }
+    }
+    let scope = vpcs.iter().copied().collect::<Vec<_>>().join(",");
+    let call = q.call;
+    let mut after = if q.input.contains_key("NextToken") {
+        page::page_after(text(q.input, "NextToken"), call.name, &call.region, &scope).ok_or_else(
+            || {
+                attach::fault(
+                    "validation",
+                    "InvalidRequestException",
+                    "The NextToken is not valid for this request.",
+                )
+            },
+        )?
+    } else {
+        0
+    };
+    let max = match input.get("MaxResults") {
+        Some(Canonical::Integer(n)) => *n as usize,
+        _ => usize::MAX,
+    };
+    let mut out = json!({});
+    let mut items = Vec::new();
+    for row in store::read::list(q.db, "network-firewall", &call.region, "firewall", "")? {
+        if row.seq <= after || !vpcs.is_empty() && !vpcs.contains(text(&row.document, "VpcId")) {
+            continue;
+        }
+        if items.len() == max {
+            out["NextToken"] = json!(page::page_token(call.name, &call.region, &scope, after));
+            break;
+        }
+        items.push(json!({"FirewallName":row.name,"FirewallArn":row.arn}));
+        after = row.seq;
+    }
+    out["Firewalls"] = Value::Array(items);
+    attach::reply(q, &out)
+}
+
+pub(crate) const DISCOVERY: &[Attachment] = &[
+    (
+        "discovery.GetDiscoverySummary.handle",
+        Hook::Handle(discovery),
+    ),
+    (
+        "discovery.StartBatchDeleteConfigurationTask.handle",
+        Hook::Handle(discovery),
+    ),
+    (
+        "discovery.DescribeBatchDeleteConfigurationTask.handle",
+        Hook::Handle(discovery),
+    ),
+];
+fn discovery(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
+    q.auth.authorize("*")?;
+    if q.call.region != "us-east-1" {
+        return Err(attach::fault(
+            "validation",
+            "HomeRegionNotSetException",
+            "The local Migration Hub inventory is served in us-east-1.",
+        )
+        .into());
+    }
+    if q.call.name != "GetDiscoverySummary" {
+        return migration::deletion(q);
+    }
+    let tx = q.db.unchecked_transaction()?;
+    let (servers, apps, mapped) = tx.query_row(
+        "SELECT count(*) FILTER(WHERE kind='SERVER'),count(*) FILTER(WHERE kind='APPLICATION'),
+ count(*) FILTER(WHERE EXISTS(SELECT 1 FROM aws_ads_members m WHERE m.server=c.id))
+ FROM aws_ads_configurations c WHERE region=?",
+        [&q.call.region],
+        |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, i64>(2)?,
+            ))
+        },
+    )?;
+    let mut out = json!({"servers":servers,"applications":apps,"serversMappedToApplications":mapped,"serversMappedtoTags":0});
+    for (field, suffix, blocked) in [
+        ("agentSummary", "Agents", "blackListed"),
+        ("connectorSummary", "Connectors", "blackListed"),
+        ("meCollectorSummary", "MeCollectors", "denyListed"),
+        (
+            "agentlessCollectorSummary",
+            "AgentlessCollectors",
+            "denyListed",
+        ),
+    ] {
+        for counter in [
+            "active",
+            "healthy",
+            blocked,
+            "shutdown",
+            "unhealthy",
+            "total",
+            "unknown",
+        ] {
+            out[field][format!("{counter}{suffix}")] = json!(0);
+        }
+    }
+    let cutoff = (q.env.now - time::Duration::hours(1))
+        .replace_nanosecond(0)
+        .map_err(|_| attach::internal())?;
+    let mut stmt = tx.prepare(
+        "SELECT CASE WHEN health<>'SHUTDOWN' AND pinged<? THEN 'UNKNOWN'
+ WHEN collecting THEN 'RUNNING' ELSE health END AS state,count(*) FROM (
+ SELECT health,pinged,0 AS collecting FROM aws_ads_agents WHERE region=?
+ UNION ALL SELECT health,pinged,collecting FROM aws_ads_collectors) GROUP BY state",
+    )?;
+    let mut rows = stmt.query(rusqlite::params![stamp::format(cutoff), q.call.region])?;
+    let mut total = 0;
+    while let Some(row) = rows.next()? {
+        let key = match row.get::<_, String>(0)?.as_str() {
+            "RUNNING" => "activeAgents",
+            "HEALTHY" => "healthyAgents",
+            "UNHEALTHY" => "unhealthyAgents",
+            "SHUTDOWN" => "shutdownAgents",
+            "UNKNOWN" => "unknownAgents",
+            _ => return Err(attach::internal().into()),
+        };
+        let count = row.get::<_, i64>(1)?;
+        total += count;
+        out["agentSummary"][key] = json!(count);
+    }
+    out["agentSummary"]["totalAgents"] = json!(total);
+    attach::reply(q, &out)
+}
+
+pub(crate) const GROUPS: &[Attachment] = &[
+    ("scheduler.CreateScheduleGroup", Hook::Handle(group)),
+    ("scheduler.GetScheduleGroup", Hook::Handle(group)),
+    ("scheduler.ListScheduleGroups", Hook::Handle(group)),
+    ("scheduler.ListScheduleGroups.keep", Hook::Keep(name_prefix)),
+    ("scheduler.DeleteScheduleGroup", Hook::Handle(group)),
+    ("scheduler.TagResource", Hook::Handle(group)),
+    ("scheduler.UntagResource", Hook::Handle(group)),
+    ("scheduler.ListTagsForResource", Hook::Handle(group)),
+    ("scheduler.ListSchedules", Hook::Handle(group)),
+    ("scheduler.ListSchedules.keep", Hook::Keep(name_prefix)),
+    ("scheduler.GetSchedule", Hook::Handle(group)),
+];
+
+fn name_prefix(input: &Input, doc: &Fields) -> bool {
+    match input.get("NamePrefix") {
+        Some(Canonical::String(name)) => text(doc, "Name").starts_with(name),
+        _ => true,
+    }
+}
+
+// Scheduler creates the regional default before the ordinary catalog operation.
+// This is a write of its own, as in Go (provideBuiltIn): every Region has the
+// group, whatever becomes of the request that first asks for it.
+// Schedule creation, planning and delivery are not provided here.
+fn group(q: &mut Lookup, input: &Input, out: &mut Projection) -> Result<Fields> {
+    let name = q.call.name;
+    if name == "DeleteScheduleGroup" && text(q.input, "Name") == "default" {
+        return Err(Failure::from(crate::raw::Fault::invalid(
+            "The default schedule group cannot be deleted.",
+        ))
+        .into());
+    }
+    let res = q
+        .call
+        .service
+        .definition()
+        .resources
+        .iter()
+        .find(|r| r["Kind"] == "scheduleGroup" && r["BuiltIn"] == json!(["default"]))
+        .ok_or_else(attach::internal)?;
+    let tx = crate::mutation::begin(q.call.request, q.db)?;
+    if !store::read::name_taken(
+        &tx,
+        "scheduler",
+        &q.call.region,
+        "scheduleGroup",
+        "",
+        "default",
+    )? {
+        let mut row = store::Row {
+            service: "scheduler".into(),
+            region: q.call.region.clone(),
+            kind: "scheduleGroup".into(),
+            id: "default".into(),
+            name: "default".into(),
+            ..Default::default()
+        };
+        row.arn = q
+            .env
+            .arn(crate::members::text(res, "ARN"), &row, None, &Fields::new());
+        row.document
+            .insert("Name".into(), Raw::String(row.name.clone()));
+        row.document
+            .insert("Arn".into(), Raw::String(row.arn.clone()));
+        for (key, v) in res["Generate"].as_object().ok_or_else(attach::internal)? {
+            let value = q
+                .env
+                .generated(v, &row, None)
+                .map_err(|_| attach::internal())?
+                .ok_or_else(attach::internal)?;
+            row.document.insert(key.clone(), value);
+        }
+        crate::admit::insert(&tx, res, &mut row, None)?;
+    }
+    crate::mutation::commit(q.call.request, tx)?;
+    if name == "GetSchedule" && !input.contains_key("GroupName") {
+        let mut fields = q.input.clone();
+        fields.insert("GroupName".into(), Raw::String("default".into()));
+        let mut args = input.clone();
+        args.insert("GroupName".into(), Canonical::String("default".into()));
+        let mut local = Lookup {
+            rds: q.rds,
+            db: q.db,
+            call: q.call,
+            input: &fields,
+            env: q.env,
+            auth: q.auth,
+            owner: q.owner.clone(),
+            ancestor: q.ancestor.clone(),
+        };
+        return attach::generic(&mut local, &args, out);
+    }
+    attach::generic(q, input, out)
+}
+
+// Reads of a saved definition have no side effects. In particular, do not
+// settle runs here, even when the requested version is "active".
+fn pipeline_record(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
+    use rusqlite::OptionalExtension;
+    let invalid = |message: String| attach::fault("validation", "InvalidRequestException", message);
+    let region = &q.call.region;
+    if q.call.name == "CreatePipeline" {
+        if matches!(q.input.get("tags"),Some(Raw::Array(tags)) if !tags.is_empty()) {
+            return Err(
+                invalid("Tags are not supported by the local Data Pipeline.".into()).into(),
+            );
+        }
+        q.auth.authorize("*")?;
+        let name = text(q.input, "name");
+        let unique = text(q.input, "uniqueId");
+        let tx = crate::mutation::begin(q.call.request, q.db)?;
+        let existing: Option<String> = tx
+            .query_row(
+                "SELECT id FROM aws_dp_pipelines WHERE region=? AND name=? AND unique_id=?",
+                [region.as_str(), name, unique],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let id = if let Some(id) = existing {
+            id
+        } else {
+            let count: i64 = tx.query_row(
+                "SELECT count(*) FROM aws_dp_pipelines WHERE region=?",
+                [region],
+                |r| r.get(0),
+            )?;
+            if count >= 100 {
+                return Err(invalid("At most 100 pipelines can exist in a Region.".into()).into());
+            }
+            let mut bytes = [0; 19];
+            q.env
+                .entropy
+                .fill(&mut bytes)
+                .map_err(|_| attach::internal())?;
+            let mut id = String::from("df-");
+            for byte in bytes {
+                id.push(b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"[usize::from(byte) % 36] as char);
+            }
+            let now = q.env.now.unix_timestamp_nanos().div_euclid(1_000_000) as i64;
+            store::write::exactly_one(tx.execute(
+ "INSERT INTO aws_dp_pipelines(region,id,name,unique_id,description,created_ms) VALUES(?,?,?,?,?,?)",
+ rusqlite::params![region,id,name,unique,text(q.input,"description"),now]))?;
+            id
+        };
+        let output = attach::reply(q, &json!({"pipelineId":id}))?;
+        crate::mutation::commit(q.call.request, tx)?;
+        return Ok(output);
+    }
+    let id = text(q.input, "pipelineId");
+    q.auth.authorize(&format!(
+        "arn:aws:datapipeline:{region}:{}:pipeline/{id}",
+        q.env.account
+    ))?;
+    let active = match q.input.get("version") {
+        None => false,
+        Some(Raw::String(v)) if v == "latest" => false,
+        Some(Raw::String(v)) if v == "active" => true,
+        _ => return Err(invalid("version must be latest or active.".into()).into()),
+    };
+    let raw: Option<String> =
+        q.db.query_row(
+            "SELECT latest,active FROM aws_dp_pipelines WHERE region=? AND id=?",
+            [region.as_str(), id],
+            |row| row.get(usize::from(active)),
+        )
+        .optional()?
+        .ok_or_else(|| {
+            attach::fault(
+                "notfound",
+                "PipelineNotFoundException",
+                format!("Pipeline {id} does not exist."),
+            )
+        })?;
+    if active && raw.is_none() {
+        return Err(invalid(format!(
+            "Pipeline {id} has never been activated; it has no active definition."
+        ))
+        .into());
+    }
+    let objects: Vec<Value> =
+        serde_json::from_str(raw.as_deref().unwrap_or("[]")).map_err(|_| attach::internal())?;
+    attach::reply(q, &json!({"pipelineObjects":objects}))
 }

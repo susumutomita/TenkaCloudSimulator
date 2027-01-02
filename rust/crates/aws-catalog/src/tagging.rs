@@ -146,7 +146,9 @@ pub fn tagged(q: &mut Lookup<'_, '_, '_, '_>) -> Result<Row> {
         Some(Raw::String(s)) => s.as_str(),
         _ => "",
     };
-    let target = if call.spec["By"] == "id" {
+    let target = if spec.model == "ds" && call.spec["Lookup"] == "ResourceId" {
+        attach::arn(q, "directory", raw)?
+    } else if call.spec["By"] == "id" {
         identified_arn(q, raw)
     } else {
         raw.to_owned()
@@ -313,8 +315,44 @@ pub(crate) fn checked(
     {
         return Err(unavailable(q));
     }
+    save_tags(q, &row)
+}
+
+// ACM and PCA accept key/value pairs rather than a list of keys. An
+// omitted value matches any value, while an explicit empty value must match.
+pub(crate) fn remove_certificate_tags(
+    q: &mut Lookup<'_, '_, '_, '_>,
+    _: &attach::Input,
+    _: &mut Projection<'_, '_>,
+) -> Result<Fields> {
+    let mut row = tagged(q)?;
+    let Some(Raw::Array(tags)) = q.input.get("Tags") else {
+        return Err(unavailable(q));
+    };
+    let count = row.tags.len();
+    for item in tags {
+        let Raw::Object(tag) = item else {
+            return Err(unavailable(q));
+        };
+        let Some(Raw::String(key)) = tag.get("Key") else {
+            return Err(unavailable(q));
+        };
+        if let Some(Raw::String(value)) = tag.get("Value")
+            && row.tags.get(key) != Some(value)
+        {
+            continue;
+        }
+        row.tags.remove(key);
+    }
+    if count == row.tags.len() {
+        return Ok(Fields::new());
+    }
+    save_tags(q, &row)
+}
+
+fn save_tags(q: &Lookup<'_, '_, '_, '_>, row: &Row) -> Result<Fields> {
     let tx = crate::mutation::begin(q.call.request, q.db)?;
-    match write::update_row(&tx, &row) {
+    match write::update_row(&tx, row) {
         Ok(()) => crate::mutation::commit(q.call.request, tx)?,
         Err(store::Error::Stale) => {
             let mut failure = Failure::from(Fault {

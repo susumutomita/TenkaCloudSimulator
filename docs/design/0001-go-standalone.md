@@ -26,8 +26,8 @@ Rust 版のネイティブ CLI は、設定済みの所有者（`--cloud-storage
 - `gcp-kms`: Go 版が提供する [Cloud KMS](../gcp-kms.md) の24操作のすべてに対応します。計算には Go の標準ライブラリの代わりに OpenSSL を使います。鍵と暗号文は、どちらの版で作ったものも、もう一方で使えます。
 - `gcp-secretmanager`: [Secret Manager と Parameter Manager](../gcp-secret-manager.md) の24操作と11操作に対応します。鍵の材料と秘密の値は、Go 版と同じように、状態ファイルに暗号化せずに置きます。
 - `gcp-privateca`: Go 版が提供する [Certificate Authority Service](../gcp-certificate-authority-service.md) の30操作のすべてに対応します。計算には Go の標準ライブラリの代わりに OpenSSL を使います。どちらの版で作った認証局も、もう一方で署名を続けられます。DER として正しくない署名要求を断る文だけは、Go 版と違います。
-- `gcp-batch` はローカルに保存した [Batch](../gcp-batch.md) の `jobs.list` と `jobs.get` を提供します。構成済みの所有者に保存済みのタスク仕様（スクリプト本文を含む）、状態、所要時間を返します。環境変数や未対応の項目があれば、該当ページ全体を 501 にします。ジョブの実行は行いません。
-- `gcp-bigquery` は構成済みプロジェクトの所有者向けに [BigQuery](../gcp-bigquery.md) の `datasets.list` と `datasets.get` を提供します。既存の SQLite 表からそのプロジェクトのメタデータを読み取り、一覧は ID 順でページを返します。書き込み、テーブル、行、クエリ、ジョブは未対応です。
+- `gcp-batch` は構成済みの所有者に、保存済み [Batch](../gcp-batch.md) ジョブとタスクの一覧・詳細、操作履歴の照会を提供します。実行中のタスクがない場合、待機中のジョブは取消・削除、終了済みのジョブは削除できます。状態と操作履歴を同じトランザクションで保存します。ジョブ応答には保存したスクリプト本文を含め、環境変数など未対応の設定がある場合は該当ジョブまたは一覧ページ全体を 501 にします。作成とワーカーが必要な変更は 501 とし、スケジュールや実行は行いません。
+- `gcp-bigquery` は、構成済みプロジェクトの所有者向けに [BigQuery](../gcp-bigquery.md) のデータセットとテーブルのメタデータを SQLite に保存します。それぞれ `insert`、`get`、`list`、`patch`、`delete` に対応し、説明、ラベル、互換性のあるスキーマを更新できます。行操作、クエリ、ジョブ、行を含むテーブルの削除は未対応です。
 - `gcp-bigtable`: [Bigtable](../gcp-bigtable.md) のうち、Go 版が提供する30操作のすべてに対応します。Admin API v2 はインスタンス、クラスタ、アプリプロファイル、テーブル、ガベージコレクションの規則を持つ列ファミリー、`dropRowRange`、オペレーションを扱います。Data API v2 はフィルタ付きの行の読み取り、行キーの標本、`checkAndMutateRow` と `readModifyWriteRow` を含む行の変更を扱います。
 - `gcp-dataflow`: [Dataflow](../gcp-dataflow.md) v1b3 のうち、Go 版が提供する15操作のすべてに対応します。従来型テンプレート Word_Count のジョブは、Cloud Storage のオブジェクトの単語を実際に数え、結果を Cloud Storage に書きます。プログラムの停止で途切れたジョブは、次の起動のあとにもう一度実行します。
 - `gcp-workflows`: [Workflows](../gcp-workflows.md) と Workflow Executions のうち、Go 版が提供する17操作のすべてに対応します。ワークフローは標準ライブラリ、再試行、並列ステップ、待機を含めて実際に動き、再起動のあとも続きから進みます。ワークフローからの HTTP 要求、コネクタ、コールバックには対応しません。Dataflow と Workflows は WebAssembly 版には入りません。
@@ -38,7 +38,7 @@ Rust 版のネイティブ CLI は、設定済みの所有者（`--cloud-storage
 - `azure-appconfig`: [Azure App Configuration](../azure-app-configuration.md) の14操作すべてに対応します。キーと値、ラベル、ロック、変更履歴、スナップショットを扱います。
 - `azure-keyvault`: [Azure Key Vault](../azure-key-vault.md) のシークレットとソフトウェア鍵の28操作に対応します。値は暗号化せずに保存するので、ダミーの値だけを使ってください。
 
-Azure のこれらのサービスはシミュレーターのトークンで使います。共有キーと SAS には対応しません。構成ストア、キー コンテナー、追加のストレージアカウントは、Rust 版ではまだ作れません。Go 版の状態ファイルに既にあるものは使えます。
+Azure のこれらのサービスはシミュレーターのトークンで使います。共有キーと SAS には対応しません。追加の StorageV2 アカウントには、Azure ARM と Blob、Queue の各機能が必要です。
 
 Linux と macOS の Rust 版は、合成 Microsoft Entra のコマンド [`entra-graph`](../azure-entra-graph.md)、[`entra-saml`](../azure-entra-local-saml.md#run-with-an-existing-service-provider)、[`entra-verification-fixture`](../azure-entra-verification-fixture.md) も動かします。`local-sso` と `local-saml-setup` には Go 版が要ります。
 
@@ -99,7 +99,7 @@ Rust 版の Resilience Hub は復旧目標の CreateResiliencyPolicy、DescribeR
 
 Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件と、`/_simulator/providers/gcp/sqladmin/v1` で Cloud SQL Admin v1 の9操作を扱います。`--code-connection name=https://example.invalid` は複数指定でき、指定した名前の GitHub 接続をローカルで利用可能にします。外部接続は行わず、トークンファイルの指定には対応しません。
 
-標準のネイティブ Rust CLI は `azure-arm` を有効にし、`/_simulator/providers/azure-arm` でレビュー済み Azure Resource Manager カタログの構成記録を扱います。認証済みのローカルサブスクリプション所有者のみが、指定の API バージョンでリソースグループ、Log Analytics ワークスペース、ARM テンプレートなどの対応する操作を実行できます。ストレージアカウントの管理操作はデータプレーンとの統合まで HTTP 501 を返します。実ネットワーク、実ワークロード、秘密情報、実 Azure 呼び出しはありません。対応操作は実行中の機能一覧および [Azure ARM カタログ](../azure-catalog.md) を確認してください。
+標準のネイティブ Rust CLI は `azure-arm` を有効にし、`/_simulator/providers/azure-arm` でレビュー済み Azure Resource Manager カタログの構成記録を扱います。認証済みのローカルサブスクリプション所有者のみが、指定の API バージョンでリソースグループ、Log Analytics ワークスペース、ARM テンプレートなどの対応する操作を実行できます。ローカルの StorageV2 アカウントと既定サービスの設定は ARM に保存します。コンテナーとキューは Blob・Queue の保存処理を共有し、作成・削除を同じ SQLite トランザクションで確定します。実ネットワーク、実ワークロード、秘密情報、実 Azure 呼び出しはありません。対応操作は実行中の機能一覧および [Azure ARM カタログ](../azure-catalog.md) を確認してください。
 
 移植中の Rust 版では、ネイティブビルドで `console` と対象のプロバイダーを有効にすると、認証後に参照専用の JSON を取得できます。`GET /_simulator/v1/catalog/aws` には `aws`、`GET /_simulator/v1/catalog/gcp` には `gcp`、`GET /_simulator/v1/catalog/azure` には `azure` が必要です。カタログは Go 版の API を説明しており、掲載された操作の中には Rust 版で未実装のものがあります。実行可能な範囲は対象ビルドの `GET /_simulator/v1/capabilities` と [移植の検証結果](https://github.com/susumutomita/TenkaCloudSimulator/issues?q=label%3Arust-port) で確認してください。 認証後、登録済みの経路に GET 以外のメソッドでアクセスすると 405 を返します。このカタログの処理は wasm32 では登録しません。
 
@@ -1287,6 +1287,12 @@ Delegated CloudFormation retains its own resource operations. The policy
 does not install a runtime layer or execute the Lambda Insights extension.
 
 ### Rust 版の AWS カタログ: 5 サービスの保存メタデータ
+
+Rust 版の AWS カタログでは次のメタデータを SQLite で扱う。
+
+- Amazon Location は場所インデックス、経路計算設定、トラッカー、ジオフェンスコレクションを作成・更新する。DescribeGeofenceCollection は対象の保存行と件数を同じトランザクションで読む。トラッカーとコレクションで KMS や EventBridge の指定を含む書き込みは HTTP 501 を返す。追跡、場所検索、経路計算は行わない。
+- DataZone は既存ドメインのプロジェクトを作成・更新し、アセットタイプ、アセット、購読要求の参照が残る間は削除を拒否する。
+- MediaLive のチャネル詳細と一覧、Image Builder のレシピ・パイプライン・インフラストラクチャ設定の一覧、CodeGuru Reviewer のリポジトリ関連付け一覧は保存済みの行から返す。配信、ビルド、コードレビューを開始しない。
 
 上の Go 版の各サービスの説明と区別する。Rust 版は以下の 5 サービスでカタログの 32 操作を新たに登録し、ローカルの設定・記録を既存の検証、保存、読み出しの経路で扱う。サービス全体の互換性や実行系の対応を意味しない。
 

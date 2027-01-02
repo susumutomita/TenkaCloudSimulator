@@ -34,6 +34,11 @@ const INVALID: Error = Error(
     "INVALID_ARGUMENT",
     "The request is not valid, or uses a field that the simulator does not support.",
 );
+const SUBSCRIPTION_NAME: Error = Error(
+    400,
+    "INVALID_ARGUMENT",
+    "Subscription.name differs from the name in the path.",
+);
 const CONFLICT: Error = Error(
     409,
     "ALREADY_EXISTS",
@@ -202,11 +207,26 @@ fn attempt(
     })();
     match result {
         Ok(doc) => rest::reply(if doc.get("error").is_some() { 400 } else { 200 }, &doc),
+        Err(Error(409, "ALREADY_EXISTS", _))
+            if matches!(
+                q.key(),
+                "PUT topics/*" | "PUT subscriptions/*" | "PUT snapshots/*"
+            ) =>
+        {
+            rest::error(
+                409,
+                "ALREADY_EXISTS",
+                &format!(
+                    "Resource already exists in the project (resource={}).",
+                    q.ids[0]
+                ),
+            )
+        }
         Err(refusal @ Error(404, "NOT_FOUND", _)) => {
             let kind = match q.key() {
-                "GET topics/*" => "topic",
-                "GET subscriptions/*" => "subscription",
-                "GET snapshots/*" => "snapshot",
+                "GET topics/*" | "DELETE topics/*" => "topic",
+                "GET subscriptions/*" | "DELETE subscriptions/*" => "subscription",
+                "GET snapshots/*" | "DELETE snapshots/*" => "snapshot",
                 _ => return failed(refusal),
             };
             rest::error(
@@ -277,7 +297,11 @@ fn duration(value: &Value) -> Result<i64> {
     }
     let seconds = text.parse::<i64>().map_err(|_| INVALID)?;
     if !(600..=EXPIRY_MS / 1000).contains(&seconds) {
-        return Err(INVALID);
+        return Err(Error(
+            400,
+            "INVALID_ARGUMENT",
+            "Subscription.messageRetentionDuration must be from 10 minutes to 31 days.",
+        ));
     }
     Ok(seconds * 1000)
 }
@@ -511,7 +535,15 @@ fn serve(
                 .as_str()
                 .is_some_and(|v| !v.is_empty() && v != resource(collection, id))
             {
-                return Err(INVALID);
+                return Err(if collection == "topics" {
+                    Error(
+                        400,
+                        "INVALID_ARGUMENT",
+                        "Topic.name differs from the name in the path.",
+                    )
+                } else {
+                    SUBSCRIPTION_NAME
+                });
             }
             let (exists, count): (bool, i64) = tx.query_row(
                 &format!(
@@ -612,6 +644,115 @@ mod tests {
             unreachable!()
         }
         fn log(&self, _: &str) {}
+    }
+
+    #[test]
+    fn delete_errors_identify_the_missing_resource() {
+        let mut db = database();
+        let host = Fixture {
+            now: Cell::new(1_800_000_000_120),
+            counter: Cell::new(0),
+        };
+        for kind in ["topic", "subscription", "snapshot"] {
+            let req = Request::delete(format!("{PREFIX}projects/{PROJECT}/{kind}s/missing-demo"))
+                .body(Vec::new())
+                .unwrap();
+            let reply = handle(&mut db, &host, OWNER.get(), &req);
+            assert_eq!(reply.status(), 404);
+            assert_eq!(
+                serde_json::from_slice::<Value>(reply.body()).unwrap(),
+                json!({"error":{
+                    "code":404, "status":"NOT_FOUND",
+                    "message":format!("Resource not found (resource=missing-demo). There is no such {kind} in the project.")
+                }})
+            );
+        }
+    }
+
+    #[test]
+    fn resource_errors_identify_duplicate_names_and_invalid_metadata() {
+        let mut db = database();
+        let host = Fixture {
+            now: Cell::new(1_800_000_000_120),
+            counter: Cell::new(0),
+        };
+        let mut call = |method: &str, path: &str, body: Value, code: u16| {
+            let req = Request::builder()
+                .method(method)
+                .uri(format!("{PREFIX}projects/{PROJECT}/{path}"))
+                .header("content-type", "application/json")
+                .body(body.to_string().into_bytes())
+                .unwrap();
+            let reply = handle(&mut db, &host, OWNER.get(), &req);
+            let doc = serde_json::from_slice::<Value>(reply.body()).unwrap();
+            assert_eq!(reply.status(), code, "{path}: {doc}");
+            doc
+        };
+        let topic = resource("topics", "demo-topic");
+        let subscription = resource("subscriptions", "demo-sub");
+        for (path, id, body) in [
+            ("topics/demo-topic", "demo-topic", json!({})),
+            ("subscriptions/demo-sub", "demo-sub", json!({"topic":topic})),
+            (
+                "snapshots/demo-snapshot",
+                "demo-snapshot",
+                json!({"subscription":subscription}),
+            ),
+        ] {
+            call("PUT", path, body.clone(), 200);
+            assert_eq!(
+                call("PUT", path, body, 409),
+                json!({"error":{
+                    "code":409,"status":"ALREADY_EXISTS",
+                    "message":format!("Resource already exists in the project (resource={id}).")
+                }})
+            );
+        }
+        let deadline = "Subscription.ackDeadlineSeconds must be from 10 to 600.";
+        let mismatch = "Subscription.name differs from the name in the path.";
+        for (method, path, body, message) in [
+            (
+                "PUT",
+                "topics/other",
+                json!({"name":topic}),
+                "Topic.name differs from the name in the path.",
+            ),
+            (
+                "PUT",
+                "subscriptions/other",
+                json!({"name":subscription,"topic":topic}),
+                mismatch,
+            ),
+            (
+                "PUT",
+                "subscriptions/other",
+                json!({"topic":topic,"ackDeadlineSeconds":9}),
+                deadline,
+            ),
+            (
+                "PUT",
+                "subscriptions/other",
+                json!({"topic":topic,"messageRetentionDuration":"599s"}),
+                "Subscription.messageRetentionDuration must be from 10 minutes to 31 days.",
+            ),
+            (
+                "PATCH",
+                "subscriptions/demo-sub",
+                json!({"updateMask":"ackDeadlineSeconds","subscription":{"ackDeadlineSeconds":601}}),
+                deadline,
+            ),
+            (
+                "PATCH",
+                "subscriptions/demo-sub",
+                json!({"updateMask":"ackDeadlineSeconds","subscription":{"name":resource("subscriptions","other"),"ackDeadlineSeconds":20}}),
+                mismatch,
+            ),
+        ] {
+            assert_eq!(
+                call(method, path, body, 400),
+                json!({"error":{"code":400,"status":"INVALID_ARGUMENT","message":message}})
+            );
+        }
     }
 
     #[test]

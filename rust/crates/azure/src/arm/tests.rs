@@ -7,19 +7,22 @@ use std::time::Duration;
 use tenka_sim_core::{Host, Task};
 use tenka_sim_rules::azure::SUBSCRIPTION;
 
-/// These write checks are still unported. Account metadata reads do not
-/// enable any of the missing storage lifecycle hooks.
 #[test]
-fn every_declared_hook_but_those_of_storage_has_a_counterpart() {
-    let storage = [
-        "",
-        "/blobServices",
-        "/blobServices/containers",
-        "/queueServices",
-        "/queueServices/queues",
-    ]
-    .map(|child| format!("Microsoft.Storage/storageAccounts{child}"));
-    assert_eq!(hooks::missing(), storage);
+fn every_declared_hook_has_a_counterpart_when_storage_is_linked() {
+    #[cfg(all(feature = "blob", feature = "queue"))]
+    assert_eq!(hooks::missing(), Vec::<String>::new());
+    #[cfg(not(all(feature = "blob", feature = "queue")))]
+    {
+        let storage = [
+            "",
+            "/blobServices",
+            "/blobServices/containers",
+            "/queueServices",
+            "/queueServices/queues",
+        ]
+        .map(|child| format!("Microsoft.Storage/storageAccounts{child}"));
+        assert_eq!(hooks::missing(), storage);
+    }
     assert!(spec::types().count() > 50);
 }
 
@@ -249,4 +252,173 @@ fn account_listing_requires_both_storage_services() {
         .body(Vec::new()).unwrap();
     let answer = handle(&Fixture, &OWNER, &request, || Ok::<_, ()>(&mut db)).unwrap();
     assert_eq!(answer.status(), 501);
+}
+
+#[cfg(all(feature = "blob", feature = "queue"))]
+#[test]
+fn storage_management_shares_containers_and_queues() {
+    let mut db = Connection::open_in_memory().unwrap();
+    db.execute_batch(include_str!("../../../../generated/schema/default.sql"))
+        .unwrap();
+    db.execute_batch("INSERT OR IGNORE INTO azure_arm_sequence VALUES(1,1)")
+        .unwrap();
+    let sub = format!("/subscriptions/{SUBSCRIPTION}");
+    let group = format!("{sub}/resourceGroups/demo");
+    let base = format!("{group}/providers/Microsoft.Storage/storageAccounts/sample123");
+    let check = format!("{sub}/providers/Microsoft.Storage/checkNameAvailability");
+    let name = json!({"name":"sample123","type":"Microsoft.Storage/storageAccounts"});
+    let mut send = |method: &str, path: &str, body: Value, status: u16| {
+        let version = if !path.contains("/providers/") {
+            "2025-04-01"
+        } else {
+            "2026-09-01"
+        };
+        let uri = if path.contains('?') {
+            path.to_owned()
+        } else {
+            format!("{path}?api-version={version}")
+        };
+        let request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("host", "localhost:9000")
+            .body(if body.is_null() {
+                Vec::new()
+            } else {
+                body.to_string().into()
+            })
+            .unwrap();
+        let reply = handle(&Fixture, &OWNER, &request, || Ok::<_, ()>(&mut db)).unwrap();
+        let result: Value = serde_json::from_slice(reply.body()).unwrap_or_default();
+        assert_eq!(reply.status().as_u16(), status, "{method} {path}: {result}");
+        result
+    };
+    send("PUT", &group, json!({"location":"eastus"}), 201);
+    assert_eq!(
+        send("POST", &check, name.clone(), 200)["nameAvailable"],
+        true
+    );
+    let account = json!({"location":"eastus","kind":"StorageV2","sku":{"name":"Standard_LRS"}});
+    let other = format!("{sub}/resourceGroups/other");
+    let doc = send("PUT", &base, account.clone(), 200);
+    assert_eq!(
+        doc["properties"]["primaryEndpoints"]["blob"],
+        "http://localhost:9000/_simulator/providers/azure/sample123/"
+    );
+    send("PUT", &other, json!({"location":"eastus"}), 201);
+    let duplicate = base.replace(&group, &other);
+    assert_eq!(
+        send("PUT", &duplicate, account.clone(), 409)["error"]["code"],
+        "StorageAccountAlreadyTaken"
+    );
+    send("GET", &duplicate, Value::Null, 404);
+    assert_eq!(doc["sku"]["tier"], "Standard");
+    assert_eq!(doc["properties"]["primaryLocation"], "eastus");
+    assert_eq!(
+        send("POST", &check, name.clone(), 200)["reason"],
+        "AlreadyExists"
+    );
+    send("PATCH", &base, json!({"tags":{"color":"blue"}}), 200);
+    assert_eq!(
+        send("GET", &base, Value::Null, 200)["tags"]["color"],
+        "blue"
+    );
+    send("PATCH", &base, json!({"sku":{"name":"Standard_ZRS"}}), 400);
+    for service in ["blobServices", "queueServices"] {
+        let path = format!("{base}/{service}/default");
+        assert_eq!(send("GET", &path, Value::Null, 200)["name"], "default");
+        send(
+            "PUT",
+            &path,
+            json!({"properties":{"cors":{"corsRules":[]}}}),
+            200,
+        );
+    }
+    assert_eq!(
+        send("GET", &format!("{base}/blobServices"), Value::Null, 200)["value"][0]["name"],
+        "default"
+    );
+    let containers = format!("{base}/blobServices/default/containers");
+    let container = format!("{containers}/demo");
+    send(
+        "PUT",
+        &container,
+        json!({"properties":{"metadata":{"color":"red"}}}),
+        201,
+    );
+    send(
+        "PATCH",
+        &container,
+        json!({"properties":{"metadata":{"color":"blue"}}}),
+        200,
+    );
+    let got = send("GET", &container, Value::Null, 200);
+    assert_eq!(got["properties"]["metadata"]["color"], "blue");
+    assert_eq!(send("GET", &containers, Value::Null, 200)["value"][0], got);
+    let queues = format!("{base}/queueServices/default/queues");
+    let queue = format!("{queues}/demo");
+    send(
+        "PUT",
+        &queue,
+        json!({"properties":{"metadata":{"color":"red"}}}),
+        400,
+    );
+    send("PUT", &queue, json!({}), 200);
+    assert_eq!(
+        send("GET", &queue, Value::Null, 200)["properties"]["approximateMessageCount"],
+        0
+    );
+    assert_eq!(
+        send("GET", &queues, Value::Null, 200)["value"][0]["name"],
+        "demo"
+    );
+    send("PUT", &format!("{queues}/demo2"), json!({}), 200);
+    let page = send(
+        "GET",
+        &format!("{queues}?api-version=2026-09-01&$maxpagesize=1&$filter=demo"),
+        Value::Null,
+        200,
+    );
+    assert_eq!(page["value"][0]["name"], "demo");
+    let next = page["nextLink"]
+        .as_str()
+        .unwrap()
+        .strip_prefix("http://localhost:9000/_simulator/providers/azure-arm")
+        .unwrap();
+    let last = send("GET", next, Value::Null, 200);
+    assert_eq!(last["value"][0]["name"], "demo2");
+    assert!(last.get("nextLink").is_none());
+    let wrong = send("GET", &next.replace("=demo&", "=other&"), Value::Null, 400);
+    assert_eq!(wrong["error"]["code"], "InvalidSkipToken");
+    send("DELETE", &queue, Value::Null, 204);
+    send("GET", &queue, Value::Null, 404);
+    send("DELETE", &container, Value::Null, 200);
+    send("GET", &container, Value::Null, 404);
+    send("PUT", &container, json!({}), 201);
+    send("PUT", &queue, json!({}), 200);
+    send("DELETE", &base, Value::Null, 200);
+    assert_eq!(send("POST", &check, name, 200)["nameAvailable"], true);
+    send("PUT", &base, account, 200);
+    for path in [&queues, &containers] {
+        assert_eq!(send("GET", path, Value::Null, 200)["value"], json!([]));
+    }
+    send(
+        "PUT",
+        &container,
+        json!({"properties":{"metadata":{"color":"green"}}}),
+        201,
+    );
+    send("PUT", &queue, json!({}), 200);
+    let tx = db.transaction().unwrap();
+    let blob = crate::blob::accounts::Account::at(&tx, "sample123");
+    assert_eq!(
+        blob.container("demo").unwrap().unwrap().metadata["color"],
+        "green"
+    );
+    assert!(
+        crate::queue::accounts::Account::at(&tx, "sample123")
+            .queue(&Fixture, "demo")
+            .unwrap()
+            .is_some()
+    );
 }

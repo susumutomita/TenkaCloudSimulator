@@ -231,10 +231,87 @@ impl Service {
     }
 }
 
+const DIRECTORY: &[Attachment] = &[
+    ("ds.AddTagsToResource", Hook::Handle(generic)),
+    ("ds.RemoveTagsFromResource", Hook::Handle(generic)),
+    (
+        "ds.ListTagsForResource",
+        Hook::Handle(|q, input, out| {
+            // directoryPreflight treats Limit=0 as omitted on both directory lists.
+            if input.get("Limit") == Some(&Canonical::Integer(0)) {
+                let mut fields = q.input.clone();
+                fields.remove("Limit");
+                return Ok(out.list_tags(&crate::tagging::tagged(q)?, &fields)?);
+            }
+            generic(q, input, out)
+        }),
+    ),
+    // For a directory tag the resolved row already names the directory itself.
+    (
+        "ds.AddTagsToResource.authorizeResource",
+        Hook::Target(|_, arn| arn.to_owned()),
+    ),
+    (
+        "ds.RemoveTagsFromResource.authorizeResource",
+        Hook::Target(|_, arn| arn.to_owned()),
+    ),
+    (
+        "ds.ListTagsForResource.authorizeResource",
+        Hook::Target(|_, arn| arn.to_owned()),
+    ),
+    (
+        "ds.DescribeDirectories",
+        Hook::Handle(|q, input, out| {
+            if matches!(q.input.get("DirectoryIds"), Some(Raw::Array(ids)) if ids.is_empty()) {
+                return Err(Failure::from(Fault::invalid(
+                    "DirectoryIds must not be an empty list.",
+                ))
+                .into());
+            }
+            // Directory Service treats zero as an omitted page size.
+            if input.get("Limit") == Some(&Canonical::Integer(0)) {
+                let mut normalized = input.clone();
+                normalized.remove("Limit");
+                return generic(q, &normalized, out);
+            }
+            generic(q, input, out)
+        }),
+    ),
+];
+
 /// The functions of the services that live in this crate.
 pub(crate) fn own(model: &str) -> Vec<Attachment> {
     let mut hooks = crate::checks::attached(model);
     match model {
+        "acm" => hooks.extend([
+            (
+                "acm.DescribeCertificate",
+                Hook::Handle(crate::list::certificates::describe),
+            ),
+            (
+                "acm.RemoveTagsFromCertificate.handle",
+                Hook::Handle(crate::tagging::remove_certificate_tags),
+            ),
+        ]),
+        "acm-pca" => hooks.extend([
+            (
+                "acm-pca.DescribeCertificateAuthority",
+                Hook::Handle(crate::list::certificates::describe),
+            ),
+            (
+                "acm-pca.UntagCertificateAuthority.handle",
+                Hook::Handle(crate::tagging::remove_certificate_tags),
+            ),
+        ]),
+        "location" => hooks.extend_from_slice(crate::table::inventory::LOCATION),
+        "datazone" => hooks.push((
+            "datazone.DeleteProject.checkInUse",
+            Hook::Stored(crate::checks::project_unused),
+        )),
+        "codeguru-reviewer" => hooks.push((
+            "codeguru-reviewer.ListRepositoryAssociations.keep",
+            Hook::Keep(crate::checks::association_matches),
+        )),
         "appstream" => hooks.extend_from_slice(crate::table::appstream::HOOKS),
         "tnb" => hooks.extend_from_slice(crate::table::TNB_HOOKS),
         "bedrock" => hooks.extend_from_slice(crate::bedrock::HOOKS),
@@ -259,24 +336,7 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         )),
         "connect" => hooks.extend_from_slice(crate::connect::HOOKS),
         "controltower" => hooks.extend_from_slice(crate::controltower::HOOKS),
-        "ds" => hooks.push((
-            "ds.DescribeDirectories",
-            Hook::Handle(|q, input, out| {
-                if matches!(q.input.get("DirectoryIds"), Some(Raw::Array(ids)) if ids.is_empty()) {
-                    return Err(Failure::from(Fault::invalid(
-                        "DirectoryIds must not be an empty list.",
-                    ))
-                    .into());
-                }
-                // Directory Service treats zero as an omitted page size.
-                if input.get("Limit") == Some(&Canonical::Integer(0)) {
-                    let mut normalized = input.clone();
-                    normalized.remove("Limit");
-                    return generic(q, &normalized, out);
-                }
-                generic(q, input, out)
-            }),
-        )),
+        "ds" => hooks.extend_from_slice(DIRECTORY),
         "pcs" => hooks.extend_from_slice(crate::pcs::HOOKS),
         "signer" => hooks.extend([
             ("signer.GetSigningProfile", Hook::Handle(generic)),
@@ -308,6 +368,20 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "managedblockchain" => hooks.extend_from_slice(crate::managedblockchain::HOOKS),
         // Only stored metadata. No reads of servers, live ports or workflow steps.
         "transfer" => hooks.extend([
+            (
+                "transfer.CreateProfile",
+                Hook::Handle(|q, input, out| {
+                    if text(q.input, "As2Id").contains([' ', '\t', '\n', '\r']) {
+                        return Err(Failure::from(Fault::invalid(
+                            "The As2Id cannot include spaces.",
+                        ))
+                        .into());
+                    }
+                    generic(q, input, out)
+                }),
+            ),
+            ("transfer.UpdateProfile", Hook::Handle(generic)),
+            ("transfer.DeleteProfile", Hook::Handle(generic)),
             ("transfer.ListProfiles", Hook::Handle(generic)),
             ("transfer.DescribeProfile", Hook::Handle(generic)),
             ("transfer.ListWorkflows", Hook::Handle(generic)),
@@ -328,12 +402,50 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
                 }),
             ),
         ]),
-        "elementalinference" => hooks.extend_from_slice(crate::table::inventory::ELEMENTAL),
-        "eks" => hooks.push((
-            "eks.ListClusters.handle",
-            Hook::Handle(crate::table::inventory::clusters),
-        )),
+        "comprehendmedical" => hooks.extend_from_slice(crate::table::inventory::jobs::HOOKS),
+        "efs" => hooks.extend_from_slice(crate::checks::storage::EFS_TAGS),
+        "notifications" => hooks.extend_from_slice(crate::table::inventory::notifications::HOOKS),
+        "datasync" => hooks.extend_from_slice(crate::table::inventory::datasync::HOOKS),
+        "fsx" => hooks.extend_from_slice(crate::table::inventory::fsx::HOOKS),
+        "elementalinference" => {
+            hooks.extend_from_slice(crate::table::inventory::ELEMENTAL);
+            hooks.extend_from_slice(crate::table::inventory::questions::HOOKS);
+        }
+        "eks" => {
+            for key in [
+                "eks.ListClusters.handle",
+                "eks.ListFargateProfiles.handle",
+                "eks.ListNodegroups.handle",
+            ] {
+                hooks.push((key, Hook::Handle(crate::table::inventory::clusters)));
+            }
+        }
         "forecast" => hooks.extend_from_slice(crate::forecast::HOOKS),
+        "scheduler" => hooks.extend_from_slice(crate::inventory::GROUPS),
+        "mgh" => hooks.extend_from_slice(crate::inventory::MIGRATION),
+        "discovery" => hooks.extend_from_slice(crate::inventory::DISCOVERY),
+        "network-firewall" => hooks.extend([
+            ("network-firewall.ListFirewalls.handle",Hook::Handle(crate::inventory::firewalls)),
+            ("network-firewall.ListFirewallPolicies",Hook::Handle(generic)),
+            ("network-firewall.ListTLSInspectionConfigurations",Hook::Handle(generic)),
+            ("network-firewall.ListRuleGroups",Hook::Handle(|q,input,out|{q.call.service.checked(q.call.spec,&mut q.input.clone(),q.env.now)?;generic(q,input,out)})),
+            ("network-firewall.ListRuleGroups.check",Hook::Check(|input|{
+                if text(input,"Scope")=="MANAGED"{
+                    return Err(fault("validation","InvalidRequestException","AWS managed rule groups are not supported by the simulator."))
+                }
+                Ok(())
+            })),
+            ("network-firewall.TagResource",Hook::Handle(|q,input,out|{q.call.service.checked(q.call.spec,&mut q.input.clone(),q.env.now)?;generic(q,input,out)})),
+            ("network-firewall.TagResource.check",Hook::Check(|input|{
+                if let Some(Raw::Array(tags))=input.get("Tags")
+                    && tags.iter().any(|v|matches!(v,Raw::Object(tag) if text(tag,"Key").to_ascii_lowercase().starts_with("aws:"))){
+                    return Err(fault("validation","InvalidRequestException","Tag keys must not start with aws:, which is reserved for AWS use."))
+                }
+                Ok(())
+            })),
+            ("network-firewall.UntagResource",Hook::Handle(generic)),
+            ("network-firewall.ListTagsForResource",Hook::Handle(generic)),
+        ]),
         "neptune-graph" => hooks.extend_from_slice(crate::inventory::GRAPHS),
         "launch-wizard" => hooks.extend_from_slice(crate::inventory::DEPLOYMENTS),
         "datapipeline" => hooks.extend_from_slice(crate::inventory::PIPELINES),
@@ -349,10 +461,13 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
             Hook::Check(|fields| crate::table::lattice::validate_text(fields)),
         )),
         "resource-explorer-2" => hooks.extend_from_slice(crate::resource_explorer::HOOKS),
-        "storagegateway" => hooks.push((
-            "storagegateway.AddTagsToResource.check",
-            Hook::Check(crate::checks::storage::add_tags),
-        )),
+        "storagegateway" => {
+            hooks.extend_from_slice(crate::checks::storage::READS);
+            hooks.push((
+                "storagegateway.AddTagsToResource.check",
+                Hook::Check(crate::checks::storage::add_tags),
+            ));
+        }
         "security-ir" => hooks.extend_from_slice(crate::security_ir::HOOKS),
         "opensearchserverless" => hooks.extend_from_slice(crate::tagging::COLLECTION_CHECKS),
         "redshift" => hooks.extend(

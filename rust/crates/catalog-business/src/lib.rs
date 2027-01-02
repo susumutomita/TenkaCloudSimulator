@@ -4,6 +4,7 @@ pub use tenka_sim_aws_catalog::sector::BUSINESS as SECTOR;
 mod chime_identity;
 mod qbusiness;
 mod quicksight;
+mod supplychain;
 mod workmail;
 
 pub use qbusiness::MAPPING as CHAT_MODEL;
@@ -15,6 +16,7 @@ pub fn hooks(model: &str) -> &'static [Attachment] {
         "chime-sdk-identity" => chime_identity::HOOKS,
         "qbusiness" => qbusiness::HOOKS,
         "quicksight" => quicksight::HOOKS,
+        "supplychain" => supplychain::HOOKS,
         "workmail" => workmail::HOOKS,
         _ => &[],
     }

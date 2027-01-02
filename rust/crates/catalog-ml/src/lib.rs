@@ -4,6 +4,7 @@ pub use tenka_sim_aws_catalog::sector::ML as SECTOR;
 mod agentcore;
 mod forecast;
 mod healthlake;
+mod lex;
 mod personalize;
 pub mod polly;
 
@@ -20,6 +21,7 @@ pub fn hooks(model: &str) -> &'static [Attachment] {
         "forecast" => forecast::serve::HOOKS,
         "forecastquery" => forecast::serve::QUERY,
         "healthlake" => healthlake::HOOKS,
+        "lexv2-models" => lex::HOOKS,
         "personalize" => personalize::HOOKS,
         "personalize-runtime" => personalize::RUNTIME,
         "polly" => polly::serve::HOOKS,

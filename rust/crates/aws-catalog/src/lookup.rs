@@ -259,7 +259,9 @@ impl Lookup<'_, '_, '_, '_> {
             guard(self, &row, p)?;
         } else if self.model() == "rds" && self.call.spec["Guard"].is_string() {
             crate::rds::instance::guard(self, &row)?;
-        } else if !self.call.spec["Guard"].is_null() || self.model() == "acm" {
+        } else if !self.call.spec["Guard"].is_null()
+            || (self.model() == "acm" && self.call.name != "DescribeCertificate")
+        {
             return Err(self.unsupported());
         }
         Ok((row, parent))

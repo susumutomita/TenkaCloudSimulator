@@ -117,7 +117,11 @@ impl Policy {
         if seconds == 0 && self.exact {
             return Ok(60);
         }
-        deadline(seconds).ok_or(INVALID)
+        deadline(seconds).ok_or(Error(
+            400,
+            "INVALID_ARGUMENT",
+            "Subscription.ackDeadlineSeconds must be from 10 to 600.",
+        ))
     }
     pub fn delay(&self, failures: i64) -> i64 {
         let Some((min, max)) = self.retry else {
@@ -166,7 +170,7 @@ pub(super) fn patch(tx: &Transaction<'_>, q: &Checked<'_>, id: &str, now: i64) -
         .as_str()
         .is_some_and(|n| !n.is_empty() && n != resource("subscriptions", id))
     {
-        return Err(INVALID);
+        return Err(SUBSCRIPTION_NAME);
     }
     let mut stored = json!({"ackDeadlineSeconds":s.deadline,"enableMessageOrdering":s.ordered});
     s.policy.write(&mut stored);

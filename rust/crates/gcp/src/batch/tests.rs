@@ -314,6 +314,19 @@ fn read_saved_job_through_batch_http() -> Result<()> {
         json!({"jobs":[]})
     );
     assert!(!owns("/batch/storage/v1"));
+    // This saved RUNNING state is a fixture only. No worker can settle it.
+    for request in [
+        http::Request::post(format!("{base}/b:cancel")),
+        http::Request::delete(format!("{base}/b")),
+    ] {
+        let reply = handle(
+            &mut db,
+            &Clock,
+            crate::OWNER.get(),
+            &request.body(Vec::new()).unwrap(),
+        );
+        assert_eq!(reply.status(), 501);
+    }
     let create = http::Request::post(base).body(Vec::new()).unwrap();
     assert_eq!(
         handle(&mut db, &Clock, crate::OWNER.get(), &create).status(),

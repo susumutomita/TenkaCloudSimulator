@@ -7371,6 +7371,8 @@ REQUIRED_SOURCE_SCOPES['MigrationHubTracking'] = {
     'internal/aws/catalog/services_migration_test.go',
     'internal/aws/catalog/migration_inventory.go',
     'internal/aws/catalog/migration_workflow.go',
+    'rust/crates/aws-catalog/src/inventory.rs',
+    'rust/crates/aws-catalog/src/inventory/migration.rs',
     'internal/aws/catalog/discovery_import.go',
     'internal/aws/catalog/discovery_configurations.go',
     'internal/aws/catalog/migration_inventory_test.go',
@@ -10794,6 +10796,8 @@ REQUIRED_MUTANTS['UserNotificationsDelivery'] = {
     'AdvancePastHorizon',
 }
 REQUIRED_SOURCE_SCOPES['UserNotificationsDelivery'] = {
+    'rust/crates/aws-catalog/src/table/inventory/notifications.rs',
+    'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
     'internal/aws/catalog/notifications.go',
     'internal/aws/catalog/notifications_events.go',
     'internal/aws/catalog/notifications_test.go',
@@ -11111,6 +11115,8 @@ REQUIRED_MUTANTS['DataSyncExecutions'] = {
     'QueueWhenQueueingDisabled',
 }
 REQUIRED_SOURCE_SCOPES['DataSyncExecutions'] = {
+    'rust/crates/aws-catalog/src/table/inventory/datasync.rs',
+    'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
     'internal/aws/catalog/datasync.go',
     'internal/aws/catalog/datasync_task.go',
     'internal/aws/catalog/datasync_test.go',
@@ -11155,6 +11161,8 @@ REQUIRED_MUTANTS['ComprehendMedicalJobs'] = {
     'DescribeAcrossRegions',
 }
 REQUIRED_SOURCE_SCOPES['ComprehendMedicalJobs'] = {
+    'rust/crates/aws-catalog/src/table/inventory/jobs.rs',
+    'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
     'internal/aws/catalog/comprehendmedical.go',
     'internal/aws/catalog/comprehendmedical_phi.go',
     'internal/aws/catalog/comprehendmedical_phi_job.go',
@@ -14787,6 +14795,9 @@ REQUIRED_SOURCE_SCOPES['LexDialogLifecycle'] = {
     'internal/aws/catalog/services.go',
     'internal/aws/catalog/services_ml.go',
     'internal/server/web/app.js',
+    'rust/crates/catalog-ml/src/lex/input.rs',
+    'rust/crates/catalog-ml/src/lex/mod.rs',
+    'rust/crates/catalog-ml/src/lex/rows.rs',
     'test/e2e/aws_catalog_fixtures.py',
     'test/e2e/catalog_fixtures/lexv2-models.json',
     'test/e2e/catalog_fixtures/lexv2-runtime.json',
@@ -15358,6 +15369,7 @@ REQUIRED_MUTANTS['NetworkFirewallFirewalls'] = {
     'StoredAssociationCount',
 }
 REQUIRED_SOURCE_SCOPES['NetworkFirewallFirewalls'] = {
+    'rust/crates/aws-catalog/src/inventory.rs',
     'internal/aws/catalog/network_firewall.go',
     'internal/aws/catalog/network_firewall_endpoints.go',
     'internal/aws/catalog/network_firewall_evaluate.go',
@@ -16742,6 +16754,8 @@ REQUIRED_SOURCE_SCOPES['SupplyChainLake'] = {
     'internal/aws/catalog/supplychain_test.go',
     'internal/aws/supplychain_s3.go',
     'internal/aws/supplychain_s3_test.go',
+    'rust/crates/catalog-business/src/supplychain/mod.rs',
+    'rust/crates/catalog-business/src/supplychain/schema.rs',
     'test/e2e/catalog_fixtures/supplychain.json',
     'test/e2e/supplychain_workflow.py',
 }
@@ -25836,6 +25850,15 @@ for _owners, _files in (
     (
         (
             'CatalogResourceLifecycle',
+        ),
+        (
+            'rust/crates/aws-catalog/src/table/inventory/fsx.rs',
+            'rust/crates/aws-catalog/src/table/inventory/questions.rs',
+        ),
+    ),
+    (
+        (
+            'CatalogResourceLifecycle',
             'ARCSafetyRules',
         ),
         (
@@ -26194,8 +26217,10 @@ for _owners, _files in (
             'rust/crates/azure/src/dataplane.rs',
             'rust/crates/gcp/src/bigquery/mod.rs',
             'rust/crates/gcp/src/bigquery/datasets.rs',
+            'rust/crates/gcp/src/bigquery/metadata.rs',
             'rust/crates/gcp/src/bigquery/service.rs',
             'rust/crates/gcp/tests/bigquery_datasets.rs',
+            'rust/crates/simulator/tests/gcp_bigquery.rs',
             'rust/crates/gcp/src/cloudfunctions/mod.rs',
             'rust/crates/gcp/src/cloudscheduler/mod.rs',
             'rust/crates/gcp/src/cloudtasks/mod.rs',
@@ -26689,7 +26714,7 @@ for _owners, _files in (
         if _owner in REQUIRED_SOURCE_SCOPES:
             REQUIRED_SOURCE_SCOPES[_owner].update(_files)
 
-# Read-only Batch inventory and operation metadata (#1271)
+# Batch inventory, job state and operation metadata (#1271)
 for _owner in ('CatalogResourceLifecycle', 'GCPServiceOperations'):
     if _owner in REQUIRED_SOURCE_SCOPES:
         REQUIRED_SOURCE_SCOPES[_owner].update({
@@ -26698,6 +26723,7 @@ for _owner in ('CatalogResourceLifecycle', 'GCPServiceOperations'):
             'rust/crates/simulator/tests/gcp_batch.rs',
             'rust/crates/gcp/src/batch/mod.rs',
             'rust/crates/gcp/src/batch/tests.rs',
+            'rust/crates/gcp/src/batch/withdraw.rs',
         })
 
 # Bigtable, Dataflow and Workflows of the Rust build (#1271)

@@ -1,6 +1,8 @@
-//! BigQuery metadata. Only dataset reads are registered for HTTP dispatch.
+//! BigQuery metadata. The HTTP surface ends at dataset and table metadata.
 mod datasets;
-pub use datasets::{capabilities, dataset_response, handle, owns, read_datasets};
+mod metadata;
+pub use datasets::{dataset_response, read_datasets};
+pub use metadata::{capabilities, handle, owns};
 pub mod parse;
 pub mod value;
 
@@ -228,11 +230,20 @@ pub fn describe(c: &Collection<'_>, r: &Record, detail: bool) -> Value {
 }
 
 pub fn list(c: &Collection<'_>, all: bool, token: &str, size: Option<usize>) -> Result<Value> {
+    list_with_size(c, all, token, Ok(size))
+}
+
+fn list_with_size(
+    c: &Collection<'_>,
+    all: bool,
+    token: &str,
+    size: Result<Option<usize>>,
+) -> Result<Value> {
     let prefix = c
         .dataset
         .map_or_else(|| "datasets\n".to_owned(), |d| format!("tables/{}\n", d.id));
     let after = page_after(token, &prefix)?;
-    Ok(list_page(c, all, &after, size, &prefix))
+    Ok(list_page(c, all, &after, size?, &prefix))
 }
 
 fn page_after(token: &str, prefix: &str) -> Result<String> {

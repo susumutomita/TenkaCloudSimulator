@@ -8,6 +8,7 @@ pub(crate) mod sagemaker_config;
 mod sagemaker_metadata;
 mod sagemaker_project;
 mod service;
+pub(crate) use service::location_pricing;
 pub(crate) mod storage;
 mod transcribe;
 mod translate;
@@ -63,6 +64,39 @@ static CHECKS: &[Check] = &[
 
 /// Checks of services that are served operation by operation.
 static ATTACHED: &[Check] = &[
+    Check {
+        sites: &[
+            "datazone.CreateProject.check",
+            "datazone.UpdateProject.check",
+        ],
+        code: Some("ValidationException"),
+        run: service::datazone_project,
+    },
+    Check {
+        sites: &[
+            "imagebuilder.ListImageRecipes.check",
+            "imagebuilder.ListImagePipelines.check",
+            "imagebuilder.ListInfrastructureConfigurations.check",
+        ],
+        code: Some("InvalidRequestException"),
+        run: service::image_inventory,
+    },
+    Check {
+        sites: &[
+            "location.CreatePlaceIndex.check",
+            "location.CreateRouteCalculator.check",
+        ],
+        code: Some("ValidationException"),
+        run: service::location_provider,
+    },
+    Check {
+        sites: &[
+            "location.UpdatePlaceIndex.check",
+            "location.UpdateRouteCalculator.check",
+        ],
+        code: Some("ValidationException"),
+        run: service::location_pricing,
+    },
     Check {
         sites: &["comprehend.TagResource.check"],
         code: Some("InvalidRequestException"),
@@ -134,6 +168,25 @@ static ATTACHED: &[Check] = &[
         code: Some("ValidationException"),
         run: |input| service::findings_filter(input),
     },
+    Check {
+        sites: &["iotwireless.TagResource.check"],
+        code: Some("ValidationException"),
+        run: service::wireless_tags,
+    },
+    Check {
+        sites: &["kinesis.CreateStream.check"],
+        code: Some("InvalidArgumentException"),
+        run: |v| service::kinesis_capacity(v),
+    },
+    Check {
+        sites: &[
+            "kinesis.DescribeStreamSummary.check",
+            "kinesis.DeleteStream.check",
+        ],
+        code: Some("InvalidArgumentException"),
+        run: service::kinesis_stream,
+    },
+    batch_metadata::SERVICE_ENVIRONMENT,
     batch_metadata::SCHEDULING_POLICY,
     batch_metadata::CONSUMABLE_RESOURCE,
     personalize::DATASET,
@@ -159,6 +212,19 @@ static ATTACHED: &[Check] = &[
 ];
 
 pub(crate) fn attached(model: &str) -> Vec<crate::attach::Attachment> {
+    if model == "cloudtrail" {
+        use crate::attach::Hook;
+        return vec![
+            (
+                "cloudtrail.CreateTrail.check",
+                Hook::Check(service::trail_create),
+            ),
+            (
+                "cloudtrail.UpdateTrail.check",
+                Hook::Check(service::no_organization_trail),
+            ),
+        ];
+    }
     let of = |site: &str| site.split_once('.').is_some_and(|(name, _)| name == model);
     ATTACHED
         .iter()
@@ -240,4 +306,57 @@ fn every_site_exists_once_and_incomplete_services_stay_unavailable() {
         assert_eq!(spec[key], id.as_str());
         assert!(crate::table::supported(&service, op), "{id}");
     }
+}
+
+pub(crate) fn project_unused(
+    _: &mut crate::lookup::Lookup<'_, '_, '_, '_>,
+    tx: &rusqlite::Transaction<'_>,
+    row: &mut crate::store::Row,
+) -> crate::references::Result<()> {
+    for (sql, what) in [
+        (
+            "SELECT EXISTS(SELECT 1 FROM aws_datazone_asset_types WHERE project=?1)",
+            "asset types",
+        ),
+        (
+            "SELECT EXISTS(SELECT 1 FROM aws_datazone_assets WHERE project=?1)",
+            "assets",
+        ),
+        (
+            "SELECT EXISTS(SELECT 1 FROM aws_datazone_requests WHERE owner=?1 OR subscriber=?1)",
+            "subscription requests",
+        ),
+    ] {
+        if tx.query_row(sql, [&row.arn], |r| r.get::<_, bool>(0))? {
+            return Err(Failure {
+                fault: Fault::invalid(format!(
+                    "Project {} still has {what}; delete them first.",
+                    row.id
+                )),
+                code: Some("ValidationException".into()),
+                fields: Fields::new(),
+            }
+            .into());
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn association_matches(input: &crate::attach::Input, doc: &Fields) -> bool {
+    use crate::{raw::Raw, value::Canonical};
+    !matches!(doc.get("olderThanListed"), Some(Raw::Bool(true)))
+        && [
+            ("ProviderTypes", "ProviderType"),
+            ("States", "State"),
+            ("Names", "Name"),
+            ("Owners", "Owner"),
+        ]
+        .iter()
+        .all(|&(filter, field)| match input.get(filter) {
+            None => true,
+            Some(Canonical::Array(values)) => values.iter().any(
+                |value| matches!(value,Canonical::String(v) if v == crate::attach::text(doc,field)),
+            ),
+            _ => false,
+        })
 }
