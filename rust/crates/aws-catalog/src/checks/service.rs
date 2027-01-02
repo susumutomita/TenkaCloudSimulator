@@ -72,6 +72,20 @@ pub(super) fn emr_serverless_image_scope(input: &Fields) -> Result<(), Fault> {
 }
 
 pub(super) fn comprehend_tags(input: &mut Fields) -> Result<(), Fault> {
+    tag_prefix(
+        input,
+        "Tag keys must not start with aws:, which is reserved.",
+    )
+}
+
+pub(super) fn wireless_tags(input: &mut Fields) -> Result<(), Fault> {
+    tag_prefix(
+        input,
+        "Tag keys must not start with the reserved prefix aws:.",
+    )
+}
+
+fn tag_prefix(input: &Fields, message: &'static str) -> Result<(), Fault> {
     if let Some(Raw::Array(tags)) = input.get("Tags") {
         for tag in tags {
             if let Raw::Object(pair) = tag
@@ -79,9 +93,7 @@ pub(super) fn comprehend_tags(input: &mut Fields) -> Result<(), Fault> {
                     .get(..4)
                     .is_some_and(|p| p.eq_ignore_ascii_case("aws:"))
             {
-                return Err(Fault::invalid(
-                    "Tag keys must not start with aws:, which is reserved.",
-                ));
+                return Err(Fault::invalid(message));
             }
         }
     }
@@ -178,6 +190,60 @@ pub(super) fn thin_client_metadata(input: &mut Fields) -> Result<(), Fault> {
         return Err(Fault::invalid(
             "Tag keys that begin with aws: are reserved for AWS use.",
         ));
+    }
+    Ok(())
+}
+
+pub(super) fn trail_create(input: &mut Fields) -> crate::attach::Checked {
+    let valid = matches!(input.get("Name"), Some(Raw::String(name))
+        if (3..=128).contains(&name.len())
+        && name.split(['.', '_', '-']).all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric()))
+        && name.parse::<std::net::Ipv4Addr>().is_err());
+    if !valid {
+        return Err(crate::attach::refuse(
+            "InvalidTrailNameException",
+            "Trail names have 3-128 ASCII letters, digits, periods, underscores or dashes, start and end with a letter or digit, have no adjacent symbols and are not IP addresses.",
+        ));
+    }
+    no_organization_trail(input)
+}
+
+pub(super) fn no_organization_trail(input: &mut Fields) -> crate::attach::Checked {
+    if matches!(input.get("IsOrganizationTrail"), Some(Raw::Bool(true))) {
+        return Err(crate::attach::refuse(
+            "OrganizationsNotInUseException",
+            "The simulator account is not a member of an organization, so organization trails are not available.",
+        ));
+    }
+    Ok(())
+}
+
+pub(super) fn kinesis_capacity(input: &Fields) -> Result<(), Fault> {
+    let on_demand = matches!(input.get("StreamModeDetails"), Some(Raw::Object(details))
+        if matches!(details.get("StreamMode"), Some(Raw::String(mode)) if mode == "ON_DEMAND"));
+    match (on_demand, input.contains_key("ShardCount")) {
+        (true, true) => Err(Fault::invalid(
+            "ShardCount is not accepted for an ON_DEMAND stream.",
+        )),
+        (false, false) => Err(Fault::invalid(
+            "Specify ShardCount for a provisioned stream or StreamModeDetails ON_DEMAND.",
+        )),
+        _ => Ok(()),
+    }
+}
+
+pub(super) fn kinesis_stream(input: &mut Fields) -> Result<(), Fault> {
+    if let Some(Raw::String(arn)) = input.get("StreamARN") {
+        if let Some(Raw::String(name)) = input.get("StreamName")
+            && !arn.ends_with(&format!(":stream/{name}"))
+        {
+            return Err(Fault::invalid(
+                "StreamName and StreamARN must identify the same stream.",
+            ));
+        }
+        let arn = arn.clone();
+        input.remove("StreamARN");
+        input.insert("StreamName".into(), Raw::String(arn));
     }
     Ok(())
 }

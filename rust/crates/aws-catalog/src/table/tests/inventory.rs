@@ -690,3 +690,263 @@ fn resource_collection_removal_is_atomic() {
         json!(["blue"])
     );
 }
+
+#[test]
+fn trail_metadata_checks_names_and_organization_before_storage() {
+    let db = store::testing::db();
+    let service = crate::load("cloudtrail").unwrap().with_service_checks();
+    assert!(!supported(&service, "StartLogging"));
+    assert!(!supported(&service, "StopLogging"));
+    let mut send = inventory_dispatch(
+        &db,
+        service,
+        "com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101",
+    );
+    for name in ["ab", "a.-b", "abc_", "-abc", "192.0.2.1", &"a".repeat(129)] {
+        let err = send(
+            "CreateTrail",
+            json!({"Name":name,"S3BucketName":"sample-bucket"}),
+            400,
+        );
+        assert_eq!(err["__type"], "InvalidTrailNameException");
+    }
+    let name = "sample.a_b-c";
+    let input = json!({"Name":name,"S3BucketName":"sample-bucket"});
+    let mut org = input.clone();
+    org["IsOrganizationTrail"] = json!(true);
+    assert_eq!(
+        send("CreateTrail", org.clone(), 400)["__type"],
+        "OrganizationsNotInUseException"
+    );
+    let created = send("CreateTrail", input.clone(), 200);
+    assert_eq!(created["Name"], name);
+    send("CreateTrail", input, 400);
+    assert_eq!(
+        send("UpdateTrail", org, 400)["__type"],
+        "OrganizationsNotInUseException"
+    );
+    send(
+        "UpdateTrail",
+        json!({"Name":name,"S3KeyPrefix":"sample"}),
+        200,
+    );
+    let trail = send("GetTrail", json!({"Name":name}), 200);
+    assert_eq!(trail["Trail"]["S3KeyPrefix"], "sample");
+    assert_eq!(trail["Trail"]["S3BucketName"], "sample-bucket");
+    assert_eq!(
+        send("ListTrails", json!({}), 200)["Trails"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        send("DescribeTrails", json!({}), 200)["trailList"][0]["TrailARN"],
+        created["TrailARN"]
+    );
+}
+
+#[test]
+fn stream_metadata_checks_capacity_and_resolves_arn() {
+    let db = store::testing::db();
+    let service = crate::load("kinesis").unwrap().with_service_checks();
+    assert!(!supported(&service, "PutRecord"));
+    let mut send = inventory_dispatch(&db, service, "Kinesis_20131202");
+    let name = json!({"StreamName":"sample"});
+    let mode = json!({"StreamMode":"ON_DEMAND"});
+    for input in [
+        name.clone(),
+        json!({"StreamName":"sample","ShardCount":1,"StreamModeDetails":mode}),
+    ] {
+        assert_eq!(
+            send("CreateStream", input, 400)["__type"],
+            "InvalidArgumentException"
+        );
+    }
+    send(
+        "CreateStream",
+        json!({"StreamName":"sample","ShardCount":2}),
+        200,
+    );
+    let summary = send("DescribeStreamSummary", name.clone(), 200);
+    let details = &summary["StreamDescriptionSummary"];
+    assert_eq!(details["OpenShardCount"], 2);
+    let arn = json!({"StreamARN":details["StreamARN"]});
+    assert_eq!(send("DescribeStreamSummary", arn.clone(), 200), summary);
+    for op in ["DescribeStreamSummary", "DeleteStream"] {
+        assert_eq!(
+            send(
+                op,
+                json!({"StreamARN":details["StreamARN"],"StreamName":"other"}),
+                400
+            )["__type"],
+            "InvalidArgumentException"
+        );
+    }
+    assert_eq!(
+        send("ListStreams", json!({}), 200)["StreamNames"],
+        json!(["sample"])
+    );
+    let resource = &details["StreamARN"];
+    let list = json!({"ResourceARN":resource});
+    send(
+        "TagResource",
+        json!({"ResourceARN":resource,"Tags":{"owner":"sample"}}),
+        200,
+    );
+    assert_eq!(
+        send("ListTagsForResource", list.clone(), 200)["Tags"],
+        json!([{"Key":"owner","Value":"sample"}])
+    );
+    send(
+        "UntagResource",
+        json!({"ResourceARN":resource,"TagKeys":["owner"]}),
+        200,
+    );
+    assert_eq!(send("ListTagsForResource", list, 200)["Tags"], json!([]));
+    send("DeleteStream", arn, 200);
+    send(
+        "CreateStream",
+        json!({"StreamName":"sample","StreamModeDetails":mode}),
+        200,
+    );
+    assert_eq!(
+        send("DescribeStreamSummary", name, 200)["StreamDescriptionSummary"]["StreamModeDetails"],
+        mode
+    );
+}
+
+#[test]
+fn batch_service_environment_stores_disabled_capacity() {
+    let db = store::testing::db();
+    let mut send = rest(&db, "batch");
+    let capacity = |n| json!([{"capacityUnit":"NUM_INSTANCES","maxCapacity":n}]);
+    let create = |name| {
+        Some(
+            json!({"serviceEnvironmentName":name,"serviceEnvironmentType":"SAGEMAKER_TRAINING","state":"DISABLED","capacityLimits":capacity(1)}),
+        )
+    };
+    send("/v1/createserviceenvironment", create("bad.name"), 400);
+    send("/v1/createserviceenvironment", create("sample"), 200);
+    send(
+        "/v1/updateserviceenvironment",
+        Some(json!({"serviceEnvironment":"sample","capacityLimits":capacity(2)})),
+        200,
+    );
+    let result = send("/v1/describeserviceenvironments", Some(json!({})), 200);
+    let row = &result["serviceEnvironments"][0];
+    assert_eq!(row["state"], "DISABLED");
+    assert_eq!(row["capacityLimits"], capacity(2));
+    send(
+        "/v1/deleteserviceenvironment",
+        Some(json!({"serviceEnvironment":"sample"})),
+        200,
+    );
+    assert_eq!(
+        send("/v1/describeserviceenvironments", Some(json!({})), 200)["serviceEnvironments"],
+        json!([])
+    );
+}
+
+#[test]
+fn wireless_profile_tags_reject_reserved_prefix_without_replacing_tags() {
+    let arn = "arn:aws:iotwireless:us-east-1:000000000000:ServiceProfile/123";
+    let db = record(
+        "iotwireless",
+        "serviceProfile",
+        "123",
+        arn,
+        json!({"Id":"123","Arn":arn,"Name":"sample"}),
+    );
+    let service = crate::load("iotwireless").unwrap().with_service_checks();
+    let mut send = inventory_bytes(&db, service);
+    let path = format!("/tags?resourceArn={arn}");
+    let req = |builder: http::request::Builder, body: Value| {
+        builder
+            .header("x-simulator-service", "iotwireless")
+            .header("content-type", "application/json")
+            .body(if body.is_null() {
+                vec![]
+            } else {
+                body.to_string().into_bytes()
+            })
+            .unwrap()
+    };
+    let tags = json!({"Tags":[{"Key":"owner","Value":"sample"}]});
+    send(req(Request::post(&path), tags.clone()), 204);
+    let bad = json!({"Tags":[{"Key":"AwS:owner","Value":"bad"}]});
+    let err = send(req(Request::post(&path), bad), 400);
+    assert!(
+        String::from_utf8_lossy(&err)
+            .contains("Tag keys must not start with the reserved prefix aws:.")
+    );
+    let read = req(Request::get(&path), Value::Null);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&send(read.clone(), 200)).unwrap(),
+        tags
+    );
+    send(
+        req(
+            Request::delete(format!("{path}&tagKeys=owner")),
+            Value::Null,
+        ),
+        204,
+    );
+    assert_eq!(
+        serde_json::from_slice::<Value>(&send(read, 200)).unwrap(),
+        json!({"Tags":[]})
+    );
+}
+
+#[test]
+fn batch_scheduling_policy_rejects_invalid_reservation_without_mutation() {
+    let db = store::testing::db();
+    let mut send = rest(&db, "batch");
+    let created = send(
+        "/v1/createschedulingpolicy",
+        Some(json!({"name":"sample"})),
+        200,
+    );
+    let arn = created["arn"].as_str().unwrap();
+    let update = |n| Some(json!({"arn":arn,"fairsharePolicy":{"computeReservation":n}}));
+    send("/v1/updateschedulingpolicy", update(99), 200);
+    send("/v1/updateschedulingpolicy", update(100), 400);
+    let described = send(
+        "/v1/describeschedulingpolicies",
+        Some(json!({"arns":[arn]})),
+        200,
+    );
+    assert_eq!(
+        described["schedulingPolicies"][0]["fairsharePolicy"]["computeReservation"],
+        99
+    );
+    assert_eq!(
+        send("/v1/listschedulingpolicies", Some(json!({})), 200)["schedulingPolicies"][0]["arn"],
+        arn
+    );
+    send("/v1/deleteschedulingpolicy", Some(json!({"arn":arn})), 200);
+    assert_eq!(
+        send("/v1/listschedulingpolicies", Some(json!({})), 200)["schedulingPolicies"],
+        json!([])
+    );
+}
+
+#[test]
+fn batch_consumable_resource_starts_fully_available_on_recreation() {
+    let db = store::testing::db();
+    let mut send = rest(&db, "batch");
+    let create = |n| Some(json!({"consumableResourceName":"sample","totalQuantity":n}));
+    send("/v1/createconsumableresource", create(-1), 400);
+    for n in [3, 5] {
+        send("/v1/createconsumableresource", create(n), 200);
+        let selector = Some(json!({"consumableResource":"sample"}));
+        let row = send("/v1/describeconsumableresource", selector.clone(), 200);
+        assert_eq!(row["availableQuantity"], n);
+        assert_eq!(row["inUseQuantity"], 0);
+        assert_eq!(
+            send("/v1/listconsumableresources", Some(json!({})), 200)["consumableResources"][0]["consumableResourceName"],
+            "sample"
+        );
+        send("/v1/deleteconsumableresource", selector, 200);
+    }
+}

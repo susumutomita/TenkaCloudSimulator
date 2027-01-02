@@ -1,6 +1,15 @@
-//! Stored scheduling-policy and consumable-resource metadata only.
+//! Stored Batch metadata only.
 use super::{Check, Fault, Fields};
 use crate::raw::Raw;
+
+pub(super) const SERVICE_ENVIRONMENT: Check = Check {
+    sites: &[
+        "batch.CreateServiceEnvironment.check",
+        "batch.UpdateServiceEnvironment.check",
+    ],
+    code: Some("ClientException"),
+    run: |v| name(v, "serviceEnvironmentName"),
+};
 
 pub(super) const SCHEDULING_POLICY: Check = Check {
     sites: &[
@@ -79,6 +88,8 @@ fn consumable_resource(input: &mut Fields) -> Result<(), Fault> {
 fn metadata_hooks_register_without_job_execution() {
     let service = crate::load("batch").unwrap().with_service_checks();
     for name in [
+        "CreateServiceEnvironment",
+        "UpdateServiceEnvironment",
         "CreateSchedulingPolicy",
         "UpdateSchedulingPolicy",
         "CreateConsumableResource",
