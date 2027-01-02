@@ -1,4 +1,4 @@
-use super::{Event, JobMetadata, describe, inventory, parent};
+use super::{Event, JobMetadata, describe, inventory, operation, parent, task, tasks, withdraw};
 use crate::front::{Result, Service, parameter, unserved, wrong};
 use crate::{PROJECT, moment, rest};
 use http::{HeaderValue, Request, Response, header};
@@ -30,6 +30,41 @@ const API: Service = Service {
             "GET locations/*/jobs/*",
             "projects.locations.jobs.get",
             "batch.jobs.get",
+            &[],
+            0,
+        ),
+        (
+            "GET locations/*/jobs/*/taskGroups/*/tasks",
+            "projects.locations.jobs.taskGroups.tasks.list",
+            "batch.tasks.list",
+            &["pageSize", "pageToken"],
+            0,
+        ),
+        (
+            "GET locations/*/jobs/*/taskGroups/*/tasks/*",
+            "projects.locations.jobs.taskGroups.tasks.get",
+            "batch.tasks.get",
+            &[],
+            0,
+        ),
+        (
+            "GET locations/*/operations/*",
+            "projects.locations.operations.get",
+            "batch.operations.get",
+            &[],
+            0,
+        ),
+        (
+            "POST locations/*/jobs/*:cancel",
+            "projects.locations.jobs.cancel",
+            "",
+            &[],
+            64 << 10,
+        ),
+        (
+            "DELETE locations/*/jobs/*",
+            "projects.locations.jobs.delete",
+            "batch.jobs.delete",
             &[],
             0,
         ),
@@ -133,6 +168,34 @@ fn resource(tx: &Transaction<'_>, location: &str, job: JobMetadata, now: i128) -
     Ok(body)
 }
 
+fn check_body(request: &Request<Vec<u8>>, cancel: bool) -> Result<()> {
+    let body = request.body();
+    if body.len() > 64 << 10 {
+        return Err(wrong(
+            "The request body is larger than 64 KiB or could not be read.",
+        ));
+    }
+    let body = std::str::from_utf8(body).map_or(body.as_slice(), |s| s.trim().as_bytes());
+    if !body.is_empty() {
+        if !cancel {
+            return Err(wrong("The request body must be empty."));
+        }
+        if !rest::is_json(request.headers()) {
+            return Err(wrong("The request body must be application/json."));
+        }
+        match serde_json::from_slice(body) {
+            Ok(Value::Null) => (),
+            Ok(Value::Object(fields)) if fields.is_empty() => (),
+            _ => {
+                return Err(wrong(
+                    "The cancel request must be an empty JSON object; requestId is not supported by the simulator.",
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn handle(
     db: &mut Connection,
     host: &dyn Host,
@@ -144,26 +207,29 @@ pub fn handle(
         .path()
         .strip_prefix(PREFIX)
         .unwrap_or_default();
-    let parts: Vec<_> = path.split('/').take(7).collect();
-    let method = match parts.as_slice() {
-        ["projects", project, "locations", _, "jobs"] if !project.is_empty() => API.methods[0],
-        ["projects", project, "locations", _, "jobs", id]
-            if !project.is_empty() && !id.contains(':') =>
-        {
-            API.methods[1]
-        }
-        _ => {
-            return API.reply(Err(unserved(
-                "The simulator does not serve this Batch method.",
-            )));
-        }
-    };
-    if request.method() != http::Method::GET {
-        return API.reply(Err(unserved(
+    let parts: Vec<_> = path.split('/').take(11).collect();
+    let unsupported = || {
+        API.reply(Err(unserved(
             "The simulator does not serve this Batch method.",
-        )));
+        )))
+    };
+    let ["projects", project, "locations", region, tail @ ..] = parts.as_slice() else {
+        return unsupported();
+    };
+    if project.is_empty() {
+        return unsupported();
     }
-    // Batch checks the query before reading up to 64 KiB of whitespace.
+    let method = match (request.method().as_str(), tail) {
+        ("GET", ["jobs"]) => API.methods[0],
+        ("GET", ["jobs", id]) if !id.contains(':') => API.methods[1],
+        ("GET", ["jobs", _, "taskGroups", _, "tasks"]) => API.methods[2],
+        ("GET", ["jobs", _, "taskGroups", _, "tasks", _]) => API.methods[3],
+        ("GET", ["operations", _]) => API.methods[4],
+        ("POST", ["jobs", id]) if id.ends_with(":cancel") => API.methods[5],
+        ("DELETE", ["jobs", id]) if !id.contains(':') => API.methods[6],
+        _ => return unsupported(),
+    };
+    // Batch checks the query before reading the bounded body.
     // Admit the original method, path and query through the shared owner and
     // region checks, then validate the original body before accessing state.
     let mut head = Request::new(Vec::new());
@@ -171,6 +237,9 @@ pub fn handle(
     *head.uri_mut() = request.uri().clone();
     *head.headers_mut() = request.headers().clone();
     let mut response = API.serve(subject, &head, |call| {
+        if call.key() != method.0 {
+            return Err(unserved("The simulator does not serve this Batch method."));
+        }
         for (name, value) in &call.query {
             if name == "$alt" || (name == "alt" && value != "json") {
                 return Err(wrong(format!(
@@ -178,22 +247,47 @@ pub fn handle(
                 )));
             }
         }
-        let body = request.body();
-        if body.len() > 64 << 10 {
-            return Err(wrong(
-                "The request body is larger than 64 KiB or could not be read.",
-            ));
-        }
-        if !body.is_empty() && !std::str::from_utf8(body).is_ok_and(|text| text.trim().is_empty()) {
-            return Err(wrong("The request body must be empty."));
-        }
+        let cancel = request.method() == http::Method::POST;
+        check_body(request, cancel)?;
         let location = &call.ids[0];
-        let now = host.unix_nanos();
-        let tx = db.transaction()?;
-        if let Some(id) = call.ids.get(1) {
-            return resource(&tx, location, describe(&tx, location, id)?, now);
-        }
         let q = |name| parameter(&call.query, name);
+        let tx = db.transaction()?;
+        match call.ids.as_slice() {
+            [_, job, group, id] => return task(&tx, location, job, group, id),
+            [_, job, group] => {
+                return tasks(&tx, location, job, group, q("pageSize"), q("pageToken"));
+            }
+            [_, id] if cancel || request.method() == http::Method::DELETE => {
+                // The Go server looks up the literal path ID on state changes.
+                let raw = tail[1].strip_suffix(":cancel").unwrap_or(tail[1]);
+                if id != raw || location != region {
+                    return Err(crate::front::missing(format!(
+                        "Resource {}/jobs/{raw} was not found.",
+                        parent(region)
+                    )));
+                }
+                let change = if cancel {
+                    withdraw::Change::Cancel
+                } else {
+                    withdraw::Change::Delete
+                };
+                let result = withdraw::apply(&tx, host, location, id, change)?;
+                tx.commit()?;
+                return Ok(result);
+            }
+            [_, id] if tail[0] == "operations" => return operation(&tx, location, id),
+            [_, id] => {
+                return resource(
+                    &tx,
+                    location,
+                    describe(&tx, location, id)?,
+                    host.unix_nanos(),
+                );
+            }
+            [_] => (),
+            _ => return Err(unserved("The simulator does not serve this Batch method.")),
+        }
+        let now = host.unix_nanos();
         let page = inventory(&tx, location, q("orderBy"), q("pageSize"), q("pageToken"))?;
         let jobs = page
             .jobs
@@ -207,11 +301,11 @@ pub fn handle(
         Ok(body)
     });
     // Shared admission rejects unknown regions with 400. Batch uses 404.
-    if response.status() == 400 && !API.locations.contains(&parts[3]) {
+    if response.status() == 400 && !API.locations.contains(region) {
         response = rest::error(
             404,
             "NOT_FOUND",
-            &format!("Resource {} was not found.", parent(parts[3])),
+            &format!("Resource {} was not found.", parent(region)),
         );
     }
     response.headers_mut().insert(

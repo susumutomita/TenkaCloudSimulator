@@ -1,6 +1,7 @@
-//! Read-only Batch inventory. The HTTP layer adds the saved specification only
+//! Metadata of saved Batch jobs. The HTTP layer adds the saved specification only
 //! for admitted requests. No job worker or execution runtime is registered.
 mod http_api;
+mod withdraw;
 use crate::PROJECT;
 use crate::front::{Result, missing, wrong};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
