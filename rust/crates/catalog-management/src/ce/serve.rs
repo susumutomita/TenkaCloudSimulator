@@ -385,3 +385,240 @@ fn historical_period_errors_on_the_json_wire() {
         }
     }
 }
+
+#[cfg(test)]
+mod settings {
+    use super::Failure;
+    use http::Request;
+    use serde_json::{Value, json};
+    use tenka_sim_aws_catalog::{
+        authorize::Policy, dispatch::Dispatcher, generate::Entropy, load, route::Index,
+        table::Tables,
+    };
+
+    struct Caller;
+    impl Policy for Caller {
+        fn decide(&mut self, _: &str, _: &str, _: &str) -> std::result::Result<String, Failure> {
+            Ok("allowed".into())
+        }
+    }
+    #[derive(Default)]
+    struct Identifiers(u8);
+    impl Entropy for Identifiers {
+        fn fill(&mut self, bytes: &mut [u8]) -> anyhow::Result<()> {
+            self.0 += 1;
+            bytes.fill(self.0);
+            Ok(())
+        }
+    }
+
+    fn catalog() -> impl FnMut(&str, Value, u16) -> Value {
+        let service = load("ce")
+            .unwrap()
+            .with_service_checks()
+            .attach(crate::hooks("ce"))
+            .unwrap();
+        let index = Index::new(vec![service]).unwrap();
+        let db = rusqlite::Connection::open_in_memory().unwrap();
+        db.execute_batch(include_str!("../../../../generated/schema/default.sql"))
+            .unwrap();
+        db.execute("INSERT INTO aws_catalog_sequence VALUES(1,1)", [])
+            .unwrap();
+        let mut ids = Identifiers::default();
+        move |op, input, status| {
+            let request = Request::post("/")
+                .header("x-amz-target", format!("AWSInsightsIndexService.{op}"))
+                .header("content-type", "application/x-amz-json-1.1")
+                .body(input.to_string().into_bytes())
+                .unwrap();
+            let dispatcher = Dispatcher {
+                index: &index,
+                regions: &["us-east-1".into()],
+                default_principal: "practice",
+            };
+            let reply = dispatcher.serve(
+                &request,
+                "rid",
+                &mut Tables {
+                    rds: Default::default(),
+                    quota: None,
+                    objects: None,
+                    db: &db,
+                    account: "000000000000",
+                    now: time::macros::datetime!(2024-02-29 12:00 UTC),
+                    entropy: &mut ids,
+                    policy: &mut Caller,
+                    audit: &mut |_, _| {},
+                },
+            );
+            let body: Value = serde_json::from_slice(reply.body()).unwrap();
+            assert_eq!(reply.status(), status, "{op}: {body}");
+            body
+        }
+    }
+
+    #[test]
+    fn invalid_category_rules_do_not_reserve_a_name() {
+        let mut send = catalog();
+        let create = |rule: Value| {
+            json!({
+                "Name":"teams","RuleVersion":"CostCategoryExpression.v1","Rules":[rule],
+                "EffectiveStart":"2024-02-01T00:00:00Z"
+            })
+        };
+        let inherited = json!({"DimensionName":"TAG","DimensionKey":"team"});
+        for (rule, message) in [
+            (
+                json!({"Type":"REGULAR","InheritedValue":inherited}),
+                "A REGULAR rule needs Value and no InheritedValue.",
+            ),
+            (
+                json!({"Type":"INHERITED_VALUE","Value":"blue","InheritedValue":inherited}),
+                "An INHERITED_VALUE rule needs InheritedValue and no Value.",
+            ),
+        ] {
+            let error = send("CreateCostCategoryDefinition", create(rule), 400);
+            assert_eq!(error["__type"], "ValidationException", "{error}");
+            assert_eq!(error["message"], message);
+        }
+        let valid =
+            create(json!({"Value":"blue","Rule":{"Tags":{"Key":"team","Values":["blue"]}}}));
+        let mut invalid = valid.clone();
+        // The modeled ZonedDateTime pattern rejects fractional seconds before the month check.
+        invalid["EffectiveStart"] = json!("2024-02-01T00:00:00.000Z");
+        let pattern = send("CreateCostCategoryDefinition", invalid.clone(), 400);
+        assert_eq!(
+            pattern["message"],
+            "CreateCostCategoryDefinitionRequest.EffectiveStart does not match the official pattern."
+        );
+        invalid["EffectiveStart"] = json!("2024-02-02T00:00:00Z");
+        let error = send("CreateCostCategoryDefinition", invalid, 400);
+        assert_eq!(
+            error["message"],
+            "EffectiveStart must be the first day of a month at 00:00:00 UTC."
+        );
+        let created = send("CreateCostCategoryDefinition", valid, 200);
+        assert_eq!(created["EffectiveStart"], "2024-02-01T00:00:00Z");
+        let list = send("ListCostCategoryDefinitions", json!({}), 200);
+        assert_eq!(list["CostCategoryReferences"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn category_replacement_and_recreation() {
+        let mut send = catalog();
+        let version = "CostCategoryExpression.v1";
+        let create = json!({"Name":"teams","RuleVersion":version,"Rules":[{"Value":"blue","Rule":{"Tags":{"Key":"team","Values":["blue"]}}}],"DefaultValue":"other"});
+        let first = send("CreateCostCategoryDefinition", create.clone(), 200);
+        let arn = first["CostCategoryArn"].as_str().unwrap();
+        assert_eq!(first["EffectiveStart"], "2024-02-01T00:00:00Z");
+        let lookup = json!({"CostCategoryArn":arn});
+        send("CreateCostCategoryDefinition", create.clone(), 400);
+        let before = send("DescribeCostCategoryDefinition", lookup.clone(), 200);
+        assert_eq!(before["CostCategory"]["DefaultValue"], "other");
+        send(
+            "UpdateCostCategoryDefinition",
+            json!({"CostCategoryArn":arn,"RuleVersion":version,"Rules":[]}),
+            400,
+        );
+        assert_eq!(
+            send("DescribeCostCategoryDefinition", lookup.clone(), 200),
+            before
+        );
+        let rules = json!([{"Type":"INHERITED_VALUE","InheritedValue":{"DimensionName":"TAG","DimensionKey":"team"}}]);
+        send(
+            "UpdateCostCategoryDefinition",
+            json!({"CostCategoryArn":arn,"RuleVersion":version,"Rules":rules}),
+            200,
+        );
+        let after = send("DescribeCostCategoryDefinition", lookup.clone(), 200);
+        assert_eq!(after["CostCategory"]["Rules"], rules);
+        assert!(after["CostCategory"].get("DefaultValue").is_none());
+        let list = send("ListCostCategoryDefinitions", json!({}), 200);
+        assert_eq!(list["CostCategoryReferences"][0]["CostCategoryArn"], arn);
+        let tags = json!([{"Key":"owner","Value":"sample"}]);
+        let resource = json!({"ResourceArn":arn});
+        send(
+            "TagResource",
+            json!({"ResourceArn":arn,"ResourceTags":tags}),
+            200,
+        );
+        assert_eq!(
+            send("ListTagsForResource", resource.clone(), 200)["ResourceTags"],
+            tags
+        );
+        send(
+            "UntagResource",
+            json!({"ResourceArn":arn,"ResourceTagKeys":["owner"]}),
+            200,
+        );
+        assert_eq!(
+            send("ListTagsForResource", resource, 200)["ResourceTags"],
+            json!([])
+        );
+        send("DeleteCostCategoryDefinition", lookup, 200);
+        assert_eq!(
+            send("ListCostCategoryDefinitions", json!({}), 200)["CostCategoryReferences"],
+            json!([])
+        );
+        let recreated = send("CreateCostCategoryDefinition", create.clone(), 200);
+        let new_arn = recreated["CostCategoryArn"].as_str().unwrap();
+        assert_ne!(new_arn, arn);
+        let restored = send(
+            "DescribeCostCategoryDefinition",
+            json!({"CostCategoryArn":new_arn}),
+            200,
+        );
+        assert_eq!(restored["CostCategory"]["DefaultValue"], "other");
+        assert_eq!(restored["CostCategory"]["Rules"], create["Rules"]);
+    }
+
+    #[test]
+    fn monitor_update_preserves_type_and_selection() {
+        let mut send = catalog();
+        send(
+            "CreateAnomalyMonitor",
+            json!({"AnomalyMonitor":{"MonitorName":"invalid","MonitorType":"DIMENSIONAL"}}),
+            400,
+        );
+        let err = send(
+            "CreateAnomalyMonitor",
+            json!({"AnomalyMonitor":{"MonitorName":"invalid","MonitorType":"CUSTOM","MonitorDimension":"SERVICE"}}),
+            400,
+        );
+        assert_eq!(
+            err["message"],
+            "A CUSTOM monitor needs MonitorSpecification and no MonitorDimension."
+        );
+        let monitor = json!({"MonitorName":"services","MonitorType":"DIMENSIONAL","MonitorDimension":"SERVICE"});
+        let created = send(
+            "CreateAnomalyMonitor",
+            json!({"AnomalyMonitor":monitor}),
+            200,
+        );
+        let arn = created["MonitorArn"].as_str().unwrap();
+        let custom = json!({"MonitorName":"sample","MonitorType":"CUSTOM","MonitorSpecification":{"Tags":{"Key":"team","Values":["blue"]}}});
+        send(
+            "CreateAnomalyMonitor",
+            json!({"AnomalyMonitor":custom}),
+            200,
+        );
+        send(
+            "UpdateAnomalyMonitor",
+            json!({"MonitorArn":arn,"MonitorName":"renamed"}),
+            200,
+        );
+        let response = send("GetAnomalyMonitors", json!({"MonitorArnList":[arn]}), 200);
+        let rows = response["AnomalyMonitors"].as_array().unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["MonitorName"], "renamed");
+        assert_eq!(rows[0]["MonitorDimension"], "SERVICE");
+        assert_eq!(rows[0]["MonitorType"], "DIMENSIONAL");
+        send("DeleteAnomalyMonitor", json!({"MonitorArn":arn}), 200);
+        let remain = send("GetAnomalyMonitors", json!({}), 200);
+        assert_eq!(remain["AnomalyMonitors"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            remain["AnomalyMonitors"][0]["MonitorSpecification"],
+            custom["MonitorSpecification"]
+        );
+    }
+}

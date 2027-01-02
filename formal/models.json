@@ -9900,6 +9900,7 @@
         "rust/crates/rules/src/aws/cloudformation/ecs.rs",
         "rust/crates/browser/python/worker.mjs",
         "rust/crates/aws-catalog/src/checks.rs",
+        "rust/crates/aws-catalog/src/checks/ecs.rs",
         "rust/crates/aws-catalog/src/checks/service.rs",
         "rust/crates/aws-catalog/src/checks/translate.rs",
         "rust/crates/aws-catalog/src/connections.rs",
@@ -77356,6 +77357,7 @@
         "rust/crates/rules/src/policy.rs",
         "rust/crates/rules/src/policy/validate.rs",
         "rust/crates/aws-catalog/src/checks.rs",
+        "rust/crates/aws-catalog/src/checks/ecs.rs",
         "rust/crates/aws-catalog/src/checks/service.rs",
         "rust/crates/aws-catalog/src/checks/translate.rs",
         "rust/crates/aws-catalog/src/prepare.rs",
@@ -90210,6 +90212,7 @@
       "limits": "The finite model checks that refused, conflicting and over-quota starts and refused completions change neither loops nor outputs, that a replayed start changes nothing, that a loop is stored only after authorization and with its flow present, that output exists exactly for completed loops and is written only from InProgress with the task count of answers and the bridge's acceptance, the stop and delete status rules, the per-flow quota and Region-scoped reads. It abstracts the REST wire, SQLite, the S3 key layout, pagination, time filters, data attributes, the SageMaker task UI and flow resources, the IAM policy evaluation inside the bridge and the console, which the Go tests, the catalog fixture and the SDK script exercise.",
       "source_scope": [
         "internal/aws/catalog/a2i_human_loops.go",
+        "rust/crates/aws-catalog/src/inventory/a2i.rs",
         "internal/aws/catalog/a2i_human_loops_test.go",
         "internal/aws/catalog/models/sagemaker-a2i-runtime.json",
         "internal/aws/catalog/selection.json",

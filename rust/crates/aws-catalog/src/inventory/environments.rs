@@ -1,8 +1,20 @@
-//! AppConfig environment metadata, derived from existing timestamps only.
+//! Local AppConfig profile metadata and environment state from stored timestamps.
 use super::*;
 use rusqlite::{OptionalExtension, Transaction, params};
 
 pub(crate) const HOOKS: &[Attachment] = &[
+    (
+        "appconfig.CreateConfigurationProfile.check",
+        Hook::Check(profile_input),
+    ),
+    (
+        "appconfig.UpdateConfigurationProfile.check",
+        Hook::Check(profile_input),
+    ),
+    (
+        "appconfig.DeleteConfigurationProfile",
+        Hook::Handle(attach::generic),
+    ),
     ("appconfig.GetEnvironment.handle", Hook::Handle(read)),
     ("appconfig.ListEnvironments.handle", Hook::Handle(read)),
     ("appconfig.DeleteEnvironment", Hook::Handle(attach::generic)),
@@ -11,6 +23,53 @@ pub(crate) const HOOKS: &[Attachment] = &[
         Hook::Handle(attach::generic),
     ),
 ];
+
+fn unsupported_profile() -> Failure {
+    attach::fault(
+        "unimplemented",
+        "",
+        "Only hosted freeform profile metadata is supported locally.",
+    )
+}
+
+fn profile_input(input: &mut Fields) -> attach::Checked {
+    if input.keys().any(|key| {
+        !matches!(
+            key.as_str(),
+            "ApplicationId"
+                | "ConfigurationProfileId"
+                | "Name"
+                | "Description"
+                | "LocationUri"
+                | "Type"
+                | "Tags"
+        )
+    }) || input.contains_key("LocationUri") && text(input, "LocationUri") != "hosted"
+        || input.contains_key("Type") && text(input, "Type") != "AWS.Freeform"
+    {
+        return Err(unsupported_profile());
+    }
+    Ok(())
+}
+
+// A previously stored profile may have settings outside the local subset.
+pub(crate) fn local_profile(row: &store::Row) -> attach::Checked {
+    let doc = &row.document;
+    if text(doc, "LocationUri") != "hosted"
+        || doc.contains_key("Type") && text(doc, "Type") != "AWS.Freeform"
+        || [
+            "Validators",
+            "KmsKeyIdentifier",
+            "KmsKeyArn",
+            "RetrievalRoleArn",
+        ]
+        .iter()
+        .any(|key| doc.contains_key(*key))
+    {
+        return Err(unsupported_profile());
+    }
+    Ok(())
+}
 
 fn prefix(q: &Lookup) -> String {
     format!(
@@ -63,8 +122,16 @@ pub(crate) fn require_idle(tx: &Transaction<'_>, q: &Lookup, row: &store::Row) -
         "SELECT EXISTS(SELECT 1 FROM aws_appconfig_deployments
           WHERE stop IS NULL AND started_ms+(duration+bake)*60000>?1
             AND ((?2='environment' AND environment=?3)
-              OR (?2='deploymentStrategy' AND environment LIKE ?4 AND strategy_id=?5)))",
-        params![now, row.kind, row.arn, format!("{}%", prefix(q)), row.id],
+              OR (?2='deploymentStrategy' AND environment LIKE ?4 AND strategy_id=?5)
+              OR (?2='configurationProfile' AND instr(environment, ?6)=1 AND profile_id=?5)))",
+        params![
+            now,
+            row.kind,
+            row.arn,
+            format!("{}%", prefix(q)),
+            row.id,
+            format!("{}{}/environment/", prefix(q), row.parent)
+        ],
         |r| r.get(0),
     )?;
     if active {
@@ -75,6 +142,21 @@ pub(crate) fn require_idle(tx: &Transaction<'_>, q: &Lookup, row: &store::Row) -
                 "The {} is used by a deployment in progress; stop the deployment first.",
                 row.kind
             ),
+        )
+        .into());
+    }
+    // Deleting a profile would also cascade into any stored version bodies.
+    if row.kind == "configurationProfile"
+        && tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM aws_appconfig_versions WHERE profile=?1)",
+            [&row.arn],
+            |r| r.get::<_, bool>(0),
+        )?
+    {
+        return Err(attach::fault(
+            "unimplemented",
+            "",
+            "Deleting profiles with hosted versions is not supported locally.",
         )
         .into());
     }

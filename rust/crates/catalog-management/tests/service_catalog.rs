@@ -562,3 +562,180 @@ fn interrupted_results_are_projected_without_rewriting_history() -> Result<(), E
     );
     Ok(())
 }
+
+#[test]
+fn catalog_metadata_errors_through_dispatch() {
+    use tenka_sim_aws_catalog::{
+        authorize::Policy, dispatch::Dispatcher, generate::Entropy, route::Index, table::Tables,
+        value::Failure,
+    };
+    struct LocalCaller;
+    impl Policy for LocalCaller {
+        fn decide(&mut self, _: &str, _: &str, _: &str) -> Result<String, Failure> {
+            Ok("allowed".into())
+        }
+    }
+    impl Entropy for LocalCaller {
+        fn fill(&mut self, bytes: &mut [u8]) -> anyhow::Result<()> {
+            bytes.fill(1);
+            Ok(())
+        }
+    }
+    let db = Connection::open_in_memory().unwrap();
+    setup(&db).unwrap();
+    // Only the metadata needed for the in-use and conflicting replay cases.
+    db.execute_batch("INSERT INTO aws_sc_products(region,id,view_id,name,document,tags,created_ms)
+        VALUES('us-east-1','prod-demo','view-demo','Demo','{}','{}',1);
+        INSERT INTO aws_sc_portfolio_products(region,portfolio,product,path_id)
+        SELECT region,arn,'prod-demo','path-demo' FROM aws_catalog_resources WHERE kind='portfolio';
+        INSERT INTO aws_sc_tokens VALUES('us-east-1','CreateProduct','Demo','different','prod-demo','pa-demo');").unwrap();
+    let service = tenka_sim_aws_catalog::load("servicecatalog")
+        .unwrap()
+        .with_service_checks()
+        .attach(tenka_sim_catalog_management::hooks("servicecatalog"))
+        .unwrap();
+    let index = Index::new(vec![service]).unwrap();
+    let dispatcher = Dispatcher {
+        index: &index,
+        regions: &[REGION.into()],
+        default_principal: "practice",
+    };
+    let missing = "ResourceNotFoundException";
+    let invalid = "InvalidParametersException";
+    let artifact = |parameters: Value| {
+        json!({
+            "ProductId":"prod-demo","IdempotencyToken":"local","Parameters":parameters
+        })
+    };
+    let changes = db.total_changes();
+    for (op, body, code, message) in [
+        (
+            "CreateProvisioningArtifact",
+            artifact(json!({"Type":"MARKETPLACE_AMI","Info":{"Other":"demo"}})),
+            invalid,
+            "Only provisioning artifacts of Type CLOUD_FORMATION_TEMPLATE are supported.",
+        ),
+        (
+            "CreateProvisioningArtifact",
+            artifact(json!({"Info":{"ImportFromPhysicalId":"local"}})),
+            invalid,
+            "ImportFromPhysicalId is not supported; use LoadTemplateFromURL with a local S3 object.",
+        ),
+        (
+            "CreateProvisioningArtifact",
+            artifact(json!({"Info":{"Other":"demo"}})),
+            invalid,
+            "Info must hold exactly one key, LoadTemplateFromURL.",
+        ),
+        (
+            "CreateProduct",
+            json!({"Name":"Demo","Owner":"Team","ProductType":"CLOUD_FORMATION_TEMPLATE","IdempotencyToken":"local","ProvisioningArtifactParameters":{"Name":"two words","Info":{"Other":"demo"}}}),
+            invalid,
+            "Provisioning artifact names contain no spaces.",
+        ),
+        (
+            "CreateProduct",
+            json!({"Name":"Demo","Owner":"Team","ProductType":"MARKETPLACE","IdempotencyToken":"local","SourceConnection":{"ConnectionParameters":{}}}),
+            invalid,
+            "Only products of ProductType CLOUD_FORMATION_TEMPLATE are supported.",
+        ),
+        (
+            "CreateProduct",
+            json!({"Name":"Demo","Owner":"Team","ProductType":"MARKETPLACE","IdempotencyToken":"local","Description":"bad\u{7f}text"}),
+            invalid,
+            "Description contains a control character.",
+        ),
+        (
+            "CreateProvisioningArtifact",
+            artifact(json!({"Name":"bad\u{7f}text","Type":"MARKETPLACE_AMI"})),
+            invalid,
+            "Name contains a control character.",
+        ),
+        (
+            "DeletePortfolio",
+            json!({"Id":"port-absent","AcceptLanguage":"ja"}),
+            invalid,
+            "The simulator returns messages in English only (AcceptLanguage en).",
+        ),
+        (
+            "DeletePortfolio",
+            json!({"Id":"port-absent"}),
+            missing,
+            "The portfolio port-absent was not found.",
+        ),
+        (
+            "DeletePortfolio",
+            json!({"Id":PORT}),
+            "ResourceInUseException",
+            "The portfolio has associated products or principals; disassociate them first.",
+        ),
+        (
+            "CreateProduct",
+            json!({"Name":"Demo","Owner":"Team","ProductType":"CLOUD_FORMATION_TEMPLATE","IdempotencyToken":"local","ProvisioningArtifactParameters":{"Info":{"Other":"demo"}}}),
+            invalid,
+            "Info must hold exactly one key, LoadTemplateFromURL.",
+        ),
+        (
+            "CreateProduct",
+            product("Demo"),
+            invalid,
+            "The idempotency token was used with a different request.",
+        ),
+        (
+            "DescribeProvisionedProduct",
+            json!({"Name":"demo"}),
+            missing,
+            "The provisioned product was not found.",
+        ),
+        (
+            "DescribeProvisionedProduct",
+            json!({}),
+            invalid,
+            "Specify Id or Name.",
+        ),
+        (
+            "DescribeProvisionedProduct",
+            json!({"Id":"pp-01","Name":"demo"}),
+            invalid,
+            "Specify Id or Name, not both.",
+        ),
+        (
+            "CreateProduct",
+            json!({"Name":"Demo","Owner":"Team","ProductType":"CLOUD_FORMATION_TEMPLATE","IdempotencyToken":"local"}),
+            invalid,
+            "ProvisioningArtifactParameters is required for a CLOUD_FORMATION_TEMPLATE product.",
+        ),
+        (
+            "CreateProduct",
+            json!({"Name":"Demo","Owner":"Team","ProductType":"MARKETPLACE","IdempotencyToken":"local"}),
+            invalid,
+            "Only products of ProductType CLOUD_FORMATION_TEMPLATE are supported.",
+        ),
+    ] {
+        let req = http::Request::post("/")
+            .header("x-amz-target", format!("AWS242ServiceCatalogService.{op}"))
+            .header("content-type", "application/x-amz-json-1.1")
+            .body(body.to_string().into_bytes())
+            .unwrap();
+        let rep = dispatcher.serve(
+            &req,
+            "rid",
+            &mut Tables {
+                rds: Default::default(),
+                quota: None,
+                objects: None,
+                db: &db,
+                account: "000000000000",
+                now: time::OffsetDateTime::UNIX_EPOCH,
+                entropy: &mut LocalCaller,
+                policy: &mut LocalCaller,
+                audit: &mut |_, _| {},
+            },
+        );
+        let err: Value = serde_json::from_slice(rep.body()).unwrap();
+        assert_eq!(rep.status(), 400, "{op}: {err}");
+        assert_eq!(err["__type"], code, "{op}: {err}");
+        assert_eq!(err["message"], message, "{op}: {err}");
+        assert_eq!(db.total_changes(), changes, "{op} wrote to storage");
+    }
+}

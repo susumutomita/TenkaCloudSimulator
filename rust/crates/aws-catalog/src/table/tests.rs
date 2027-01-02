@@ -1373,6 +1373,85 @@ fn with_metadata(
 
 #[cfg(feature = "all-services")]
 #[test]
+fn frauddetector_metadata_errors_through_dispatch() {
+    let db = store::testing::db();
+    let service = crate::load("frauddetector").unwrap().with_service_checks();
+    let mut send = inventory_dispatch(&db, service, "AWSHawksNestServiceFacade");
+    for (op, kind) in [
+        ("DeleteVariable", "variable"),
+        ("DeleteEventType", "eventType"),
+    ] {
+        let err = send(op, json!({"name":"absent"}), 400);
+        assert_eq!(err["__type"], "ValidationException");
+        assert_eq!(err["message"], format!("The {kind} absent does not exist."));
+    }
+    let variable =
+        json!({"name":"amount","dataType":"INTEGER","dataSource":"EVENT","defaultValue":"0"});
+    let mut invalid = variable.clone();
+    invalid["defaultValue"] = json!("none");
+    let err = send("CreateVariable", invalid, 400);
+    assert_eq!(err["__type"], "ValidationException");
+    assert_eq!(
+        err["message"],
+        r#"defaultValue "none" does not match the data type INTEGER."#
+    );
+    send("CreateVariable", variable.clone(), 200);
+    let duplicate = send("CreateVariable", variable, 400);
+    assert_eq!(duplicate["__type"], "ValidationException");
+    assert_eq!(duplicate["message"], "The variable amount already exists.");
+    // Only stored references. No detector runs.
+    for (seq, kind, id, doc) in [
+        (
+            10,
+            "eventType",
+            "order",
+            json!({"eventVariables":["amount"]}),
+        ),
+        (11, "model", "sample", json!({"eventTypeName":"order"})),
+        (12, "detector", "check", json!({"eventTypeName":"order"})),
+    ] {
+        let path = if kind == "eventType" {
+            "event-type"
+        } else {
+            kind
+        };
+        let arn = format!("arn:aws:frauddetector:us-east-1:000000000000:{path}/{id}");
+        db.execute(
+            "INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation)
+             VALUES('frauddetector','us-east-1',?,'',?,?,?,?,'{}',?,1)",
+            rusqlite::params![kind,id,id,arn,doc.to_string(),seq],
+        ).unwrap();
+    }
+    for (op, name, message) in [
+        (
+            "DeleteVariable",
+            "amount",
+            "The variable amount is used by the event type order.",
+        ),
+        (
+            "DeleteEventType",
+            "order",
+            "The event type order is used by the detector check.",
+        ),
+    ] {
+        let err = send(op, json!({"name":name}), 400);
+        assert_eq!(err["__type"], "ConflictException");
+        assert_eq!(err["message"], message);
+    }
+    db.execute(
+        "DELETE FROM aws_catalog_resources WHERE service='frauddetector' AND kind='detector'",
+        [],
+    )
+    .unwrap();
+    let err = send("DeleteEventType", json!({"name":"order"}), 400);
+    assert_eq!(
+        err["message"],
+        "The event type order is used by the model sample."
+    );
+}
+
+#[cfg(feature = "all-services")]
+#[test]
 fn appstream_block_and_application_metadata() {
     let mut call = metadata_requests("appstream");
     let mut send = |op, body, status| call("POST", op, body, status);
@@ -2834,4 +2913,66 @@ fn existing_plan_tags_do_not_change_plan_state() {
     ] {
         assert!(!supported(&service, name));
     }
+}
+
+#[cfg(any(feature = "all-services", feature = "service-appstream"))]
+#[test]
+fn appstream_updates_stored_fleet_descriptions() {
+    let db = store::testing::db();
+    let service = crate::load("appstream").unwrap().with_service_checks();
+    let mut send = inventory_dispatch(&db, service, "PhotonAdminProxyService");
+    let op = "UpdateFleet";
+    let change = json!({"Name":"studio","DisplayName":"Desk","Description":"first"});
+    assert_eq!(
+        send(op, change.clone(), 400)["__type"],
+        "ResourceNotFoundException"
+    );
+
+    // Independent fixture for an existing Elastic fleet. No create or start.
+    let arn = "arn:aws:appstream:us-east-1:000000000000:fleet/studio";
+    let mut fleet = json!({
+        "Name":"studio", "Arn":arn, "FleetType":"ELASTIC", "State":"STOPPED",
+        "InstanceType":"stream.standard.small", "Platform":"AMAZON_LINUX2",
+        "MaxConcurrentSessions":2, "VpcConfig":{"SubnetIds":["local-a","local-b"]},
+        "ComputeCapacityStatus":{"Desired":0,"Running":0,"InUse":0,"Available":0}
+    });
+    db.execute("INSERT INTO aws_catalog_resources(service,region,kind,parent,id,name,arn,document,tags,seq,generation)
+        VALUES('appstream','us-east-1','fleet','','studio','studio',?,?,'{}',20,1)", [arn,&fleet.to_string()]).unwrap();
+    let missing_platform = json!({"Name":"incomplete","FleetType":"ELASTIC","State":"STOPPED",
+        "InstanceType":"stream.standard.small","ComputeCapacityStatus":fleet["ComputeCapacityStatus"]});
+    db.execute("INSERT INTO aws_catalog_resources VALUES('appstream','us-east-1','fleet','','incomplete','incomplete',?,?,'{}',21,1)",
+        [arn.replace("/studio","/incomplete"),missing_platform.to_string()]).unwrap();
+    let error = send(
+        op,
+        json!({"Name":"incomplete","DisplayName":"rejected"}),
+        400,
+    );
+    assert_eq!(error["__type"], "InvalidParameterCombinationException");
+    assert_eq!(
+        error["Message"],
+        "Elastic fleets need Platform WINDOWS_SERVER_2019 or AMAZON_LINUX2."
+    );
+    assert!(
+        send("DescribeFleets", json!({"Names":["incomplete"]}), 200)["Fleets"][0]
+            .get("DisplayName")
+            .is_none()
+    );
+    fleet["DisplayName"] = json!("Desk");
+    fleet["Description"] = json!("first");
+    assert_eq!(send(op, change, 200)["Fleet"], fleet);
+    fleet["Description"] = json!("second");
+    assert_eq!(
+        send(op, json!({"Name":"studio","Description":"second"}), 200)["Fleet"],
+        fleet
+    );
+    send(
+        op,
+        json!({"Name":"studio","DisplayName":"ignored","InstanceType":"stream.standard.large"}),
+        501,
+    );
+    assert_eq!(
+        send("DescribeFleets", json!({"Names":["studio"]}), 200)["Fleets"],
+        json!([fleet])
+    );
+    send("DeleteFleet", json!({"Name":"studio"}), 200);
 }

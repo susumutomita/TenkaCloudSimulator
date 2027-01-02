@@ -1528,3 +1528,144 @@ fn local_domain_description_and_name_preserve_status() {
     assert_eq!(saved["status"], "AVAILABLE");
     assert_eq!(saved["description"], "local");
 }
+
+#[test]
+fn hosted_profile_metadata_roundtrips_without_versions() {
+    let db = store::testing::db();
+    let mut call = metadata_http(&db, "appconfig", "appconfig");
+    let body = json!({"Name":"settings","LocationUri":"hosted","Type":"AWS.Freeform"});
+    call(
+        "POST",
+        "/applications/abc1234/configurationprofiles",
+        body.clone(),
+        404,
+    );
+    let app = call("POST", "/applications", json!({"Name":"demo"}), 201);
+    let app = app["Id"].as_str().unwrap();
+    let profiles = format!("/applications/{app}/configurationprofiles");
+    call(
+        "POST",
+        &profiles,
+        json!({"Name":"flags","LocationUri":"hosted","Type":"AWS.AppConfig.FeatureFlags"}),
+        501,
+    );
+    let profile = call("POST", &profiles, body, 201);
+    let id = profile["Id"].as_str().unwrap();
+    assert_eq!(profile["ApplicationId"], app);
+    let path = format!("{profiles}/{id}");
+    let edited = call(
+        "PATCH",
+        &path,
+        json!({"Name":"renamed","Description":"local"}),
+        200,
+    );
+    assert_eq!(edited["Id"], id);
+    assert_eq!(edited["LocationUri"], "hosted");
+    call("PATCH", &path, json!({"Name":""}), 400);
+    let saved = call("GET", &path, Value::Null, 200);
+    assert_eq!(saved["Description"], "local");
+    assert_eq!(saved["Name"], "renamed");
+    assert_eq!(saved["Type"], "AWS.Freeform");
+    let items = call("GET", &profiles, Value::Null, 200);
+    assert_eq!(items["Items"].as_array().unwrap().len(), 1);
+    assert_eq!(items["Items"][0]["Id"], id);
+    call("DELETE", &path, Value::Null, 204);
+    call("GET", &path, Value::Null, 404);
+    call("PATCH", &path, json!({"Name":"missing"}), 404);
+    call("DELETE", &path, Value::Null, 404);
+}
+
+#[test]
+fn hosted_profile_deletion_checks_the_owning_application() {
+    let db = store::testing::db();
+    let mut call = metadata_http(&db, "appconfig", "appconfig");
+    let mut create_app = |name: &str| {
+        call("POST", "/applications", json!({"Name":name}), 201)["Id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let app = create_app("app-one");
+    let other = create_app("app-two");
+    let profiles = format!("/applications/{app}/configurationprofiles");
+    let profile = call(
+        "POST",
+        &profiles,
+        json!({"Name":"example","LocationUri":"hosted"}),
+        201,
+    );
+    let id = profile["Id"].as_str().unwrap();
+    let path = format!("{profiles}/{id}");
+    for owner in [&app, &other] {
+        let env = call(
+            "POST",
+            &format!("/applications/{owner}/environments"),
+            json!({"Name":"sample"}),
+            201,
+        );
+        let env = env["Id"].as_str().unwrap();
+        let arn = format!(
+            "arn:aws:appconfig:us-east-1:000000000000:application/{owner}/environment/{env}"
+        );
+        db.execute(
+            "INSERT INTO aws_appconfig_deployments(environment,number,profile_id,strategy_id,config_name,version,description,duration,growth_type,growth,bake,started_ms)
+             VALUES(?,1,?,'abc1234','example',1,'',1,'LINEAR',10,1,-60000)",
+            [&arn,id],
+        ).unwrap();
+        if owner == &app {
+            call("DELETE", &path, Value::Null, 409);
+            assert_eq!(call("GET", &path, Value::Null, 200)["Id"], id);
+            db.execute(
+                "UPDATE aws_appconfig_deployments SET started_ms=-120000 WHERE environment=?",
+                [&arn],
+            )
+            .unwrap();
+        }
+    }
+    call("DELETE", &path, Value::Null, 204);
+}
+
+#[test]
+fn hosted_profile_writes_preserve_unsupported_metadata_and_version_rows() {
+    let db = store::testing::db();
+    let mut call = metadata_http(&db, "appconfig", "appconfig");
+    let app = call("POST", "/applications", json!({"Name":"demo"}), 201);
+    let app = app["Id"].as_str().unwrap();
+    let profiles = format!("/applications/{app}/configurationprofiles");
+    let profile = call(
+        "POST",
+        &profiles,
+        json!({"Name":"original","LocationUri":"hosted","Type":"AWS.Freeform"}),
+        201,
+    );
+    let id = profile["Id"].as_str().unwrap();
+    let path = format!("{profiles}/{id}");
+    let arn = format!(
+        "arn:aws:appconfig:us-east-1:000000000000:application/{app}/configurationprofile/{id}"
+    );
+    // A zero-length placeholder proves deletion cannot cascade into a version.
+    db.execute(
+        "INSERT INTO aws_appconfig_versions(profile,number,description,content_type,content,created_ms)
+         VALUES(?,1,'','text/plain',X'',0)",
+        [&arn],
+    ).unwrap();
+    call("DELETE", &path, Value::Null, 501);
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM aws_appconfig_versions WHERE profile=?",
+            [&arn],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        1
+    );
+    db.execute(
+        "UPDATE aws_catalog_resources SET document=json_set(document,'$.Type','AWS.AppConfig.FeatureFlags') WHERE arn=?",
+        [&arn],
+    ).unwrap();
+    call("PATCH", &path, json!({"Name":"replacement"}), 501);
+    call("DELETE", &path, Value::Null, 501);
+    let saved = call("GET", &path, Value::Null, 200);
+    assert_eq!(saved["Type"], "AWS.AppConfig.FeatureFlags");
+    assert_eq!(saved["Name"], "original");
+}

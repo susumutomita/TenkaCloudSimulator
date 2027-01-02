@@ -60,6 +60,10 @@ pub(super) fn tags(fields: &Fields) -> Result<(), Failure> {
 
 pub(crate) const HOOKS: &[crate::attach::Attachment] = &[
     (
+        "appstream.UpdateFleet.handle",
+        crate::attach::Hook::Handle(update_fleet),
+    ),
+    (
         "appstream.DeleteStack.checkDelete",
         crate::attach::Hook::Stored(unassociated),
     ),
@@ -147,4 +151,69 @@ fn empty_fleet(document: &Fields) -> bool {
         && ["Desired", "Running", "InUse", "Available"]
             .iter()
             .all(|key| matches!(capacity.get(*key), Some(Raw::Number(n)) if n == "0"))
+}
+
+// This native operation has no declarative Lookup or Fields. Limit changes
+// to the two descriptive members and retain the rest of the stored document.
+fn update_fleet(
+    q: &mut crate::lookup::Lookup<'_, '_, '_, '_>,
+    _: &crate::attach::Input,
+    _: &mut crate::project::Projection<'_, '_>,
+) -> crate::references::Result<Fields> {
+    use crate::{attach, mutation, store};
+    let unsupported = || {
+        Failure::from(Fault {
+            kind: "unimplemented".into(),
+            message: "Unsupported fleet metadata update.".into(),
+        })
+    };
+    if !(q.input.contains_key("Description") || q.input.contains_key("DisplayName"))
+        || q.input
+            .keys()
+            .any(|k| !matches!(k.as_str(), "Name" | "DisplayName" | "Description"))
+    {
+        return Err(unsupported().into());
+    }
+    tags(q.input)?;
+    let name = attach::text(q.input, "Name");
+    let arn = attach::arn(q, "fleet", name)?;
+    q.auth.authorize(&arn)?;
+    let tx = mutation::begin(q.call.request, q.db)?;
+    let mut row = match store::read::find_arn(&tx, "appstream", &arn) {
+        Ok(row) => row,
+        Err(store::Error::Database(rusqlite::Error::QueryReturnedNoRows)) => {
+            return Err(attach::missing(format!("The fleet {name} does not exist.")).into());
+        }
+        Err(err) => return Err(err.into()),
+    };
+    if row.region != q.call.region
+        || row.kind != "fleet"
+        || row.name != name
+        || !empty_fleet(&row.document)
+    {
+        return Err(unsupported().into());
+    }
+    if !matches!(
+        attach::text(&row.document, "Platform"),
+        "WINDOWS_SERVER_2019" | "AMAZON_LINUX2"
+    ) {
+        return Err(attach::fault(
+            "validation",
+            "InvalidParameterCombinationException",
+            "Elastic fleets need Platform WINDOWS_SERVER_2019 or AMAZON_LINUX2.",
+        )
+        .into());
+    }
+    for member in ["DisplayName", "Description"] {
+        if let Some(value) = q.input.get(member) {
+            row.document.insert(member.into(), value.clone());
+        }
+    }
+    store::write::update_row(&tx, &row)?;
+    let reply = attach::output(
+        q,
+        Fields::from([("Fleet".into(), Raw::Object(row.document))]),
+    )?;
+    mutation::commit(q.call.request, tx)?;
+    Ok(reply)
 }

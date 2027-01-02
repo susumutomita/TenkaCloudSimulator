@@ -195,7 +195,14 @@ pub fn parse(
                 .map_err(|_| Error::invalid("Invalid value for labels."))?
         }
     }
-    changes.fields = obj.get("schema").map(columns).transpose()?;
+    if let Some(schema) = obj.get("schema") {
+        // Like Go's patchTable, check the reference first, then the target,
+        // then the schema. Only table requests admit a schema member.
+        if let Some(path) = path_id {
+            collection.get(path)?;
+        }
+        changes.fields = Some(columns(schema)?);
+    }
     Ok((id.into(), changes))
 }
 
