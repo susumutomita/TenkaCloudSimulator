@@ -234,7 +234,18 @@ impl Service {
 const DIRECTORY: &[Attachment] = &[
     ("ds.AddTagsToResource", Hook::Handle(generic)),
     ("ds.RemoveTagsFromResource", Hook::Handle(generic)),
-    ("ds.ListTagsForResource", Hook::Handle(generic)),
+    (
+        "ds.ListTagsForResource",
+        Hook::Handle(|q, input, out| {
+            // directoryPreflight treats Limit=0 as omitted on both directory lists.
+            if input.get("Limit") == Some(&Canonical::Integer(0)) {
+                let mut fields = q.input.clone();
+                fields.remove("Limit");
+                return Ok(out.list_tags(&crate::tagging::tagged(q)?, &fields)?);
+            }
+            generic(q, input, out)
+        }),
+    ),
     // For a directory tag the resolved row already names the directory itself.
     (
         "ds.AddTagsToResource.authorizeResource",

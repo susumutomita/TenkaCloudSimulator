@@ -2252,6 +2252,17 @@ fn stored_directory_metadata_only() {
         tags("ListTagsForResource", json!({"ResourceId":id}))["Tags"],
         json!([{"Key":"team","Value":"green"}])
     );
+    assert_eq!(
+        tags("ListTagsForResource", json!({"ResourceId":id,"Limit":0}))["Tags"],
+        json!([{"Key":"team","Value":"green"}])
+    );
+    metadata(
+        &db,
+        "ds",
+        "DirectoryService_20150416.ListTagsForResource",
+        json!({"ResourceId":id,"Limit":1}),
+        400,
+    );
     tags(
         "RemoveTagsFromResource",
         json!({"ResourceId":id,"TagKeys":["team"]}),
