@@ -836,6 +836,15 @@ fn graph_configuration_snapshot_and_restore() {
     );
     request("PATCH", &path, json!({"deletionProtection":false}), 200);
     assert_eq!(
+        db.query_row(
+            "SELECT changed_ms FROM aws_ng_graphs WHERE name='sample'",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        -2000
+    );
+    assert_eq!(
         request("DELETE", &delete, Value::Null, 200)["status"],
         "DELETING"
     );

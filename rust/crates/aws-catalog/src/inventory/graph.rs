@@ -439,8 +439,8 @@ fn modify(q: &mut Lookup, input: &Input, tx: &rusqlite::Transaction, now: i64) -
                 "AVAILABLE"
             };
             write::exactly_one(tx.execute(
- "UPDATE aws_ng_graphs SET status=?,changed_ms=?,memory=?,protection=? WHERE region=? AND id=?",
- rusqlite::params![next,now,memory,protect,region,id]))?;
+ "UPDATE aws_ng_graphs SET status=?,changed_ms=CASE WHEN memory<>? THEN ? ELSE changed_ms END,memory=?,protection=? WHERE region=? AND id=?",
+ rusqlite::params![next,memory,now,memory,protect,region,id]))?;
             return saved(q, tx, false, id, now);
         }
         if doc["deletionProtection"] == true {
