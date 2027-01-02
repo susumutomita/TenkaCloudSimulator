@@ -95,37 +95,45 @@ fn list(q: &mut Lookup, input: &Input, _: &mut Projection) -> Result<Fields> {
     let after = bound("CreationTimeAfter");
     let before = bound("CreationTimeBefore");
     let scope = format!("{flow}\0{desc}\0{after:?}\0{before:?}\0{limit}");
-    let offset = match q.input.get("NextToken") {
-        Some(Raw::String(t)) => page::page_after(t, call.name, &call.region, &scope)
-            .ok_or_else(|| invalid("Invalid NextToken."))?,
-        _ => 0,
+    // Resume at the first unseen tuple even if rows on the previous page
+    // have been deleted. Sequence breaks ties at millisecond precision.
+    let cursor_scope = |ms: i64| format!("{scope}\0{ms}");
+    let (start, seq) = match q.input.get("NextToken") {
+        Some(Raw::String(t)) => {
+            let bad = || invalid("Invalid NextToken.");
+            let (ms, token) = t.split_once('.').ok_or_else(bad)?;
+            let ms = ms.parse::<i64>().map_err(|_| bad())?;
+            let seq = page::page_after(token, call.name, &call.region, &cursor_scope(ms))
+                .ok_or_else(bad)?;
+            (Some(ms), seq)
+        }
+        _ => (None, 0),
     };
-    let order = if desc {
-        "created_ms DESC,seq DESC"
+    let (order, op) = if desc {
+        ("created_ms DESC,seq DESC", "<=")
     } else {
-        "created_ms,seq"
+        ("created_ms,seq", ">=")
     };
-    let mut stmt = q.db.prepare(&format!("SELECT name,status,created_ms FROM aws_a2i_human_loops
+    let mut stmt = q.db.prepare(&format!("SELECT name,status,created_ms,seq FROM aws_a2i_human_loops
         WHERE region=?1 AND flow_arn=?2 AND (?3 IS NULL OR created_ms>=?3) AND (?4 IS NULL OR created_ms<?4)
-        ORDER BY {order} LIMIT ?5 OFFSET ?6"))?;
+        AND (?5 IS NULL OR (created_ms,seq) {op} (?5,?6))
+        ORDER BY {order} LIMIT ?7"))?;
     let mut rows = stmt.query(params![
         call.region,
         flow,
         after,
         before,
-        limit as i64 + 1,
-        offset
+        start,
+        seq,
+        limit as i64 + 1
     ])?;
     let mut items = Vec::new();
     let mut out = json!({});
     while let Some(row) = rows.next()? {
         if items.len() == limit {
-            out["NextToken"] = json!(page::page_token(
-                call.name,
-                &call.region,
-                &scope,
-                offset + limit as i64
-            ));
+            let ms = row.get(2)?;
+            let token = page::page_token(call.name, &call.region, &cursor_scope(ms), row.get(3)?);
+            out["NextToken"] = json!(format!("{ms}.{token}"));
             break;
         }
         items.push(json!({"HumanLoopName":row.get::<_,String>(0)?,"HumanLoopStatus":row.get::<_,String>(1)?,

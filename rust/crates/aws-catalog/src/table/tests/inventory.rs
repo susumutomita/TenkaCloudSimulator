@@ -1099,13 +1099,30 @@ fn sagemaker_deletes_only_stored_definitions() {
     let key = json!({"EndpointConfigName":"demo"});
     let detail = send("DescribeEndpointConfig", key.clone(), 200);
     assert_eq!(detail["ProductionVariants"][0]["ModelName"], "sample");
+    let endpoint = "arn:aws:sagemaker:us-east-1:000000000000:endpoint/saved";
+    db.execute("INSERT INTO aws_catalog_resources VALUES('sagemaker','us-east-1','endpoint','','saved','saved',?,?,'{}',500,1)",
+       rusqlite::params![endpoint,json!({"EndpointConfigName":"demo"}).to_string()]).unwrap();
+    db.execute(
+        "INSERT INTO aws_sagemaker_loaded VALUES(?,'blue',1.0,'sample')",
+        [endpoint],
+    )
+    .unwrap();
     send("DeleteEndpointConfig", key.clone(), 200);
     send("DescribeEndpointConfig", key, 400);
     send("DeleteModel", json!({"ModelName":"sample"}), 200);
     send("DeleteModel", json!({"ModelName":"sample"}), 400);
     assert_eq!(
         db.query_row(
-            "SELECT region FROM aws_catalog_resources WHERE service='sagemaker'",
+            "SELECT model FROM aws_sagemaker_loaded WHERE endpoint=?",
+            [endpoint],
+            |r| r.get::<_, String>(0)
+        )
+        .unwrap(),
+        "sample"
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT region FROM aws_catalog_resources WHERE service='sagemaker' AND kind='model'",
             [],
             |row| row.get::<_, String>(0)
         )
@@ -1147,6 +1164,13 @@ fn human_loop_metadata_pages_and_terminal_deletion() {
         db.execute("INSERT INTO aws_a2i_human_loops(region,name,arn,flow_arn,status,created_ms,input,output_uri)
          VALUES('us-east-1',?,?,?,?,1000,'{}',?)",rusqlite::params![name,format!("{prefix}:human-loop/{name}"),flow,status,uri]).unwrap();
     }
+    for (key, count) in [("CreationTimeAfter", 1), ("CreationTimeBefore", 0)] {
+        let filtered = request("GET", &format!("{path}&{key}=1970-01-01T00:00:01Z"), 200);
+        assert_eq!(
+            filtered["HumanLoopSummaries"].as_array().unwrap().len(),
+            count
+        );
+    }
     let page = request("GET", &path, 200);
     assert_eq!(page["HumanLoopSummaries"][0]["HumanLoopName"], "first");
     let next = format!("{path}&NextToken={}", page["NextToken"].as_str().unwrap());
@@ -1173,6 +1197,12 @@ fn human_loop_metadata_pages_and_terminal_deletion() {
     for name in ["first", "second"] {
         let path = format!("/human-loops/{name}");
         request("DELETE", &path, 200);
+        if name == "first" {
+            assert_eq!(
+                request("GET", &next, 200)["HumanLoopSummaries"][0]["HumanLoopName"],
+                "second"
+            );
+        }
         request("GET", &path, 404);
         request("DELETE", &path, 404);
     }
