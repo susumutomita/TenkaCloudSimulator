@@ -73,6 +73,8 @@ mod stepfunctions;
     any(
         feature = "all-services",
         feature = "service-textract",
+        feature = "service-sesv2",
+        feature = "service-schemas",
         feature = "service-mediapackage-vod",
         feature = "service-mediatailor"
     )
