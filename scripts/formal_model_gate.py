@@ -14788,6 +14788,7 @@ REQUIRED_SOURCE_SCOPES['LexDialogLifecycle'] = {
     'internal/aws/catalog/services_ml.go',
     'internal/server/web/app.js',
     'rust/crates/catalog-ml/src/lex/input.rs',
+    'rust/crates/catalog-ml/src/lex/locale.rs',
     'rust/crates/catalog-ml/src/lex/mod.rs',
     'rust/crates/catalog-ml/src/lex/rows.rs',
     'test/e2e/aws_catalog_fixtures.py',
