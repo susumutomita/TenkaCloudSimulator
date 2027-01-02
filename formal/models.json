@@ -82882,6 +82882,7 @@
         "rust/crates/aws-catalog/src/table/networkmanager.rs",
         "internal/aws/catalog/appsync_sdl.go",
         "internal/aws/catalog/appsync_schema.go",
+        "rust/crates/aws-catalog/src/inventory/appsync.rs",
         "internal/aws/catalog/appsync_resolver.go",
         "internal/aws/catalog/appsync_query.go",
         "internal/aws/catalog/appsync_execute.go",
@@ -86117,6 +86118,7 @@
       "limits": "The finite model checks that an index exists only in a live domain and documents only in an index, that a recreated domain gets a new endpoint, that a denied request, a request to the endpoint of another creation and a document with an unmapped field change nothing, that a request leaves the other Region as it was, and that a search shows the stored documents of its own index. It abstracts the HTTP wire, SQLite transactions and triggers, the mapping contents, field types, text analysis, query matching, paging, limits, IAM policy evaluation and the console, which are exercised by native tests and the e2e script. It does not model OpenSearch Serverless: collections, their encryption, network and data access policies and the separation of the indexes of domains and collections are covered by native tests and the e2e script only. Bounded model checking is not an implementation proof.",
       "source_scope": [
         "internal/aws/catalog/opensearch.go",
+        "rust/crates/aws-catalog/src/inventory/opensearch.rs",
         "internal/aws/catalog/opensearch_collection.go",
         "internal/aws/catalog/opensearch_config.go",
         "internal/aws/catalog/opensearch_domain.go",

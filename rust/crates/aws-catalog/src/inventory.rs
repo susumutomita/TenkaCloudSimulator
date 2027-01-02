@@ -14,6 +14,7 @@ use time::OffsetDateTime;
 
 mod a2i;
 pub(crate) mod applications;
+pub(crate) mod appsync;
 pub(crate) mod assets;
 pub(crate) mod branches;
 pub(crate) mod dashboard;
@@ -33,6 +34,7 @@ mod launch;
 pub(crate) mod license;
 pub(crate) mod meetings;
 mod migration;
+pub(crate) mod opensearch;
 pub(crate) mod versions;
 pub(crate) use migration::MIGRATION;
 pub(crate) mod pools;

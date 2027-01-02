@@ -381,6 +381,8 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         "elasticbeanstalk" => hooks.extend_from_slice(crate::inventory::applications::HOOKS),
         "clouddirectory" => hooks.extend_from_slice(crate::inventory::facets::HOOKS),
         "cleanrooms" => hooks.extend_from_slice(crate::inventory::configured_tables::HOOKS),
+        "appsync" => hooks.extend_from_slice(crate::inventory::appsync::HOOKS),
+        "opensearch" => hooks.extend_from_slice(crate::inventory::opensearch::HOOKS),
         "connect" => hooks.extend_from_slice(crate::connect::HOOKS),
         "servicediscovery" => hooks.extend_from_slice(crate::table::cloudmap::HOOKS),
         "controltower" => hooks.extend_from_slice(crate::controltower::HOOKS),

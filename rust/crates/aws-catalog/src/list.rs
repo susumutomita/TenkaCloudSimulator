@@ -213,6 +213,11 @@ pub fn run(
             crate::inventory::configured_tables::local(q, row)?;
         }
     }
+    if (service, kind) == ("appsync", "dataSource") {
+        for row in &rows {
+            crate::inventory::appsync::local(q, row)?;
+        }
+    }
     // Pending operator records, clock-based views and service overrides
     // must never fall back to an unfiltered list.
     if service != "rds" && !res["At"].is_null() {

@@ -3432,3 +3432,211 @@ fn inert_configured_table() {
         json!([])
     );
 }
+
+fn metadata_call(service: &str, method: &str, path: &str, body: Value) -> Request<Vec<u8>> {
+    Request::builder()
+        .method(method)
+        .uri(path)
+        .header("x-simulator-service", service)
+        .header("content-type", "application/json")
+        .body(if body.is_null() {
+            vec![]
+        } else {
+            body.to_string().into_bytes()
+        })
+        .unwrap()
+}
+
+#[test]
+fn scoped_appsync_sources() {
+    let db = store::testing::db();
+    let api = "abcdefghijklmnopqrstuvwxyz";
+    let arn = seed(
+        &db,
+        "appsync",
+        "graphqlApi",
+        api,
+        10,
+        json!({"apiType":"GRAPHQL","name":"local"}),
+    );
+    let path = format!("/v1/apis/{api}/datasources");
+    let item = format!("{path}/sample");
+    let mut dispatch = fixture("appsync", &db);
+    let mut send = |method: &str, path: &str, v: Value, status| {
+        dispatch(metadata_call("appsync", method, path, v), status)
+    };
+    let source = json!({"name":"sample","type":"NONE","description":"before"});
+    assert_eq!(
+        send("POST", &path, source.clone(), 200)["dataSource"]["dataSourceArn"],
+        format!("{arn}/datasources/sample")
+    );
+    assert_eq!(
+        send("GET", &item, Value::Null, 200)["dataSource"]["description"],
+        "before"
+    );
+    send("POST", &item, json!({"type":"HTTP"}), 501);
+    send(
+        "POST",
+        &item,
+        json!({"type":"NONE","description":"a\0b"}),
+        400,
+    );
+    assert_eq!(
+        send("GET", &item, Value::Null, 200)["dataSource"]["description"],
+        "before"
+    );
+    send(
+        "POST",
+        &item,
+        json!({"type":"NONE","description":"after"}),
+        200,
+    );
+    assert_eq!(
+        send("GET", &path, Value::Null, 200)["dataSources"][0]["description"],
+        "after"
+    );
+    send("DELETE", &item, Value::Null, 200);
+    assert_eq!(
+        send("GET", &path, Value::Null, 200)["dataSources"],
+        json!([])
+    );
+    send("POST", &path, source, 200);
+    db.execute("INSERT INTO aws_appsync_resolvers(api,type_name,field_name,data_source,document) VALUES(?,'Query','field','sample','{}')",[arn]).unwrap();
+    send("DELETE", &item, Value::Null, 400);
+    send("POST", &item, json!({"type":"NONE"}), 501);
+    assert_eq!(
+        send("GET", &item, Value::Null, 200)["dataSource"]["description"],
+        "before"
+    );
+}
+
+#[test]
+fn scoped_opensearch_mapping() {
+    let db = store::testing::db();
+    db.execute("INSERT INTO aws_catalog_resources VALUES('opensearch','us-east-1','domain','','demo','demo','arn:aws:es:us-east-1:000000000000:domain/demo',?,'{}',55,1)",[json!({"EngineVersion":"OpenSearch_2.17"}).to_string()]).unwrap();
+    let path = "/2021-01-01/opensearch/domain/demo/index";
+    let item = format!("{path}/sample");
+    let mut dispatch = fixture("opensearch", &db);
+    let mut send = |method: &str, path: &str, v: Value, status| {
+        dispatch(metadata_call("es", method, path, v), status)
+    };
+    let schema = json!({"mappings":{"dynamic":"strict","properties":{"title":{"type":"text"}}}});
+    assert_eq!(
+        send(
+            "POST",
+            path,
+            json!({"IndexName":"sample","IndexSchema":schema}),
+            200
+        )["Status"],
+        "CREATED"
+    );
+    assert_eq!(send("GET", &item, Value::Null, 200)["IndexSchema"], schema);
+    let patch =
+        |key: &str| json!({"IndexSchema":{"mappings":{"properties":{(key):{"type":"keyword"}}}}});
+    assert_eq!(send("PUT", &item, patch("label"), 200)["Status"], "UPDATED");
+    send("PUT", &item, patch("title"), 400);
+    let extra: std::collections::BTreeMap<_, _> = (0..15)
+        .map(|i| (format!("field{i}"), json!({"type":"keyword"})))
+        .collect();
+    send(
+        "PUT",
+        &item,
+        json!({"IndexSchema":{"mappings":{"properties":extra}}}),
+        400,
+    );
+    send("PUT", &item, json!({"IndexSchema":{"settings":{}}}), 400);
+    let got = send("GET", &item, Value::Null, 200);
+    assert_eq!(
+        got["IndexSchema"]["mappings"],
+        json!({"dynamic":"strict","properties":{"title":{"type":"text"},"label":{"type":"keyword"}}})
+    );
+    db.execute(
+        "UPDATE aws_catalog_resources SET seq=56 WHERE service='opensearch'",
+        [],
+    )
+    .unwrap();
+    // The OpenSearch model maps ResourceNotFoundException to HTTP 409.
+    assert_eq!(
+        send("GET", &item, Value::Null, 409)["message"],
+        "The index sample does not exist in domain demo."
+    );
+    assert!(!supported(
+        &crate::load("opensearch").unwrap().with_service_checks(),
+        "DeleteIndex"
+    ));
+}
+
+#[test]
+fn scoped_opensearch_syntax_before_missing_domain() {
+    let db = store::testing::db();
+    let path = "/2021-01-01/opensearch/domain/demo/index";
+    let item = format!("{path}/sample");
+    let mut dispatch = fixture("opensearch", &db);
+    let mut send = |method: &str, path: &str, v: Value, status| {
+        dispatch(metadata_call("es", method, path, v), status)
+    };
+    for (schema, message) in [
+        (
+            json!({"settings":{}}),
+            "Index settings are not supported by the simulator: no shard, replica or analysis setting has an effect.",
+        ),
+        (
+            json!({"extra":{}}),
+            r#"Index member "extra" is not supported by the simulator; only mappings is."#,
+        ),
+        (
+            json!({"mappings":{"dynamic":true}}),
+            r#"mappings.dynamic is accepted only as "strict": dynamic mapping is not implemented and every index refuses unmapped fields."#,
+        ),
+        (
+            json!({"mappings":{"properties":{"a.b":{}}}}),
+            r#"Field name "a.b" is not supported: the simulator serves top-level fields named by 1 to 64 letters, digits, _ and -, beginning with a letter or digit."#,
+        ),
+        (
+            json!({"mappings":{"properties":{"count":{"type":"long"}}}}),
+            "Field count must have type text or keyword; other field types are not supported by the simulator.",
+        ),
+        (
+            json!({"mappings":{"properties":{"title":{"analyzer":"basic"}}}}),
+            r#"Field title parameter "analyzer" is not supported by the simulator; only type is."#,
+        ),
+    ] {
+        assert_eq!(
+            send(
+                "POST",
+                path,
+                json!({"IndexName":"sample","IndexSchema":schema}),
+                400
+            )["message"],
+            message
+        );
+    }
+    assert_eq!(
+        send(
+            "POST",
+            path,
+            json!({"IndexName":"Bad","IndexSchema":{}}),
+            400
+        )["message"],
+        r#"IndexName must be 1 to 255 bytes of UTF-8, lowercase, not . or .., not begin with _ or -, and contain no space, control character or any of , : " + / * \ | ? # > <."#
+    );
+    assert_eq!(
+        send("PUT", &item, json!({"IndexSchema":{"settings":{}}}), 400)["message"],
+        "Index settings cannot be updated; delete and recreate the index."
+    );
+    assert_eq!(
+        send("PUT", &item, json!({"IndexSchema":{}}), 409)["message"],
+        "The domain demo does not exist."
+    );
+    db.execute("INSERT INTO aws_catalog_resources VALUES('opensearch','us-east-1','domain','','demo','demo','arn:aws:es:us-east-1:000000000000:domain/demo',?,'{}',55,1)",[json!({"EngineVersion":"OpenSearch_0.0"}).to_string()]).unwrap();
+    assert_eq!(
+        send("GET", &item, Value::Null, 400)["message"],
+        "The domain demo was stored with an engine version the simulator does not serve; indexes and the endpoint are not available for it."
+    );
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM aws_opensearch_indexes", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+}
