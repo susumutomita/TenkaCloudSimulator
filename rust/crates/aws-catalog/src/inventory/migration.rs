@@ -581,7 +581,7 @@ pub(super) fn inventory_page(q: &Lookup, input: &Input) -> Result<Fields> {
         }
     };
     let size = match input.get("maxResults") {
-        Some(Canonical::Integer(n @ 1..=100)) => *n as i64,
+        Some(Canonical::Integer(n @ 1..=100)) => *n,
         None => 100,
         _ => return Err(invalid_filter("Page size must be 1 through 100.").into()),
     };
