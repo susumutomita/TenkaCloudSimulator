@@ -283,6 +283,7 @@ const DIRECTORY: &[Attachment] = &[
 pub(crate) fn own(model: &str) -> Vec<Attachment> {
     let mut hooks = crate::checks::attached(model);
     match model {
+        "application-autoscaling" => hooks.extend_from_slice(crate::table::app_scaling::HOOKS),
         "acm" => hooks.extend([
             (
                 "acm.DescribeCertificate",

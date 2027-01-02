@@ -1056,6 +1056,7 @@ The Rust program runs the 145 AWS catalog services listed in `services.catalog` 
 
 The Rust AWS catalog stores local metadata for these operations.
 
+- Application Auto Scaling reads saved DynamoDB targets, tracking policies and scheduled action definitions in the current Region. Results must fit one page (at most 50 matches). Requests with a continuation token or more matches than the page size return HTTP 501. These reads do not create roles, run schedules or change capacity.
 - Amazon Location accepts create and update requests for place indexes, route calculators, trackers and geofence collections. DescribeGeofenceCollection counts rows belonging to that collection. Tracker and collection writes that specify KMS or EventBridge options return HTTP 501. These records do not start tracking, search for places or calculate routes.
 - DataZone supports creating and updating project records in an existing domain. Deletion checks for asset types, assets and subscription requests that still reference the project.
 - MediaLive reads saved channels by ID or as a list. Image Builder lists saved recipes, pipelines and infrastructure configurations. CodeGuru Reviewer lists saved repository associations. These reads do not start channels, builds or code reviews.

@@ -1895,6 +1895,11 @@ REQUIRED_MUTANTS['ApplicationScalingWorker'] = {
 REQUIRED_SOURCE_SCOPES['ApplicationScalingWorker'] = {
     'internal/aws/application_scaling_api.go',
     'internal/aws/application_scaling_list.go',
+    'rust/crates/aws-catalog/src/attach.rs',
+    'rust/crates/aws-catalog/src/table.rs',
+    'rust/crates/aws-catalog/src/table/app_scaling.rs',
+    'rust/crates/aws-catalog/src/table/tests.rs',
+    'rust/crates/aws-catalog/src/table/tests/app_scaling.rs',
     'internal/aws/application_scaling_schedule.go',
     'internal/aws/application_scaling_store.go',
     'internal/aws/application_scaling_worker.go',

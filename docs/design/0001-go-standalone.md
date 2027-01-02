@@ -50,6 +50,8 @@ Rust 版のネイティブ CLI で `gcp-cloudscheduler` を有効にすると、
 
 Rust 版では `/_simulator/v1/capabilities` の `services.catalog.enabledOperations` と `services.catalog.unavailableOperations` に、実行対象と未対応の操作をサービス別に示します。未対応の処理が必要な要求には HTTP 501 を返します。SDK の資料には未対応の操作も掲載しています。
 
+Rust 版の Application Auto Scaling は、同一リージョンに保存済みの DynamoDB の対象、追跡ポリシー、予定の定義を読み取ります。1 ページ（最大 50 件）を超える結果や継続トークン付きのリクエストには HTTP 501 を返します。ロールの作成、予定の実行、容量変更は行いません。
+
 AWS を有効にしたネイティブ Rust 版は、次のサービスで Go 版と同じ操作をすべて扱います。リンク先の説明は両方に当てはまります。
 
 - [AWS IoT Core](../aws-iot-core.md)：`iot` と `iot-data`。`/mqtt` の WebSocket で MQTT 3.1.1 に接続でき、トピックルールとそのアクション、`iot-jobs-data` を含む [Device Management](../aws-iot-device-management.md)、[Device Defender](../aws-iot-device-defender.md) も使えます。ルールから AWS IoT Wireless の機器へはまだ送れません。

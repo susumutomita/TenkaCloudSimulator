@@ -30,6 +30,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use time::OffsetDateTime;
 mod account;
 mod amplify;
+pub(crate) mod app_scaling;
 mod appmesh;
 pub(crate) mod appstream;
 pub(crate) mod athena;
@@ -74,6 +75,7 @@ mod stepfunctions;
     any(
         feature = "all-services",
         feature = "service-textract",
+        feature = "service-application-autoscaling",
         feature = "service-controltower",
         feature = "service-transfer",
         feature = "service-ds",
