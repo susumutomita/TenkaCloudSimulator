@@ -122,7 +122,8 @@ fn users(
             let arn = required(q.input, "AppInstanceUserArn")?;
             q.auth.authorize(arn)?;
             if q.call.name == "DescribeAppInstanceUser" {
-                return describe(q.db, q.env.region, arn);
+                let stored = describe(q.db, q.env.region, arn)?;
+                return tenka_sim_aws_catalog::attach::output(q, stored);
             }
             let tx = mutation::begin(q.call.request, q.db)?;
             if tx

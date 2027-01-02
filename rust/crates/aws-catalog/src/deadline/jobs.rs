@@ -379,6 +379,17 @@ fn status_conflict(message: &str) -> Error {
 // A state conflict concerns the enclosing job even when a step or task was addressed.
 fn job_failure(error: Error, id: &str) -> references::Error {
     match error {
+        Error::Modeled(fault, "ResourceNotFoundException") if fault.kind == "notfound" => {
+            crate::value::Failure {
+                fault,
+                code: Some("ResourceNotFoundException".into()),
+                fields: Fields::from([
+                    ("resourceType".into(), Raw::String("job".into())),
+                    ("resourceId".into(), Raw::String(id.into())),
+                ]),
+            }
+            .into()
+        }
         Error::Modeled(fault, "ConflictException") if fault.kind == "conflict" => {
             crate::value::Failure {
                 fault,
@@ -559,6 +570,20 @@ fn execute(
     )? {
         return Err(missing());
     }
+    // Only a missing job under an existing queue identifies the requested job.
+    let absent_job = || {
+        if op == "GetJob" {
+            Error::Modeled(
+                Fault {
+                    kind: "notfound".into(),
+                    message: format!("The job {} does not exist.", s.id),
+                },
+                "ResourceNotFoundException",
+            )
+        } else {
+            missing()
+        }
+    };
     if op=="CreateJob" {
         tx.execute_batch(SCHEMA)?;
     } else if !tx.query_row(
@@ -570,7 +595,7 @@ fn execute(
             allowed(q.input,&["farmId","queueId","maxResults"])?;
             return Ok(json!({"jobs":[]}));
         }
-        return Err(missing());
+        return Err(absent_job());
     }
     match op {
         "CreateJob" => return s.create(tx, q, input),
@@ -584,7 +609,7 @@ fn execute(
             |r| r.get::<_, String>(0),
         )
         .optional()?
-        .ok_or_else(missing)?;
+        .ok_or_else(absent_job)?;
     let mut state = decode(&data)?;
     let step = if matches!(op, "UpdateJob" | "GetJob" | "ListSteps") {
         None
