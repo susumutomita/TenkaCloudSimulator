@@ -11259,6 +11259,7 @@ REQUIRED_MUTANTS['ChimeSDKSessions'] = {
 }
 REQUIRED_SOURCE_SCOPES['ChimeSDKSessions'] = {
     'internal/aws/catalog/chime_meetings.go',
+    'rust/crates/aws-catalog/src/inventory/meetings.rs',
     'internal/aws/catalog/chime_messaging.go',
     'internal/aws/catalog/chime_meetings_test.go',
     'internal/aws/catalog/chime_messaging_test.go',

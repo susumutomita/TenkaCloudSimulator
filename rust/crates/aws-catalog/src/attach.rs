@@ -309,6 +309,7 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
         }
         "appconfig" => hooks.extend_from_slice(crate::inventory::environments::HOOKS),
         "devicefarm" => hooks.extend_from_slice(crate::inventory::pools::HOOKS),
+        "chime-sdk-meetings" => hooks.extend_from_slice(crate::inventory::meetings::HOOKS),
         "datazone" => {
             hooks.push((
                 "datazone.DeleteProject.checkInUse",

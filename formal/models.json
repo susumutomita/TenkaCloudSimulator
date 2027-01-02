@@ -98147,6 +98147,7 @@
       "limits": "The finite model checks the attendee limit, cascade removal of attendees and memberships, that the moderator role ends with its user, the restricted-channel invitation rule and that a refused request writes nothing. It abstracts the HTTP wire, SQLite, idempotency tokens, pagination, Regions, privacy visibility and the console, which the Go tests in chime_meetings_test.go and chime_messaging_test.go and the boto3 script exercise. It is a bounded model, not a proof of the implementation.",
       "source_scope": [
         "internal/aws/catalog/chime_meetings.go",
+        "rust/crates/aws-catalog/src/inventory/meetings.rs",
         "internal/aws/catalog/chime_messaging.go",
         "internal/aws/catalog/chime_meetings_test.go",
         "internal/aws/catalog/chime_messaging_test.go",
