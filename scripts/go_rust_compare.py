@@ -23,7 +23,9 @@ Requests that the client signs with a secret made by Go cannot be compared:
 Rust has another secret. They are logged as "signed". An operation that Rust
 answers with 501 is logged as "missing". When Go has carried it out, Rust gets a
 copy of the database of Go, because both have the same tables. So the operations
-that come after a missing one are compared on the same stored data. In a log
+that come after a missing one are compared on the same stored data. The copy is
+renewed before each request until Rust changes something itself, because Go can
+go on working on what it has accepted, such as a training job. In a log
 without such a copy, a difference after the first missing operation is reported
 as "behind": it may only follow from it.
 
@@ -57,7 +59,7 @@ UUID = r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]
 REVISION = r'\b\d{6}-[0-9a-f]{3}\b'  # of a workflow: its number and three made-up digits
 WORD = re.compile(UUID + '|' + REVISION + r'|[A-Za-z0-9_]+')
 OPAQUE = re.compile(r'(?<![\w-])(?=[\w-]*\d)(?=[\w-]*[a-z])(?=[\w-]*[A-Z])[A-Za-z0-9_-]{64,}')
-REST = re.compile(r'(?<![\w.])\d+\.\d+s\b')
+REST = re.compile(r'(?:(?<![\w.])|(?<=\bPT))\d+\.\d+[sS]\b')  # a wait or a duration
 STAMP = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)|\d{8}T\d{6}Z')
 HEADERS = ('content-type', 'location', 'x-amzn-errortype', 'x-amzn-error-type', 'x-simulator-gcp-permission', 'x-ms-error-code',
            'etag', 'x-ms-popreceipt', 'x-ms-time-next-visible')
@@ -67,6 +69,7 @@ SIGNED = re.compile(r'([\w-]{20,}\.)[\w-]{43}')
 CHANGED = re.compile(r'''W/"datetime'[^'"]+'"''')
 # Bedrock Runtime, the Claude Platform and the chats of Amazon Q Business.
 INFERENCE = re.compile(r'/(?:model|async-invoke|guardrail)(?:/|$)|/v1/(?:messages|complete)(?:/|$)|/conversations(?:/|$)')
+READS = re.compile(r'(?:Batch)?(?:Describe|Get|List|Search|Lookup)[A-Z]')
 HOPS = {'connection', 'transfer-encoding', 'content-length', 'keep-alive'}
 SLACK = 120
 
@@ -131,9 +134,9 @@ class Pairs:
         self.rust[a], self.go[b] = b, a
         return True
 
-    def same(self, go, rust):
+    def same(self, tokens):
         """Both now hold the data of Go: only their tokens still differ."""
-        self.rust, self.go = {go: rust}, {rust: go}
+        self.rust, self.go = dict(tokens), {rust: go for go, rust in tokens.items()}
 
     def mark(self):
         return dict(self.rust), dict(self.go)
@@ -332,6 +335,12 @@ def asked(method, path, headers, body):
             'action': action.group(1).decode() if action else None, 'method': method, 'path': path}
 
 
+def reads(entry):
+    """Whether the request surely changes nothing."""
+    name = (entry['target'] or '').rpartition('.')[2] or entry['action']
+    return bool(READS.match(name)) if name else entry['method'] in ('GET', 'HEAD')
+
+
 def operation(entry, targets, paths):
     """The name of the operation, or the path with its IDs replaced."""
     if entry['target']:
@@ -444,9 +453,11 @@ def serve(options, rest):
         raise
     pairs = Pairs(Path(f'{state}.pairs'))
     pairs.pair(go.token, rust.token)
+    tokens = {go.token: rust.token}  # each simulator accepts only those that it gave out itself
     offered = json.loads(rust.send('GET', '/_simulator/v1/capabilities', {'Host': 'localhost', 'X-Simulator-Token': rust.token}, b'')[2])
     log.write(json.dumps({'registered': offered.get('services', {}).get('catalog', {}).get('enabledOperations', {})}) + '\n')
     here = f'{host}:{port}'
+    same = threading.Event()  # set while Rust holds a copy of the data of Go and has changed nothing
 
     class Handler(http.server.BaseHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
@@ -460,7 +471,12 @@ def serve(options, rest):
             headers = dict(self.headers.items())
             method, path = self.command, self.path
             private = INFERENCE.search(path.partition('?')[0])
+            wanted = asked(method, path, headers, b'' if private else body)
             with pairs.lock:
+                if same.is_set():
+                    copy_data(go, rust)
+                    if not reads(wanted):
+                        same.clear()
                 heard = pairs.aside() if private else pairs
                 try:
                     sent = pairs.translate(body.decode()).encode()
@@ -481,6 +497,8 @@ def serve(options, rest):
                 if private:
                     said = '(not kept)'
                     found = found and (f'status {a[0]} | {b[0]}' if a[0] != b[0] else 'other content (not kept)')
+                if path == '/_simulator/v1/access' and a[0] == b[0] == 200:
+                    tokens[json.loads(a[2])['AccessToken']] = json.loads(b[2])['AccessToken']
                 own = path.startswith('/_simulator/') and not path.startswith('/_simulator/providers/') and not CONTROL.fullmatch(path)
                 if not own:
                     result = 'equal'
@@ -493,8 +511,9 @@ def serve(options, rest):
                     copied = result == 'missing' and a[0] < 400
                     if copied:
                         copy_data(go, rust)
-                        pairs.same(go.token, rust.token)
-                    log.write(json.dumps({**asked(method, path, headers, b"" if private else body), 'status': a[0], 'result': result,
+                        pairs.same(tokens)
+                        same.set()
+                    log.write(json.dumps({**wanted, 'status': a[0], 'result': result,
                                           'difference': found, 'copied': copied, 'request': f'{method} {path} {said}'}) + '\n')
                     log.flush()
             self.send_response(a[0])
