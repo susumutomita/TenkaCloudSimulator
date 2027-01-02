@@ -1205,3 +1205,33 @@ fn graph_regional_quotas_leave_the_source_unchanged() {
         "AVAILABLE"
     );
 }
+
+#[test]
+fn discovery_configuration_membership_and_caller_order() {
+    let db = store::testing::db();
+    db.execute_batch("INSERT INTO aws_ads_imports VALUES('i','us-east-1','demo','demo',NULL,'x','0',NULL,1,1);
+ INSERT INTO aws_ads_configurations VALUES('app','us-east-1','APPLICATION','example',NULL,'i'),('server','us-east-1','SERVER','machine',NULL,'i');
+ INSERT INTO aws_ads_members VALUES('server','app');
+ INSERT INTO aws_ads_configurations VALUES('other','us-east-1','APPLICATION','other',NULL,'i');").unwrap();
+    let mut send = inventory_dispatch(
+        &db,
+        crate::load("discovery").unwrap().with_service_checks(),
+        "AWSPoseidonService_V2015_11_01",
+    );
+    let op = "DescribeConfigurations";
+    assert_eq!(
+        send(op, json!({"configurationIds":["app"]}), 200)["configurations"][0]["application.serverCount"],
+        "1"
+    );
+    assert_eq!(
+        send(op, json!({"configurationIds":["server"]}), 200)["configurations"][0]["server.applications"],
+        r#"[{"applicationId":"app","name":"example"}]"#
+    );
+    send(op, json!({"configurationIds":["app","server"]}), 400);
+    send(op, json!({"configurationIds":["server","server"]}), 400);
+    send(op, json!({"configurationIds":["app","absent"]}), 400);
+    let docs = send(op, json!({"configurationIds":["other","app"]}), 200);
+    assert_eq!(docs["configurations"][0]["application.name"], "other");
+    assert_eq!(docs["configurations"][0]["application.serverCount"], "0");
+    assert_eq!(docs["configurations"][1]["application.name"], "example");
+}

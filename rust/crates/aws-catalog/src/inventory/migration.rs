@@ -406,3 +406,76 @@ pub(super) fn delete_imports(q: &Lookup) -> Result<Fields> {
     mutation::commit(q.call.request, tx)?;
     Ok(result)
 }
+
+// Return caller order. Duplicate IDs, mixed kinds and absent rows all fail
+// the whole request instead of returning a partial configuration set.
+pub(super) fn configurations(q: &Lookup) -> Result<Fields> {
+    let Some(Raw::Array(ids)) = q.input.get("configurationIds") else {
+        return Err(attach::internal().into());
+    };
+    if !(1..=100).contains(&ids.len()) {
+        return Err(Failure::from(raw::Fault::invalid(
+            "Supply one to 100 configuration IDs of the same asset type.",
+        ))
+        .into());
+    }
+    let invalid = || {
+        Failure::from(raw::Fault::invalid(
+            "Every configuration ID must exist and describe the same asset type.",
+        ))
+    };
+    let tx = q.db.unchecked_transaction()?;
+    let mut stmt = tx.prepare(
+        "SELECT c.kind,c.name,(SELECT count(*) FROM aws_ads_members m WHERE m.app=c.id),
+   (SELECT json_group_array(json_object('applicationId',a.id,'name',a.name) ORDER BY a.name)
+    FROM aws_ads_members m JOIN aws_ads_configurations a ON a.id=m.app WHERE m.server=c.id),
+   f.agent,f.created,f.interfaces
+  FROM aws_ads_configurations c LEFT JOIN aws_ads_collected f ON f.server=c.id
+  WHERE c.region=? AND c.id=?",
+    )?;
+    let mut seen = std::collections::BTreeSet::new();
+    let mut expected = None;
+    let mut docs = vec![];
+    for value in ids {
+        let Raw::String(id) = value else {
+            return Err(attach::internal().into());
+        };
+        if !seen.insert(id) {
+            return Err(invalid().into());
+        }
+        let mut rows = stmt.query([&q.call.region, id])?;
+        let row = rows.next()?.ok_or_else(invalid)?;
+        let kind: String = row.get(0)?;
+        if expected.get_or_insert(kind.clone()) != &kind {
+            return Err(invalid().into());
+        }
+        let name: String = row.get(1)?;
+        if kind == "APPLICATION" {
+            docs.push(
+                json!({"application.configurationId":id,"application.name":name,
+ "application.serverCount":row.get::<_,i64>(2)?.to_string()}),
+            );
+            continue;
+        }
+        let mut doc = json!({"server.configurationId":id,"server.hostName":name,
+ "server.applications":raw::escape(&row.get::<_,String>(3)?),"server.applications.hasMoreValues":"false"});
+        if let Some(agent) = row.get::<_, Option<String>>(4)?.filter(|s| !s.is_empty()) {
+            let date = parse(&row.get::<_, String>(5)?)?;
+            let format = time::macros::format_description!(
+                "[year]-[month]-[day] [hour]:[minute]:[second].[subsecond digits:1]"
+            );
+            let interfaces: Vec<std::collections::BTreeMap<String, String>> =
+                serde_json::from_str(&row.get::<_, String>(6)?).map_err(|_| attach::internal())?;
+            doc["server.agentId"] = json!(agent);
+            doc["server.timeOfCreation"] =
+                json!(date.format(format).map_err(|_| attach::internal())?);
+            doc["server.networkInterfaceInfo"] = json!(raw::escape(&json!(interfaces).to_string()));
+            doc["server.networkInterfaceInfo.hasMoreValues"] = json!("false");
+        }
+        docs.push(doc);
+    }
+    attach::reply(q, &json!({"configurations":docs}))
+}
+
+// Only stored synthetic registrations are removed. This does not contact a
+// collector or send a start/stop instruction to any agent.
