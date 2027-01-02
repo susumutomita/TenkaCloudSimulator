@@ -197,22 +197,32 @@ fn timestream_settings_through_dispatch() {
     assert_eq!(saved, ("8".into(), 2, 43_200_000_000_000));
 }
 
-#[cfg(any(feature = "all-services", feature = "service-schemas"))]
-#[test]
-fn schema_versions_keep_their_numbers_after_removal() {
-    let index = Index::new(vec![crate::load("schemas").unwrap()]).unwrap();
-    let d = Dispatcher {
-        index: &index,
-        regions: &["us-east-1".into()],
-        default_principal: "user",
-    };
-    let db = store::testing::db();
+#[cfg(any(
+    feature = "all-services",
+    feature = "service-schemas",
+    feature = "service-sesv2"
+))]
+fn rest<'a>(
+    service: &'static str,
+    db: &'a rusqlite::Connection,
+) -> impl FnMut(&str, &str, Value, u16) -> Value + 'a {
+    let model = crate::load(service).unwrap();
+    let signing = model.model().signing_name().to_owned();
+    let index = Index::new(vec![model]).unwrap();
+    let regions = ["us-east-1".into()];
+    let mut now = OffsetDateTime::UNIX_EPOCH;
     let mut rng = Random(0);
-    let mut send = |method: &str, path: &str, body: Value, status: u16| {
+    move |method: &str, path: &str, body: Value, status: u16| {
+        now += time::Duration::SECOND;
+        let d = Dispatcher {
+            index: &index,
+            regions: &regions,
+            default_principal: "user",
+        };
         let req = Request::builder()
             .method(method)
             .uri(path)
-            .header("x-simulator-service", "schemas")
+            .header("x-simulator-service", &signing)
             .header("content-type", "application/json")
             .body(if body.is_null() {
                 Vec::new()
@@ -227,9 +237,9 @@ fn schema_versions_keep_their_numbers_after_removal() {
                 rds: Default::default(),
                 quota: None,
                 objects: None,
-                db: &db,
+                db,
                 account: "000000000000",
-                now: OffsetDateTime::UNIX_EPOCH,
+                now,
                 entropy: &mut rng,
                 policy: &mut Caller(true),
                 audit: &mut |_, _| {},
@@ -246,7 +256,168 @@ fn schema_versions_keep_their_numbers_after_removal() {
         } else {
             serde_json::from_slice::<Value>(rep.body()).unwrap()
         }
-    };
+    }
+}
+
+#[cfg(any(feature = "all-services", feature = "service-sesv2"))]
+#[test]
+fn ses_template_list_keeps_metadata_separate_from_replaced_content() {
+    let db = store::testing::db();
+    let mut send = rest("sesv2", &db);
+    let templates = "/v2/email/templates";
+    let detail = "/v2/email/templates/welcome";
+    let first = json!({"Subject":"Welcome","Text":"First version"});
+    send(
+        "POST",
+        templates,
+        json!({"TemplateName":"welcome","TemplateContent":first}),
+        200,
+    );
+    assert_eq!(
+        send("GET", detail, Value::Null, 200)["TemplateContent"],
+        first
+    );
+    let list = send("GET", templates, Value::Null, 200);
+    assert_eq!(
+        list["TemplatesMetadata"],
+        json!([{"TemplateName":"welcome","CreatedTimestamp":1}])
+    );
+    let updated = json!({"Subject":"Updated","Html":"<p>Second version</p>"});
+    send("PUT", detail, json!({"TemplateContent":updated}), 200);
+    assert_eq!(
+        send("GET", detail, Value::Null, 200)["TemplateContent"],
+        updated
+    );
+    assert_eq!(send("GET", templates, Value::Null, 200), list);
+    send("DELETE", detail, Value::Null, 200);
+    send("GET", detail, Value::Null, 404);
+    assert_eq!(
+        send("GET", templates, Value::Null, 200)["TemplatesMetadata"],
+        json!([])
+    );
+}
+
+#[cfg(any(feature = "all-services", feature = "service-sesv2"))]
+#[test]
+fn ses_template_pages_resume_after_the_previous_template_is_deleted() {
+    let db = store::testing::db();
+    let mut send = rest("sesv2", &db);
+    let templates = "/v2/email/templates";
+    for name in ["weekly", "daily"] {
+        send(
+            "POST",
+            templates,
+            json!({"TemplateName":name,"TemplateContent":{"Subject":name,"Text":"Example"}}),
+            200,
+        );
+    }
+    let page = "/v2/email/templates?PageSize=1";
+    let first = send("GET", page, Value::Null, 200);
+    assert_eq!(
+        first["TemplatesMetadata"],
+        json!([{"TemplateName":"weekly","CreatedTimestamp":1}])
+    );
+    let token = first["NextToken"].as_str().unwrap();
+    send("DELETE", "/v2/email/templates/weekly", Value::Null, 200);
+    let last = send(
+        "GET",
+        &format!("{page}&NextToken={token}"),
+        Value::Null,
+        200,
+    );
+    assert_eq!(
+        last["TemplatesMetadata"],
+        json!([{"TemplateName":"daily","CreatedTimestamp":2}])
+    );
+    assert!(last.get("NextToken").is_none());
+    send("DELETE", "/v2/email/templates/daily", Value::Null, 200);
+}
+
+#[cfg(any(feature = "all-services", feature = "service-sesv2"))]
+#[test]
+fn ses_contact_list_replaces_omitted_fields_and_releases_the_single_slot() {
+    let db = store::testing::db();
+    let mut send = rest("sesv2", &db);
+    let lists = "/v2/email/contact-lists";
+    let detail = "/v2/email/contact-lists/news";
+    let topics = json!([{"TopicName":"weekly","DisplayName":"Weekly","DefaultSubscriptionStatus":"OPT_OUT"}]);
+    send(
+        "POST",
+        lists,
+        json!({"ContactListName":"news","Description":"first","Topics":topics}),
+        200,
+    );
+    let other = json!({"ContactListName":"other"});
+    send("POST", lists, other.clone(), 400);
+    let initial = send("GET", detail, Value::Null, 200);
+    assert_eq!(initial["Topics"], topics);
+    assert_eq!(initial["Description"], "first");
+    send("PUT", detail, json!({"Description":"second"}), 200);
+    let changed = send("GET", detail, Value::Null, 200);
+    assert!(changed.get("Topics").is_none());
+    assert_eq!(changed["Description"], "second");
+    assert_eq!(changed["CreatedTimestamp"], initial["CreatedTimestamp"]);
+    assert!(
+        changed["LastUpdatedTimestamp"].as_i64().unwrap()
+            > initial["LastUpdatedTimestamp"].as_i64().unwrap()
+    );
+    assert_eq!(
+        send("GET", lists, Value::Null, 200)["ContactLists"],
+        json!([{"ContactListName":"news","LastUpdatedTimestamp":changed["LastUpdatedTimestamp"]}])
+    );
+    send("PUT", detail, json!({"Topics":topics}), 200);
+    let replaced = send("GET", detail, Value::Null, 200);
+    assert!(replaced.get("Description").is_none());
+    assert_eq!(replaced["Topics"], topics);
+    send("DELETE", detail, Value::Null, 200);
+    send("POST", lists, other, 200);
+    send("DELETE", "/v2/email/contact-lists/other", Value::Null, 200);
+    assert_eq!(
+        send("GET", lists, Value::Null, 200)["ContactLists"],
+        json!([])
+    );
+}
+
+#[cfg(any(feature = "all-services", feature = "service-sesv2"))]
+#[test]
+fn ses_configuration_sets_list_names_and_keep_options_on_duplicate_create() {
+    let db = store::testing::db();
+    let mut send = rest("sesv2", &db);
+    let sets = "/v2/email/configuration-sets";
+    let detail = "/v2/email/configuration-sets/demo";
+    let options = json!({"ReputationMetricsEnabled":false});
+    let name = json!({"ConfigurationSetName":"demo"});
+    send(
+        "POST",
+        sets,
+        json!({"ConfigurationSetName":"demo","ReputationOptions":options}),
+        200,
+    );
+    send("POST", sets, name.clone(), 400);
+    assert_eq!(
+        send("GET", detail, Value::Null, 200)["ReputationOptions"],
+        options
+    );
+    assert_eq!(
+        send("GET", sets, Value::Null, 200)["ConfigurationSets"],
+        json!(["demo"])
+    );
+    send("DELETE", detail, Value::Null, 200);
+    send("GET", detail, Value::Null, 404);
+    send("POST", sets, name, 200);
+    assert!(
+        send("GET", detail, Value::Null, 200)
+            .get("ReputationOptions")
+            .is_none()
+    );
+    send("DELETE", detail, Value::Null, 200);
+}
+
+#[cfg(any(feature = "all-services", feature = "service-schemas"))]
+#[test]
+fn schema_versions_keep_their_numbers_after_removal() {
+    let db = store::testing::db();
+    let mut send = rest("schemas", &db);
     let registry = "/v1/registries/name/shop";
     let path = "/v1/registries/name/shop/schemas/name/order";
     let content = |title: &str| json!({"Type":"JSONSchemaDraft4","Content":json!({"title":title}).to_string()});
