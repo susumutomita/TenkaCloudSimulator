@@ -105,6 +105,9 @@ pub fn run(
         .into());
     }
     check_token(spec, res, q.input, &row.document).map_err(Failure::from)?;
+    if row.service == "appconfig" && row.kind == "configurationProfile" {
+        crate::inventory::environments::local_profile(&row)?;
+    }
     let kinds = children(call.service, res);
     authorize_children(q, &row, &kinds)?;
     let tx = crate::mutation::begin(q.call.request, q.db)?;
@@ -152,7 +155,10 @@ pub fn run(
         )?;
     }
     if row.service == "appconfig"
-        && matches!(row.kind.as_str(), "environment" | "deploymentStrategy")
+        && matches!(
+            row.kind.as_str(),
+            "environment" | "deploymentStrategy" | "configurationProfile"
+        )
     {
         crate::inventory::environments::require_idle(&tx, q, &row)?;
     }
