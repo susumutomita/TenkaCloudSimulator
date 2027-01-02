@@ -86,8 +86,17 @@ fn pool_retention_and_named_inventory() {
         200,
     );
     assert_eq!(
-        send("ListTagsForResource", target, 200)["Tags"],
+        send("ListTagsForResource", target.clone(), 200)["Tags"],
         json!([{"Key":"stage","Value":"dev"},{"Key":"team","Value":"blue"}])
+    );
+    send(
+        "RemoveTagsFromResource",
+        json!({"ResourceARN":arn,"TagKeys":["stage"]}),
+        200,
+    );
+    assert_eq!(
+        send("ListTagsForResource", target, 200)["Tags"],
+        pool["Tags"]
     );
     pool["RetentionLockType"] = json!("NONE");
     send("CreateTapePool", pool, 400);
@@ -136,4 +145,144 @@ fn efs_preferences_reject_short_ids_and_keep_long_ids() {
     send("PUT", r#"{"ResourceIdType":"SHORT_ID"}"#, 400);
     assert_eq!(saved().generation, before.generation);
     assert_eq!(send("GET", "", 200), expected);
+}
+
+#[test]
+fn gateway_inventory_projects_stored_rows() {
+    let db = store::testing::db();
+    let mut dispatch = fixture("storagegateway", &db);
+    let mut send = |name: &str, body: Value, status| {
+        dispatch(
+            Request::post("/")
+                .header("x-amz-target", format!("StorageGateway_20130630.{name}"))
+                .header("content-type", "application/x-amz-json-1.1")
+                .body(body.to_string().into_bytes())
+                .unwrap(),
+            status,
+        )
+    };
+    let arn = "arn:aws:storagegateway:us-east-1:000000000000:gateway/sgw-01234567";
+    let tx = db.unchecked_transaction().unwrap();
+    for (seq, kind, id, parent, doc) in [
+        (
+            1,
+            "gateway",
+            arn,
+            "",
+            json!({"GatewayARN":arn,"GatewayName":"example","GatewayType":"VTL","GatewayState":"RUNNING"}),
+        ),
+        (2, "tape", "tape-1", arn, json!({"TapeBarcode":"TEST0001"})),
+        (3, "tape", "tape-2", arn, json!({"TapeBarcode":"TEST0002"})),
+    ] {
+        write::insert_row(
+            &tx,
+            &Row {
+                service: "storagegateway".into(),
+                kind: kind.into(),
+                region: "us-east-1".into(),
+                arn: id.into(),
+                id: id.into(),
+                name: id.into(),
+                parent: parent.into(),
+                seq,
+                document: crate::attach::document(&doc).unwrap(),
+                ..Row::default()
+            },
+        )
+        .unwrap();
+    }
+    tx.commit().unwrap();
+    assert_eq!(
+        send("ListGateways", json!({}), 200)["Gateways"][0]["GatewayName"],
+        "example"
+    );
+    let gw = json!({"GatewayARN":arn});
+    assert_eq!(
+        send("DescribeGatewayInformation", gw.clone(), 200)["GatewayType"],
+        "VTL"
+    );
+    assert_eq!(send("ListLocalDisks", gw.clone(), 200)["Disks"], json!([]));
+    assert_eq!(
+        send("DescribeTapes", gw.clone(), 200)["Tapes"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    let first = send("ListTapes", json!({"Limit":1}), 200);
+    let marker = &first["Marker"];
+    assert_eq!(
+        send("ListTapes", json!({"Marker":marker}), 200)["TapeInfos"][0]["TapeBarcode"],
+        "TEST0002"
+    );
+    send("ListGateways", json!({"Marker":marker}), 400);
+    assert_eq!(
+        send("ListVolumes", json!({}), 200)["VolumeInfos"],
+        json!([])
+    );
+    assert_eq!(
+        send("ListFileShares", json!({}), 200)["FileShareInfoList"],
+        json!([])
+    );
+    send("ListFileShares", gw, 400);
+}
+
+#[test]
+fn efs_tag_replacement_and_pagination() {
+    let db = store::testing::db();
+    let mut dispatch = fixture("efs", &db);
+    let mut send = |method: &str, path: &str, body: &str, status| {
+        dispatch(
+            Request::builder()
+                .method(method)
+                .uri(path)
+                .header("x-simulator-service", "elasticfilesystem")
+                .header("content-type", "application/json")
+                .body(body.as_bytes().to_vec())
+                .unwrap(),
+            status,
+        )
+    };
+    let id = "fs-0123456789abcdef0";
+    let tx = db.unchecked_transaction().unwrap();
+    write::insert_row(
+        &tx,
+        &Row {
+            service: "efs".into(),
+            region: "us-east-1".into(),
+            kind: "fileSystem".into(),
+            id: id.into(),
+            name: id.into(),
+            arn: format!("arn:aws:elasticfilesystem:us-east-1:000000000000:file-system/{id}"),
+            seq: 1,
+            ..Row::default()
+        },
+    )
+    .unwrap();
+    tx.commit().unwrap();
+    let path = format!("/2015-02-01/resource-tags/{id}");
+    send(
+        "POST",
+        &path,
+        r#"{"Tags":[{"Key":"z","Value":"last"},{"Key":"a","Value":"first"}]}"#,
+        200,
+    );
+    send(
+        "POST",
+        &path,
+        r#"{"Tags":[{"Key":"Aws:key","Value":"invalid"}]}"#,
+        400,
+    );
+    let first = send("GET", &format!("{path}?MaxResults=1"), "", 200);
+    assert_eq!(first["Tags"][0]["Key"], "a");
+    let token = first["NextToken"].as_str().unwrap();
+    assert_eq!(
+        send("GET", &format!("{path}?NextToken={token}"), "", 200)["Tags"][0]["Key"],
+        "z"
+    );
+    send("DELETE", &format!("{path}?tagKeys=z"), "", 200);
+    assert_eq!(
+        send("GET", &path, "", 200)["Tags"],
+        json!([{"Key":"a","Value":"first"}])
+    );
 }

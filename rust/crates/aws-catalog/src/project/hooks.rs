@@ -110,7 +110,7 @@ pub(crate) fn view(service: &str, kind: &str, shape: &str, status: bool) -> Opti
         ("elasticbeanstalk", "application") => View::BeanstalkTemplates,
         ("acm-pca", _) => View::Pca,
         ("elasticache", _) => View::ElastiCache,
-        ("fsx", _) => View::Fsx,
+        ("fsx", "fileSystem" | "volume") => View::Fsx,
         ("acm", _) if status || shape == "CertificateSummary" => View::Acm,
         ("apprunner", "autoScalingConfiguration") => View::AppRunnerAssociation,
         ("license-manager", "licenseConfiguration") => View::License,

@@ -10796,6 +10796,8 @@ REQUIRED_MUTANTS['UserNotificationsDelivery'] = {
     'AdvancePastHorizon',
 }
 REQUIRED_SOURCE_SCOPES['UserNotificationsDelivery'] = {
+    'rust/crates/aws-catalog/src/table/inventory/notifications.rs',
+    'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
     'internal/aws/catalog/notifications.go',
     'internal/aws/catalog/notifications_events.go',
     'internal/aws/catalog/notifications_test.go',
@@ -11113,6 +11115,8 @@ REQUIRED_MUTANTS['DataSyncExecutions'] = {
     'QueueWhenQueueingDisabled',
 }
 REQUIRED_SOURCE_SCOPES['DataSyncExecutions'] = {
+    'rust/crates/aws-catalog/src/table/inventory/datasync.rs',
+    'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
     'internal/aws/catalog/datasync.go',
     'internal/aws/catalog/datasync_task.go',
     'internal/aws/catalog/datasync_test.go',
@@ -11157,6 +11161,8 @@ REQUIRED_MUTANTS['ComprehendMedicalJobs'] = {
     'DescribeAcrossRegions',
 }
 REQUIRED_SOURCE_SCOPES['ComprehendMedicalJobs'] = {
+    'rust/crates/aws-catalog/src/table/inventory/jobs.rs',
+    'rust/crates/aws-catalog/src/table/tests/stored_inventory.rs',
     'internal/aws/catalog/comprehendmedical.go',
     'internal/aws/catalog/comprehendmedical_phi.go',
     'internal/aws/catalog/comprehendmedical_phi_job.go',
@@ -25839,6 +25845,15 @@ for _owners, _files in (
         (
             'rust/crates/aws-catalog/src/checks/storage.rs',
             'rust/crates/aws-catalog/src/table/tests/storage.rs',
+        ),
+    ),
+    (
+        (
+            'CatalogResourceLifecycle',
+        ),
+        (
+            'rust/crates/aws-catalog/src/table/inventory/fsx.rs',
+            'rust/crates/aws-catalog/src/table/inventory/questions.rs',
         ),
     ),
     (
