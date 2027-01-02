@@ -2386,3 +2386,148 @@ fn connect_health_only_domain_summaries_and_tags() {
     assert_eq!(get(path, 200)["tags"]["team"], "blue");
     get(&format!("{path}%2Fsubscription%2Fdemo"), 400);
 }
+
+#[cfg(feature = "all-services")]
+#[test]
+fn stored_firewalls_filter_before_paging() {
+    let db = store::testing::db();
+    let mut send = inventory_dispatch(
+        &db,
+        crate::load("network-firewall")
+            .unwrap()
+            .with_service_checks(),
+        "NetworkFirewall_20201112",
+    );
+    let tx = db.unchecked_transaction().unwrap();
+    for (seq, vpc) in [
+        (1, "vpc-11111111"),
+        (2, "vpc-22222222"),
+        (3, "vpc-11111111"),
+    ] {
+        let name = format!("test-{seq}");
+        write::insert_row(
+            &tx,
+            &Row {
+                service: "network-firewall".into(),
+                region: "us-east-1".into(),
+                kind: "firewall".into(),
+                id: name.clone(),
+                arn: format!("arn:aws:network-firewall:us-east-1:000000000000:firewall/{name}"),
+                name,
+                seq,
+                document: crate::attach::document(&json!({"VpcId":vpc})).unwrap(),
+                ..Row::default()
+            },
+        )
+        .unwrap();
+    }
+    tx.commit().unwrap();
+    let first = send(
+        "ListFirewalls",
+        json!({"MaxResults":1,"VpcIds":["vpc-11111111"]}),
+        200,
+    );
+    assert_eq!(first["Firewalls"][0]["FirewallName"], "test-1");
+    let last = send(
+        "ListFirewalls",
+        json!({"NextToken":first["NextToken"],"VpcIds":["vpc-11111111"]}),
+        200,
+    );
+    assert_eq!(last["Firewalls"][0]["FirewallName"], "test-3");
+    send(
+        "ListFirewalls",
+        json!({"NextToken":first["NextToken"]}),
+        400,
+    );
+}
+
+#[cfg(feature = "all-services")]
+#[test]
+fn stored_flink_metadata_and_history() {
+    let db = store::testing::db();
+    let mut send = inventory_dispatch(
+        &db,
+        crate::load("kinesisanalyticsv2")
+            .unwrap()
+            .with_service_checks(),
+        "KinesisAnalytics_20180523",
+    );
+    let arn = "arn:aws:kinesisanalytics:us-east-1:000000000000:application/demo";
+    db.execute("INSERT INTO aws_flink_applications VALUES(?,'us-east-1','demo',NULL,'FLINK-1_18',NULL,2,1234,'{}',1)",[arn]).unwrap();
+    for (id, runtime) in [(1, "FLINK-1_15"), (2, "FLINK-1_18")] {
+        db.execute("INSERT INTO aws_flink_versions VALUES(?,?,'arn:aws:iam::000000000000:role/demo',1234,?,NULL)",rusqlite::params![arn,id,runtime]).unwrap();
+    }
+    let id = "12345678-1234-1234-1234-123456789012";
+    db.execute(
+        "INSERT INTO aws_flink_failed_starts VALUES(?,1,?,2000,'sample')",
+        [arn, id],
+    )
+    .unwrap();
+    let app = json!({"ApplicationName":"demo"});
+    assert_eq!(
+        send("DescribeApplication", app.clone(), 200)["ApplicationDetail"]["ApplicationVersionId"],
+        2
+    );
+    assert_eq!(
+        send(
+            "DescribeApplicationVersion",
+            json!({"ApplicationName":"demo","ApplicationVersionId":1}),
+            200
+        )["ApplicationVersionDetail"]["RuntimeEnvironment"],
+        "FLINK-1_15"
+    );
+    let first = send(
+        "ListApplicationVersions",
+        json!({"ApplicationName":"demo","Limit":1}),
+        200,
+    );
+    assert_eq!(
+        send(
+            "ListApplicationVersions",
+            json!({"ApplicationName":"demo","NextToken":first["NextToken"]}),
+            200
+        )["ApplicationVersionSummaries"][0]["ApplicationVersionId"],
+        2
+    );
+    assert_eq!(
+        send("ListApplicationOperations", app.clone(), 200)["ApplicationOperationInfoList"][0]["OperationId"],
+        id
+    );
+    assert_eq!(
+        send(
+            "DescribeApplicationOperation",
+            json!({"ApplicationName":"demo","OperationId":id}),
+            200
+        )["ApplicationOperationInfoDetails"]["OperationFailureDetails"]["ErrorInfo"]["ErrorString"],
+        "sample"
+    );
+    send(
+        "TagResource",
+        json!({"ResourceARN":arn,"Tags":[{"Key":"team","Value":"blue"}]}),
+        200,
+    );
+    assert_eq!(
+        send("ListTagsForResource", json!({"ResourceARN":arn}), 200)["Tags"][0]["Value"],
+        "blue"
+    );
+    send(
+        "UntagResource",
+        json!({"ResourceARN":arn,"TagKeys":["team"]}),
+        200,
+    );
+    assert_eq!(
+        send("ListTagsForResource", json!({"ResourceARN":arn}), 200)["Tags"],
+        json!([])
+    );
+    send(
+        "DeleteApplication",
+        json!({"ApplicationName":"demo","CreateTimestamp":2}),
+        400,
+    );
+    send(
+        "DeleteApplication",
+        json!({"ApplicationName":"demo","CreateTimestamp":1}),
+        200,
+    );
+    send("DescribeApplication", app, 400);
+}

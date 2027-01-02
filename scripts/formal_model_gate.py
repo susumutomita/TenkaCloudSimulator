@@ -15358,6 +15358,7 @@ REQUIRED_MUTANTS['NetworkFirewallFirewalls'] = {
     'StoredAssociationCount',
 }
 REQUIRED_SOURCE_SCOPES['NetworkFirewallFirewalls'] = {
+    'rust/crates/aws-catalog/src/inventory.rs',
     'internal/aws/catalog/network_firewall.go',
     'internal/aws/catalog/network_firewall_endpoints.go',
     'internal/aws/catalog/network_firewall_evaluate.go',

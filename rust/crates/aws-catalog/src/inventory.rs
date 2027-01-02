@@ -45,7 +45,7 @@ pub(crate) const INDEX_FIELDS: &[Attachment] = &[(
     Hook::Handle(fields::describe),
 )];
 
-fn timestamp(ms: i64) -> Result<String> {
+pub(crate) fn timestamp(ms: i64) -> Result<String> {
     let time = OffsetDateTime::from_unix_timestamp_nanos(i128::from(ms) * 1_000_000)
         .map_err(|_| store::Error::Invalid("stored inventory timestamp"))?;
     Ok(stamp::format(time))
@@ -89,5 +89,52 @@ fn pipelines(q: &mut Lookup, _: &Input, _: &mut Projection) -> Result<Fields> {
         items.push(json!({"id":row.get::<_,String>(1)?,"name":row.get::<_,String>(2)?}));
     }
     out["pipelineIdList"] = Value::Array(items);
+    attach::reply(q, &out)
+}
+
+// Only the name and ARN are part of the inventory. No traffic evaluation.
+pub(crate) fn firewalls(q: &mut Lookup, input: &Input, _: &mut Projection) -> Result<Fields> {
+    q.auth.authorize("*")?;
+    let mut vpcs = std::collections::BTreeSet::new();
+    if let Some(Raw::Array(ids)) = q.input.get("VpcIds") {
+        for id in ids {
+            let Raw::String(id) = id else {
+                return Err(attach::internal().into());
+            };
+            vpcs.insert(id.as_str());
+        }
+    }
+    let scope = vpcs.iter().copied().collect::<Vec<_>>().join(",");
+    let call = q.call;
+    let mut after = if q.input.contains_key("NextToken") {
+        page::page_after(text(q.input, "NextToken"), call.name, &call.region, &scope).ok_or_else(
+            || {
+                attach::refuse(
+                    "InvalidRequestException",
+                    "The NextToken is not valid for this request.",
+                )
+            },
+        )?
+    } else {
+        0
+    };
+    let max = match input.get("MaxResults") {
+        Some(Canonical::Integer(n)) => *n as usize,
+        _ => usize::MAX,
+    };
+    let mut out = json!({});
+    let mut items = Vec::new();
+    for row in store::read::list(q.db, "network-firewall", &call.region, "firewall", "")? {
+        if row.seq <= after || !vpcs.is_empty() && !vpcs.contains(text(&row.document, "VpcId")) {
+            continue;
+        }
+        if items.len() == max {
+            out["NextToken"] = json!(page::page_token(call.name, &call.region, &scope, after));
+            break;
+        }
+        items.push(json!({"FirewallName":row.name,"FirewallArn":row.arn}));
+        after = row.seq;
+    }
+    out["Firewalls"] = Value::Array(items);
     attach::reply(q, &out)
 }

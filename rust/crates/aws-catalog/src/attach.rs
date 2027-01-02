@@ -334,6 +334,10 @@ pub(crate) fn own(model: &str) -> Vec<Attachment> {
             Hook::Handle(crate::table::inventory::clusters),
         )),
         "forecast" => hooks.extend_from_slice(crate::forecast::HOOKS),
+        "network-firewall" => hooks.push((
+            "network-firewall.ListFirewalls.handle",
+            Hook::Handle(crate::inventory::firewalls),
+        )),
         "neptune-graph" => hooks.extend_from_slice(crate::inventory::GRAPHS),
         "launch-wizard" => hooks.extend_from_slice(crate::inventory::DEPLOYMENTS),
         "datapipeline" => hooks.extend_from_slice(crate::inventory::PIPELINES),
