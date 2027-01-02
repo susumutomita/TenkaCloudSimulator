@@ -161,6 +161,7 @@ exampleは静的な説明です。**Test Request → Send**で、ローカルの
 Rust 版では `/_simulator/v1/capabilities` の `services.catalog.enabledOperations` と `services.catalog.unavailableOperations` に、実行対象と未対応の操作をサービス別に示します。未対応の処理が必要な要求には HTTP 501 を返します。SDK の資料には未対応の操作も掲載しています。
 
 Rust 版の IoT SiteWise では、プロパティのないローカルの資産モデルと資産を作成、取得、一覧表示、削除できます。作成から 2 秒で有効になり、モデルの階層に沿って親子の関連付け、解除、一覧表示ができます。作成時のタグ、プロパティ定義、プロパティ値の操作は未対応です。プロパティ値が保存済みの資産の削除には HTTP 501 を返します。
+Rust 版の Fraud Detector は既存のイベント型に検出器とモデルの定義を保存します。下書きは保存済みのルール版を参照し、式の評価、モデルの有効化、予測は行いません。Backup は復旧ポイントのない保管庫、プラン、保存済みの版を読み取り、ローカルの保管庫とプランのタグを扱います。復旧ポイントの集計や署名付き継続トークンが必要な場合は HTTP 501 を返します。
 
 Rust 版のネイティブ CLI は CodeConnections のメタデータ操作12件と、`/_simulator/providers/gcp/sqladmin/v1` で Cloud SQL Admin v1 の9操作を扱います。`--code-connection name=https://example.invalid` は複数指定でき、指定した名前の GitHub 接続をローカルで利用可能にします。外部接続は行わず、トークンファイルの指定には対応しません。
 
