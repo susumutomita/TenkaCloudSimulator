@@ -1045,6 +1045,7 @@ The Rust AWS catalog stores local metadata for these operations.
 - Location stores synthetic circle definitions in a local collection. Put, batch put, get, list and batch delete operate on those records only. Polygon and MultiPolygon writes return 501. Geobuf is rejected as invalid input. No device positions are evaluated.
 - Device Farm supports creating, reading, listing, editing and deleting device pool definitions within a local project. No devices are allocated.
 - AppConfig derives environment state from saved timestamps for detail and list responses. An active record blocks deletion of the associated environment or deployment strategy. These operations never start deployments.
+- AppConfig also creates local configuration profiles with `LocationUri=hosted` and an omitted type or `AWS.Freeform`. You can rename the profile, edit its description and delete it. A deployment in progress in the same application blocks deletion with 409. Deletion of profiles with stored versions returns 501 to preserve those versions. External sources, validators and key or role settings remain unsupported for these writes.
 - DataZone supports editing the name and description of a stored domain. Other domain configuration changes remain unsupported.
 
 The Rust AWS catalog has a narrower saved-metadata subset of the following five services than the Go workflows described above. The addition covers 32 catalog operation registrations, not full service parity:

@@ -189,6 +189,9 @@ pub(super) fn update(
 ) -> Result<Fields> {
     let spec = q.call.spec;
     let (row, parent) = q.lookup(res)?;
+    if row.service == "appconfig" && row.kind == "configurationProfile" {
+        crate::inventory::environments::local_profile(&row)?;
+    }
     if row.service == "deadline"
         && matches!(row.kind.as_str(), "queue" | "fleet")
         && let Some(crate::raw::Raw::String(role)) = q.input.get("roleArn")
